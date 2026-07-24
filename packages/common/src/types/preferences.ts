@@ -5,8 +5,8 @@
  *   - global default: stored on the user, applied to every task and chat
  *   - per-conversation override: stored on a conversation, inherits the default
  *
- * The structured picks + freeform notes compile (via `compilePreferencesCharter`)
- * into a P3 "User Preference" charter that injects into the system prompt.
+ * The structured picks + freeform notes compile (via `compilePreferencesInstructions`)
+ * into a P3 "User Preference" instruction block that injects into the system prompt.
  */
 export interface Preferences {
   language: "auto" | "zh" | "en";

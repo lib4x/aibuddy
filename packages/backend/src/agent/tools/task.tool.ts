@@ -25,6 +25,7 @@ import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool"
 import { runAgentLoop } from "../agent-loop";
 import { buildKickoffMessage } from "../agent-setup";
 import { runtimeContextSchema } from "../context";
+import { buildAgentInstructions } from "../prompts/constitution";
 import { defineTool } from "./define-tool";
 import { compacted } from "./tool-compact-helpers";
 import { emitHeartbeatsUntil } from "./tool-heartbeat";
@@ -153,8 +154,8 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
     const definitions = deps.subagentDefs ?? [];
     if (definitions.length === 0) return "";
 
-    const agentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
-    return `${TASK_TOOL_INSTRUCTIONS}\n\nAvailable agent types:\n${agentDescriptions}`;
+    const subagentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
+    return `${TASK_TOOL_INSTRUCTIONS}\n\nAvailable agent types:\n${subagentDescriptions}`;
   },
 
   createTools: async (deps: ToolBuildDeps) => {
@@ -223,7 +224,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
             input: {
               kind: "subagent",
               messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
-              extraInstructions: def.instructions,
+              instructions: buildAgentInstructions({ kind: "subagent", agentInstructions: def.instructions }),
             },
             // subagent 的稳定 turn id = toolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。
             assistantId: toolCallId,

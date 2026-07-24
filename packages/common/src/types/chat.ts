@@ -27,7 +27,13 @@ export interface ChatConversation {
   topic: string | null;
   /** Channel-only: "public" | "private". MVP only emits "private". */
   visibility: ChannelVisibility | null;
-  /** Channel-only: default agent that responds to user messages without explicit @-mention. */
+  /**
+   * Channel-only: the channel's main agent — receives every user message not
+   * @-mentioned to a specific member. It dispatches work to members (acting as
+   * team lead) when it has the Team tool AND other member agents exist;
+   * otherwise it just answers directly. Routing is an emergent capability of
+   * this one agent, not a separate configured mode.
+   */
   defaultAgentId: string | null;
   /** Channel-only: agent that analyses idle conversations 5 min after last activity. */
   nudgeAgentId: string | null;

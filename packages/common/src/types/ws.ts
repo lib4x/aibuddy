@@ -52,6 +52,17 @@ export interface WsAbort {
 }
 
 /**
+ * Clear a conversation's transcript — deletes every message + its compaction
+ * state (rolling summary) while KEEPING the conversation, its members, and
+ * settings. Distinct from deleting the channel. Refused server-side while an
+ * agent is actively responding (stop it first).
+ */
+export interface WsClearConversation {
+  type: "chat:clear";
+  conversationId: string;
+}
+
+/**
  * HITL — submit a structured tool output for an existing assistant message's
  * pending tool call. After server resolves the tool part, it broadcasts
  * `message:updated` and triggers a fresh agent turn.
@@ -102,6 +113,7 @@ export type WsClientMessage =
   | WsSendMessage
   | WsTyping
   | WsAbort
+  | WsClearConversation
   | WsChatToolOutput
   | WsChatResume
   | WsTaskStreamStart
@@ -115,6 +127,15 @@ export type WsClientMessage =
 export interface WsMessageNew {
   type: "message:new";
   conversationId: string;
+  /**
+   * How this message streams:
+   *   - "chunks" (default): AI SDK UIMessageChunks arrive via `chat:stream:frame`
+   *     and are assembled client-side (the router / directly-@-mentioned agent).
+   *   - "snapshot": full assembled `parts` arrive via `message:updated` (a team
+   *     member's stream). Multiple snapshot messages stream concurrently, so
+   *     they live in the normal message list rather than the single chunk slot.
+   */
+  streamMode?: "chunks" | "snapshot";
   message: {
     id: string;
     senderType: "user" | "agent";
@@ -242,6 +263,16 @@ export interface WsPing {
 }
 
 /**
+ * A conversation's transcript was cleared (see WsClearConversation). Every
+ * connected client in the room drops its live message state + refetches the
+ * (now empty) history. Broadcast to the whole room so all viewers stay in sync.
+ */
+export interface WsChatCleared {
+  type: "chat:cleared";
+  conversationId: string;
+}
+
+/**
  * Task lifecycle 事件 —— user-scoped 推送(走 wsHub.sendToUser),
  * 不依赖 client 显式订阅 room。客户端 AppNotificationListener 直接基于 `kind` 触发反应,
  * 不做 prev/current diff。
@@ -347,4 +378,5 @@ export type WsServerMessage =
   | WsTaskEvent
   | WsTeamMemberPart
   | WsTeamStateUpdate
+  | WsChatCleared
   | WsPing;

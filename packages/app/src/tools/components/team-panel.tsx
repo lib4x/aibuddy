@@ -176,7 +176,7 @@ const TOKEN_FORMAT = new Intl.NumberFormat("en", { notation: "compact", maximumF
 // with ≤8 fully-visible rows (each carrying its own status glyph + metrics),
 // the rows ARE the overview, so a re-aggregated counts band was redundant.
 //
-// Lead is intentionally NOT surfaced here. Backend keeps a Lead member row
+// Coordinator is intentionally NOT surfaced here. Backend keeps a Coordinator member row
 // for message bookkeeping (so team_send_message has a valid fromId), but it
 // has no stream and no work product — surfacing it would just add noise.
 
@@ -191,7 +191,7 @@ function joinDependsOn(names: string[], max = 2): string {
 // gets the live heartbeat, failed gets destructive. done/idle recede (muted).
 // spawning shimmers — it's the pre-stream placeholder with no metrics yet.
 
-function MemberStatusBadge({ status }: { status: MemberDisplayStatus }) {
+export function MemberStatusBadge({ status }: { status: MemberDisplayStatus }) {
   const { t } = useTranslation("team");
   if (status === "blocked") {
     return (
@@ -609,10 +609,10 @@ function MemberStreamPane({ member, team, t }: { member: TeamMemberState; team: 
 export type TFn = (key: string, vars?: Record<string, unknown>) => string;
 
 // Resolve the ONE member the panel shows: explicit selection → a working
-// member → first non-lead. Shared by the body (TeamPanelLayout) and the
+// member → first non-coordinator. Shared by the body (TeamPanelLayout) and the
 // workspace header (TeamCreateComponent) so they never disagree.
 export function pickPanelMember(team: TeamState, selectedMemberId: string | undefined): TeamMemberState | undefined {
-  const members = team.members.filter((m) => m.agentType !== "lead");
+  const members = team.members.filter((m) => m.agentType !== "coordinator");
   return (
     members.find((m) => m.id === selectedMemberId) ??
     members.find((m) => deriveMemberDisplayStatus(m, team.tasks) === "working") ??
@@ -676,11 +676,11 @@ export function TeamPanelLayout({ team }: { team: TeamState }) {
   const target = pickPanelMember(team, selectedMemberId);
 
   if (!target) {
-    // No members yet (still spawning / Lead planning) — light empty state.
+    // No members yet (still spawning / Coordinator planning) — light empty state.
     return (
       <div className="text-muted-foreground/70 flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
         <div className="text-xs">{t("noTasksYet")}</div>
-        <div className="text-muted-foreground/50 text-2xs">{t("leadPlanning")}</div>
+        <div className="text-muted-foreground/50 text-2xs">{t("coordinatorPlanning")}</div>
       </div>
     );
   }

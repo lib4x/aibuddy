@@ -1,12 +1,17 @@
-import { compilePreferencesCharter, DEFAULT_PREFERENCES, mergePreferences, type Preferences } from "@zapvol/common";
+import {
+  compilePreferencesInstructions,
+  DEFAULT_PREFERENCES,
+  mergePreferences,
+  type Preferences,
+} from "@zapvol/common";
 
 import type { PreferenceRepository } from "../repositories/preference-repository";
 
 /**
  * Preference service — semantic scoping over the polymorphic append-only log.
  * Saving appends a revision; reading returns the latest per source. Merge +
- * charter compilation live in @zapvol/common (`mergePreferences` /
- * `compilePreferencesCharter`) and are applied by the prompt-build call site.
+ * instruction compilation live in @zapvol/common (`mergePreferences` /
+ * `compilePreferencesInstructions`) and are applied by the prompt-build call site.
  *
  * Adding a new scope (e.g. task) = one wrapper here; the repo/table are generic.
  */
@@ -26,7 +31,7 @@ export function createPreferenceService(repo: PreferenceRepository) {
     },
 
     /**
-     * Resolve the effective preference charter for a prompt build: global
+     * Resolve the effective preference instructions for a prompt build: global
      * default as base, optional conversation override on top. Returns "" when
      * nothing has been set (so we never inject default directives the operator
      * didn't choose, and callers can `filter(Boolean)`). Shared by chat + task.
@@ -37,7 +42,7 @@ export function createPreferenceService(repo: PreferenceRepository) {
      * sender in the same room. There, the conversation override IS the contract —
      * merged over neutral defaults, applied to everyone consistently.
      */
-    async buildCharter(scope: {
+    async buildInstructions(scope: {
       userId: string;
       conversationId?: string;
       inheritGlobalDefault?: boolean;
@@ -48,7 +53,7 @@ export function createPreferenceService(repo: PreferenceRepository) {
         ? await repo.findLatest({ type: "conversation", id: scope.conversationId })
         : null;
       if (!globalDefault && !override) return "";
-      return compilePreferencesCharter(mergePreferences(globalDefault ?? DEFAULT_PREFERENCES, override));
+      return compilePreferencesInstructions(mergePreferences(globalDefault ?? DEFAULT_PREFERENCES, override));
     },
   };
 }

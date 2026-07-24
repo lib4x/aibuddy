@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { FileCheck2, FileDiff } from "lucide-react";
+import { FileDiff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
@@ -9,7 +9,7 @@ import type { FsEditFileInput, FsEditFileOutput } from "@zapvol/common/tools/fil
 
 import { cn, getLanguageByPath, getToolStatus, toDisplayPath } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
-import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputCellHeader, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
 
@@ -196,15 +196,7 @@ export const FsEditFileComponent = ({ part }: ToolComponentProps<FsEditFileOutpu
         <OutputCell>
           <OutputSkeleton />
         </OutputCell>
-      ) : data ? (
-        <ToolEmptyResult
-          icon={<FileCheck2 className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-          title={t("tools.fs.editEmptyTitle", { defaultValue: "No changes to display" })}
-          description={t("tools.fs.editEmptyDescription", {
-            defaultValue: "The edit completed without producing visible diff lines.",
-          })}
-        />
-      ) : part.state === "output-error" ? (
+      ) : data ? null : part.state === "output-error" ? ( // 无可见差异 → 折叠行「N edits · M lines changed」自述,不展开
         <ToolErrorEmpty part={part} title={t("tools.fs.editError", { defaultValue: "Edit failed" })} />
       ) : null}
     </CollapsibleToolLine>

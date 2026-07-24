@@ -4,11 +4,13 @@
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "chcp 65001 >nul && electron-vite dev",
+    "dev:desktop": "chcp 65001 >nul && electron-vite dev",
     "build": "electron-vite build",
-    "preview": "electron-vite preview"
+    "preview": "electron-vite preview",
+    "postinstall": "node -e \"process.exit(process.env.WSL_DISTRO_NAME ? 0 : 1)\" || electron-rebuild -f -w better-sqlite3"
   },
   "dependencies": {
+    "@hono/node-server": "^1.19.11",
     "@tanstack/react-query": "^5.95.0",
     "@zapvol/app": "workspace:*",
     "@zapvol/backend": "workspace:*",
@@ -18,6 +20,7 @@
     "better-sqlite3": "^12.8.0",
     "drizzle-orm": "^0.45.2",
     "gray-matter": "^4.0.3",
+    "hono": "^4.12.30",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router-dom": "^7.13.1",
@@ -26,6 +29,7 @@
   },
   "devDependencies": {
     "@electron-toolkit/utils": "^4.0.0",
+    "@electron/rebuild": "^4.2.0",
     "@tailwindcss/vite": "^4.2.2",
     "@types/better-sqlite3": "^7.6.13",
     "@types/react": "^19.2.14",

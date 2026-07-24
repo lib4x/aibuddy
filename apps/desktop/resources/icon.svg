@@ -1,9 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="60" fill="#18181b"></rect>
-  <g transform="translate(50,69) scale(0.78)">
-    <path fill="#fafafa" d="M40,0 L118,0 L118,32 L54,111 L100,111 L94,143 L14,143 L14,111 L78,32 L14,32 Z"></path>
-    <polygon fill="#15803d" points="102,99 126,99 118,143 94,143"></polygon>
-    <polygon fill="#22c55e" points="132,57 156,57 148,143 124,143"></polygon>
-    <polygon fill="#4ade80" points="162,17 186,17 178,143 154,143"></polygon>
+  <defs>
+    <linearGradient id="mfill" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="442" y2="0">
+      <stop offset="0" stop-color="#3db5e6"></stop>
+      <stop offset="1" stop-color="#d8292f"></stop>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#0a0a0b"></rect>
+  <g transform="translate(46 58.2) scale(0.3694) translate(-34 -86)">
+    <path d="M70 428 V122 L256 320 L442 122 V428" fill="none" stroke="url(#mfill)" stroke-width="72" stroke-linejoin="miter" stroke-linecap="butt"></path>
+    <path d="M208 320 L256 456 L304 320 Z" fill="url(#mfill)"></path>
   </g>
 </svg>

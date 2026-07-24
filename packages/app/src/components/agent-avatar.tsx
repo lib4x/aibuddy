@@ -42,13 +42,27 @@ export function AgentAvatar({
   className,
   flat = false,
 }: AgentAvatarProps) {
-  const fallbackCls = flat ? "bg-primary/10 text-primary" : "bg-primary/15 text-primary";
-  const radiusCls = shape === "circle" ? "rounded-full" : "rounded-md";
+  const radiusCls = shape === "circle" ? "rounded-full" : "rounded-sm";
+  // The background lives on the Avatar ROOT so it backs BOTH the fallback initials AND any
+  // transparent avatar image (opaque images cover it — no effect). It uses the app's primary
+  // theme color so avatars stay on-theme and adapt to the active theme (mono → near-black,
+  // colored themes → that hue). `flat` keeps a soft primary tint for dense lists (sidebar),
+  // where a solid fill would fight row hover/active.
+  const bgCls = flat ? "bg-primary/10" : "bg-primary";
+  const fgCls = flat ? "text-primary" : "text-primary-foreground";
 
   return (
-    <Avatar size={size} className={cn(radiusCls, className)}>
-      {avatar && <AvatarImage src={avatar} alt={name ?? "Agent"} />}
-      <AvatarFallback className={cn(radiusCls, "font-medium", fallbackCls)}>{getAgentInitials(name)}</AvatarFallback>
+    // overflow-visible overrides the base Avatar's overflow-hidden. The image and the root's
+    // own background each round their OWN corners (border-radius), so we don't need the overflow
+    // clip to shape them — and dropping it removes Chrome's un-anti-aliased rounded overflow-clip,
+    // which was the actual cause of the jagged corners showing the page behind the bg-primary.
+    <Avatar size={size} className={cn(radiusCls, bgCls, "overflow-visible", className)}>
+      {/* Explicit radius on the image (not relying on border-radius:inherit) so it self-rounds. */}
+      {avatar && <AvatarImage src={avatar} alt={name ?? "Agent"} className={radiusCls} />}
+      {/* bg-transparent lets the root's theme background show through behind the initials. */}
+      <AvatarFallback className={cn(radiusCls, "bg-transparent font-medium", fgCls)}>
+        {getAgentInitials(name)}
+      </AvatarFallback>
     </Avatar>
   );
 }

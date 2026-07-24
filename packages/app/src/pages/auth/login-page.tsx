@@ -56,7 +56,7 @@ export function LoginPage() {
         <div className="space-y-1.5 text-center">
           <div className="flex items-center justify-center gap-2">
             <ZapvolLogo className="h-7 w-auto" />
-            <MiraptorWordmark className="text-2xl" />
+            <MiraptorWordmark className="text-3xl" />
           </div>
           <p className="text-muted-foreground text-sm">{t("brand.tagline")}</p>
         </div>

@@ -58,7 +58,7 @@ export interface FinalizeMemberMessageInput {
 export interface TeamRepository {
   // ── Team CRUD ──
 
-  createTeam(taskId: string, name: string, leadAgentId?: string): Promise<Team>;
+  createTeam(taskId: string, name: string, coordinatorAgentId?: string): Promise<Team>;
   getTeam(teamId: string): Promise<Team | null>;
   /** Find the active team for a given parent task (at most one active team per task) */
   getTeamByTaskId(taskId: string): Promise<Team | null>;
@@ -66,7 +66,12 @@ export interface TeamRepository {
 
   // ── Members ──
 
-  addMember(teamId: string, input: SpawnMemberInput, modelId: string, role: "lead" | "member"): Promise<TeamMember>;
+  addMember(
+    teamId: string,
+    input: SpawnMemberInput,
+    modelId: string,
+    role: "coordinator" | "worker",
+  ): Promise<TeamMember>;
   getMember(memberId: string): Promise<TeamMember | null>;
   getMemberByName(teamId: string, name: string): Promise<TeamMember | null>;
   /**

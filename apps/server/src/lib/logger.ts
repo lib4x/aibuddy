@@ -49,7 +49,7 @@ const colorize = process.stdout.isTTY;
 //   (never throw). Throwing would block production startup on env misconfig.
 // - `LOG_LOKI_ENABLED` unset or not "true" → credentials are NOT read at all.
 //
-// See: apps/marketing docs — /docs/{en,zh-cn}/operations/local-dev
+// See: apps/marketing docs — /docs/{en,zh-cn}/operations/overview
 // ============================================================================
 
 const lokiRequested = process.env.LOG_LOKI_ENABLED === "true";

@@ -1,8 +1,8 @@
 /**
  * Team Wake Bridge — translates team coordinator events into wake calls.
  *
- * Two sinks routed by event content (see pickWakeTargets):
- *   Lead-bound   → chatExecution.wake(userId, convId, leadAgentId, reminder)
+ * Two sinks routed by event content (wake targets via computeWakePlan):
+ *   Coordinator-bound   → chatExecution.wake(userId, convId, coordinatorAgentId, reminder)
  *   Member-bound → teamExecution.wakeMember(teamId, memberId, reason)
  *
  * Installed once at server startup. Errors inside handlers are swallowed
@@ -11,9 +11,10 @@
 
 import { eq } from "drizzle-orm";
 
-import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_LEAD, type TeamMember } from "@zapvol/common";
+import { TEAM_MESSAGE_BROADCAST, type TeamMember } from "@zapvol/common";
 import type { WsTeamStateUpdate } from "@zapvol/common";
 import {
+  computeWakePlan,
   teamServicesRegistry,
   type TeamChangeEvent,
   type TeamChangeType,
@@ -43,13 +44,6 @@ const WAKE_EVENT_TYPES: ReadonlySet<TeamChangeType> = new Set<TeamChangeType>([
   "team_dissolved",
 ]);
 
-interface WakeTargets {
-  /** Wake the conversation Lead (chat agent)? */
-  lead: boolean;
-  /** Member IDs to wake (team-execution agents). */
-  members: string[];
-}
-
 export interface TeamWakeBridgeDeps {
   db: Database;
   chatExecution: ChatOrchestrator;
@@ -63,7 +57,7 @@ export function installTeamWakeBridge(deps: TeamWakeBridgeDeps): () => void {
 
   // Two subscribers on the SAME bus, doing distinct work:
   //   (a) wake-trigger:    forwards select events to chatExecution.wake /
-  //                        execution.wakeMember so Lead / members resume.
+  //                        execution.wakeMember so Coordinator / members resume.
   //   (b) state-broadcast: forwards ALL events to the chat conversation's
   //                        WS room as team:state-update so the frontend
   //                        teamStore mirrors PG transitions in real time.
@@ -86,7 +80,7 @@ export function installTeamWakeBridge(deps: TeamWakeBridgeDeps): () => void {
 interface TeamChatContext {
   convId: string;
   createdBy: string | null;
-  leadAgentId: string | null;
+  coordinatorAgentId: string | null;
   teamName: string;
 }
 
@@ -100,7 +94,7 @@ interface TeamChatContext {
  *   - team exists but its task_id points at no chat_conversation
  *     (polymorphic host — task-origin team, see schemas/team.ts comment).
  *     Wake bridge has no path to drive task-origin teams today: they emit
- *     events, the bus broadcasts them, but there's no Lead chat to wake.
+ *     events, the bus broadcasts them, but there's no Coordinator chat to wake.
  *     Surfacing this as a warn (vs. the old inner-join silently dropping it)
  *     makes the gap visible if/when such a team is created.
  */
@@ -110,7 +104,7 @@ async function loadTeamChatContext(deps: TeamWakeBridgeDeps, teamId: string): Pr
   if (teamChatContextCache.has(teamId)) return teamChatContextCache.get(teamId) ?? null;
 
   const [teamRow] = await deps.db
-    .select({ taskId: team.taskId, leadAgentId: team.leadAgentId, teamName: team.name })
+    .select({ taskId: team.taskId, coordinatorAgentId: team.coordinatorAgentId, teamName: team.name })
     .from(team)
     .where(eq(team.id, teamId))
     .limit(1);
@@ -137,7 +131,7 @@ async function loadTeamChatContext(deps: TeamWakeBridgeDeps, teamId: string): Pr
   const ctx: TeamChatContext = {
     convId: convRow.id,
     createdBy: convRow.createdBy,
-    leadAgentId: teamRow.leadAgentId,
+    coordinatorAgentId: teamRow.coordinatorAgentId,
     teamName: teamRow.teamName,
   };
   teamChatContextCache.set(teamId, ctx);
@@ -221,7 +215,7 @@ async function handleEvent(
       log.debug("wake.skipped_no_chat_team", { teamId: event.teamId, type: event.type });
       return;
     }
-    if (!ctx.leadAgentId) {
+    if (!ctx.coordinatorAgentId) {
       log.debug("wake.skipped_no_lead", { teamId: event.teamId, type: event.type });
       return;
     }
@@ -231,11 +225,15 @@ async function handleEvent(
     }
     const { coordinator } = teamServicesRegistry.get();
     const members = await coordinator.listMembers(event.teamId);
-    const leadMember = members.find((m) => m.role === TEAM_ROLE_LEAD);
+    // Consistent, real-time snapshot for the wake decision. Tasks are only needed
+    // for task_completed planning (claimable + in-progress); read them fresh here
+    // so the plan reflects the LIVE DAG at this event — no cached team state. All
+    // routing logic lives in computeWakePlan (team-graph), tested in isolation.
+    const tasks = event.type === "task_completed" ? await coordinator.listTasks(event.teamId) : [];
 
-    const targets = pickWakeTargets(event, members, leadMember);
+    const targets = computeWakePlan({ members, tasks }, event);
 
-    if (!targets.lead && targets.members.length === 0) {
+    if (!targets.coordinator && targets.members.length === 0) {
       log.debug("wake.no_targets", { teamId: event.teamId, type: event.type });
       return;
     }
@@ -244,14 +242,14 @@ async function handleEvent(
 
     const work: Promise<unknown>[] = [];
 
-    if (targets.lead) {
-      log.info("wake.lead", {
+    if (targets.coordinator) {
+      log.info("wake.coordinator", {
         teamId: event.teamId,
         convId: ctx.convId,
-        leadAgentId: ctx.leadAgentId,
+        coordinatorAgentId: ctx.coordinatorAgentId,
         type: event.type,
       });
-      work.push(deps.chatExecution.wake(ctx.createdBy, ctx.convId, ctx.leadAgentId, reminder));
+      work.push(deps.chatExecution.wake(ctx.createdBy, ctx.convId, ctx.coordinatorAgentId, reminder));
     }
 
     for (const memberId of targets.members) {
@@ -266,59 +264,9 @@ async function handleEvent(
 }
 
 /**
- * Routing table — pure function of the event + member list. Lead-as-member-
- * row is matched via `leadMember.id` (the team_member row with role='lead',
- * which is what `mail.to` resolves to when addressing the Lead).
- *
- * Note: when mail.to === leadMember.id, we wake the *chat* Lead via
- * chatExecution.wake (not the team_member row's "Lead" — the latter is just
- * the routing label inside the team). The chat agent and the team Lead row
- * are the same logical actor, two representations.
- */
-function pickWakeTargets(
-  event: TeamChangeEvent,
-  members: TeamMember[],
-  leadMember: TeamMember | undefined,
-): WakeTargets {
-  switch (event.type) {
-    case "message_sent": {
-      const to = event.messageTo;
-      if (to === TEAM_MESSAGE_BROADCAST) {
-        const recipients = members
-          .filter((m) => m.role !== TEAM_ROLE_LEAD && m.id !== event.messageFrom)
-          .map((m) => m.id);
-        return { lead: leadMember?.id !== event.messageFrom, members: recipients };
-      }
-      if (to && leadMember && to === leadMember.id) {
-        return { lead: true, members: [] };
-      }
-      if (to) {
-        return { lead: false, members: [to] };
-      }
-      return { lead: false, members: [] };
-    }
-    case "task_failed":
-    case "task_cancelled":
-      // Failed / cancelled tasks need Lead's judgment (replan / accept gap)
-      return { lead: true, members: [] };
-    case "task_completed":
-      // Lead synthesizes when work piles up; members may want to pick up a
-      // newly-unblocked task. Wake everyone except the one who just completed.
-      return {
-        lead: true,
-        members: members.filter((m) => m.role !== TEAM_ROLE_LEAD && m.id !== event.memberId).map((m) => m.id),
-      };
-    case "team_dissolved":
-      return { lead: true, members: [] };
-    default:
-      return { lead: false, members: [] };
-  }
-}
-
-/**
  * Build the wake reminder shown to the woken agent.
  *
- * Carries enough context that the Lead can decide without immediately calling
+ * Carries enough context that the Coordinator can decide without immediately calling
  * `team_status` for every wake — name + summary (when applicable) + which tasks
  * unblocked. Reminder is short on purpose; full state is one tool call away.
  */

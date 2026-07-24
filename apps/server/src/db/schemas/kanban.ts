@@ -22,8 +22,8 @@ export const kanbanBoard = pgTable(
     fields: jsonb("fields").notNull(),
     /** Field key whose value determines the kanban column. References a single_select field. */
     columnFieldKey: varchar("column_field_key", { length: 60 }).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("kanban_board_owner_id_idx").on(t.ownerId)],
 );
@@ -46,8 +46,8 @@ export const kanbanCard = pgTable(
     values: jsonb("field_values").notNull(),
     /** Sort key within a column (ascending). v1 integer; lexorank later. */
     position: integer("position").notNull().default(0),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("kanban_card_board_id_idx").on(t.boardId),

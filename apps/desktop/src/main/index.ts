@@ -5,6 +5,7 @@ import { app, BrowserWindow, ipcMain, Menu } from "electron";
 
 import { initDatabase } from "./db";
 import { registerAllHandlers } from "./handlers";
+import { startLocalApiServer } from "./local-api-server";
 
 // Load .env file from app root into process.env (dev only)
 if (is.dev) {
@@ -67,7 +68,15 @@ Menu.setApplicationMenu(null);
 
 app.whenReady().then(() => {
   const db = initDatabase();
-  registerAllHandlers(db, () => mainWindow);
+  const services = registerAllHandlers(db, () => mainWindow);
+  // In-process HTTP layer on loopback — same createApp as the server, over
+  // SQLite services. Additive alongside IPC; the renderer cuts over later.
+  // Guarded so a bind failure (e.g. port in use) never blocks the app booting.
+  try {
+    startLocalApiServer(services);
+  } catch (err) {
+    console.error("local-api.startup_failed", err);
+  }
   createWindow();
 });
 

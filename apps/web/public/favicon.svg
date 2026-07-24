@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-136.2 -141.9 872.4 872.4" width="512" height="512"><rect x="-136.2" y="-141.9" width="872.4" height="872.4" rx="191.9" fill="#0a0a0b"></rect><g fill="#6b7078"><g><path d="M428.9,348.4 Q499.7,231.9 561.5,109.3 Q472.1,213.5 391.6,323.6 Z"></path><path d="M450.1,329.3 Q538.5,222.0 617.7,106.7 Q514.1,200.7 419.6,302.7 Z"></path><path d="M471.4,309.6 Q571.1,218.6 661.7,117.5 Q550.1,194.8 447.4,282.4 Z"></path><path d="M492.9,289.3 Q595.8,219.3 690.2,136.9 Q578.4,193.6 475.1,262.7 Z"></path></g><g transform="translate(600,0) scale(-1,1)"><path d="M428.9,348.4 Q499.7,231.9 561.5,109.3 Q472.1,213.5 391.6,323.6 Z"></path><path d="M450.1,329.3 Q538.5,222.0 617.7,106.7 Q514.1,200.7 419.6,302.7 Z"></path><path d="M471.4,309.6 Q571.1,218.6 661.7,117.5 Q550.1,194.8 447.4,282.4 Z"></path><path d="M492.9,289.3 Q595.8,219.3 690.2,136.9 Q578.4,193.6 475.1,262.7 Z"></path></g></g><g fill="#aeb4bd"><g><path d="M342.9,418.2 Q334.7,349.0 321.5,279.6 Q298.8,346.5 281.1,413.8 Z"></path><path d="M364.9,401.7 Q372.0,309.6 372.9,216.1 Q337.5,302.6 308.3,390.3 Z"></path><path d="M386.4,384.6 Q413.6,275.8 433.4,164.5 Q380.9,264.6 335.9,367.4 Z"></path><path d="M407.7,366.9 Q457.1,249.7 498.2,128.3 Q426.8,234.7 363.7,345.1 Z"></path></g><g transform="translate(600,0) scale(-1,1)"><path d="M342.9,418.2 Q334.7,349.0 321.5,279.6 Q298.8,346.5 281.1,413.8 Z"></path><path d="M364.9,401.7 Q372.0,309.6 372.9,216.1 Q337.5,302.6 308.3,390.3 Z"></path><path d="M386.4,384.6 Q413.6,275.8 433.4,164.5 Q380.9,264.6 335.9,367.4 Z"></path><path d="M407.7,366.9 Q457.1,249.7 498.2,128.3 Q426.8,234.7 363.7,345.1 Z"></path></g></g><path d="M240.0,482.0 L253.0,348.0 L300.0,426.0 L347.0,348.0 L360.0,482.0 L330.0,482.0 L330.0,404.0 L300.0,456.0 L270.0,404.0 L270.0,482.0 Z" fill="#ffffff"></path></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="mfill" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="442" y2="0">
+      <stop offset="0" stop-color="#3db5e6"></stop>
+      <stop offset="1" stop-color="#d8292f"></stop>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#0a0a0b"></rect>
+  <g transform="translate(46 58.2) scale(0.3694) translate(-34 -86)">
+    <path d="M70 428 V122 L256 320 L442 122 V428" fill="none" stroke="url(#mfill)" stroke-width="72" stroke-linejoin="miter" stroke-linecap="butt"></path>
+    <path d="M208 320 L256 456 L304 320 Z" fill="url(#mfill)"></path>
+  </g>
+</svg>

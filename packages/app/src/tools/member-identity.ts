@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 
 // agentType (lowercased) → role icon. Keys cover the built-in subagent types
-// plus common ad-hoc role names a Lead might choose. Unknown types fall back
+// plus common ad-hoc role names a Coordinator might choose. Unknown types fall back
 // to a generic agent glyph — never throws.
 const AGENT_TYPE_ICONS: Record<string, LucideIcon> = {
   research: Search,
@@ -50,8 +50,11 @@ const AGENT_TYPE_ICONS: Record<string, LucideIcon> = {
   general: Bot,
 };
 
-export function iconForAgentType(agentType: string): LucideIcon {
-  return AGENT_TYPE_ICONS[agentType.toLowerCase()] ?? Bot;
+// `agentType` may be undefined mid-stream: while team_create's input is still
+// streaming, a member object can arrive as `{ name }` before its `agentType`
+// field parses in. Treat that (and any unknown type) as the generic fallback.
+export function iconForAgentType(agentType: string | undefined): LucideIcon {
+  return (agentType ? AGENT_TYPE_ICONS[agentType.toLowerCase()] : undefined) ?? Bot;
 }
 
 // Tailwind class pair per tint slot — `icon` colors the glyph, `bg` is the

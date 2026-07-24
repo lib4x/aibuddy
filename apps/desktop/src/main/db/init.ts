@@ -3,8 +3,8 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { app } from "electron";
 
+import { checkSchemaConsistency } from "./assert-schema";
 import * as schema from "./schemas";
-import { seedModels } from "./seed";
 
 export function initDatabase() {
   const dbPath = path.join(app.getPath("userData"), "zapvol.db");
@@ -142,18 +142,19 @@ export function initDatabase() {
  project_id TEXT
  );
 
- CREATE TABLE IF NOT EXISTS message (
+ CREATE TABLE IF NOT EXISTS task_message (
  id TEXT PRIMARY KEY,
  task_id TEXT NOT NULL,
  role TEXT NOT NULL,
  parts TEXT,
  metadata TEXT,
+ total_usage TEXT,
  feedback TEXT,
  sequence_number INTEGER NOT NULL,
  created_at INTEGER NOT NULL
  );
 
- CREATE INDEX IF NOT EXISTS message_task_sequence_idx ON message (task_id, sequence_number);
+ CREATE INDEX IF NOT EXISTS task_message_task_sequence_idx ON task_message (task_id, sequence_number);
 
  CREATE TABLE IF NOT EXISTS schedule (
  id TEXT PRIMARY KEY,
@@ -368,6 +369,30 @@ export function initDatabase() {
     // Column already exists
   }
 
+  // Schedule feature — task.schedule_id links a task to the schedule that spawned
+  // it; schedule.parent_task_id / runs_remaining / failure_threshold back the
+  // continuation-kind + bounded-runs + auto-disable behavior. Parity with PG.
+  try {
+    sqlite.exec(`ALTER TABLE task ADD COLUMN schedule_id TEXT`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN parent_task_id TEXT`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN runs_remaining INTEGER`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN failure_threshold INTEGER`);
+  } catch {
+    // Column already exists
+  }
+
   // Add 👍/👎 feedback column to the message table (parity with PG task_message.feedback).
   // Cover both historical table names — the drizzle schema targets `task_message`,
   // while older DBs may still hold the legacy `message` table.
@@ -438,8 +463,26 @@ export function initDatabase() {
     // Column already absent (fresh DB / older SQLite without DROP COLUMN)
   }
 
-  // Seed default models
-  seedModels(sqlite);
+  // Zombie-task reconcile — desktop is single-process, so any task still marked
+  // active at boot is a leftover from a killed/crashed run (its agent is gone).
+  // Mark it interrupted so the sidebar doesn't show a phantom spinner. HITL-
+  // parked tasks (awaiting_user_input_at set) aren't "running" — leave them.
+  try {
+    sqlite.exec(
+      `UPDATE task SET is_active = 0, last_finish_reason = 'interrupted' WHERE is_active = 1 AND awaiting_user_input_at IS NULL`,
+    );
+  } catch {
+    // Best-effort — a very old DB may predate these columns.
+  }
+
+  // No model seed — desktop is pure BYOK. The operator adds their own models
+  // (model management UI → `model:addUser`), so the catalog starts empty and
+  // stays entirely user-provided. (Server keeps its platform catalog because
+  // tier defaults reference model slugs; desktop has no tiers.)
+
+  // Guard: warn loudly at boot if the drizzle schema declares a table/column
+  // that init.ts's CREATE/ALTER above didn't create (the recurring drift).
+  checkSchemaConsistency(sqlite);
 
   return drizzle(sqlite, { schema });
 }

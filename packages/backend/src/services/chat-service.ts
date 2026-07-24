@@ -104,6 +104,17 @@ export function createChatService(repo: ChatRepository, opts: ChatServiceOptions
       log.info("chat.removed", { conversationId, userId });
     },
 
+    /**
+     * Clear the conversation's transcript (messages + compaction state) while
+     * keeping the conversation, members, and settings. Caller (chat-orchestrator)
+     * guards against clearing while an agent is actively responding.
+     */
+    async clearConversation(userId: string, conversationId: string): Promise<void> {
+      await assertAccess(userId, conversationId);
+      await repo.clearMessages(conversationId);
+      log.info("chat.cleared", { conversationId, userId });
+    },
+
     async getMessages(
       userId: string,
       conversationId: string,
@@ -131,7 +142,7 @@ export function createChatService(repo: ChatRepository, opts: ChatServiceOptions
       return repo.getAgentMembers(conversationId);
     },
 
-    async createAgentMessage(conversationId: string, agentId: string): Promise<string> {
+    async createAgentMessage(conversationId: string, agentId: string): Promise<{ id: string; createdAt: string }> {
       return repo.createAgentMessage(conversationId, agentId);
     },
 
@@ -196,6 +207,11 @@ export function createChatService(repo: ChatRepository, opts: ChatServiceOptions
       const existing = await repo.findChannelBySlug(data.slug);
       if (existing) throw AppError.conflict(`Channel #${data.slug} already exists`);
 
+      // The channel's responder (the built-in lead, "Miraptor") and its idle
+      // follow-up (nudge) are code-defined system agents (see SYSTEM_LEAD_AGENT
+      // in @zapvol/common), NOT DB rows — nothing to resolve or attach here. An
+      // un-@-mentioned message routes to the lead in chat-orchestrator; the
+      // members invited afterwards are the specialists it marshals.
       let conversationId: string;
       try {
         conversationId = await repo.createChannel(userId, data);
@@ -207,6 +223,7 @@ export function createChatService(repo: ChatRepository, opts: ChatServiceOptions
         }
         throw err;
       }
+
       log.info("channel.created", { conversationId, userId, slug: data.slug });
       return conversationId;
     },

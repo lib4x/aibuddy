@@ -15,10 +15,10 @@ export const invitationCode = pgTable(
     type: varchar("type", { length: 50 }).default("general").notNull(),
     maxUses: integer("max_uses").default(1).notNull(),
     currentUses: integer("current_uses").default(0).notNull(),
-    expiresAt: timestamp("expires_at"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     isActive: boolean("is_active").default(true).notNull(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     note: text("note"),
   },
   (t) => [
@@ -43,7 +43,7 @@ export const invitationCodeUsage = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    usedAt: timestamp("used_at").defaultNow().notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }).defaultNow().notNull(),
     ipAddress: varchar("ip_address", { length: 45 }),
     userAgent: text("user_agent"),
   },

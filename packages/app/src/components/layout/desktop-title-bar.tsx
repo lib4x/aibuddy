@@ -35,7 +35,7 @@ export function DesktopTitleBar() {
 
   return (
     <div
-      className="bg-sidebar-nav flex h-8 w-full shrink-0 items-center select-none"
+      className="bg-sidebar flex h-8 w-full shrink-0 items-center select-none"
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       onDoubleClick={handleMaximize}
     >
@@ -46,14 +46,14 @@ export function DesktopTitleBar() {
       <div className="flex h-full" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <button
           onClick={handleMinimize}
-          className="text-sidebar-nav-muted hover:bg-sidebar-nav-active/10 hover:text-sidebar-nav-foreground flex h-full w-11 items-center justify-center transition-colors"
+          className="text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground flex h-full w-11 items-center justify-center transition-colors"
           aria-label="Minimize"
         >
           <Minus className="size-3.5" />
         </button>
         <button
           onClick={handleMaximize}
-          className="text-sidebar-nav-muted hover:bg-sidebar-nav-active/10 hover:text-sidebar-nav-foreground flex h-full w-11 items-center justify-center transition-colors"
+          className="text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground flex h-full w-11 items-center justify-center transition-colors"
           aria-label={isMaximized ? "Restore" : "Maximize"}
         >
           {isMaximized ? (
@@ -67,7 +67,7 @@ export function DesktopTitleBar() {
         </button>
         <button
           onClick={handleClose}
-          className="text-sidebar-nav-muted flex h-full w-11 items-center justify-center transition-colors hover:bg-red-500 hover:text-white"
+          className="text-muted-foreground flex h-full w-11 items-center justify-center transition-colors hover:bg-red-500 hover:text-white"
           aria-label="Close"
         >
           <X className="size-4" />

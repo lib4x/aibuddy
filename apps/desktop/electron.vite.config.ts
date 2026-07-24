@@ -7,7 +7,9 @@ export default defineConfig({
   main: {
     build: {
       externalizeDeps: {
-        exclude: ["@zapvol/common", "@zapvol/backend"],
+        // Workspace packages ship only TS source (no built dist), so they must
+        // be bundled rather than externalized/required at runtime.
+        exclude: ["@zapvol/common", "@zapvol/backend", "@zapvol/http"],
       },
     },
   },

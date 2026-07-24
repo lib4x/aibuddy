@@ -22,7 +22,7 @@ export interface Team {
    * to wake when a team event fires. Absent for legacy / task-orchestrator
    * rows that pre-date the wake mechanism.
    */
-  leadAgentId?: string;
+  coordinatorAgentId?: string;
   name: string;
   status: TeamStatus;
   createdAt: number;
@@ -33,14 +33,14 @@ export interface Team {
 // Team Member
 // ============================================================================
 
-export const TEAM_ROLE_LEAD = "lead" as const;
-export const TEAM_ROLE_MEMBER = "member" as const;
-export type TeamMemberRole = typeof TEAM_ROLE_LEAD | typeof TEAM_ROLE_MEMBER;
+export const TEAM_ROLE_COORDINATOR = "coordinator" as const;
+export const TEAM_ROLE_WORKER = "worker" as const;
+export type TeamRole = typeof TEAM_ROLE_COORDINATOR | typeof TEAM_ROLE_WORKER;
 
 /** Sentinel `to` value for fan-out messages to every non-sender member. */
 export const TEAM_MESSAGE_BROADCAST = "broadcast" as const;
 /** Conventional Lead member name — also accepted as a message `to` alias. */
-export const TEAM_LEAD_MEMBER_NAME = "Lead" as const;
+export const TEAM_COORDINATOR_MEMBER_NAME = "Coordinator" as const;
 
 /**
  * Member status — covers both stream-alive between-tasks and stream-end
@@ -76,7 +76,7 @@ export interface TeamMember {
   name: string;
   /** References a SubagentDefinition.type */
   agentType: string;
-  role: TeamMemberRole;
+  role: TeamRole;
   status: TeamMemberStatus;
   modelId: string;
   createdAt: number;

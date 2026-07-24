@@ -38,6 +38,7 @@ import {
   Folders,
   FolderSearch,
   Globe,
+  Goal,
   History,
   LayoutGrid,
   Lightbulb,
@@ -52,9 +53,9 @@ import {
   SquareKanban,
   SquarePen,
   Terminal,
+  TextSearch,
   User,
   UserMinus,
-  Users,
 } from "lucide-react";
 
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@zapvol/common";
@@ -470,7 +471,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   },
   recall_memory: {
     name: "recall_memory",
-    icon: BookMarked,
+    icon: TextSearch,
     tier: "T1",
     family: "memory",
     expand: "none",
@@ -518,8 +519,8 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     },
   },
 
-  // ── Advanced — Agent Team (5 unified tools, shared by Lead and Member) ──
-  // Member-centric design: no UUIDs surface to the LLM; Lead references members
+  // ── Advanced — Agent Team (5 unified tools, shared by Coordinator and Member) ──
+  // Member-centric design: no UUIDs surface to the LLM; Coordinator references members
   // by name; one DAG declaration at team_create; failure recovery via team_replan.
   // team_create — T3 capability card (NOT a T1 narrative row): the heaviest agent
   // action deserves prominence. Renders an expanded roster by default (dependency
@@ -530,7 +531,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   // stopPropagations so the HEADER click toggles the card, not the panel.
   team_create: {
     name: "team_create",
-    icon: Users,
+    icon: Goal,
     tier: "T3",
     family: "team",
     expand: "panel",
@@ -545,7 +546,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: TeamDissolveInline,
   },
-  // team_replan — Lead's failure-recovery action. Cancel members + add new
+  // team_replan — Coordinator's failure-recovery action. Cancel members + add new
   // ones in one atomic call. Inline renders a one-liner with concrete
   // cancelled/added names. Panel view intentionally absent: the cancel/add
   // plan is fully reflected in the parent team_create card's live state

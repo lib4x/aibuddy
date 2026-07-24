@@ -21,6 +21,7 @@ import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
 import { RequestContext } from "@/lib/request-context";
+import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 
 import { consumeCredit } from "./jobs/credit-consumer";
@@ -174,6 +175,15 @@ const workers = [
 
 log.info("worker.started", { queues: ["critical", "llm", "indexing", "agent"] });
 
+// Runtime-health heartbeat. The worker has no HTTP endpoint, so it also writes a
+// liveness file that the container healthcheck reads (see docker-compose.yaml).
+// On by default in prod (compose sets NODE_ENV=production); opt in for local dev
+// with RUNTIME_HEARTBEAT=true.
+const stopRuntimeHeartbeat =
+  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true"
+    ? startRuntimeHeartbeat({ livenessFile: process.env.WORKER_LIVENESS_FILE ?? "/tmp/worker-heartbeat" })
+    : null;
+
 // ── Graceful shutdown ──
 
 let shuttingDown = false;
@@ -195,6 +205,7 @@ async function shutdown(signal: string) {
   if (typeof hardExitTimer.unref === "function") hardExitTimer.unref();
 
   try {
+    stopRuntimeHeartbeat?.();
     // 先让 worker 停止拉取新 job(close 返回前会等活跃 job),再 abort 正在跑的 agent ——
     // abort 把活跃 job 从"跑到自然结束"(可能几分钟)变成"就地收尾并落库",于是 close()
     // 很快 resolve,而不是干等完整的 agent turn。这里的 agent 就跑在本 worker 进程内,

@@ -21,7 +21,7 @@ export const delivery = pgTable(
     summary: text("summary").notNull(),
     /** Workspace-absolute paths shipped in this event (string[]). */
     paths: jsonb("paths").notNull(),
-    deliveredAt: timestamp("delivered_at").defaultNow().notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("delivery_user_id_idx").on(t.userId)],
 );
@@ -42,7 +42,7 @@ export const deliveryArtifact = pgTable(
     mediaType: varchar("media_type", { length: 255 }),
     size: bigint("size", { mode: "number" }).notNull().default(0),
     lastDeliveryId: uuid("last_delivery_id").notNull(),
-    lastDeliveredAt: timestamp("last_delivered_at").defaultNow().notNull(),
+    lastDeliveredAt: timestamp("last_delivered_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     // Upsert target — one artifact per (host, path).

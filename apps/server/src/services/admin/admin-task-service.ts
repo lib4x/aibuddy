@@ -613,7 +613,7 @@ export function createAdminTaskService(db: Database) {
             evalVerdict: taskCompactionSnapshot.evalVerdict,
           })
           .from(taskCompactionSnapshot)
-          .where(eq(taskCompactionSnapshot.taskId, id)),
+          .where(and(eq(taskCompactionSnapshot.sourceType, "task"), eq(taskCompactionSnapshot.sourceId, id))),
         db
           .select({
             messageId: taskStepInfo.messageId,
@@ -704,7 +704,7 @@ export function createAdminTaskService(db: Database) {
         db
           .select({ key: taskCompactionSnapshot.key, entry: taskCompactionSnapshot.entry })
           .from(taskCompactionSnapshot)
-          .where(eq(taskCompactionSnapshot.taskId, id)),
+          .where(and(eq(taskCompactionSnapshot.sourceType, "task"), eq(taskCompactionSnapshot.sourceId, id))),
         db.query.taskMessage.findMany({
           where: eq(taskMessage.taskId, id),
           orderBy: (m, { asc: a }) => a(m.sequenceNumber),
@@ -730,7 +730,13 @@ export function createAdminTaskService(db: Database) {
             await db
               .update(taskCompactionSnapshot)
               .set({ evalVerdict: verdict })
-              .where(and(eq(taskCompactionSnapshot.taskId, id), eq(taskCompactionSnapshot.key, partKey)));
+              .where(
+                and(
+                  eq(taskCompactionSnapshot.sourceType, "task"),
+                  eq(taskCompactionSnapshot.sourceId, id),
+                  eq(taskCompactionSnapshot.key, partKey),
+                ),
+              );
           } catch (err) {
             log.warn("admin.compactionEval.persistFailed", { taskId: id, partKey, err });
           }

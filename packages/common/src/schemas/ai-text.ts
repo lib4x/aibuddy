@@ -1,17 +1,9 @@
 import { z } from "zod";
 
-const capabilityRefSchema = z.object({
-  name: z.string().max(200),
-  description: z.string().max(1000).optional(),
-});
-
 const aiTextContextSchema = z.object({
   type: z.enum(["prompt", "description", "task", "chat", "generic"]),
   entityName: z.string().max(200).optional(),
   entityDescription: z.string().max(2000).optional(),
-  agentTools: z.array(capabilityRefSchema).max(64).optional(),
-  agentSkills: z.array(capabilityRefSchema).max(64).optional(),
-  agentMcpServers: z.array(capabilityRefSchema).max(32).optional(),
   agentLocale: z.enum(["en", "zh"]).optional(),
 });
 
@@ -53,6 +45,8 @@ export const promptEvaluationSchema = z.object({
             "missing-self-trigger",
             "vague-quantifier",
             "flat-rule-list",
+            "frame-duplication",
+            "mode-coupled-vocab",
           ])
           .describe("Defect type"),
         severity: z.enum(["high", "medium", "low"]).describe("Severity level"),

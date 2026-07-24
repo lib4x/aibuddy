@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentPrompt, AITextCapabilityRef } from "@zapvol/common";
+import type { AgentPrompt } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";
@@ -174,9 +174,6 @@ export function AgentPromptPanel({
   handleRef,
   description,
   onDescriptionChange,
-  agentTools,
-  agentSkills,
-  agentMcpServers,
 }: {
   agentId: string;
   agentName: string;
@@ -184,12 +181,6 @@ export function AgentPromptPanel({
   handleRef: React.MutableRefObject<AgentPromptPanelHandle | null>;
   description: string;
   onDescriptionChange: (value: string) => void;
-  /** Resolved tool labels + descriptions for the agent — pre-resolved by the parent. */
-  agentTools?: AITextCapabilityRef[];
-  /** Resolved skill names + descriptions for the agent. */
-  agentSkills?: AITextCapabilityRef[];
-  /** Resolved MCP server names + descriptions for the agent. */
-  agentMcpServers?: AITextCapabilityRef[];
 }) {
   const { t } = useTranslation("admin");
   const { data: prompts = [], isLoading } = useAgentPromptList(agentId);
@@ -256,9 +247,9 @@ export function AgentPromptPanel({
     };
   }, [editorContent, editorContentZh, editorLang, handleRef]);
 
-  // Keep the side panels' agent context in sync with the latest tools / skills / mcp / locale.
-  // Without this, the context captured at open() time goes stale when the user changes
-  // capabilities AFTER opening the panel and BEFORE clicking generate / evaluate.
+  // Keep the side panels' agent context (name / description / locale) in sync while open.
+  // Without this, the context captured at open() time goes stale when the user edits those
+  // AFTER opening the panel and BEFORE clicking generate / evaluate.
   const promptAssistantId = `agent-prompt-${agentId}`;
   useEffect(() => {
     const ctx = {
@@ -266,9 +257,6 @@ export function AgentPromptPanel({
       entityName: agentName,
       entityDescription: description || undefined,
       agentLocale: editorLang,
-      agentTools: agentTools && agentTools.length > 0 ? agentTools : undefined,
-      agentSkills: agentSkills && agentSkills.length > 0 ? agentSkills : undefined,
-      agentMcpServers: agentMcpServers && agentMcpServers.length > 0 ? agentMcpServers : undefined,
     };
 
     const aiStore = useAIAssistantStore.getState();
@@ -280,17 +268,7 @@ export function AgentPromptPanel({
     if (evalStore.isOpen && evalStore.target?.id === promptAssistantId) {
       evalStore.updateAgentContext(ctx);
     }
-  }, [
-    promptAssistantId,
-    agentName,
-    description,
-    editorLang,
-    agentTools,
-    agentSkills,
-    agentMcpServers,
-    promptAssistant.isActive,
-    promptEvaluator.isActive,
-  ]);
+  }, [promptAssistantId, agentName, description, editorLang, promptAssistant.isActive, promptEvaluator.isActive]);
 
   function handleLangChange(lang: "en" | "zh") {
     setEditorLang(lang);
@@ -331,9 +309,6 @@ export function AgentPromptPanel({
       entityName: agentName,
       entityDescription: description || undefined,
       agentLocale: editorLang,
-      agentTools: agentTools && agentTools.length > 0 ? agentTools : undefined,
-      agentSkills: agentSkills && agentSkills.length > 0 ? agentSkills : undefined,
-      agentMcpServers: agentMcpServers && agentMcpServers.length > 0 ? agentMcpServers : undefined,
     };
   }
 

@@ -21,8 +21,8 @@ export { createCompactionEngine } from "./engine";
 export type { CompactionEngine, StepCompactor } from "./engine";
 
 // turn 末收尾 —— 从引擎脱出的独立副作用(caller 在消息落库后直接调,写跨 turn 锚)。
-export { finalizeTurnCompaction } from "./finalize";
-export type { FinalizeTurnCompactionParams, TurnEndContext } from "./finalize";
+export { saveTurnAnchor } from "./finalize";
+export type { SaveTurnAnchorParams, TurnEndContext } from "./finalize";
 
 // Tool 压缩 store 工厂 + onToolExecutionEnd 钩子(agent-loop 直接构造)
 export { createToolCompactor, createOnToolExecutionEnd } from "./tool/tool-compactor";

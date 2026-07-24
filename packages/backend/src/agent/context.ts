@@ -48,18 +48,18 @@ export function wrapTaskReminder(body: string): string {
  * Per-call team identity carried on RuntimeContext.
  *
  * Existence of `ctx.team` ⇔ team feature is enabled for this agent run.
- * Lead context: `{}` (no memberId/teamId yet; leadAgentId may be set)
+ * Coordinator context: `{}` (no memberId/teamId yet; coordinatorAgentId may be set)
  * Member context: `{ memberId, teamId, memberName }`
- * After Lead invokes team_create: `spawnToolCallId` is set so team-execution can
+ * After Coordinator invokes team_create: `spawnToolCallId` is set so team-execution can
  * route per-member status events back to the same client card.
  *
  * Service instances (coordinator, execution) are NOT here — they're process-wide
  * singletons resolved via `teamServicesRegistry.get()` from the team-registry. Mixing
  * per-call identity with singleton service references was the old design's mistake.
  *
- * Note on workspace: all members of a team share the Lead's sandbox and
+ * Note on workspace: all members of a team share the Coordinator's sandbox and
  * workspace path 1:1 — no per-member subdirectory wrapping. Coordination
- * happens by filename (the Lead's task brief should specify the output
+ * happens by filename (the Coordinator's task brief should specify the output
  * filename for each member). Cross-member reads work directly: any
  * artifact path emitted by `complete` is a workspace-absolute path the
  * receiving member can read_file verbatim, with no translation hop.
@@ -71,9 +71,9 @@ export function wrapTaskReminder(body: string): string {
  * filename discipline is simpler for the LLM to reason about.
  */
 export interface TeamContext {
-  /** Member ID — set for member agents, absent for Lead */
+  /** Member ID — set for member agents, absent for Coordinator */
   memberId?: string;
-  /** Team ID — set for member agents, absent for Lead */
+  /** Team ID — set for member agents, absent for Coordinator */
   teamId?: string;
   /**
    * Member name — set for member agents. Used by prompt injection and as the
@@ -82,13 +82,13 @@ export interface TeamContext {
    */
   memberName?: string;
   /**
-   * Lead agent ID — set for Lead context only. Carried into team_create so
-   * the team row records which conversation agent is the Lead, enabling the
+   * Coordinator agent ID — set for Coordinator context only. Carried into team_create so
+   * the team row records which conversation agent is the Coordinator, enabling the
    * team-wake-bridge to address the right agent when waking. Absent for
    * Member context.
    */
-  leadAgentId?: string;
-  /** team_create toolCallId — set when Lead invokes team_create, used by execution to route events */
+  coordinatorAgentId?: string;
+  /** team_create toolCallId — set when Coordinator invokes team_create, used by execution to route events */
   spawnToolCallId?: string;
   /**
    * Per-run counter of `team_status` invocations.
@@ -97,11 +97,24 @@ export interface TeamContext {
    * `runAgentLoop` / `streamText` call. Without a runtime cap the model can
    * sit in a `status → step → status → step` loop until `stopWhen` fires —
    * observed in the wild as 30+ identical `team_status` cards in a single
-   * Lead wake turn. The team_status execute increments this and throws on
+   * Coordinator wake turn. The team_status execute increments this and throws on
    * the second+ call so the LLM is forced to either take an action or end
    * the turn. Reset is implicit: a new run creates a new TeamContext.
    */
   statusCallsThisRun?: number;
+  /**
+   * Side effects accumulated during a Coordinator turn to run at TURN COMMIT
+   * rather than mid-turn, so nothing the Coordinator dispatches starts before it
+   * has finished its turn:
+   *   - team_create / team_replan: member-stream launch thunks (members must not
+   *     start streaming while the Coordinator is still talking);
+   *   - team_send_message: the `message_sent` emit that wakes the addressed
+   *     member (the @-mentioned member starts only after the Coordinator commits).
+   * DB rows (team / task / inbox) are still written immediately during the turn
+   * (state + validation stay live); only the launch / wake is deferred. The turn
+   * owner (chat-orchestrator) flushes these on any non-aborted turn exit.
+   */
+  deferredActions?: Array<() => void>;
 }
 
 // ============================================================================
@@ -181,9 +194,9 @@ export const runtimeContextSchema = z
     // ⑥ Feature surfaces / flags —— 按 tier 或 feature flag 启用。
     // ════════════════════════════════════════════════════════════════════════
     // Agent Team feature surface — present iff team tier is enabled.
-    // Lead context: { coordinator, execution }
+    // Coordinator context: { coordinator, execution }
     // Member context: { coordinator, memberId, teamId }
-    // After Lead invokes spawn_team, `spawnToolCallId` is set so team-execution can
+    // After Coordinator invokes spawn_team, `spawnToolCallId` is set so team-execution can
     // route per-member status events back to the spawn_team card on the client.
     team: z
       .custom<TeamContext>()

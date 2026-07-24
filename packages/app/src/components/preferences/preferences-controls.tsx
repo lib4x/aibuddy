@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 // ---------------------------------------------------------------------------
 // PreferencesControls — the shared form. The Preferences type, defaults, and the
-// charter compiler now live in @zapvol/common (backend compiles the charter too).
+// instructions compiler now live in @zapvol/common (backend compiles them too).
 // Used in: Settings → Preferences (global default) and the chat detail panel
 // (per-conversation override).
 // ---------------------------------------------------------------------------

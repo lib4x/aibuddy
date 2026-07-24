@@ -34,6 +34,7 @@ import {
   addSetupReminders,
   AppError,
   buildCompactionDeps,
+  buildAgentInstructions,
   createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
@@ -54,7 +55,7 @@ import {
   describeContextLength,
   describeError,
   extractMemories,
-  finalizeTurnCompaction,
+  saveTurnAnchor,
   formatErrorLine,
   getSandboxWorkspace,
   injectUserSkills,
@@ -104,9 +105,9 @@ import { createPreferenceRepository } from "@/repositories/preference-repository
 import { createResourceRepository } from "@/repositories/resource-repository";
 import { createScheduleRepository } from "@/repositories/schedule-repository";
 import { createTaskBudgetRepository } from "@/repositories/task-budget-repository";
-import { createTaskCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
+import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
-import { createTaskToolCompactionRepository } from "@/repositories/task-tool-compaction-repository";
+import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
 import { indexSearchResources } from "@/services/resource-extractor";
 
 const log = createLogger("task-execution");
@@ -370,7 +371,7 @@ async function finalizeExecution(
   // Turn-end compaction (background): writes the cross-turn real-usage anchor for the
   // next turn's preflight. It NEVER writes task_message — no persist. Failure is logged, never fatal.
   if (compactionDeps) {
-    await finalizeTurnCompaction({
+    await saveTurnAnchor({
       ctx: {
         assistantId: aiMessage.id,
         finalUsage: stepUsages.at(-1)?.usage, // 跨 turn 真实锚(消息已落库)
@@ -622,9 +623,9 @@ export async function startTaskUiStream(
           type: "general",
         });
         // Compaction repos — built here (per-env PG impls). 经 runAgentLoop 的 params 注入(不挂 context)。
-        const toolCompactionRepo = createTaskToolCompactionRepository(deps.db);
+        const toolCompactionRepo = createCompactionToolRepository(deps.db, "task");
         // Durable snapshot store — cross-turn checkpoint restore.
-        const snapshotRepo = createTaskCompactionSnapshotRepository(deps.db);
+        const snapshotRepo = createCompactionSnapshotRepository(deps.db, "task");
         // Compaction-budget snapshot writer (server-only admin telemetry); agent-loop saveIfChanged at turn start.
         const taskBudgetRepo = createTaskBudgetRepository(deps.db);
         const compactionRepos = { toolCompactionRepo, snapshotRepo, taskBudgetRepo };
@@ -657,10 +658,10 @@ export async function startTaskUiStream(
 
         // Run one agent round. Cross-tool routing / quality rules live in
         // each tool's own INSTRUCTIONS block (see task.tool.ts,
-        // write-todos.tool.ts). The only extraInstructions is the operator's
-        // global default preference charter ("" if unset); tasks have no
+        // write-todos.tool.ts). The only extra instructions are the operator's
+        // global default preference instructions ("" if unset); tasks have no
         // per-conversation override surface yet.
-        const prefsCharter = await deps.preferenceService.buildCharter({ userId });
+        const preferenceInstructions = await deps.preferenceService.buildInstructions({ userId });
         let runResult: Awaited<ReturnType<typeof runAgentLoop>>;
         try {
           runResult = await runAgentLoop({
@@ -670,7 +671,7 @@ export async function startTaskUiStream(
               messages: injectedMessages,
               mcpTools,
               memory: memoryIndex || undefined,
-              extraInstructions: prefsCharter || undefined,
+              instructions: buildAgentInstructions({ agentInstructions: preferenceInstructions || undefined }),
             },
             // 本轮 assistant 消息 id(上面 createUIMessageStream 的 generateId 已锁定同一个)——
             // v3 压缩盖进快照的 StepAddress,让 admin「运行时上下文」按 step 精确对齐。

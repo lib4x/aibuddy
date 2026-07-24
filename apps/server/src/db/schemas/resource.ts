@@ -28,8 +28,8 @@ export const resourcePerson = pgTable(
     workHistory: jsonb("work_history").$type<PersonWorkHistoryEntry[]>(),
     source: varchar("source", { length: 64 }).notNull(),
     sourceQuery: varchar("source_query", { length: 1024 }).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     uniqueIndex("resource_person_user_url_idx").on(t.userId, t.url),
@@ -65,8 +65,8 @@ export const resourceCompany = pgTable(
     webTrafficMonthly: integer("web_traffic_monthly"),
     source: varchar("source", { length: 64 }).notNull(),
     sourceQuery: varchar("source_query", { length: 1024 }).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     uniqueIndex("resource_company_user_url_idx").on(t.userId, t.url),

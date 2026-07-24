@@ -40,8 +40,8 @@ export const model = pgTable(
     reasoningEffort: varchar("reasoning_effort", { length: 20 }).default("none").notNull(),
     enabled: boolean("enabled").default(true).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("model_slug_idx").on(t.slug),
@@ -72,8 +72,8 @@ export const tierConfig = pgTable(
     overageLimit: integer("overage_limit").default(0).notNull(),
     isDefault: boolean("is_default").default(false).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("tier_config_is_default_idx").on(t.isDefault)],
 );
@@ -93,8 +93,8 @@ export const userApiKey = pgTable(
     apiKey: text("api_key").notNull(),
     baseUrl: varchar("base_url", { length: 500 }),
     enabled: boolean("enabled").default(true).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("api_key_user_id_idx").on(t.userId),
@@ -123,8 +123,8 @@ export const userModel = pgTable(
     outputPrice: real("output_price").default(0).notNull(),
     // 思考档位 (ReasoningEffort)。BYOK 用户在自己的模型行上配置。"none" = 不思考。
     reasoningEffort: varchar("reasoning_effort", { length: 20 }).default("none").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("user_model_user_id_idx").on(t.userId),

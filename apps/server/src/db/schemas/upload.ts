@@ -24,7 +24,7 @@ export const upload = pgTable(
     bucket: varchar("bucket", { length: 128 }),
     taskId: uuid("task_id").references(() => task.id, { onDelete: "set null" }),
     messageId: uuid("message_id").references(() => taskMessage.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("upload_user_id_idx").on(t.userId),

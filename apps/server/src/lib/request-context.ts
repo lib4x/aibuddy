@@ -1,41 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-import { randomUUID } from "node:crypto";
-
-export interface RequestContextData {
-  traceId: string;
-  userId?: string;
-  /**
-   * Coarse subsystem tag for the execution. Set by background entry points
-   * (schedule / nudge fires, worker jobs, browser-task trigger) that run
-   * outside an HTTP request, so their logs are attributable without threading
-   * a scoped logger through every service. Propagated into every log line by
-   * `mergeContext` in `lib/logger.ts`.
-   */
-  scope?: string;
-  [key: string]: unknown;
-}
-
-const als = new AsyncLocalStorage<RequestContextData>();
-
-export const RequestContext = {
-  /** Run callback within a request context */
-  run<T>(data: RequestContextData, fn: () => T): T {
-    return als.run(data, fn);
-  },
-
-  /** Get current context (undefined if outside request scope) */
-  get(): RequestContextData | undefined {
-    return als.getStore();
-  },
-
-  /** Merge fields into current context */
-  set(data: Partial<RequestContextData>): void {
-    const store = als.getStore();
-    if (store) Object.assign(store, data);
-  },
-
-  /** Generate a new traceId */
-  newTraceId(): string {
-    return randomUUID();
-  },
-};
+// RequestContext (ALS) now lives in @zapvol/http so the package's h()/middleware
+// and the server share ONE AsyncLocalStorage instance. Re-exported here so
+// existing `@/lib/request-context` imports (logger, middleware) are unchanged.
+export { RequestContext, type RequestContextData } from "@zapvol/http";

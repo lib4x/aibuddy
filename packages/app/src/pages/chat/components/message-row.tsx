@@ -1,15 +1,22 @@
 import { memo, useCallback, useMemo } from "react";
-import { isTextUIPart, type ChatAddToolOutputFunction } from "ai";
+import { isTextUIPart, isToolUIPart, type ChatAddToolOutputFunction } from "ai";
+import { CornerDownRight, Eye } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
-import type { AppMessage, AppMessagePart, AppUIMessage, ChatMessageItem } from "@zapvol/common";
+import { extractToolName, findSystemAgent } from "@zapvol/common";
+import type { AppMessage, AppMessagePart, AppToolPart, AppUIMessage, ChatMessageItem } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { MessageBody } from "@/components/message/message-body";
+import { MessagePart } from "@/components/message/message-part";
 import { MessageStatusBlock } from "@/components/message/message-status-block";
 import { RelativeTime } from "@/components/relative-time";
+import { useAgentList } from "@/hooks/queries/use-agent";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 import { useSession } from "@/hooks/use-auth";
+import { useAllTeams, useTeamActions } from "@/stores/team-store";
+import { useToolActions } from "@/stores/tool-store";
 
 import { useChatContext } from "../chat-context";
 import { hasMention, MentionText } from "./mention-text";
@@ -23,6 +30,26 @@ export interface MessageRowProps {
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
+
+// A member's "process" = its tool calls other than `complete` (the deliverable).
+// Used only for the "view process" step count + the live latest-step peek.
+function isProcessTool(p: AppMessagePart): boolean {
+  return isToolUIPart(p) && extractToolName((p as AppToolPart).type) !== "complete";
+}
+
+// A team member's timeline body is JUST its delivery: the `complete` part. A worker
+// delivers via complete({ summary, paths }) — everything else it emits (tool calls,
+// model reasoning, narration text) is "process", collapsed into the "view process"
+// affordance + the panel's full stream, never rendered raw in the channel. Positive
+// filter on purpose: the old negative filter (exclude process tools) leaked every
+// non-tool part — reasoning AND narration text — into the body. (Non-member agents
+// render everything; this gate is member-only.)
+function isMemberDelivery(p: AppMessagePart): boolean {
+  return isToolUIPart(p) && extractToolName((p as AppToolPart).type) === "complete";
+}
+
+// Stable empty-parts ref so useMemo deps don't churn when a member has no trace yet.
+const EMPTY_PARTS: AppMessagePart[] = [];
 
 /**
  * ChatGPT-style hybrid row:
@@ -43,8 +70,52 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   const isAgent = message.senderType === "agent";
   const isSelf = !isAgent;
   const isStreaming = message.status === "streaming";
+  const { t } = useTranslation("chat");
   const { agentMembers, addToolOutput: chatAddToolOutput } = useChatContext();
   const { data: user } = useSession();
+  // Team members stream into the timeline under their own id (not a channel
+  // agent — the id is a team_member id). Resolve their display identity + host
+  // team from the live team-store; avatar is keyed by the member's agentType
+  // (= agent slug) via the app-wide agent list so each reads as a distinct persona.
+  // ALL teams (not just active): a finished team's members still authored their
+  // past messages — gating identity resolution on `active` made completed workers
+  // render as the generic "Agent".
+  const teams = useAllTeams();
+  const { data: allAgents } = useAgentList();
+  const { selectMember } = useTeamActions();
+  const { setActiveToolCallId } = useToolActions();
+  const teamCtx = useMemo(() => {
+    if (!isAgent || !message.senderId) return null;
+    for (const team of teams) {
+      const m = team.members.find((mm) => mm.id === message.senderId);
+      // memberParts = this member's full execution trace, live from the team store
+      // (team:member-part while running, snapshot on cold-open). The timeline
+      // "process" (step count + latest step) reads from HERE, not the chat message
+      // — the chat message carries only the delivery (see bodyParts). Separating
+      // execution (team store / team_member_message) from delivery (chat_message).
+      if (m)
+        return {
+          member: m,
+          teamId: team.teamId,
+          spawnToolCallId: team.spawnToolCallId,
+          memberParts: (team.memberParts[m.id] ?? []) as AppMessagePart[],
+        };
+    }
+    return null;
+  }, [teams, isAgent, message.senderId]);
+  const teamMember = teamCtx?.member ?? null;
+  const memberTrace = teamCtx?.memberParts ?? EMPTY_PARTS;
+  const teamMemberAvatar = useMemo(
+    () => (teamMember ? (allAgents?.find((a) => a.slug === teamMember.agentType)?.avatar ?? null) : null),
+    [allAgents, teamMember],
+  );
+  // Open this member's full stream in the workspace panel (execution detail
+  // lives there, not in the timeline).
+  const openMemberStream = useCallback(() => {
+    if (!teamCtx) return;
+    selectMember(teamCtx.teamId, teamCtx.member.id);
+    if (teamCtx.spawnToolCallId) setActiveToolCallId(teamCtx.spawnToolCallId);
+  }, [teamCtx, selectMember, setActiveToolCallId]);
 
   // Adapter: tool components call AI SDK's `({ tool, toolCallId, output })`
   // signature, but our chat hook signature is `(messageId, toolCallId, output)`
@@ -56,12 +127,16 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     [chatAddToolOutput, message.id],
   );
 
-  // Resolve sender identity
+  // Resolve sender identity. The built-in lead (Miraptor) / nudge are code-defined
+  // system agents, not DB members — resolve them by id so their name + logo render
+  // even though they never appear in `agentMembers`.
+  const systemSender = isAgent ? findSystemAgent(message.senderId) : undefined;
+  const senderMember = isAgent ? agentMembers.find((a) => a.id === message.senderId) : undefined;
   const senderName = isAgent
-    ? (agentMembers.find((a) => a.id === message.senderId)?.name ?? "Agent")
+    ? (senderMember?.name ?? systemSender?.name ?? teamMember?.name ?? "Agent")
     : (user?.name ?? "You");
   const senderAvatar = isAgent
-    ? (agentMembers.find((a) => a.id === message.senderId)?.avatar ?? null)
+    ? (senderMember?.avatar ?? systemSender?.avatar ?? teamMemberAvatar)
     : (user?.avatar ?? null);
 
   // Agent message hooks (write_todos merge + stage chain bridge).
@@ -80,9 +155,50 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // (matches AgentMessage in task pipeline — see components/message/agent-message.tsx).
   const mergedParts = useAgentMessage(zapvolMessage, isStreaming);
   const parts = isAgent ? mergedParts : ((message.parts ?? []) as AppMessagePart[]);
+  // Team members: the timeline shows the DELIVERY, not the working. Body = the
+  // `complete` deliverable only; tool calls, reasoning, and narration text all fold
+  // into "process" (collapsed affordance + panel). Non-members render everything.
+  const bodyParts = useMemo(
+    () => (teamMember ? parts.filter(isMemberDelivery) : parts),
+    [teamMember, parts],
+  );
+  // Step count comes from the member's full execution trace in the team store, NOT
+  // the chat message (which carries only the delivery). Same for latestProcessPart.
+  const processStepCount = useMemo(
+    () => (teamMember ? memberTrace.filter(isProcessTool).length : 0),
+    [teamMember, memberTrace],
+  );
+  // A team member's deliverable IS its `complete` call, and the member stream does
+  // NOT stop on complete (it keeps stepping / idle-exits later — only the step
+  // budget or the LLM ending its turn stops it). So message.status can stay
+  // "streaming" long after the work is delivered. Treat the member as done for
+  // DISPLAY the moment `complete` is present — otherwise the row shows the finished
+  // deliverable AND a "working" spinner + live step at the same time ("stuck
+  // loading though it's done"). Non-member agents are unaffected (no complete →
+  // showStreaming === isStreaming).
+  const memberDelivered = useMemo(() => Boolean(teamMember) && parts.some(isMemberDelivery), [teamMember, parts]);
+  const showStreaming = isStreaming && !memberDelivered;
+  // While a member is actively streaming (not yet delivered), surface its LATEST
+  // process step live so the timeline conveys real progress. Only the tail step —
+  // earlier steps recede into the panel's full trace.
+  const latestProcessPart = useMemo(() => {
+    if (!teamMember || !showStreaming) return null;
+    for (let i = memberTrace.length - 1; i >= 0; i--) if (isProcessTool(memberTrace[i])) return memberTrace[i];
+    return null;
+  }, [teamMember, showStreaming, memberTrace]);
+  // Team member with upstream deps → a one-line "picks up from X" handoff beat above
+  // its message. The DAG baton-pass (upstream delivers → this member auto-unlocks) is
+  // otherwise invisible in the stream — an implicit gap between two agents' messages.
+  // Surfacing it makes the collaboration read as choreography, not parallel monologues.
+  // dependsOn IS a list of member names, so it renders directly.
+  const handoffNames = useMemo(() => {
+    const deps = teamMember?.dependsOn ?? [];
+    if (deps.length === 0) return null;
+    return deps.length <= 2 ? deps.join(", ") : `${deps.slice(0, 2).join(", ")} +${deps.length - 2}`;
+  }, [teamMember]);
   // User-side never enters a write_todos chain — gate the computation so user
   // text never gets ChainBridge-wrapped.
-  const chainStart = useMemo(() => (isAgent ? findStageChainStart(parts) : -1), [parts, isAgent]);
+  const chainStart = useMemo(() => (isAgent ? findStageChainStart(bodyParts) : -1), [bodyParts, isAgent]);
   // Chain conclusion: when the LAST write_todos has all todos done, close
   // out the chain so post-completion narrative renders standalone instead
   // of nested under the visual chain (avoids the bug where complete + closing
@@ -91,7 +207,10 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // 顶层，收口让它以干净顶层答案渲染。terminal 判定须与 useAgentMessage 内保持一致。
   const terminal =
     (message.metadata as { finishReason?: string } | undefined)?.finishReason !== undefined || !isStreaming;
-  const chainEnd = useMemo(() => (isAgent ? findStageChainEnd(parts, terminal) : -1), [parts, isAgent, terminal]);
+  const chainEnd = useMemo(
+    () => (isAgent ? findStageChainEnd(bodyParts, terminal) : -1),
+    [bodyParts, isAgent, terminal],
+  );
 
   const isError = message.status === "error";
   const isCancelled = message.status === "cancelled";
@@ -103,22 +222,58 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     [],
   );
 
+  // Process region (team members only). Streaming: a one-line entry into the
+  // full stream PLUS a live view of the member's latest step, so the timeline
+  // conveys real progress. Done: collapses to just the entry — the full trace
+  // lives in the workspace panel.
+  const processRegion =
+    teamMember && processStepCount > 0 ? (
+      <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={openMemberStream}
+          className="text-muted-foreground hover:text-foreground hover:bg-accent -ml-1.5 flex w-fit cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs transition-colors"
+        >
+          <Eye className="size-3.5 shrink-0" />
+          {showStreaming
+            ? t("channel.member.working", { count: processStepCount })
+            : t("channel.member.viewProcess", { count: processStepCount })}
+        </button>
+        {latestProcessPart && (
+          // Live current step — muted + indented behind a hairline rail so it
+          // reads as an ephemeral trace above the deliverable, not final content.
+          <div className="border-border/50 text-muted-foreground ml-1 border-l pl-2.5">
+            <MessagePart part={latestProcessPart} isStreaming addToolOutput={addToolOutput} />
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  const hasBody = bodyParts.length > 0;
   const renderedBody =
-    parts.length > 0 ? (
+    hasBody || processRegion ? (
       <div className="flex flex-col gap-1.5 text-sm">
-        <MessageBody
-          parts={parts}
-          chainStart={chainStart}
-          chainEnd={chainEnd}
-          role={isAgent ? "assistant" : "user"}
-          isStreaming={isStreaming}
-          addToolOutput={addToolOutput}
-          renderPart={renderPart}
-        />
+        {/* Team member: process on top → a hairline → the deliverable / narration
+            below. Process 在前、交付在后, so the run reads as "here's the trace,
+            here's what I delivered" (matches the approved design baseline).
+            processRegion is null for non-members, so this only shapes member turns. */}
+        {processRegion}
+        {processRegion && hasBody && <div className="border-border/40 border-t" />}
+        {hasBody && (
+          <MessageBody
+            parts={bodyParts}
+            chainStart={chainStart}
+            chainEnd={chainEnd}
+            role={isAgent ? "assistant" : "user"}
+            isStreaming={isStreaming}
+            addToolOutput={addToolOutput}
+            renderPart={renderPart}
+          />
+        )}
         {isError && <MessageStatusBlock variant="error" />}
         {isCancelled && <MessageStatusBlock variant="cancelled" />}
       </div>
-    ) : isStreaming ? (
+    ) : showStreaming ? (
       <div className="flex items-center gap-1.5 py-1">
         <span className="bg-muted-foreground/40 size-1.5 animate-bounce rounded-full [animation-delay:0ms]" />
         <span className="bg-muted-foreground/40 size-1.5 animate-bounce rounded-full [animation-delay:150ms]" />
@@ -156,6 +311,13 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     );
   }
 
+  // An agent turn with nothing to render — no deliverable, no live process, not
+  // streaming/error/cancelled — is an empty shell (e.g. a team member woken by a
+  // downstream event that idle-exited without producing output). Skip it entirely
+  // rather than stamping an empty avatar + name row into the channel; a stack of
+  // those is exactly the "feels long / noisy" problem for a many-member team.
+  if (isAgent && renderedBody === null) return null;
+
   // ─── Agent (other) — left avatar, right phantom slot mirrors user avatar
   //     column so agent content's right boundary lines up with where user
   //     avatars sit. Without the phantom, agent text extends ~48px past that
@@ -177,6 +339,20 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
           <div className="mb-0.5 flex items-baseline gap-2">
             <span className="text-foreground text-sm font-semibold">{senderName}</span>
             <RelativeTime iso={message.createdAt} className="text-muted-foreground text-xs" />
+          </div>
+        )}
+        {handoffNames && (
+          // DAG auto-handoff beat — the design's gray dashed "交接" channel: an
+          // upstream delivered and this member picked it up, no coordinator turn in
+          // between. Monochrome by grammar (horizontal-peer teal is a separate lane,
+          // reserved for worker↔worker direct once the run's channel is known). The
+          // trailing dashed rule reads the baton flowing on.
+          <div className="text-muted-foreground/50 mb-1.5 flex items-center gap-2 text-xs">
+            <CornerDownRight className="size-3 shrink-0" />
+            <span className="min-w-0 shrink-0 truncate">
+              {t("channel.member.handoffFrom", { names: handoffNames })}
+            </span>
+            <span aria-hidden className="border-border/60 h-0 min-w-6 flex-1 border-t border-dashed" />
           </div>
         )}
         {renderedBody}

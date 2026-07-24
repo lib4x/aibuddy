@@ -59,7 +59,22 @@ export function createAgentPromptRepository(db: Database): AgentPromptRepository
     },
 
     async activateOnAgent(agentId, promptId) {
-      await db.update(agent).set({ activePromptId: promptId, updatedAt: new Date() }).where(eq(agent.id, agentId));
+      // Sync the activated prompt's content into `agent.instructions` — the
+      // column every execution path reads (buildSubagentDefs, chat/router,
+      // getAgentMembers). Without this the versioned prompt never reaches the
+      // running agent, so edited role prompts have no effect.
+      // Scope the lookup to this agent (defence-in-depth over the service's own
+      // ownership check) and skip the write if the prompt is gone (a delete
+      // racing activation) — blanking `instructions` to null would strip the
+      // agent's prompt instead of leaving it intact.
+      const prompt = await db.query.agentPrompt.findFirst({
+        where: and(eq(agentPrompt.id, promptId), eq(agentPrompt.agentId, agentId)),
+      });
+      if (!prompt) return;
+      await db
+        .update(agent)
+        .set({ activePromptId: promptId, instructions: prompt.content, updatedAt: new Date() })
+        .where(eq(agent.id, agentId));
     },
 
     async getActivePromptId(agentId) {

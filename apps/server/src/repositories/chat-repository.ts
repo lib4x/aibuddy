@@ -1,10 +1,20 @@
 import { and, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import type { ChatMemberRole } from "@zapvol/common";
 import type { ChannelMember, ChatRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { agent, chatConversation, chatMember, chatMessage } from "@/db/schemas";
+import {
+  agent,
+  chatConversation,
+  chatMember,
+  chatMessage,
+  taskCompactionSnapshot,
+  team,
+  teamMember,
+  taskToolCompaction,
+} from "@/db/schemas";
 import {
   toChatMessage,
   toConversation,
@@ -95,9 +105,41 @@ export function createChatRepository(db: Database): ChatRepository {
         }
       }
 
+      const type = data.type ?? "direct";
+
+      // One-to-one: a user has at most ONE direct conversation per agent. Reuse the existing
+      // one instead of inserting a duplicate — match a direct conv where BOTH this user and
+      // this agent are members.
+      if (type === "direct" && resolvedAgentId) {
+        const cmUser = alias(chatMember, "cm_user");
+        const cmAgent = alias(chatMember, "cm_agent");
+        const [existing] = await db
+          .select({ id: chatConversation.id })
+          .from(chatConversation)
+          .innerJoin(
+            cmUser,
+            and(
+              eq(cmUser.conversationId, chatConversation.id),
+              eq(cmUser.memberType, "user"),
+              eq(cmUser.userId, userId),
+            ),
+          )
+          .innerJoin(
+            cmAgent,
+            and(
+              eq(cmAgent.conversationId, chatConversation.id),
+              eq(cmAgent.memberType, "agent"),
+              eq(cmAgent.agentId, resolvedAgentId),
+            ),
+          )
+          .where(eq(chatConversation.type, "direct"))
+          .limit(1);
+        if (existing) return existing.id;
+      }
+
       const [conv] = await db
         .insert(chatConversation)
-        .values({ type: data.type ?? "direct", name: data.name ?? agentName, createdBy: userId })
+        .values({ type, name: data.name ?? agentName, createdBy: userId })
         .returning();
 
       await db.insert(chatMember).values({ conversationId: conv.id, memberType: "user", userId, role: "owner" });
@@ -112,7 +154,37 @@ export function createChatRepository(db: Database): ChatRepository {
     },
 
     async remove(_userId, conversationId) {
+      // Chat compaction rows are polymorphic (no FK to chat_conversation) — delete
+      // this conversation's scope explicitly. chat_message / chat_member still
+      // cascade via their FKs.
+      await db
+        .delete(taskToolCompaction)
+        .where(and(eq(taskToolCompaction.sourceType, "chat"), eq(taskToolCompaction.sourceId, conversationId)));
+      await db
+        .delete(taskCompactionSnapshot)
+        .where(and(eq(taskCompactionSnapshot.sourceType, "chat"), eq(taskCompactionSnapshot.sourceId, conversationId)));
       await db.delete(chatConversation).where(eq(chatConversation.id, conversationId));
+    },
+
+    async clearMessages(conversationId) {
+      // Same scope as `remove`'s cleanup, but KEEP the conversation + members.
+      // Chat compaction rows are polymorphic (no FK) — delete this conversation's
+      // scope explicitly so the next turn starts from a fresh rolling summary
+      // instead of one that references now-deleted history.
+      await db
+        .delete(taskToolCompaction)
+        .where(and(eq(taskToolCompaction.sourceType, "chat"), eq(taskToolCompaction.sourceId, conversationId)));
+      await db
+        .delete(taskCompactionSnapshot)
+        .where(and(eq(taskCompactionSnapshot.sourceType, "chat"), eq(taskCompactionSnapshot.sourceId, conversationId)));
+      // Teams spawned in this conversation (team.task_id === convId, polymorphic /
+      // no FK). Delete the team rows — team_member / team_task / team_message /
+      // team_member_message all cascade via their teamId FK. Covers BOTH the
+      // active team (its live streams were already stopped by the caller's
+      // dissolveActiveTeam) and any historical/dissolved teams, so nothing is
+      // left orphaned pointing at the wiped conversation.
+      await db.delete(team).where(eq(team.taskId, conversationId));
+      await db.delete(chatMessage).where(eq(chatMessage.conversationId, conversationId));
     },
 
     async findConversationById(conversationId) {
@@ -194,7 +266,9 @@ export function createChatRepository(db: Database): ChatRepository {
         .insert(chatMessage)
         .values({ conversationId, senderType: "agent", senderId: agentId, parts: [], status: "streaming" })
         .returning();
-      return msg.id;
+      // Return the DB-assigned createdAt so the message:new broadcast sorts on the
+      // same clock a reload uses (see interface comment).
+      return { id: msg.id, createdAt: msg.createdAt.toISOString() };
     },
 
     async finalizeAgentMessage(messageId, conversationId, agentId, parts, status) {
@@ -220,15 +294,29 @@ export function createChatRepository(db: Database): ChatRepository {
     },
 
     async getAgentHistory(conversationId) {
-      const rows = await db.query.chatMessage.findMany({
-        where: and(eq(chatMessage.conversationId, conversationId), eq(chatMessage.isDeleted, false)),
-        orderBy: (m, { asc }) => asc(m.createdAt),
-      });
+      // LEFT JOIN team_member on sender_id: a member's delivery is projected into
+      // the channel with sender_id = team_member.id (distinct id-space from agent.id),
+      // so a matched name marks it as a member delivery and attributes the author.
+      // A member row may belong to a since-dissolved team — the join still resolves
+      // it (dissolve keeps the rows), so attribution survives across efforts.
+      const rows = await db
+        .select({
+          id: chatMessage.id,
+          senderType: chatMessage.senderType,
+          parts: chatMessage.parts,
+          createdAt: chatMessage.createdAt,
+          authorName: teamMember.name,
+        })
+        .from(chatMessage)
+        .leftJoin(teamMember, eq(chatMessage.senderId, teamMember.id))
+        .where(and(eq(chatMessage.conversationId, conversationId), eq(chatMessage.isDeleted, false)))
+        .orderBy(chatMessage.createdAt);
 
       return rows.map((row) => ({
         id: row.id,
         role: row.senderType === "agent" ? ("assistant" as const) : ("user" as const),
         parts: row.parts as unknown[],
+        authorName: row.authorName ?? null,
       }));
     },
 

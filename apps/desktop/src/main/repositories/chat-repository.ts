@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
 import { AppError, type ChatRepository } from "@zapvol/backend";
@@ -19,6 +19,8 @@ function toConversation(row: typeof chatConversation.$inferSelect): ChatConversa
     description: null,
     topic: null,
     visibility: null,
+    defaultAgentId: null,
+    nudgeAgentId: null,
     lastMessageContent: row.lastMessageContent,
     lastMessageAt: row.lastMessageAt ? new Date(row.lastMessageAt).toISOString() : null,
     lastMessageSenderType: row.lastMessageSenderType as ChatConversation["lastMessageSenderType"],
@@ -58,13 +60,26 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
     },
 
     async create(_userId, data) {
+      const type = data.type ?? "direct";
+
+      // One-to-one: reuse the existing direct conversation with this agent (agentId is stored
+      // on the conversation row here) instead of creating a duplicate.
+      if (type === "direct" && data.agentId) {
+        const existing = db
+          .select({ id: chatConversation.id })
+          .from(chatConversation)
+          .where(and(eq(chatConversation.type, "direct"), eq(chatConversation.agentId, data.agentId)))
+          .get();
+        if (existing) return existing.id;
+      }
+
       const now = Date.now();
       const id = crypto.randomUUID();
 
       db.insert(chatConversation)
         .values({
           id,
-          type: data.type ?? "direct",
+          type,
           name: data.name ?? null,
           avatar: null,
           agentId: data.agentId ?? null,
@@ -85,6 +100,11 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
     async remove(_userId, conversationId) {
       db.delete(chatMessage).where(eq(chatMessage.conversationId, conversationId)).run();
       db.delete(chatConversation).where(eq(chatConversation.id, conversationId)).run();
+    },
+
+    async clearMessages(conversationId) {
+      // Keep the conversation + members; drop only the transcript.
+      db.delete(chatMessage).where(eq(chatMessage.conversationId, conversationId)).run();
     },
 
     async getMessages(conversationId, options) {
@@ -162,7 +182,9 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
         })
         .run();
 
-      return id;
+      // Mirror the PG repo: return id + createdAt (ISO) so message:new broadcasts
+      // sort on one clock. Desktop stores epoch ms; convert to ISO for the wire.
+      return { id, createdAt: new Date(now).toISOString() };
     },
 
     async finalizeAgentMessage(messageId, conversationId, agentId, parts, status) {
@@ -203,6 +225,8 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
         id: row.id,
         role: row.senderType === "agent" ? ("assistant" as const) : ("user" as const),
         parts: row.parts ? JSON.parse(row.parts) : [],
+        // Desktop has no team feature (server-gated), so no member deliveries — always the agent's own.
+        authorName: null,
       }));
     },
 

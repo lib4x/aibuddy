@@ -109,8 +109,10 @@ export const DEFAULT_APPROVAL_MODE: TaskApprovalMode = "ask";
  */
 export type PlanningMode = "classic" | "metronome";
 
-/** 默认规划模式 —— 新任务与 legacy(null)都落到这里。 */
-export const DEFAULT_PLANNING_MODE: PlanningMode = "classic";
+/** 默认规划模式 —— 新任务与 legacy(null)都落到这里。metronome(`plan` + `advance`)
+ *  为默认:服务端持有 pointer、一次一拍 + evidence 收口,非法状态不可表达,比 write_todos
+ *  的整表合并更适合长程 agent。未显式指定 planningMode 的主 agent / 任务 / 团队成员都走它。 */
+export const DEFAULT_PLANNING_MODE: PlanningMode = "metronome";
 
 /**
  * 任务终态(terminal verdict)—— 一轮 agent 执行落地时由 finalizeTurn 写入 task.lastFinishReason。

@@ -25,3 +25,6 @@
 @import "@fontsource/noto-sans-sc/400.css";
 @import "@fontsource/noto-sans-sc/500.css";
 @import "@fontsource/noto-sans-sc/700.css";
+
+/* Aubrey — display face for the Miraptor wordmark only (single weight 400); --font-logo */
+@import "@fontsource/aubrey/400.css";

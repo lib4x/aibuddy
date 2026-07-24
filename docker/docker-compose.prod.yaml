@@ -1,0 +1,61 @@
+# Zapvol — production overlay for a self-hosted single host (e.g. AWS EC2).
+#
+# Layers on top of docker-compose.yaml. It adds ONE thing the managed platform
+# (Railway) used to give you for free: a TLS-terminating reverse proxy.
+#
+# Caddy fronts `server` on 80/443, obtains + auto-renews Let's Encrypt certs, and
+# proxies HTTP + WebSocket to server:8001 over the internal compose network.
+#
+# ── Usage on the host ──
+# Flatten these files into the deploy dir (e.g. ~/zapvol/):
+#   docker-compose.yaml  docker-compose.prod.yaml  Caddyfile  .env
+# In .env set:
+#   COMPOSE_FILE=docker-compose.yaml:docker-compose.prod.yaml
+#   SERVER_DOMAIN=api.example.com
+#   BASE_URL=https://api.example.com
+# Then the plain command (matches the CI deploy step, no flags needed):
+#   docker compose pull && docker compose up -d
+#
+# ── Local test from repo root ──
+#   SERVER_DOMAIN=api.localhost \
+#   docker compose -f docker/docker-compose.yaml -f docker/docker-compose.prod.yaml up -d
+#
+# Note: `server` stays published on the host per the base file. Keep 8001 closed at
+# the firewall / EC2 security group (open only 80, 443, 22). To also bind it to
+# loopback as defense-in-depth, set SERVER_PORT=127.0.0.1:8001 in .env.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SERVER_DOMAIN: ${SERVER_DOMAIN:?set SERVER_DOMAIN in .env, e.g. api.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - server
+
+  # Memory bounds (host-capacity-specific, so they live in the prod overlay).
+  # mem_limit is the cgroup ceiling — exceeding it OOM-kills the container
+  # (exit 137, visible as a restart). --max-old-space-size sits below it so V8
+  # GCs before the kernel kills the process, turning a leak from "mysterious
+  # restart" into "visible GC pressure". STARTING POINTS for a t3.large (8 GB) —
+  # tune per instance size and observed heap (see the runtime-health doc).
+  server:
+    mem_limit: 3g
+    environment:
+      NODE_OPTIONS: --max-old-space-size=2560
+
+  worker:
+    mem_limit: 2g
+    environment:
+      NODE_OPTIONS: --max-old-space-size=1536
+
+volumes:
+  caddy_data:
+  caddy_config:

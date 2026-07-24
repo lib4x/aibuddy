@@ -187,7 +187,7 @@ function SimControls() {
     "3. Claim + start work (working)",
     "4. Complete 2 tasks",
     "5. Task fails (member errors out)",
-    "6. Lead skips failed branch",
+    "6. Coordinator skips failed branch",
     "7. Dissolve",
     "Reset",
   ];

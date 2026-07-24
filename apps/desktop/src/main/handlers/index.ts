@@ -50,18 +50,12 @@ import { createUserRepository } from "../repositories/user-repository";
 import { createDesktopApiKeyValidator } from "../validators/api-key-validator";
 import { registerAgentCrudHandlers } from "./agent-crud-handler";
 import { registerAgentHandlers } from "./agent-handler";
-import { registerApiKeyHandlers } from "./api-key-handler";
 import { registerBrowserExtensionHandlers } from "./browser-extension-handler";
 import { registerChatHandlers } from "./chat-handler";
-import { registerCreditHandlers } from "./credit-handler";
 import { registerDeliverablesHandlers } from "./deliverables-handler";
-import { registerKanbanHandlers } from "./kanban-handler";
 import { registerMcpHandlers } from "./mcp-handler";
 import { registerModelHandlers } from "./model-handler";
-import { registerProjectHandlers } from "./project-handler";
-import { registerScheduleHandlers } from "./schedule-handler";
 import { buildDesktopScheduleSubsystem } from "./schedule-wiring";
-import { registerSkillHandlers } from "./skill-handler";
 import { registerTaskHandlers } from "./task-handler";
 import { registerUserHandlers } from "./user-handler";
 
@@ -212,21 +206,35 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     getWindow,
     db,
   );
-  registerApiKeyHandlers(apiKeyService);
+  // NOTE: project / api-key / credit / kanban / skill IPC handlers removed —
+  // those domains are served by the loopback HTTP layer (createApp) now.
   registerChatHandlers(chatService);
-  registerCreditHandlers(creditService);
-  registerProjectHandlers(projectService);
   registerUserHandlers(userService);
   registerMcpHandlers(mcpService);
   registerModelHandlers(modelService, db);
-  registerSkillHandlers(skillService);
-  registerKanbanHandlers(kanbanService);
   registerDeliverablesHandlers(deliveryService);
   registerBrowserExtensionHandlers(createDesktopLogger("browser-extension-handler"));
 
   // Schedule subsystem — in-process polling. Each fire creates a task and pushes
   // a `schedule:auto-run` event to the renderer, which dispatches `agent:run`.
+  // CRUD is served by the loopback HTTP layer (createApp); the subsystem stays
+  // for the poller + fireHandler (its service/fireHandler feed createApp too).
   const scheduleSubsystem = buildDesktopScheduleSubsystem(db, taskService, getWindow);
-  registerScheduleHandlers(scheduleSubsystem.service, scheduleSubsystem.fireHandler);
   void scheduleSubsystem.start();
+
+  // Expose the services the in-process HTTP layer (createApp / loopback) reuses,
+  // so the loopback API and the IPC handlers share one instance each. Additive:
+  // the IPC handlers above keep working; the loopback runs alongside them.
+  return {
+    projectService,
+    userService,
+    apiKeyService,
+    creditService,
+    kanbanService,
+    agentService,
+    skillService,
+    chatRepo,
+    scheduleService: scheduleSubsystem.service,
+    scheduleFireHandler: scheduleSubsystem.fireHandler,
+  };
 }

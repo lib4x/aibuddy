@@ -4,7 +4,7 @@ import { ArrowLeft, Camera, ChevronDown, Loader2, Plus, Save, Search, Sparkles, 
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentConfig, AITextCapabilityRef, McpServer, Skill } from "@zapvol/common";
+import type { AgentConfig, McpServer, Skill } from "@zapvol/common";
 import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
@@ -426,23 +426,6 @@ export function AgentEditPage({ id }: { id: string }) {
 
   const toolCount = allToolsEnabled ? TOOL_CONFIG_METAS.length : tools.length;
 
-  // Resolve tool / skill / MCP server selections into compact {name, description} refs
-  // for the prompt assistant — so generated prompts can reference real capabilities by name.
-  const resolvedTools: AITextCapabilityRef[] = (allToolsEnabled ? TOOL_CONFIG_METAS.map((m) => m.key) : tools)
-    .map((key) => TOOL_CONFIG_METAS.find((m) => m.key === key))
-    .filter((m): m is (typeof TOOL_CONFIG_METAS)[number] => m != null)
-    .map((m) => ({ name: m.key, description: m.description }));
-
-  const resolvedSkills: AITextCapabilityRef[] = enabledSkills
-    .map((name) => allSkills.find((s) => s.name === name))
-    .filter((s): s is Skill => s != null)
-    .map((s) => ({ name: s.name, description: s.description }));
-
-  const resolvedMcpServers: AITextCapabilityRef[] = mcpServerIds
-    .map((id) => mcpServers.find((s) => s.id === id))
-    .filter((s): s is McpServer => s != null)
-    .map((s) => ({ name: s.displayName || s.name, description: s.description ?? undefined }));
-
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* ── Header ── */}
@@ -740,9 +723,6 @@ export function AgentEditPage({ id }: { id: string }) {
               setDescription(v);
               d();
             }}
-            agentTools={resolvedTools}
-            agentSkills={resolvedSkills}
-            agentMcpServers={resolvedMcpServers}
           />
         </div>
       </div>

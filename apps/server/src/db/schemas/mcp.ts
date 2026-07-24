@@ -38,8 +38,8 @@ export const mcpServer = pgTable(
     authSchema: jsonb("auth_schema"),
     enabled: boolean("enabled").default(true).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("mcp_server_scope_idx").on(t.scope),
@@ -66,8 +66,8 @@ export const mcpServerCredential = pgTable(
       .references(() => mcpServer.id, { onDelete: "cascade" }),
     credentials: text("credentials").notNull(),
     enabled: boolean("enabled").default(true).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("mcp_cred_user_id_idx").on(t.userId),
@@ -91,7 +91,7 @@ export const mcpServerTool = pgTable(
     description: text("description"),
     inputSchema: jsonb("input_schema"),
     category: varchar("category", { length: 32 }),
-    discoveredAt: timestamp("discovered_at").defaultNow().notNull(),
+    discoveredAt: timestamp("discovered_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("mcp_tool_server_id_idx").on(t.mcpServerId),
@@ -115,7 +115,7 @@ export const userMcpTool = pgTable(
       .references(() => mcpServer.id, { onDelete: "cascade" }),
     toolName: varchar("tool_name", { length: 128 }).notNull(),
     permission: varchar("permission", { length: 32 }).default("always_allow").notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("user_tool_setting_user_idx").on(t.userId),

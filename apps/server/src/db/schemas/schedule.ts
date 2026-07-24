@@ -37,16 +37,16 @@ export const schedule = pgTable(
     timezone: varchar("timezone", { length: 64 }).notNull(),
 
     enabled: boolean("enabled").notNull().default(true),
-    nextRunAt: timestamp("next_run_at").notNull(),
-    lastRunAt: timestamp("last_run_at"),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }).notNull(),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
     lastStatus: varchar("last_status", { length: 32 }),
     lastTaskId: uuid("last_task_id").references(() => task.id, { onDelete: "set null" }),
     lastError: text("last_error"),
     failureCount: integer("failure_count").notNull().default(0),
     failureThreshold: integer("failure_threshold"),
 
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("schedule_user_id_idx").on(t.userId),
@@ -73,7 +73,7 @@ export const scheduleRun = pgTable(
     scheduleId: uuid("schedule_id")
       .notNull()
       .references(() => schedule.id, { onDelete: "cascade" }),
-    ranAt: timestamp("ran_at").notNull().defaultNow(),
+    ranAt: timestamp("ran_at", { withTimezone: true }).notNull().defaultNow(),
     status: varchar("status", { length: 32 }).notNull(),
     taskId: uuid("task_id").references(() => task.id, { onDelete: "set null" }),
     errorMessage: text("error_message"),

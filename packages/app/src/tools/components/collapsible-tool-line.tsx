@@ -83,6 +83,24 @@ export function CollapsibleToolLine({
   const [open, setOpen] = useState(false);
   const releaseAutoScroll = useReleaseAutoScroll();
 
+  // 无 body（空态 / 0 结果工具）→ 渲染不可展开的纯旁白行:折叠行的 secondary(「0 处匹配」/
+  // 「未命中」)本身就是完整结果,没有可钻入的内容。不套 .group/tool → ToolCompactRow 的
+  // chevron 保持隐藏,于是「有无 chevron」顺带成了「里面有没有东西」的信号。展开一个 0 结果
+  // 只会把同一句话在更臃肿的两行块里重说一遍,是纯冗余。
+  if (!children) {
+    return (
+      <ToolCompactRow
+        part={part}
+        icon={icon}
+        primary={primary}
+        secondary={secondary}
+        iconColor={iconColor}
+        secondaryColor={secondaryColor}
+        borderless
+      />
+    );
+  }
+
   // 展开「已结束」的工具 = 读历史:先释放聊天的贴底锁,使这次展开撑高引发的 resize 不
   // 把主体拽到底部。但展开「仍在流式」的工具 = 想看它写 —— 保持锁,让撑高 resize 走库的
   // 吸底分支把卡片带进视野,后续 chunk 继续跟随(高度由 body 自身 max-h 封顶,不会逐

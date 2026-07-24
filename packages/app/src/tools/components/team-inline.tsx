@@ -1,33 +1,53 @@
 "use client";
 
 import type React from "react";
-import { ClipboardPlus, MessageSquare, Square } from "lucide-react";
+import { AtSign, ClipboardPlus, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolInlineComponentProps } from "@zapvol/common";
-import type { TeamReplanInput, TeamReplanOutput, TeamSendMessageInput } from "@zapvol/common/tools/team.tool";
+import type {
+  TeamReplanInput,
+  TeamReplanOutput,
+  TeamSendMessageInput,
+  TeamSendMessageOutput,
+} from "@zapvol/common/tools/team.tool";
 
-import { truncate } from "@/lib/utils";
+import { cn, truncate } from "@/lib/utils";
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 
 // ── team_send_message ──
 
+// Agent→agent handoff. Reads as a natural "@recipient …" mention (the engine
+// already wakes the recipient with this content — see team-wake-bridge), so the
+// row is the conversational surface of the handoff, not a generic tool call.
 export function TeamMessageInline({ part }: ToolInlineComponentProps) {
+  const { t } = useTranslation("team");
   const input = part.input as TeamSendMessageInput | undefined;
+  const output = part.state === "output-available" ? (part.output as TeamSendMessageOutput | undefined) : undefined;
   const to = input?.to ?? "member";
   const content = input?.content ?? "";
-  const target = to === "broadcast" ? "all" : to.slice(0, 8);
+  const mention = to === "broadcast" ? "@all" : `@${to}`;
+
+  // Lane color = collaboration direction. member→member is horizontal peer
+  // collaboration (teal lane, "未经协调员"); anything touching the coordinator is
+  // vertical (primary). Roles arrive with the tool output — while still sending,
+  // fall back to the vertical/primary treatment.
+  const isPeer = output?.fromRole === "member" && output?.toRole === "member";
+  const accent = isPeer ? "text-teal-600 dark:text-teal-400" : "text-primary";
 
   return (
     <ToolCompactRow
       part={part}
       borderless
-      icon={<MessageSquare className="size-3.5" />}
-      iconColor="text-blue-500"
+      icon={<AtSign className="size-3.5" />}
+      iconColor={isPeer ? "text-teal-600 dark:text-teal-400" : undefined}
       primary={
         <>
-          <span className="font-mono">{target}</span>
-          <span className="ml-1.5">“{truncate(content, 60)}”</span>
+          <span className={cn(accent, "font-medium")}>{mention}</span>
+          {content && <span className="text-muted-foreground ml-1.5">{truncate(content, 80)}</span>}
+          {isPeer && (
+            <span className="ml-1.5 text-teal-600/70 dark:text-teal-400/70">· {t("peerDirect")}</span>
+          )}
         </>
       }
     />
@@ -53,7 +73,7 @@ export function TeamDissolveInline({ part }: ToolInlineComponentProps) {
 
 // ── team_replan ──
 //
-// Lead's atomic "cancel some, add some" failure-recovery action. Renders a
+// Coordinator's atomic "cancel some, add some" failure-recovery action. Renders a
 // single-line summary of the operation in three states:
 //   in-flight     → "Replanning…" (icon-only intent)
 //   completed     → "Cancelled A, B · Added C" (concrete counts + first names)

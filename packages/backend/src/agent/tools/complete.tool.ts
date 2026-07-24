@@ -66,7 +66,7 @@ const COMPLETE_TOOL_DESCRIPTION = `Deliver file-based artifacts to the user with
 
 - Create files with \`write_file\` before calling this tool — the tool validates file paths, so non-existent files will be rejected
 - If you declared a plan, advance through all stages before delivery — this ensures the deliverable is complete and verified
-- Provide a clear summary of what was delivered
+- \`summary\` is a brief conclusion (1-2 sentences): what you delivered and the single key takeaway. It is shown inline in the channel, so keep it scannable — the full write-up, findings lists, and detail belong in the delivered file, NOT in the summary
 
 ## Example
 

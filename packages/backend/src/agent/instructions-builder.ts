@@ -5,25 +5,9 @@ import { TOOL_NAME_MEMORY } from "@zapvol/common";
 import type { RuntimeContext } from "./context";
 import { MEMORY_PARTIAL } from "./memory";
 import { createCachedInstructions } from "./model";
-import { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
 import { renderTemplate, TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
-import { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
-import { TEAM_INSTRUCTIONS } from "./prompts/team-instructions";
 import { toolRegistry } from "./tools";
 import type { ToolBuildDeps } from "./tools/types";
-import type { AgentKind } from "./types";
-
-/**
- * Core 系统提示按 agent 类型选择。三种 kind 对应不同 ReAct 节奏:
- *   main         — 主 agent,完整 HITL 流程(澄清 + 确认 + 交付)
- *   subagent  — task 工具调起的子 agent,无澄清/确认,仅靠 `complete` 交付
- *   team      — 团队成员,通过 team_mailbox 协作,无 HITL 直接交付
- */
-const CORE_INSTRUCTIONS_BY_KIND: Record<AgentKind, string> = {
-  main: MAIN_INSTRUCTIONS,
-  subagent: TASK_INSTRUCTIONS,
-  team: TEAM_INSTRUCTIONS,
-} as const;
 
 /**
  * Environment 段 —— 每次调用 date / sandbox.summary 都可能变,是 system prompt
@@ -51,18 +35,11 @@ export interface BuildInstructionsParams {
   /** 用户 memory 内容(从 Memory service 读)。可选 —— 例如 subagent 不注入 memory。 */
   memory?: string;
   /**
-   * 调用方拼好的额外 instructions 段,注入位置在 [1] core 之后、[2] tools 之前。
-   * 实际承载内容因调用路径而异:
-   *   - chat-execution / task-orchestrator → routing anchors + quality anchors
-   *     (+ 可选 conversation charter + DB `agents.instructions`)
-   *   - task tool / team-execution         → subagent / member definition 的
-   *     `instructions` 字段
-   * 这一层应该是 task 生命周期内稳定的(跟 core 一起进 cache prefix),不要往里塞
-   * 跨 turn 变化的内容。
+   * agent 的完整宪法(核心系统段 + agent 自身 instructions),由调用方经
+   * `buildAgentInstructions` 拼好传入。作为系统 prompt 的第一段 [1],是最稳定的
+   * cache prefix —— 一个 task 生命周期内不变,不要往里塞跨 turn 变化的内容。
    */
-  extraInstructions?: string;
-  /** 决定 [1] System Core 选用哪个 instructions。见 `CORE_INSTRUCTIONS_BY_KIND`。 */
-  kind?: AgentKind;
+  instructions: string;
   /** 构造期注入依赖(转发给各 tool 的 prompt();见 ToolBuildDeps)。 */
   deps: ToolBuildDeps;
 }
@@ -72,8 +49,7 @@ export interface BuildInstructionsParams {
  * compaction 的 buildTurnInput 另行构建)。
  *
  * 拼装顺序(从 cache-稳定 到 cache-易变,等价于 Anthropic prompt cache 的 prefix 顺序):
- *   [1]   System Core         — kind 决定;静态字符串
- *   [1.5] Agent Custom        — DB agents.instructions;按行变,不按 turn 变
+ *   [1]   Constitution        — 调用方经 buildAgentInstructions 拼好的完整宪法;一个 task 内稳定
  *   [2]   Tool Instructions   — 由 toolKeys 决定;一个 task 内稳定
  *   [3]   Memory              — 用户 memory;同一 turn 内稳定
  *   [4]   Environment         — date / timezone / sandbox 摘要;每次都可能变
@@ -91,18 +67,14 @@ export const instructionsBuilder = {
     const { context, memory } = params;
     const sections: string[] = [];
 
-    // 全局插值变量。任何 section(包括没走 partial 模板的 core / extraInstructions /
-    // env)里出现的 {{WORKSPACE}} / {{CURRENT_DATE}} 都会在末尾二轮被替换。
+    // 全局插值变量。任何 section(包括没走 partial 模板的 constitution / env)里出现的
+    // {{WORKSPACE}} / {{CURRENT_DATE}} 都会在末尾二轮被替换。
     const variables: Record<string, string> = {
       WORKSPACE: context.workspace || "/workspace",
       CURRENT_DATE: new Date().toISOString().split("T")[0],
     };
 
-    sections.push(CORE_INSTRUCTIONS_BY_KIND[params.kind ?? "main"]);
-
-    if (params.extraInstructions?.trim()) {
-      sections.push(`## Agent Instructions\n\n${params.extraInstructions.trim()}`);
-    }
+    sections.push(params.instructions);
 
     if (params.toolKeys.length > 0) {
       const toolInstructions = await toolRegistry.buildInstructions(params.toolKeys, params.deps);
@@ -132,7 +104,7 @@ export const instructionsBuilder = {
     // 两轮渲染的分工:
     //   - 上面每个 partial 的 renderTemplate(...) 处理本段的 section-local
     //     变量(TOOL_LIST / MEMORY_CONTENT)
-    //   - 这里再跑一轮,处理没走 partial 的段(core / extraInstructions / env)
+    //   - 这里再跑一轮,处理没走 partial 的段(constitution / env)
     //     里残留的全局 {{WORKSPACE}} / {{CURRENT_DATE}}
     const template = sections.join("\n\n---\n\n");
     const rendered = renderTemplate(template, variables);

@@ -10,7 +10,7 @@
  * `SnapshotStore` + `CompactorState` 每个引擎实例只建一次,跨 `buildTurnInput` + 本 turn 每一步共享(turn 内 replay + 真实锚 / 防抖连续性)。
  *
  * turn 末收尾**不在此接口上** —— 它与 in-loop 引擎不共享 live state,是消息落库后的独立副作用(写跨 turn 真实锚),
- * 见 `./finalize.ts` 的 `finalizeTurnCompaction`(caller 在消息落库后直接调)。**绝不向消息流写入压缩产物**(铁律 1)。
+ * 见 `./finalize.ts` 的 `saveTurnAnchor`(caller 在消息落库后直接调)。**绝不向消息流写入压缩产物**(铁律 1)。
  */
 
 import type { LanguageModelUsage, ModelMessage, ToolExecutionEndEvent } from "ai";

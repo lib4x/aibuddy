@@ -11,7 +11,7 @@ import type {
 } from "@zapvol/common/tools/tavily-search.tool";
 
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
-import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
@@ -47,7 +47,7 @@ function SourceRow({ result }: { result: TavilySearchResult }) {
         <Globe className="text-muted-foreground size-4 shrink-0" />
       )}
       <span className="text-foreground min-w-0 flex-1 truncate text-sm">{result.title}</span>
-      {domain && <span className="text-muted-foreground text-2xs shrink-0 truncate font-mono">{domain}</span>}
+      {domain && <span className="text-muted-foreground font-prose text-2xs shrink-0 truncate">{domain}</span>}
     </a>
   );
 }
@@ -111,7 +111,7 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
           <div className="py-1">
             {/* AI answer — 简化为纯 muted 段落(无 Sparkles 卡 / 无 bg 盒),跟 reasoning 同调 */}
             {output.answer && (
-              <div className="text-muted-foreground px-2 pb-1 text-xs leading-relaxed">
+              <div className="text-foreground/80 font-prose px-2 pb-1 text-sm leading-relaxed">
                 {output.answer.split(/\n\n+/).map((para, i) => (
                   <p key={i} className={i > 0 ? "mt-2" : undefined}>
                     {para}
@@ -139,9 +139,7 @@ export const TavilySearchComponent = ({ part }: ToolComponentProps<TavilySearchO
               </div>
             )}
           </div>
-        ) : (
-          <ToolEmptyResult title={t("tools.search.noResults")} description={t("tools.search.emptyDescription")} />
-        )
+        ) : null // 0 结果 → 折叠行「0 results」自述,不展开
       ) : part.state === "output-error" ? (
         <ToolErrorEmpty part={part} title={t("tools.search.error", { defaultValue: "Search failed" })} />
       ) : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { CircleX, Inbox, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleX, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { extractToolName } from "@zapvol/common";
@@ -675,8 +675,8 @@ function buildFallbackContent(state: AppToolPart["state"], displayMode: ToolDisp
         <ToolContent stretch>
           <Empty>
             <EmptyHeader>
-              <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
-                <Inbox className="text-muted-foreground/70 size-6" strokeWidth={1.5} />
+              <EmptyMedia variant="icon" className="surface-elevated-soft bg-primary/10 size-14 rounded-2xl">
+                <CircleAlert className="text-primary size-6" strokeWidth={1.5} />
               </EmptyMedia>
               <EmptyTitle>No result</EmptyTitle>
               <EmptyDescription>This tool completed without producing output.</EmptyDescription>
@@ -687,9 +687,9 @@ function buildFallbackContent(state: AppToolPart["state"], displayMode: ToolDisp
     }
     return (
       <ToolContent>
-        <div className="flex min-h-10 items-center justify-center gap-1.5">
-          <Inbox className="text-muted-foreground/40 size-3.5" strokeWidth={1.5} />
-          <span className="text-muted-foreground/60 text-xs">No result</span>
+        <div className="flex items-center gap-2 py-1">
+          <CircleAlert className="text-primary size-3.5 shrink-0" strokeWidth={1.5} />
+          <span className="text-muted-foreground text-xs">No result</span>
         </div>
       </ToolContent>
     );
@@ -801,7 +801,14 @@ export function ToolErrorEmpty({ part, title, description }: ToolErrorEmptyProps
             <CircleX className="text-destructive size-6" strokeWidth={1.5} />
           </EmptyMedia>
           <EmptyTitle>{title}</EmptyTitle>
-          <EmptyDescription>{detail}</EmptyDescription>
+          {/* Error text is untrusted for length: input-validation failures echo the
+              whole tool input back (huge, unbreakable JSON/paths). wrap-break-word
+              forces long tokens to wrap (no horizontal overflow); max-h + scroll
+              bounds the height (no unbounded card). The panel is the detail surface,
+              so the full text stays readable — just inside a scroll box. */}
+          <EmptyDescription title={detail} className="max-h-40 w-full overflow-y-auto wrap-break-word">
+            {detail}
+          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -809,54 +816,13 @@ export function ToolErrorEmpty({ part, title, description }: ToolErrorEmptyProps
 
   return (
     <ToolInlineEmptyCompact
-      icon={<CircleX className="text-destructive/70 size-5" strokeWidth={1.5} />}
+      icon={<CircleX className="text-destructive/70 size-3.5" strokeWidth={1.5} />}
       title={title}
       description={detail}
-      framed={displayMode === "inline"}
-    />
-  );
-}
-
-interface ToolEmptyResultProps {
-  /** Override the icon. Defaults to a muted Inbox. */
-  icon?: ReactNode;
-  /** Short headline, e.g. "No results found". */
-  title: ReactNode;
-  /** Optional second line, e.g. "Try a broader query." */
-  description?: ReactNode;
-}
-
-/**
- * Shared no-result empty for tools that need to surface "operation completed
- * but produced nothing meaningful." Switches automatically:
- *   - inline-expanded → compact (small icon + tight text), tucked into max-h-56
- *   - panel / modal   → full `<Empty>` card with title + description
- *   - inline / hitl   → compact (same as inline-expanded)
- */
-export function ToolEmptyResult({ icon, title, description }: ToolEmptyResultProps) {
-  const { displayMode } = useToolViewContext();
-  const resolvedIcon = icon ?? <Inbox className="text-muted-foreground/50 size-5" strokeWidth={1.5} />;
-
-  if (displayMode === "panel" || displayMode === "modal") {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon" className="surface-elevated-soft bg-muted/60 size-14 rounded-2xl">
-            {icon ?? <Inbox className="text-muted-foreground/70 size-6" strokeWidth={1.5} />}
-          </EmptyMedia>
-          <EmptyTitle>{title}</EmptyTitle>
-          {description && <EmptyDescription>{description}</EmptyDescription>}
-        </EmptyHeader>
-      </Empty>
-    );
-  }
-
-  return (
-    <ToolInlineEmptyCompact
-      icon={resolvedIcon}
-      title={title}
-      description={description}
-      framed={displayMode === "inline"}
+      // In the stream, an error is a scannable signal — clamp to a few lines and
+      // put the full text on hover (the raw stack lives in the admin inspector).
+      descriptionTitle={detail}
+      clampDescription
     />
   );
 }
@@ -865,34 +831,59 @@ export function ToolEmptyResult({ icon, title, description }: ToolEmptyResultPro
  * 紧凑空态原子：小 icon + 单行 title + 可选 muted description。
  * 不带 padding（由 ToolContent / 父容器决定），高度跟内容走，自然 ~60–80px。
  *
- * `framed`：inline 模式下（fs / search 家族的 T1 折叠行）结果体是套在 OutputCell
- * (`surface-elevated rounded-lg`) 里的卡片，空态 / 错误态若裸奔就跟结果卡失衡。
- * 传 true 给空态套同一套外壳,让「有结果」和「无结果」共享卡片形。inline-expanded /
- * hitl 的 body 已在框好的 sidebar / banner 容器内,不再套(否则卡中卡)。
+ * Always borderless — an empty / error is an *absence* of content, so it must be the LIGHTEST
+ * element in the stream, flowing as a quiet narrative row beneath its collapsed tool line (same
+ * register as the rows around it). Never box it: framing an absence makes the "nothing found"
+ * notice heavier than the real content rows, which reads as inverted hierarchy. (Result bodies
+ * still get their OutputCell frame — content is worth boxing; an absence is not.)
  */
 function ToolInlineEmptyCompact({
   icon,
   title,
   description,
-  framed = false,
+  descriptionTitle,
+  clampDescription = false,
 }: {
   icon: ReactNode;
   title: ReactNode;
   description?: ReactNode;
-  framed?: boolean;
+  /** Full text for the hover `title` when `description` is clamped. */
+  descriptionTitle?: string;
+  /** Clamp the description to a few lines (used for error text of unknown length). */
+  clampDescription?: boolean;
 }) {
-  const body = (
-    <div className="flex flex-col items-center justify-center gap-1 py-3">
-      {icon}
-      <span className="text-muted-foreground/80 text-xs font-medium">{title}</span>
-      {description && (
-        <span className="text-muted-foreground/60 text-2xs max-w-xs px-3 text-center leading-relaxed">
-          {description}
-        </span>
-      )}
+  // Left-aligned bare row (icon + title/description column) — mirrors the collapsed ToolCompactRow
+  // grammar so an empty reads as one quiet narrative line, not a centered "mini empty card".
+  // Scale: an empty is a SUBORDINATE notice (content is absent), so the whole block sits at the
+  // text-xs tier — below the text-sm collapsed row and result content — and is told apart title vs
+  // description by weight + contrast, not size (text-2xs is reserved for badges, not readable text).
+  // Rhythm: title↔description are a TIGHT pair (snug line-heights + a hair of gap) so their spacing
+  // is clearly less than the icon↔text gap — proximity groups them into one message.
+  // No horizontal padding: the icon lands in the SAME left column as the collapsed row's icon
+  // above it (both size-3.5, both gap-2 to text) so the empty reads as a clean sibling line in the
+  // stream, not an indented island. Title is normal-weight muted (≤ the rows' contrast) — an empty
+  // must never be the heaviest text in the stream; the (!) icon is the only signal it needs.
+  return (
+    <div className="flex items-center gap-2 py-1">
+      <span className="shrink-0">{icon}</span>
+      <div className="min-w-0 space-y-0.5">
+        <span className="text-muted-foreground block text-xs leading-tight">{title}</span>
+        {description && (
+          <span
+            title={descriptionTitle}
+            className={cn(
+              // wrap-break-word: an unbreakable token (long path / echoed JSON) must
+              // wrap instead of overflowing and forcing a horizontal scroll.
+              "text-muted-foreground/70 block text-xs leading-snug wrap-break-word",
+              // line-clamp caps vertical growth so a giant error can't turn one tool
+              // row into a wall of text; full text is on hover / in the admin inspector.
+              clampDescription && "line-clamp-3",
+            )}
+          >
+            {description}
+          </span>
+        )}
+      </div>
     </div>
   );
-
-  if (!framed) return body;
-  return <div className="surface-elevated overflow-hidden rounded-lg">{body}</div>;
 }

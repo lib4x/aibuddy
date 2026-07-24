@@ -3,11 +3,11 @@
  *
  * Completely independent of TaskOrchestrator. Reuses only the low-level
  * primitives: agentLoop, RuntimeContext. Member sandbox is the SAME
- * sandbox as Lead's — see buildMemberContext for the path-coordinate
+ * sandbox as Coordinator's — see buildMemberContext for the path-coordinate
  * unification rationale.
  *
  * Lifecycle:
- * 1. Lead agent calls team_create → team.tool calls execution.launchMember()
+ * 1. Coordinator agent calls team_create → team.tool calls execution.launchMember()
  * 2. Each member gets its own scoped sandbox, RuntimeContext, and agent stream
  * 3. Members run concurrently, consuming messages via prepareStep
  * 4. On completion or dissolution, streams are stopped and cleaned up
@@ -23,7 +23,7 @@ import {
   DataPartEvent,
   DEFAULT_PLANNING_MODE,
   INTERRUPTED_TOOL_ERROR_TEXT,
-  TEAM_ROLE_LEAD,
+  TEAM_ROLE_COORDINATOR,
   terminatePendingToolParts,
 } from "@zapvol/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
@@ -32,6 +32,7 @@ import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/a
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";
 import { runtimeContextSchema, type RuntimeContext, type ToolContext } from "../../agent/context";
+import { buildAgentInstructions } from "../../agent/prompts/constitution";
 import { loadoutStopConditions } from "../../agent/tools";
 import type { SubagentDefinition } from "../../agent/types";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
@@ -79,9 +80,9 @@ export interface MemberWakeRuntime {
 /**
  * Build a member's RuntimeContext.
  *
- * Sandbox model — all members of a team SHARE the Lead's sandbox and
+ * Sandbox model — all members of a team SHARE the Coordinator's sandbox and
  * workspace path 1:1. There is no per-member sub-directory wrapping.
- * From any member's view there's just one workspace (the same path Lead
+ * From any member's view there's just one workspace (the same path Coordinator
  * sees in its system prompt), so file references coordinate by FILENAME,
  * not by path-prefix-per-member.
  *
@@ -91,7 +92,7 @@ export interface MemberWakeRuntime {
  *     paths to read upstream artifacts. LLMs lose on this — paths get
  *     mistyped, prompt-bloat grows with N members.
  *   - Write conflicts are a prompt-engineering concern, not a sandbox
- *     concern: when Lead writes the task brief it should specify the
+ *     concern: when Coordinator writes the task brief it should specify the
  *     output filename per member (e.g. "Researcher: write to
  *     research.md", "Writer: write to draft.md"). LLMs respect this.
  *
@@ -153,10 +154,20 @@ export interface TeamExecutionDeps {
    * Per-snapshot broadcaster. Receives the latest assembled UIMessagePart[]
    * each throttled tick from readUIMessageStream. The host (apps/server)
    * routes to wsHub so the frontend can render a live per-member feed
-   * decoupled from Lead's SSE lifecycle. Absent on platforms without WS
+   * decoupled from Coordinator's SSE lifecycle. Absent on platforms without WS
    * (desktop) or when streaming visibility isn't wired.
    */
   broadcastMemberPart?: (event: BroadcastMemberPartEvent) => void;
+  /**
+   * Optional factory that mirrors a member's turn into the HOST CONVERSATION
+   * TIMELINE as a first-class chat message — so members read as participants in
+   * the channel (the group-chat view), not only inside the team panel. Given the
+   * member's agent slug, the host (apps/server) resolves the channel agent and
+   * brackets the turn as a chat_message (message:new → message:updated → done).
+   * Distinct from `broadcastMemberPart` (which feeds the panel's per-member
+   * detail). Absent on platforms without chat WS (desktop).
+   */
+  memberChatSink?: (convId: string, member: { id: string; name: string; agentType: string }) => MemberChatSink;
   /**
    * wakeMember 的分布式锁。没有它的话，wake 事件经 Redis pub/sub fan-out
    * 到每个节点，每个节点看到自己进程内 `activeStreams` 是空的，就都会起一份
@@ -176,6 +187,19 @@ export interface BroadcastMemberPartEvent {
   memberId: string;
   /** Fully-assembled UIMessagePart[] so far — frontend replaces its state. */
   parts: unknown[];
+}
+
+/**
+ * Per-member-turn sink that projects the member's stream into the host
+ * conversation timeline as one chat message. Created once per member turn.
+ * Implementations lazily materialize the chat message on the first non-empty
+ * snapshot (members are woken often and exit empty — no empty rows).
+ */
+export interface MemberChatSink {
+  /** Latest assembled parts snapshot for this turn (creates the message lazily). */
+  snapshot(parts: unknown[]): void;
+  /** Finalize the member's chat message. No-op if none was materialized. */
+  end(parts: unknown[], status: "completed" | "error" | "cancelled"): Promise<void>;
 }
 
 /**
@@ -208,6 +232,14 @@ export interface TeamExecutionCallback {
    */
   stopMember(teamId: string, memberId: string): Promise<void>;
   stopAllMembers(teamId: string): Promise<void>;
+  /**
+   * Full team halt: abort every running member stream, then dissolve the team
+   * record. The one choreography shared by the Coordinator's `team_dissolve`,
+   * `team_create`'s compensating cleanup, and the user's Stop (chat abort) —
+   * kept here so the stop-streams-then-dissolve ordering can't drift between
+   * call sites.
+   */
+  teardownTeam(teamId: string): Promise<void>;
 }
 
 export function createTeamExecutionService(deps: TeamExecutionDeps) {
@@ -275,7 +307,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
 
   /**
    * Build a beforeStep hook that:
-   *  - injects member identity (teamId / memberId / yourName / Lead's id) every step.
+   *  - injects member identity (teamId / memberId / yourName / Coordinator's id) every step.
    *    Without this, the LLM cannot call team tools (they all require teamId) and
    *    falls back to inventing UUIDs that fail with "Team not found".
    *  - injects incoming messages as system reminders (mailbox delivery)
@@ -293,7 +325,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     teamId: string,
     memberId: string,
     memberName: string,
-    leadId: string | undefined,
+    coordinatorId: string | undefined,
     memberContext: RuntimeContext,
   ): () => Promise<void> {
     return async () => {
@@ -307,9 +339,9 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       // 1. Identity (injected every step so the LLM can call team tools
       //    that all require teamId — static system prompts lose it within
       //    ~5 steps without this re-injection).
-      //    Note: leadId is hoisted to runMemberStream — Lead doesn't swap
+      //    Note: coordinatorId is hoisted to runMemberStream — Coordinator doesn't swap
       //    mid-stream in practice. If team composition changes, the next
-      //    wake spawns a fresh stream with refreshed leadId.
+      //    wake spawns a fresh stream with refreshed coordinatorId.
 
       // 2. Consume pending messages (member's inbox)
       const messages = await coordinator.consumeMessages(teamId, memberId);
@@ -343,7 +375,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       const parts: string[] = [
         "## Your Identity",
         `- Your name: \`${memberName}\``,
-        ...(leadId ? [`- Lead: \`Lead\` (use this name when sending team_send_message to the Lead)`] : []),
+        ...(coordinatorId ? [`- Coordinator: \`Coordinator\` (use this name when sending team_send_message to the Coordinator)`] : []),
         "",
         "You reference yourself by name only. The framework handles team / task IDs internally — " +
           "never invent UUIDs or pass them to any tool.",
@@ -365,7 +397,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         parts.push(
           "\nWhen you're done, call `complete({ summary, paths })` with a brief summary and the " +
             "absolute paths of any files you produced. End-of-turn without `complete` = task fails = " +
-            "downstream work blocks. If you're blocked, send a `team_send_message` to Lead before ending your turn.",
+            "downstream work blocks. If you're blocked, send a `team_send_message` to Coordinator before ending your turn.",
         );
       } else {
         parts.push(
@@ -383,7 +415,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
 
   /**
    * Build a MemberRuntimeDeps from a parent stream's RuntimeContext (the
-   * spawn path — Lead is calling team_create, parentContext is alive).
+   * spawn path — Coordinator is calling team_create, parentContext is alive).
    */
   function buildLaunchRuntime(
     teamId: string,
@@ -412,8 +444,8 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
    * Run a single member agent stream. Async — fire-and-forget from the caller's
    * perspective. Updates member status in coordinator on completion/error.
    *
-   * `trigger` distinguishes spawn (first run from team_create) vs wake (re-
-   * spawn from team-wake-bridge); recorded onto team_member_message for audit.
+   * `trigger` distinguishes spawn (first run from team_create) vs wake (re-spawn from team-wake-bridge);
+   * recorded onto team_member_message for audit.
    * `wakeReason` is the prompt nudge for wake runs — null for spawn.
    */
   async function runMemberStream(
@@ -424,41 +456,54 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     wakeReason: string | undefined,
     rt: MemberRuntimeDeps,
   ): Promise<void> {
+    // Bail if the team was torn down between spawn/wake and this stream starting —
+    // otherwise the member runs orphaned against a dissolved team.
+    const team = await coordinator.getTeam(teamId);
+    if (!team || team.status !== "active") {
+      log.info("team.member.launch_skipped_dissolved", { teamId, memberId: member.id, trigger });
+      await coordinator.reconcileMemberExit(teamId, member.id, "dissolved").catch(() => {});
+      return;
+    }
+
+    // A concurrent team_replan may have marked THIS member terminal (cancelled /
+    // failed) while this wake was in flight — stopMember aborts the placeholder
+    // controller, but this fresh stream created its own and never observed it.
+    // Bail before the unconditional "idle" write below would resurrect a
+    // cancelled member in the roster and burn a wasted run + billing row.
+    const currentMember = await coordinator.getMember(member.id);
+    if (
+      currentMember &&
+      (currentMember.status === "done" || currentMember.status === "failed" || currentMember.status === "cancelled")
+    ) {
+      log.info("team.member.launch_skipped_terminal", {
+        teamId,
+        memberId: member.id,
+        status: currentMember.status,
+        trigger,
+      });
+      return;
+    }
+
     const abortController = new AbortController();
     getTeamStreams(teamId).set(member.id, abortController);
 
-    // Per-stream identity for the heartbeat / reaper interlock. Generated
-    // up-front (before any await) so a concurrent recover / reaper can't
-    // pre-empt us between claim and first heartbeat — only one runId can
-    // win the claim; if a parallel recover gets there first, our claim
-    // overwrites (in single-instance) or our first heartbeat fails (in
-    // multi-instance, future) and we abort cleanly via beforeStep.
+    // Per-stream id for the heartbeat / reaper interlock. Generated before any
+    // await so a concurrent recover / reaper can't pre-empt us between claim and
+    // first heartbeat.
     const runId = randomUUID();
     await coordinator.claimMemberStream(member.id, runId);
 
-    // Independent heartbeat timer — runs on wall-clock cadence, decoupled
-    // from LLM step pacing. Critical reason: a single step's tool call
-    // (write_file on a large file, slow API request) can hold execution
-    // for minutes; per-step heartbeats via beforeStep would go stale and
-    // the reaper would falsely declare the stream a zombie, abort it
-    // mid-tool, and emit task_failed — exactly the bug this guards.
-    //
-    // Interval 30s vs reaper's 120s stale threshold gives 4× safety
-    // margin: a single missed write (DB blip) still leaves us with one
-    // more attempt before being declared stale.
-    //
-    // CAS-disowned (heartbeat returns false): the reaper has already
-    // claimed us as zombie. The stream's beforeStep / finally paths
-    // observe this on the next entry and abort cleanly — the timer
-    // itself just logs and continues; it shouldn't race the abort path.
+    // Wall-clock heartbeat, decoupled from LLM step pacing: a single slow tool
+    // call can hold a step for minutes, and per-step heartbeats would go stale
+    // and let the reaper falsely kill the stream mid-tool. 30s interval vs the
+    // reaper's 120s stale threshold gives 4× margin against a missed tick.
+    // Heartbeat returns false → the reaper already disowned us → abort.
     const heartbeatTimer = setInterval(() => {
       void coordinator
         .heartbeatMember(member.id, runId)
         .then((owned) => {
           if (!owned) {
-            // CAS failed — the reaper has already declared this stream
-            // a zombie and cleared the run_id, or a replacement stream
-            // has taken over. Either way we have no business continuing.
+            // Disowned by the reaper (or a replacement stream) — stop.
             log.warn("team.member.heartbeat.disowned", {
               teamId,
               memberId: member.id,
@@ -468,8 +513,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           }
         })
         .catch((err) => {
-          // DB blip on a single tick — don't abort, the next tick has 90s
-          // of margin before the 120s stale threshold fires.
+          // DB blip on one tick — don't abort; the next tick still has margin.
           log.warn("team.member.heartbeat.timer_failed", {
             teamId,
             memberId: member.id,
@@ -480,9 +524,8 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     }, 30_000);
     if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
 
-    // Filter tools: exclude Lead-only + task + user interaction tools, ensure "team" is present.
-    // Members carry no per-task planning mode → resolve to the platform default so a member never
-    // sees both write_todos and plan/advance at once (idempotent if rt.def was already resolved).
+    // Exclude Coordinator-only / task / user-interaction tools, ensure "team" is present, and resolve to
+    // the default planning mode so a member never sees both write_todos and plan/advance at once.
     const memberToolKeys = selectPlanningTool(
       [
         ...rt.def.toolKeys.filter((key) => !TEAM_MEMBER_EXCLUDED_TOOLS.has(key)),
@@ -491,8 +534,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       DEFAULT_PLANNING_MODE,
     );
 
-    // Open the team_member_message row at stream start so we have a row id
-    // for any mid-stream telemetry; finalize on stream end.
+    // Open the team_member_message row now for a row id; finalize on stream end.
     const memberMessage = await coordinator.startMemberMessage({
       teamId,
       memberId: member.id,
@@ -501,18 +543,14 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       startedAt: Date.now(),
     });
 
-    // Collect UI parts so we have an audit / replay record in
-    // team_member_message.parts (same shape as chat_message.parts). `collectedParts`
-    // is the SDK's final assembled snapshot, set in toUIMessageStream.onEnd — which
-    // does NOT fire on a hard abort. `latestStreamedParts` mirrors the last snapshot
-    // yielded by the consumption loop (which always runs), so the finally block still
-    // has the live frame (incl. a pending tool part) to terminalize on abort.
+    // UI parts for the audit / replay record. `collectedParts` is the SDK's final
+    // snapshot (set in onEnd), which does NOT fire on a hard abort; `latestStreamedParts`
+    // mirrors the last streamed frame so the finally block can still terminalize on abort.
     const collectedParts: unknown[] = [];
     let latestStreamedParts: readonly unknown[] = [];
 
-    // Hoisted state mutated by try/catch and read by the unified finally
-    // block. Defaults reflect the worst case (errored) so a thrown setup
-    // failure still produces sensible audit row.
+    // Hoisted for the finally block; defaults to the errored worst case so a
+    // thrown setup failure still produces a sensible audit row.
     let finishReason: "completed" | "idle" | "maxSteps" | "error" | "cancelled" = "error";
     let memberStatus: TeamMember["status"] = "failed";
     let stepCount = 0;
@@ -521,29 +559,29 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
     let totalTokens = 0;
     let errorMessage: string | undefined;
 
+    // Project this member's turn into the group-chat timeline. Created up-front so
+    // the `finally` block can finalize it even if setup throws; undefined when no sink is wired.
+    const convId = rt.memberContext.taskId;
+    const memberChatSink = deps.memberChatSink?.(convId, {
+      id: member.id,
+      name: member.name,
+      agentType: member.agentType,
+    });
+
     try {
-      // Stream-start: baseline alive-idle state is "idle". "working" is
-      // derived at read time when the member holds an in_progress task.
-      // First spawn: transitions from "spawning". Wake: already "idle", no-op.
-      // listMembers also resolves leadId once for the entire stream — Lead
-      // doesn't swap mid-stream; next wake reads fresh team composition.
+      // Baseline alive-idle state is "idle" ("working" is derived at read time from an
+      // in_progress task). listMembers also resolves coordinatorId once for the whole stream.
       const [, allMembers] = await Promise.all([
         coordinator.updateMemberStatus(teamId, member.id, "idle"),
         coordinator.listMembers(teamId),
       ]);
-      const leadId = allMembers.find((m) => m.role === TEAM_ROLE_LEAD)?.id;
+      const coordinatorId = allMembers.find((m) => m.role === TEAM_ROLE_COORDINATOR)?.id;
       rt.pushEvent({ teamId, type: "member", memberId: member.id, memberState: { status: "idle" } });
 
-      // 切到 agentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),
-      // 上下文窗口 OOM 风险更高。
-      //
-      // GC 纪律:只解构 agentStream;`stepUsages` 不绑到任何局部,出 agentLoop 即不可达。
-      // team-member 无 turn-level checkpoint —— team RT 状态由 TeamCoordinator (DB) 管。
-      // Team members do NOT inherit subagent stopConditions (which typically
-      // include stopOnComplete). For team usage `complete` notifies the coordinator
-      // but does NOT terminate the stream — the member may continue working on
-      // additional tasks (e.g. assigned via replan) or end the turn naturally
-      // when prepareStep signals "no work right now". Only step budget remains.
+      // agentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),OOM 风险更高。
+      // GC:只解构 agentStream,stepUsages 出 agentLoop 即不可达。
+      // Members do NOT inherit subagent stopConditions: `complete` only notifies the
+      // coordinator, it doesn't terminate the stream — only the step budget does.
       const memberMaxSteps = rt.def.maxSteps * 3;
       const { agentStream } = await runAgentLoop({
         context: rt.memberContext,
@@ -555,22 +593,19 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           compactionModel: rt.def.compactionModel,
         },
         input: {
-          kind: "team",
+          kind: "worker",
           messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
-          extraInstructions: rt.def.instructions,
+          instructions: buildAgentInstructions({ kind: "worker", agentInstructions: rt.def.instructions }),
         },
-        // team 成员的稳定 turn id = spawnToolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。
+        // 稳定 turn id = spawnToolCallId(同 kickoff 消息 id);隔离路径无 snapshotRepo,位置戳丢弃无害。
         assistantId: rt.spawnToolCallId,
         control: {
           abortSignal: abortController.signal,
-          beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, leadId, rt.memberContext),
+          beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, coordinatorId, rt.memberContext),
         },
-        // Member tool-build services (construction-time) — kanban injected at team-execution
-        // construction; passed here instead of riding the member runtime context.
+        // Member tool-build services — kanban injected at construction, not via runtime context.
         toolServices: { kanbanService: deps.kanbanService },
       });
-
-      const convId = rt.memberContext.taskId;
 
       const uiStream = toUIMessageStream({
         stream: agentStream.stream,
@@ -583,8 +618,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           return err instanceof Error ? err.message : "Member stream failed";
         },
         onEnd: ({ messages }) => {
-          // Take the last assistant message — its `parts` is the assembled
-          // UIMessagePart[] that team_member_message.parts wants.
+          // The last assistant message's `parts` is the assembled snapshot we persist.
           const last = messages.findLast((m) => m.role === "assistant");
           collectedParts.length = 0;
           if (last?.parts) {
@@ -599,13 +633,10 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         },
       });
 
-      // readUIMessageStream yields the latest assembled snapshot per chunk —
-      // for an N-chunk stream that's O(N²) bytes if we broadcast every yield.
-      // Throttle to one broadcast per ~100ms (trailing edge), then flush the
-      // final snapshot when the loop exits so the terminal state always lands.
-      //
-      // GC: clone parts only when actually broadcasting; reference-track the
-      // latest message in between so dropped chunks don't allocate copies.
+      // Each yield is the full assembled snapshot — broadcasting every one is O(N²).
+      // Throttle to one broadcast per ~100ms, then flush the final snapshot on exit
+      // so the terminal state always lands.
+      // GC: clone parts only when actually broadcasting; reference-track in between.
       let lastBroadcastAt = 0;
       let pendingMessage: { parts: unknown[] } | null = null;
       const THROTTLE_MS = 100;
@@ -615,12 +646,14 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         const now = Date.now();
         if (now - lastBroadcastAt >= THROTTLE_MS) {
           broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: [...message.parts] });
+          memberChatSink?.snapshot([...message.parts]);
           lastBroadcastAt = now;
           pendingMessage = null;
         }
       }
       if (pendingMessage) {
         broadcastMemberPart?.({ convId, teamId, memberId: member.id, parts: [...pendingMessage.parts] });
+        memberChatSink?.snapshot([...pendingMessage.parts]);
       }
 
       const totalUsage = await agentStream.usage;
@@ -641,8 +674,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         finishReason = streamFinish === "length" ? "maxSteps" : "error";
         memberStatus = "failed";
       } else {
-        // member already "idle" from stream-start write; no additional write
-        // needed — natural exit keeps the alive-idle baseline.
+        // Already "idle" from the stream-start write; natural exit keeps the baseline.
         finishReason = streamFinish === "length" ? "maxSteps" : "idle";
         memberStatus = "idle";
       }
@@ -663,18 +695,11 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         log.error("team.member.error", { teamId, memberId: member.id, name: member.name, error: errorMessage });
       }
     } finally {
-      // Stop the heartbeat timer first so we don't race the release below —
-      // a tick firing after releaseMemberStream cleared the runId would just
-      // CAS-fail (harmless), but it's pointless work + log noise.
+      // Stop the heartbeat first so a late tick doesn't race the release below.
       clearInterval(heartbeatTimer);
 
-      // 优雅 abort 会从 for-await 正常退出(走 try 成功分支,finishReason 非 cancelled),
-      // catch-abort 则 finishReason=cancelled —— 两条路径都以 signal.aborted 为准收尾在途工具:
-      // 停在 input-available 的孤儿 part 收成终态,否则成员卡片永久 shimmer(实时 + 重开)。
-      // Prefer the SDK's final assembled snapshot (collectedParts, set in onEnd); on a
-      // hard abort onEnd may never fire, leaving it empty — fall back to the last frame
-      // the consumption loop streamed so terminalize has real parts to close out (else
-      // the member card keeps its pending-tool shimmer forever).
+      // 两条 abort 路径都以 signal.aborted 为准收尾在途工具,否则成员卡片永久 shimmer。
+      // collectedParts(onEnd)在硬 abort 时可能为空 —— 回退到最后一帧,让 terminalize 有真实 parts。
       const baseParts = collectedParts.length > 0 ? collectedParts : [...latestStreamedParts];
       const partsToSave = abortController.signal.aborted
         ? terminatePendingToolParts(baseParts, INTERRUPTED_TOOL_ERROR_TEXT)
@@ -687,10 +712,10 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           memberId: member.id,
           parts: [...partsToSave],
         });
+        memberChatSink?.snapshot([...partsToSave]);
       }
 
-      // Single finalize for both success + error paths. chargeMemberMessage
-      // is a no-op when totalTokens <= 0, so it's safe to call unconditionally.
+      // Single finalize for success + error. chargeMemberMessage no-ops when totalTokens <= 0.
       await coordinator
         .finalizeMemberMessage({
           messageId: memberMessage.id,
@@ -711,6 +736,17 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
           });
         });
       await chargeMemberMessage(memberMessage.id, totalTokens, rt.memberContext.userId, rt.memberContext.taskId);
+
+      // Finalize the timeline chat message (no-op if the sink never materialized one).
+      const chatStatus = finishReason === "cancelled" ? "cancelled" : finishReason === "error" ? "error" : "completed";
+      await memberChatSink?.end([...partsToSave], chatStatus).catch((sinkErr) => {
+        log.error("team.member.chat_sink.end_failed", {
+          teamId,
+          memberId: member.id,
+          err: sinkErr instanceof Error ? sinkErr.message : String(sinkErr),
+        });
+      });
+
       rt.pushEvent({ teamId, type: "member", memberId: member.id, memberState: { status: memberStatus } });
       log.info("team.member.finished", {
         teamId,
@@ -723,16 +759,36 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         totalTokens,
       });
 
+      // Commit deferred outbound message wakes now that this member's turn is over
+      // (see TeamContext.deferredActions). The message rows were written during the
+      // run; only the wake was held, so a peer / the Coordinator this member
+      // messaged starts AFTER this member finishes its turn, not mid-turn. Symmetric
+      // with the Coordinator flush in chat-orchestrator. Skipped on abort — a
+      // stopped member shouldn't wake the peers it was about to nudge.
+      if (!abortController.signal.aborted && rt.memberContext.team?.deferredActions?.length) {
+        const actions = rt.memberContext.team.deferredActions;
+        rt.memberContext.team.deferredActions = [];
+        for (const action of actions) {
+          try {
+            action();
+          } catch (err) {
+            log.error("team.member.deferred_flush_failed", {
+              teamId,
+              memberId: member.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+      }
+
       const streams = activeStreams.get(teamId);
       if (streams) {
         streams.delete(member.id);
         if (streams.size === 0) activeStreams.delete(teamId);
       }
 
-      // Release the DB-level claim — CAS by runId so we don't accidentally
-      // wipe a replacement stream's claim if the reaper already cycled us out.
-      // Best-effort: failure here just leaves a stale row for the reaper to
-      // clean up on its next tick.
+      // Release the DB claim — CAS by runId so we don't wipe a replacement's claim.
+      // Best-effort: failure just leaves a stale row for the reaper to clean up.
       await coordinator.releaseMemberStream(member.id, runId).catch((err) => {
         log.warn("team.member.release_failed", {
           teamId,
@@ -902,6 +958,15 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
 
       // Wait briefly for cleanup
       await new Promise((resolve) => setTimeout(resolve, 100));
+    },
+
+    async teardownTeam(teamId: string): Promise<void> {
+      // Stop streams first so their reconcile can't race the dissolve's own
+      // per-member reconciliation (both are idempotent, but ordering keeps the
+      // logs / status transitions clean). Matches the sequence the team_dissolve
+      // tool and team_create cleanup used inline before this was extracted.
+      await service.stopAllMembers(teamId);
+      await coordinator.dissolveTeam(teamId);
     },
 
     getActiveTeamCount(): number {

@@ -2,11 +2,10 @@ import { useMemo, useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { CHANNEL_SLUG_MAX_LENGTH, CHANNEL_SLUG_PATTERN } from "@zapvol/common";
+import { CHANNEL_SLUG_MAX_LENGTH, CHANNEL_SLUG_PATTERN, PLATFORM_AGENT_SLUGS } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
-import { AgentSelectItem, NoAgentSelectItem } from "@/components/agent-option-row";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
@@ -18,15 +17,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldInput, FieldTextarea } from "@/components/ui/field-input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRouter } from "@/context/router-context";
 import { useChatClient } from "@/context/service-context";
 import { useAgentList } from "@/hooks/queries/use-agent";
-import { useCreateChannel, useUpdateChannel } from "@/hooks/queries/use-chat";
-
-const NO_AGENT_VALUE = "__none__";
+import { useCreateChannel } from "@/hooks/queries/use-chat";
 
 interface CreateChannelDialogProps {
   open: boolean;
@@ -37,7 +32,6 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
   const { t } = useTranslation("chat");
   const { navigate } = useRouter();
   const createChannel = useCreateChannel();
-  const updateChannel = useUpdateChannel();
   const chatClient = useChatClient();
   const { data: agents = [] } = useAgentList();
 
@@ -46,8 +40,6 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
   const [description, setDescription] = useState("");
   const [selectedAgentIds, setSelectedAgentIds] = useState<Set<string>>(new Set());
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [defaultAgentId, setDefaultAgentId] = useState<string | null>(null);
-  const [nudgeAgentId, setNudgeAgentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -57,13 +49,16 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
     setDescription("");
     setSelectedAgentIds(new Set());
     setPickerOpen(false);
-    setDefaultAgentId(null);
-    setNudgeAgentId(null);
     setError(null);
     setSubmitting(false);
   };
 
-  const activeAgents = useMemo(() => agents.filter((a) => a.isActive), [agents]);
+  // The lead is built-in (auto-attached server-side); the member picker offers only
+  // the specialists the lead can delegate to.
+  const activeAgents = useMemo(
+    () => agents.filter((a) => a.isActive && !PLATFORM_AGENT_SLUGS.includes(a.slug)),
+    [agents],
+  );
   const selectedAgents = useMemo(
     () => activeAgents.filter((a) => selectedAgentIds.has(a.id)),
     [activeAgents, selectedAgentIds],
@@ -92,6 +87,8 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
 
     setSubmitting(true);
     try {
+      // The server auto-attaches the built-in lead (responder) + nudge — no agent
+      // slots to pick. We only invite the chosen specialist members.
       const id = await createChannel.mutateAsync({
         slug: trimmedSlug,
         name: name.trim() || undefined,
@@ -99,20 +96,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
         visibility: "private",
       });
 
-      // Bind the channel-level agent slots first. updateChannel auto-adds
-      // the bound agents into chat_member via ensureAgentMember, so the
-      // multi-select invite step below must filter them out to avoid a
-      // unique-violation on the second insert.
-      if (defaultAgentId || nudgeAgentId) {
-        await updateChannel.mutateAsync({
-          channelId: id,
-          data: { defaultAgentId, nudgeAgentId },
-        });
-      }
-
-      const inviteIds = Array.from(selectedAgentIds).filter(
-        (agentId) => agentId !== defaultAgentId && agentId !== nudgeAgentId,
-      );
+      const inviteIds = Array.from(selectedAgentIds);
 
       // Best-effort batch invite. Partial failures don't block channel creation.
       if (inviteIds.length > 0) {
@@ -172,8 +156,8 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
             maxLength={2000}
           />
 
-          {/* Agent invite — collapsed multi-select. Stays compact regardless of
-              how many agents exist: a trigger + selected avatar chips; the
+          {/* Specialist members — the agents the built-in lead can delegate to.
+              Collapsed multi-select: a trigger + selected avatar chips; the
               searchable list lives in a popover, not inline. */}
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between">
@@ -256,51 +240,6 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
             </Popover>
 
             <p className="text-muted-foreground text-2xs">{t("channel.addAgentsHint")}</p>
-          </div>
-
-          {/* Channel-level agent slots — paired horizontally to save vertical space. */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs">{t("channel.settingsTab.fieldDefaultAgent")}</Label>
-              <Select
-                value={defaultAgentId ?? NO_AGENT_VALUE}
-                onValueChange={(v) => setDefaultAgentId(v === NO_AGENT_VALUE ? null : v)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent matchTriggerWidth>
-                  <NoAgentSelectItem value={NO_AGENT_VALUE} label={t("channel.settingsTab.agentNone")} />
-                  {activeAgents.map((a) => (
-                    <AgentSelectItem key={a.id} agent={a} />
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className="text-muted-foreground text-xs leading-snug">
-                {t("channel.settingsTab.defaultAgentHint")}
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs">{t("channel.settingsTab.fieldNudgeAgent")}</Label>
-              <Select
-                value={nudgeAgentId ?? NO_AGENT_VALUE}
-                onValueChange={(v) => setNudgeAgentId(v === NO_AGENT_VALUE ? null : v)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent matchTriggerWidth>
-                  <NoAgentSelectItem value={NO_AGENT_VALUE} label={t("channel.settingsTab.agentNone")} />
-                  {activeAgents.map((a) => (
-                    <AgentSelectItem key={a.id} agent={a} />
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className="text-muted-foreground text-xs leading-snug">
-                {t("channel.settingsTab.nudgeAgentHint")}
-              </span>
-            </div>
           </div>
 
           {error && <p className="text-destructive text-xs">{error}</p>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, Package } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -82,6 +82,50 @@ const ArtifactPill = ({
   );
 };
 
+/**
+ * Deliverable summary, clamped to two lines with an expand toggle. A `complete`
+ * summary should read as a short conclusion (the tool description asks for 1-2
+ * sentences, full write-up in the file), but a worker that over-writes would
+ * otherwise flood the chat timeline — and N stacked members compound it. Clamping
+ * to two lines keeps every delivery scannable as a headline; the full text is one
+ * tap away. Only shows the toggle when the text actually overflows the clamp.
+ * Handles streaming growth (re-measures as the text arrives).
+ */
+const ClampedSummary = ({ text }: { text: string }) => {
+  const { t } = useTranslation("task");
+  const ref = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useLayoutEffect(() => {
+    // Measure against the clamped box; once overflowing, keep the flag so the
+    // toggle persists while expanded. Skip measuring when expanded (unclamped).
+    if (expanded) return;
+    const el = ref.current;
+    if (el) setOverflowing(el.scrollHeight - el.clientHeight > 1);
+  }, [text, expanded]);
+
+  return (
+    <div className="flex flex-col">
+      <div
+        ref={ref}
+        className={cn("text-foreground wrap-break-word whitespace-pre-wrap", !expanded && "line-clamp-2")}
+      >
+        {text}
+      </div>
+      {overflowing && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="text-muted-foreground hover:text-foreground mt-1 w-fit cursor-pointer text-xs transition-colors"
+        >
+          {expanded ? t("workspace.deliverables.showLess") : t("workspace.deliverables.showMore")}
+        </button>
+      )}
+    </div>
+  );
+};
+
 /** 单个骨架 pill —— input 阶段占位,形态与真实 chip 一致 */
 const PillSkeleton = () => (
   <div className="border-border/60 bg-muted/30 flex animate-pulse items-center gap-1.5 rounded-md border px-2 py-1 opacity-60">
@@ -100,7 +144,12 @@ const CompleteErrorComponent = ({ error }: { error?: string }) => {
       <div className="bg-destructive/5 text-destructive py-1 text-sm leading-relaxed">
         <div className="flex gap-2">
           <Package className="mt-0.5 size-4 shrink-0" />
-          <div className="flex-1 wrap-break-word">{message}</div>
+          {/* Clamp + hover-for-full: a delivery error can carry a long detail; keep
+              the inline card scannable rather than letting it flood the timeline.
+              line-clamp-3 matches the shared inline error treatment (ToolErrorEmpty). */}
+          <div className="line-clamp-3 flex-1 wrap-break-word" title={message}>
+            {message}
+          </div>
         </div>
       </div>
     </div>
@@ -188,11 +237,10 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   // 文字既不可点,也不再显 pointer 光标;pill 自带 pointer + onOpen。
   return (
     <div className="flex cursor-auto flex-col" onClick={(e) => e.stopPropagation()}>
-      {/* Summary — 流式渲染，完成后保持稳定 */}
+      {/* Summary — clamped to a few lines (expand for full) so a long member
+          write-up doesn't flood the timeline; streams in during input-streaming. */}
       <div className="py-1 text-sm leading-relaxed">
-        <div className="text-foreground shrink-0 wrap-break-word whitespace-pre-wrap">
-          {!input.summary ? <CompleteSkeleton /> : input.summary}
-        </div>
+        {!input.summary ? <CompleteSkeleton /> : <ClampedSummary text={input.summary} />}
       </div>
 
       {/* Skipped paths — 仅 output 阶段 */}

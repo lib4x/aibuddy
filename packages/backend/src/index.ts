@@ -217,6 +217,7 @@ export { createUploadService, type UploadService, type UploadResult } from "./se
 export { createAttachmentService, type AttachmentService, type AttachmentResult } from "./services/attachment-service";
 export { createTitleService, type TitleService } from "./services/title-service";
 export { createTeamCoordinator, type TeamCoordinator } from "./services/team/team-coordinator";
+export { computeWakePlan, findMemberByName, type TeamGraphSnapshot, type WakePlan } from "./services/team/team-graph";
 export {
   createInMemoryTeamEventBus,
   type TeamChangeEvent,
@@ -231,6 +232,7 @@ export {
   type TeamExecutionService,
   type TeamExecutionCallback,
   type TeamExecutionDeps,
+  type MemberChatSink,
   type MemberRuntimeDeps,
   type MemberWakeRuntime,
   type MemberWakeRuntimeFactory,

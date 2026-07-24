@@ -147,7 +147,7 @@ alongside this one in a co-located workspace.
 | `packages/backend/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                        |
 | `apps/bua/**`, `@zapvol/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                          |
 | auth wiring (better-auth, sessions, JWT)                                                                               | `…/docs/{en,zh-cn}/platform/auth.md`                                |
-| dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{local-dev,production-deployment}.md` |
+| dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{production-deployment,self-host-aws-ec2,runtime-health}.md` |
 
 **Scope — only doc-visible behavior/interface changes**: new/removed tools, changed schemas, renamed config keys,
 altered lifecycle, new error codes. Pure refactors and renames with no doc-visible effect do NOT trigger this. The

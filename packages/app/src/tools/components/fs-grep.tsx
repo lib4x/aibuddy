@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, FolderSearch, SearchX } from "lucide-react";
+import { FileText, FolderSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
@@ -8,7 +8,7 @@ import type { FsGrepInput, FsGrepOutput } from "@zapvol/common/tools/filesystem.
 
 import { getToolStatus, toDisplayPath } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
-import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
 
@@ -90,15 +90,7 @@ export default function FsGrep({ part }: ToolComponentProps<FsGrepOutput>) {
             ))}
           </div>
         </OutputCell>
-      ) : data ? (
-        <ToolEmptyResult
-          icon={<SearchX className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-          title={t("tools.fs.grepEmptyTitle", { defaultValue: "No matches found" })}
-          description={t("tools.fs.grepEmptyDescription", {
-            defaultValue: "The pattern did not match any lines in the searched files.",
-          })}
-        />
-      ) : part.state === "output-error" ? (
+      ) : data ? null : part.state === "output-error" ? ( // 0 命中 → 折叠行「0 matches」自述,不展开
         <ToolErrorEmpty part={part} title={t("tools.fs.grepError", { defaultValue: "Grep failed" })} />
       ) : null}
     </CollapsibleToolLine>

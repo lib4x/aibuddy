@@ -16,10 +16,10 @@ export const creditBalance = pgTable(
       .unique()
       .references(() => user.id, { onDelete: "cascade" }),
     credits: integer("credits").default(0).notNull(),
-    periodStart: timestamp("period_start").defaultNow().notNull(),
-    periodEnd: timestamp("period_end"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }).defaultNow().notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("credit_balance_user_id_idx").on(t.userId), index("credit_balance_period_end_idx").on(t.periodEnd)],
 );
@@ -40,7 +40,7 @@ export const creditLedger = pgTable(
     balanceAfter: integer("balance_after").notNull(),
     description: text("description"),
     referenceId: text("reference_id"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("credit_ledger_user_id_idx").on(t.userId),

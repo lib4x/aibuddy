@@ -1,5 +1,5 @@
 /**
- * Turn 末压缩收尾(`finalizeTurnCompaction`)—— 单一动作:据末步真实 usage 写跨 turn 真实锚
+ * 写跨 turn 真实锚(`saveTurnAnchor`)—— 单一动作:据末步真实 usage 写跨 turn 真实锚
  * (snapshotRepo)。覆盖锚写入 + 两条隔离/缺参降级 no-op。
  */
 
@@ -7,7 +7,7 @@ import type { LanguageModelUsage } from "ai";
 import { describe, expect, it } from "vitest";
 
 import type { SnapshotRepository } from "../../../repositories/compaction-repository";
-import { finalizeTurnCompaction } from "../finalize";
+import { saveTurnAnchor } from "../finalize";
 import { ANCHOR_KEY, type SnapshotEntry } from "../snapshot-store";
 import type { CompactionDeps } from "../types";
 
@@ -38,10 +38,10 @@ function createDeps(overrides: Partial<CompactionDeps> = {}): CompactionDeps {
   };
 }
 
-describe("finalizeTurnCompaction — cross-turn anchor", () => {
+describe("saveTurnAnchor — cross-turn anchor", () => {
   it("persists the cross-turn anchor from finalUsage (prevRealTokens = input + output)", async () => {
     const repo = fakeSnapshotRepo();
-    await finalizeTurnCompaction({
+    await saveTurnAnchor({
       ctx: { assistantId: "a1", finalUsage: usage(100_000, 20_000) },
       deps: createDeps(),
       repos: { snapshotRepo: repo },
@@ -51,7 +51,7 @@ describe("finalizeTurnCompaction — cross-turn anchor", () => {
 
   it("without finalUsage is a no-op (does not throw)", async () => {
     await expect(
-      finalizeTurnCompaction({
+      saveTurnAnchor({
         ctx: { assistantId: "a1" },
         deps: createDeps(),
         repos: {},
@@ -61,7 +61,7 @@ describe("finalizeTurnCompaction — cross-turn anchor", () => {
 
   it("without snapshotRepo (isolated paths) is a no-op (does not throw)", async () => {
     await expect(
-      finalizeTurnCompaction({
+      saveTurnAnchor({
         ctx: { assistantId: "a1", finalUsage: usage(100_000, 20_000) },
         deps: createDeps(),
         repos: {},

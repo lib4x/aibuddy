@@ -26,7 +26,7 @@ export const preference = pgTable(
     sourceType: varchar("source_type", { length: 20 }).notNull(),
     sourceId: text("source_id").notNull(),
     preferences: jsonb("preferences").$type<Preferences>().notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("preference_source_idx").on(t.sourceType, t.sourceId, t.createdAt),

@@ -80,6 +80,8 @@ export interface ChatContextValue {
   isStreaming: boolean;
   /** Abort current agent stream */
   abort: () => void;
+  /** Clear the conversation transcript (keeps the conversation, members, settings) */
+  clearConversation: () => void;
   /** WS connection status */
   wsStatus: WsStatus;
   /** Toggle profile panel */
@@ -113,7 +115,7 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
   const { data: historyMessages = [] } = useChatMessages(chatId);
 
   // 2. Real-time messages via WS
-  const { liveMessages, streamingMessage, isStreaming, sendMessage, abort, wsStatus, addToolOutput } =
+  const { liveMessages, streamingMessage, isStreaming, sendMessage, abort, clearConversation, wsStatus, addToolOutput } =
     useChatStream(chatId);
 
   // 3. Merge: history + live + streaming (deduplicate by ID)
@@ -139,6 +141,24 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
       merged.push(streamingMessage);
     }
 
+    // Order by creation time — NOT arrival/insertion order. During a live team
+    // run, the Coordinator's team_create message streams in the chunk slot (last)
+    // while member snapshots land in liveMessages before it, and a re-woken
+    // Coordinator opens further turns — so insertion order drifts from real time
+    // and the routing card sinks below members (only a refresh, which sorts
+    // history by created_at, looked right). createdAt is server-assigned via the
+    // same defaultNow() clock across all chat messages, so it's a stable key; a
+    // stable sort + id tiebreak keeps equal-timestamp siblings from jittering.
+    merged.sort((a, b) => {
+      // Coerce NaN (missing / legacy-null createdAt) to 0 so the comparator never
+      // returns NaN — a NaN comparator makes V8's sort unstable and floats that
+      // row to an arbitrary position. id is the stable tiebreak.
+      const ta = Date.parse(a.createdAt) || 0;
+      const tb = Date.parse(b.createdAt) || 0;
+      if (ta !== tb) return ta - tb;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+
     return merged;
   }, [historyMessages, liveMessages, streamingMessage]);
 
@@ -156,6 +176,7 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
     hitlMessageId: hitl?.messageId ?? null,
     isStreaming,
     abort,
+    clearConversation,
     wsStatus,
     showProfile: showProfile && !!chatId,
     setShowProfile,

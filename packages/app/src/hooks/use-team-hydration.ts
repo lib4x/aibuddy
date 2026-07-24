@@ -24,6 +24,13 @@ export function seedTeamFromOutput({
   output: TeamCreateOutput;
   toolCallId: string | undefined;
 }) {
+  // Compacted cold-open output ({ name, intent, teamId, memberCount } — roster
+  // dropped): there's no member list to seed from here. Skip gracefully so the
+  // snapshot fetch (keyed by the preserved teamId) can rehydrate the full roster.
+  // Guarding also prevents a throw on `output.members.map` that would otherwise
+  // abort the same effect BEFORE the snapshot fetch runs.
+  if (!output?.teamId || !Array.isArray(output.members)) return;
+
   const store = useTeamStore.getState();
   const existing = store.teams[output.teamId];
   if (existing) {
@@ -99,6 +106,9 @@ export function useTeamHydration({
   useEffect(() => {
     if (!enabled || !output) return;
     const teamId = output.teamId;
+    // Pre-fix compacted outputs could lack the join key entirely — without it
+    // neither seed nor snapshot can target a team, so there's nothing to do.
+    if (!teamId) return;
 
     seedTeamFromOutput({ output, toolCallId });
 
@@ -157,6 +167,17 @@ export function useTeamHydration({
           dependsOnByMember.set(tk.assignedTo, [...merged]);
         }
 
+        // The team_create output's name-based dependsOn (applied by seedTeamFromOutput)
+        // is the authoritative DAG declaration. The task-graph reconstruction above is
+        // only a fallback for cold-opens where the output was compacted (members
+        // dropped). It must NOT clobber a correct seeded value with an empty result
+        // when the snapshot's task rows carry no dependency edges (e.g. teams created
+        // before task dependencies were persisted, or any reconstruction miss) — that
+        // collapses the whole DAG into one "parallel" wave.
+        const seededDependsOn = new Map(
+          (useTeamStore.getState().teams[teamId]?.members ?? []).map((m) => [m.id, m.dependsOn]),
+        );
+
         updateTeam(
           teamId,
           {
@@ -175,7 +196,7 @@ export function useTeamHydration({
               totalTokens: tokensByMember.get(m.id) ?? 0,
               stepCount: stepsByMember.get(m.id) ?? 0,
               taskTitle: taskTitleByMember.get(m.id),
-              dependsOn: dependsOnByMember.get(m.id),
+              dependsOn: dependsOnByMember.get(m.id) ?? seededDependsOn.get(m.id),
             })),
             pendingMessages: snap.pendingMessages,
             ...(settledAt ? { lastActivityAt: settledAt } : {}),

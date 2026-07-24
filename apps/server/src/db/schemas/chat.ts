@@ -40,14 +40,17 @@ export const chatConversation = pgTable(
     visibility: varchar("visibility", { length: 20 }),
     // Channel agent slots — no FK; service layer enforces referential integrity.
     // Both are channel-only and NULL for direct/group conversations.
+    // defaultAgentId is the channel's main agent: it answers un-@-mentioned
+    // messages and dispatches to members (as team lead) when it has the Team
+    // tool and other members exist. Routing is emergent, not a separate slot.
     defaultAgentId: uuid("default_agent_id"),
     nudgeAgentId: uuid("nudge_agent_id"),
     lastMessageContent: text("last_message_content"),
-    lastMessageAt: timestamp("last_message_at"),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
     lastMessageSenderType: varchar("last_message_sender_type", { length: 20 }),
     lastMessageSenderId: uuid("last_message_sender_id"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("chat_conv_type_idx").on(t.type),
@@ -77,7 +80,7 @@ export const chatMember = pgTable(
     isArchived: boolean("is_archived").default(false).notNull(),
     unreadCount: integer("unread_count").default(0).notNull(),
     lastReadMessageId: uuid("last_read_message_id"),
-    joinedAt: timestamp("joined_at").defaultNow().notNull(),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("chat_member_conv_id_idx").on(t.conversationId),
@@ -106,8 +109,8 @@ export const chatMessage = pgTable(
     metadata: jsonb("metadata"),
     status: varchar("status", { length: 20 }).default("completed").notNull(),
     isDeleted: boolean("is_deleted").default(false).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("chat_msg_conv_id_idx").on(t.conversationId),
@@ -132,7 +135,7 @@ export const chatNudgeRun = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     conversationId: uuid("conversation_id").notNull(),
     nudgeAgentId: uuid("nudge_agent_id").notNull(),
-    firedAt: timestamp("fired_at").defaultNow().notNull(),
+    firedAt: timestamp("fired_at", { withTimezone: true }).defaultNow().notNull(),
     verdict: varchar("verdict", { length: 20 }).notNull(),
     reason: text("reason").notNull(),
     messageId: uuid("message_id"),
@@ -158,7 +161,7 @@ export const chatMessageReadReceipt = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    readAt: timestamp("read_at").defaultNow().notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("read_receipt_message_id_idx").on(t.messageId),

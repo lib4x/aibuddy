@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { ChatStatus } from "ai";
+import { useTranslation } from "react-i18next";
 
 import { extractToolName, type ChannelMember } from "@zapvol/common";
 
@@ -24,6 +25,7 @@ function extractMentionedAgentId(content: string, agentMembers: ChannelMember[])
 }
 
 export function MessageInput() {
+  const { t } = useTranslation("chat");
   const { conversation, conversationId, sendMessage, isStreaming, abort, hitlToolPart, hitlMessageId, addToolOutput } =
     useChatContext();
   const isChannel = conversation?.type === "channel";
@@ -72,7 +74,18 @@ export function MessageInput() {
 
   return (
     <div className="px-4">
+      {/* Mid-flight injection bar — the channel composer never locks. While an
+          agent is running, a send is soft-delivered (next step / next arbitration),
+          not dropped. Shown only for channels (direct chats have no team to fold
+          the message into). */}
+      {isChannel && isStreaming && !hitlActive && (
+        <div className="text-muted-foreground bg-muted/40 border-border/50 mb-2 flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs">
+          <span className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full" />
+          <span className="min-w-0 truncate">{t("channel.injbar.running")}</span>
+        </div>
+      )}
       <AgentInput
+        allowSendWhileStreaming={isChannel}
         onSend={({ text, files }) => {
           const trimmed = text.trim();
           // AgentInput widens files to FileList | unknown[]; PromptInput

@@ -245,7 +245,7 @@ function createOnStepEnd(
 
       // 真实 usage 立锚(含实测 output),本步工具结果的 char 估作为**下一步的增量**,喂回 step compactor:
       // 下一步 `predictedTokens` = 真实锚 + 只估这截增量(v3 私有全空间 state;v1 共享 CompactorState 的 turn 内校准)。
-      // output 是实测的(在 usage 里),不用估。跨 turn 真实锚的**持久化**不在这做 —— 见 finalizeTurnCompaction
+      // output 是实测的(在 usage 里),不用估。跨 turn 真实锚的**持久化**不在这做 —— 见 saveTurnAnchor
       // (消息落库后才写,in-loop 写会因 turn 未持久而失效)。冷 / 断连(input 缺失)时 observeUsage 内部不更新锚。
       const increment = estimateTokens(step.toolResults ?? []);
       stepCompactor.observeUsage(u, increment);
@@ -316,7 +316,7 @@ interface AgentInputs {
  */
 async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
   const { context, config, input, control, compactionRepos, toolServices } = params;
-  const { kind, mcpTools, extraInstructions, memory } = input;
+  const { mcpTools, instructions: constitution, memory } = input;
 
   const model = createModel(config.model.id, config.providerKey);
   // 工具构造期依赖:从 params.toolServices(注入服务)+ toolCompactionRepo(gate view_tool_call)+ 构造期身份
@@ -338,7 +338,10 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
   // 并响应用户 Stop / parent abort。全需 → fail-fast(任一失败即整体失败)。
   const [instructions, coreTools] = await withDeadline(
     [
-      instructionsBuilder.build({ context, toolKeys: config.toolKeys, memory, extraInstructions, kind, deps }, model),
+      instructionsBuilder.build(
+        { context, toolKeys: config.toolKeys, memory, instructions: constitution, deps },
+        model,
+      ),
       toolRegistry.buildToolSet(config.toolKeys, deps),
     ],
     { ms: AGENT_SETUP_TIMEOUT_MS, signal: control?.abortSignal, label: "agent-setup" },
@@ -383,7 +386,7 @@ interface CompactionSetup {
  * `engine.budgetPolicy` / `createStepCompactor` / `onToolExecutionEnd` 均可用。
  *
  * 引擎函数局部、随 `runAgentLoop` return 出作用域即可 GC —— 它不引用 stream / runResult。turn 末收尾不在引擎上,
- * 见 `finalizeTurnCompaction`(caller 消息落库后调,写跨 turn 真实锚)。
+ * 见 `saveTurnAnchor`(caller 消息落库后调,写跨 turn 真实锚)。
  */
 async function buildCompactionSetup(params: AgentLoopParams, inputs: AgentInputs): Promise<CompactionSetup> {
   const { context, config, input } = params;

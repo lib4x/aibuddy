@@ -63,7 +63,7 @@ export interface TeamTaskState {
   id: string;
   title: string;
   /**
-   * Full task brief (what Lead sent to the assignee). Rendered as the task
+   * Full task brief (what Coordinator sent to the assignee). Rendered as the task
    * bubble body in TeamPanel's chat-style member feed. Hydrated from PG
    * snapshot; tools that addTask via stream output may leave this undefined
    * because team_task tool outputs don't carry the prompt — it's still
@@ -73,7 +73,7 @@ export interface TeamTaskState {
   status: "pending" | "blocked" | "claimable" | "in_progress" | "completed" | "failed";
   assignedTo?: string;
   resultSummary?: string;
-  /** Populated when status === "failed" — Lead needs this to decide next move */
+  /** Populated when status === "failed" — Coordinator needs this to decide next move */
   failureReason?: string;
 }
 
@@ -341,6 +341,16 @@ export function useSelectedMember(teamId: string | undefined): string | undefine
 /** Get all active teams */
 export function useActiveTeams(): TeamState[] {
   return useTeamStore(useShallow((s) => Object.values(s.teams).filter((t) => t.status === "active")));
+}
+
+/**
+ * All teams regardless of status. Use this to resolve a message sender's team
+ * identity — a completed/aborted team's members are still the authors of their
+ * past timeline messages, so identity lookup must NOT be gated on `active`
+ * (that's what made finished workers fall back to the generic "Agent" name).
+ */
+export function useAllTeams(): TeamState[] {
+  return useTeamStore(useShallow((s) => Object.values(s.teams)));
 }
 
 /** Get store actions (stable references) */

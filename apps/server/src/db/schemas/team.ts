@@ -19,11 +19,15 @@ export const team = pgTable(
     // Lead agent in the chat conversation that spawned this team. Used by
     // team-wake-bridge to address the right agent when a team event fires.
     // Nullable for legacy rows / non-chat origins.
-    leadAgentId: uuid("lead_agent_id"),
+    coordinatorAgentId: uuid("coordinator_agent_id"),
     name: varchar("name", { length: 100 }).notNull(),
     status: varchar("status", { length: 20 }).notNull().default("active"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    completedAt: timestamp("completed_at"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    // timestamptz: written app-side (`new Date()` on dissolve/complete). A naive
+    // `timestamp` column stores the JS Date's UTC wall-clock but postgres-js reads
+    // it back in the PG session tz (Asia/Shanghai here) → an 8h skew ("6h later").
+    // timestamptz stores the real instant and round-trips regardless of session tz.
+    completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [index("team_task_id_idx").on(t.taskId), index("team_status_idx").on(t.status)],
 );
@@ -41,10 +45,10 @@ export const teamMember = pgTable(
       .references(() => team.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 60 }).notNull(),
     agentType: varchar("agent_type", { length: 60 }).notNull(),
-    role: varchar("role", { length: 10 }).notNull().default("member"),
+    role: varchar("role", { length: 20 }).notNull().default("worker"),
     status: varchar("status", { length: 20 }).notNull().default("spawning"),
     modelId: varchar("model_id", { length: 100 }).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     // Stream liveness — both columns are written exclusively by runMemberStream.
     //  - streamRunId: UUID generated at stream entry; cleared on graceful exit
     //    (finally block) or by the reaper when claiming a stale row. Acts as
@@ -56,7 +60,7 @@ export const teamMember = pgTable(
     // NULL streamRunId = "no live stream right now"; the member is either
     // alive-idle waiting for an event, or terminal.
     streamRunId: uuid("stream_run_id"),
-    heartbeatAt: timestamp("heartbeat_at"),
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
   },
   (t) => [
     index("team_member_team_id_idx").on(t.teamId),
@@ -87,10 +91,10 @@ export const teamTask = pgTable(
     result: jsonb("result"),
     failureCause: varchar("failure_cause", { length: 20 }),
     failureReason: text("failure_reason"),
-    failedAt: timestamp("failed_at"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    claimedAt: timestamp("claimed_at"),
-    completedAt: timestamp("completed_at"),
+    failedAt: timestamp("failed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [index("team_task_team_id_idx").on(t.teamId), index("team_task_team_status_idx").on(t.teamId, t.status)],
 );
@@ -114,8 +118,8 @@ export const teamMessage = pgTable(
     fromMemberId: varchar("from_member_id", { length: 100 }).notNull(),
     toMemberId: varchar("to_member_id", { length: 100 }).notNull(),
     content: text("content").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    readAt: timestamp("read_at"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
   },
   (t) => [
     index("team_message_team_unread_idx").on(t.teamId, t.readAt),
@@ -167,8 +171,11 @@ export const teamMemberMessage = pgTable(
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
     totalTokens: integer("total_tokens").notNull().default(0),
-    startedAt: timestamp("started_at").defaultNow().notNull(),
-    endedAt: timestamp("ended_at"),
+    // timestamptz: both written app-side (`new Date()` at stream start / end) —
+    // naive `timestamp` would skew by the PG session-tz offset on read (see the
+    // note on team.completedAt). Member run times feed the roster / panel / usage.
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
     // Idempotency flag for billing: creditService.consume sets this to true
     // once charged. Reconcile / retry paths check it before re-charging.
     creditConsumed: boolean("credit_consumed").notNull().default(false),

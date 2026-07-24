@@ -17,8 +17,8 @@ export const userSkillSetting = pgTable(
     name: varchar("name", { length: 64 }).notNull(),
     enabled: boolean("enabled").default(true).notNull(),
     source: varchar("source", { length: 20 }).default("user").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("user_skill_setting_user_id_idx").on(t.userId),
@@ -60,8 +60,8 @@ export const systemSkillSetting = pgTable(
     // enforced integrity per project rules). Null = legacy / vendored
     // upload predating this column.
     uploadedBy: text("uploaded_by"),
-    uploadedAt: timestamp("uploaded_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex("system_skill_setting_name_idx").on(t.name)],
 );

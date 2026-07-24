@@ -42,15 +42,15 @@ export const task = pgTable(
     /** Set when this task is parked in a HITL prompt waiting for user response.
      *  Drives the sidebar "needs input" badge and (future) idle notifications.
      *  Cleared at next round start and at terminal states (abort/error/finish-without-HITL). */
-    awaitingUserInputAt: timestamp("awaiting_user_input_at"),
+    awaitingUserInputAt: timestamp("awaiting_user_input_at", { withTimezone: true }),
     /** Terminal verdict (`completed` / `failed` / `aborted`) written by finalizeTurn
      *  when the task lands inactive. Null while active or for legacy rows. Lets the
      *  admin dashboard distinguish succeeded-vs-failed instead of collapsing every
      *  `isActive=false` task into one bucket. */
     lastFinishReason: varchar("last_finish_reason", { length: 16 }),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
-    lastMessageAt: timestamp("last_message_at"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
   },
   (t) => [
     index("task_user_id_idx").on(t.userId),
@@ -82,7 +82,7 @@ export const taskMessage = pgTable(
      *  Written post-hoc by the operator; queryable for response-quality metrics. */
     feedback: varchar("feedback", { length: 8 }),
     sequenceNumber: integer("sequence_number").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("task_message_task_id_idx").on(t.taskId),
@@ -112,7 +112,7 @@ export const taskTokenUsage = pgTable(
     raw: jsonb("raw"),
     stepIndex: integer("step_index"),
     finishReason: varchar("finish_reason", { length: 64 }),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("token_usage_task_id_idx").on(t.taskId)],
 );
@@ -134,7 +134,7 @@ export const taskStepInfo = pgTable(
       .references(() => task.id, { onDelete: "cascade" }),
     messageId: text("message_id"),
     stepIndex: integer("step_index").notNull(),
-    startedAt: timestamp("started_at"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
     durationMs: integer("duration_ms"),
     model: varchar("model", { length: 100 }),
     finishReason: varchar("finish_reason", { length: 32 }),
@@ -167,7 +167,7 @@ export const taskStepInfo = pgTable(
     // Diagnostics
     warnings: jsonb("warnings"),
     responseId: text("response_id"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("task_step_info_task_id_idx").on(t.taskId, t.stepIndex)],
 );
@@ -200,7 +200,7 @@ export const taskBudget = pgTable(
     // nullable:legacy 行(本列落地前)无内容;append-on-change 下一任务通常一行,大文本存量可忽略。
     instructions: text("instructions"),
     tools: jsonb("tools").$type<LoadoutTool[]>(),
-    measuredAt: timestamp("measured_at").defaultNow().notNull(),
+    measuredAt: timestamp("measured_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("task_budget_task_id_idx").on(t.taskId, t.measuredAt)],
 );

@@ -5,7 +5,8 @@ import type { AppMessage, AppMessagePart } from "@zapvol/common";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
 import { useToolPanelEntries } from "@/hooks/use-tool-panel-entries";
-import { useActiveToolCallId } from "@/stores/tool-store";
+import { useActiveToolCallId, useDeliverablesPanel } from "@/stores/tool-store";
+import { DeliverablesPanel } from "@/tools/components/deliverables-panel";
 
 import { useChatContext } from "./chat-context";
 import { ChannelDetailPanel } from "./components/channel-detail-panel";
@@ -16,7 +17,7 @@ import { MessageInput } from "./components/message-input";
 import { MessageList } from "./components/message-list";
 
 export function ChatView() {
-  const { conversation, messages } = useChatContext();
+  const { conversation, conversationId, messages } = useChatContext();
   const isChannel = conversation?.type === "channel";
   // Right-side resizable slot is owned solely by ChatToolPanel (active tool in
   // THIS conversation — collaborative, side-by-side so users can watch member
@@ -44,6 +45,14 @@ export function ChatView() {
   const { toolIndexById } = useToolPanelEntries(zapvolMessages);
   const isOwnedHere = activeToolCallId !== null && toolIndexById.has(activeToolCallId);
 
+  // Deliverables panel (from a `complete` pill click) shares the single workspace
+  // slot with the active-tool panel, deliverables-first — mirrors task-detail.
+  // `openDeliverables` stores `taskId = conversationId` for chat, so gate on
+  // THIS conversation (the store state is global + survives navigation).
+  const deliverablesPanel = useDeliverablesPanel();
+  const showDeliverables = deliverablesPanel?.taskId != null && deliverablesPanel.taskId === conversationId;
+  const showWorkspace = showDeliverables || isOwnedHere;
+
   // Conversation column extracted so both layout branches share the same JSX.
   const chatLeft = (
     <div className="flex h-full min-w-0 flex-1 flex-col">
@@ -67,14 +76,14 @@ export function ChatView() {
       <ResizablePanelGroup orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
         {/* v4 quirk: numeric size values are PIXELS. Use "%" suffix strings
             for percentages (so "55" → 55% not 55px). */}
-        <ResizablePanel id="conversation" defaultSize={isOwnedHere ? "55%" : "100%"} minSize="30%">
+        <ResizablePanel id="conversation" defaultSize={showWorkspace ? "55%" : "100%"} minSize="30%">
           {chatLeft}
         </ResizablePanel>
-        {isOwnedHere && (
+        {showWorkspace && (
           <>
             <ResizableHandle withHandle />
             <ResizablePanel id="workspace" defaultSize="45%" minSize="25%" maxSize="70%">
-              <ChatToolPanel />
+              {showDeliverables ? <DeliverablesPanel /> : <ChatToolPanel />}
             </ResizablePanel>
           </>
         )}

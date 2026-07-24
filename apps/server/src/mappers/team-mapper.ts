@@ -26,7 +26,7 @@ export function toTeam(row: TeamRow): Team {
   return {
     id: row.id,
     taskId: row.taskId,
-    leadAgentId: row.leadAgentId ?? undefined,
+    coordinatorAgentId: row.coordinatorAgentId ?? undefined,
     name: row.name,
     status: row.status as Team["status"],
     createdAt: row.createdAt.getTime(),

@@ -221,7 +221,7 @@ export function createNudgeExecutionService(deps: NudgeExecutionDeps, opts: Nudg
     // Write the nudge's chat message via the repo directly — no user-context
     // assertAccess is needed for system actor writes and chatService doesn't
     // expose a path that skips it.
-    const messageId = await chatRepo.createAgentMessage(conv.id, nudgeAgentId);
+    const { id: messageId } = await chatRepo.createAgentMessage(conv.id, nudgeAgentId);
     const parts = [{ type: "text", text: message }];
     await chatRepo.finalizeAgentMessage(messageId, conv.id, nudgeAgentId, parts, "completed");
 

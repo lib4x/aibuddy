@@ -52,6 +52,19 @@ export function createWsService(deps: WsServiceDeps) {
     }
   }
 
+  async function handleClearConversation(
+    connectionId: string,
+    userId: string,
+    conversationId: string,
+  ): Promise<void> {
+    try {
+      await chatExecution.clearConversation(userId, conversationId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to clear conversation";
+      wsHub.send(connectionId, { type: "error", code: "CLEAR_ERROR", message, conversationId });
+    }
+  }
+
   async function handleChatResume(
     connectionId: string,
     userId: string,
@@ -171,6 +184,10 @@ export function createWsService(deps: WsServiceDeps) {
 
         case "abort":
           void handleAbort(connectionId, userId, msg.conversationId);
+          break;
+
+        case "chat:clear":
+          void handleClearConversation(connectionId, userId, msg.conversationId);
           break;
 
         case "task:stream:start":

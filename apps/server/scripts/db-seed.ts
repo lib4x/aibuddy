@@ -467,6 +467,9 @@ async function seedInvitationCodes() {
 async function seedAgents() {
   console.log("\n--- Agents ---");
 
+  // The built-in channel lead ("Miraptor") and idle-follow-up ("nudge") are
+  // code-defined system agents (SYSTEM_LEAD_AGENT / SYSTEM_NUDGE_AGENT in
+  // @zapvol/common), injected at routing/display time — NOT seeded here.
   const agents = [
     {
       slug: "general",

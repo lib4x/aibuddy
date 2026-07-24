@@ -24,8 +24,8 @@ export function createTeamRepository(db: Database): TeamRepository {
   return {
     // ── Team CRUD ──
 
-    async createTeam(taskId, name, leadAgentId) {
-      const [row] = await db.insert(team).values({ taskId, name, leadAgentId }).returning();
+    async createTeam(taskId, name, coordinatorAgentId) {
+      const [row] = await db.insert(team).values({ taskId, name, coordinatorAgentId }).returning();
       return toTeam(row);
     },
 

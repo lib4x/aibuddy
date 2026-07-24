@@ -29,6 +29,7 @@ import {
 import {
   addSetupReminders,
   buildCompactionDeps,
+  buildAgentInstructions,
   createBrowserBridgeFromPool,
   createInlineJobQueue,
   createRuntimeContext,
@@ -269,6 +270,7 @@ export function registerAgentHandlers(
               input: {
                 messages: injectedMessages,
                 memory: memoryIndex || undefined,
+                instructions: buildAgentInstructions({}),
               },
               // 本轮 assistant 消息 id(createUIMessageStream 的 generateId 锁定同一个)——
               // 压缩盖进快照的 StepAddress,让 admin 按 step 对齐。

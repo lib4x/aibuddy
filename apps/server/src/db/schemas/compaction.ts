@@ -1,9 +1,6 @@
-import { relations } from "drizzle-orm";
 import { bigserial, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { CompactionEval } from "@zapvol/common";
-
-import { task } from "./task";
 
 // ============================================================================
 // task_tool_compaction —— durable per-toolCallId compacted-tool-part store
@@ -22,9 +19,11 @@ export const taskToolCompaction = pgTable(
   {
     // ─── Scope keys ──────────────────────────────────────────────────────
     id: bigserial("id", { mode: "number" }).primaryKey(),
-    taskId: uuid("task_id")
-      .notNull()
-      .references(() => task.id, { onDelete: "cascade" }),
+    // Polymorphic source (NO FK — referential integrity via service-layer delete
+    // paths). `sourceType` discriminates the host ("task" | "chat"); `sourceId` is
+    // the task.id / chat_conversation.id it belongs to.
+    sourceType: text("source_type").notNull(),
+    sourceId: uuid("source_id").notNull(),
     toolCallId: text("tool_call_id").notNull(),
 
     // ─── Payload ─────────────────────────────────────────────────────────
@@ -36,11 +35,11 @@ export const taskToolCompaction = pgTable(
     offloadRef: text("offload_ref"),
     /** Compaction strategy the tool used (`trim` / `llm`); audit/traceability, null on old rows. */
     method: text("method"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     // Store key — upsert lands here (ON CONFLICT DO UPDATE).
-    uniqueIndex("task_tool_compaction_key_idx").on(t.taskId, t.toolCallId),
+    uniqueIndex("task_tool_compaction_key_idx").on(t.sourceType, t.sourceId, t.toolCallId),
   ],
 );
 
@@ -64,9 +63,9 @@ export const taskCompactionSnapshot = pgTable(
   "task_compaction_snapshot",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
-    taskId: uuid("task_id")
-      .notNull()
-      .references(() => task.id, { onDelete: "cascade" }),
+    // Polymorphic source (NO FK) — see task_tool_compaction above.
+    sourceType: text("source_type").notNull(),
+    sourceId: uuid("source_id").notNull(),
     /** Store key: a part addressKey (`t:*`/`c:*`/`p:*`) or `summary:<coverage>`. */
     key: text("key").notNull(),
     /** The full SnapshotEntry (part | summary), written verbatim; read back as-is. */
@@ -79,22 +78,13 @@ export const taskCompactionSnapshot = pgTable(
      * (re-compaction changes the content → the old verdict is stale). Only part rows ever carry one.
      */
     evalVerdict: jsonb("eval").$type<CompactionEval>(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     // Store key — upsert lands here (ON CONFLICT DO UPDATE); also the list() scan key.
-    uniqueIndex("task_compaction_snapshot_key_idx").on(t.taskId, t.key),
+    uniqueIndex("task_compaction_snapshot_key_idx").on(t.sourceType, t.sourceId, t.key),
   ],
 );
 
-// ---------------------------------------------------------------------------
-// Relations
-// ---------------------------------------------------------------------------
-
-export const taskToolCompactionRelations = relations(taskToolCompaction, ({ one }) => ({
-  task: one(task, { fields: [taskToolCompaction.taskId], references: [task.id] }),
-}));
-
-export const taskCompactionSnapshotRelations = relations(taskCompactionSnapshot, ({ one }) => ({
-  task: one(task, { fields: [taskCompactionSnapshot.taskId], references: [task.id] }),
-}));
+// No relations: the source is polymorphic (task | chat), so there is no single FK
+// target. Cleanup is done explicitly in the task / conversation delete paths.

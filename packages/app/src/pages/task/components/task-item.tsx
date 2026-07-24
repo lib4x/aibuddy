@@ -1,22 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  CalendarClock,
-  Clock,
-  ClockAlert,
-  EllipsisVertical,
-  Loader2,
-  Pin,
-  SquarePen,
-  Trash2,
-} from "lucide-react";
+import { CalendarClock, Clock, ClockAlert, EllipsisVertical, Loader2, Pin, SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -171,29 +168,17 @@ export function TaskItem({ task }: TaskItemProps) {
       {/* Delete confirmation dialog */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent className="sm:max-w-sm">
-          <div className="flex flex-col items-center gap-4 py-2 text-center">
-            <div className="bg-destructive/10 flex size-12 items-center justify-center rounded-full">
-              <AlertTriangle className="text-destructive size-6" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <p className="text-base font-semibold">{t("deleteTitle")}</p>
-              <p className="text-muted-foreground text-sm">
-                {t("deleteConfirm")}
-                <br />
-                {t("deleteWarning")}
-              </p>
-            </div>
-          </div>
-          <DialogFooter className="mt-2">
-            <Button variant="outline" size="sm" className="flex-1" onClick={() => setDeleteOpen(false)}>
+          <DialogHeader>
+            <DialogTitle>{t("deleteTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("deleteConfirm")} {t("deleteWarning")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>
               {t("cancel")}
             </Button>
-            <Button
-              size="sm"
-              className="flex-1 bg-red-600 text-white opacity-80 hover:bg-red-700 hover:opacity-100"
-              onClick={handleDeleteConfirm}
-            >
-              <Trash2 className="size-4" />
+            <Button variant="destructive" size="sm" onClick={handleDeleteConfirm}>
               {t("delete")}
             </Button>
           </DialogFooter>

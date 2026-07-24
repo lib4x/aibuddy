@@ -29,12 +29,6 @@ const ALLOWED_INVOKE = [
   "chat:delete",
   "chat:getHistory",
   "chat:sendMessage",
-  // API Key
-  "apiKey:list",
-  "apiKey:add",
-  "apiKey:update",
-  "apiKey:remove",
-  "apiKey:validate",
   // Model
   "model:list",
   "model:get",
@@ -48,33 +42,6 @@ const ALLOWED_INVOKE = [
   "user:updateProfile",
   "user:updatePassword",
   "user:updateAvatar",
-  // Project
-  "project:list",
-  "project:get",
-  "project:create",
-  "project:update",
-  "project:remove",
-  // Schedule
-  "schedule:list",
-  "schedule:get",
-  "schedule:create",
-  "schedule:update",
-  "schedule:toggle",
-  "schedule:remove",
-  "schedule:runNow",
-  "schedule:preview",
-  "schedule:listRuns",
-  // Kanban
-  "kanban:listTemplates",
-  "kanban:listBoards",
-  "kanban:getBoard",
-  "kanban:createBoard",
-  "kanban:updateBoard",
-  "kanban:removeBoard",
-  "kanban:createCard",
-  "kanban:updateCard",
-  "kanban:removeCard",
-  "kanban:moveCard",
   // Deliverables
   "deliverables:list",
   "deliverables:deliveries",
@@ -95,18 +62,6 @@ const ALLOWED_INVOKE = [
   "mcp:listServerTools",
   "mcp:refreshServerTools",
   "mcp:updateToolSettings",
-  // Skill
-  "skill:list",
-  "skill:detail",
-  "skill:file",
-  "skill:toggle",
-  "skill:install",
-  "skill:update",
-  "skill:remove",
-  // Credit
-  "credit:getBalance",
-  "credit:getHistory",
-  "credit:getSubscription",
   // Browser Extension
   "browser-extension:getPairingToken",
   // Window controls

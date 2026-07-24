@@ -10,4 +10,4 @@ export * from "./kanban/hydrate-from-template";
 export * from "./kanban/validate-schema";
 export * from "./kanban/validate-values";
 export * from "./kanban/date-bounds";
-export * from "./preferences/compile-charter";
+export * from "./preferences/compile-instructions";

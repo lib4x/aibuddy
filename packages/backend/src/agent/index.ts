@@ -36,9 +36,10 @@ export type { AIGenerateTextParams, AIGenerateTextResult, AIStructuredParams, AI
 
 // Instructions (system-level guidance — stable, cache-friendly)
 export { instructionsBuilder } from "./instructions-builder";
+export { buildAgentInstructions, type BuildAgentInstructionsParams } from "./prompts/constitution";
 export { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
 export { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
-export { TEAM_INSTRUCTIONS } from "./prompts/team-instructions";
+export { TEAM_LEAD_OVERLAY, TEAM_WORKER_INSTRUCTIONS } from "./prompts/team-instructions";
 export { TITLE_INSTRUCTIONS } from "./prompts/title-instructions";
 
 // Tools
@@ -71,8 +72,8 @@ export type { CompactionEngine, StepCompactor } from "./compaction/engine";
 
 // Turn-end compaction — standalone side effect (caller calls it after persist) that writes
 // the cross-turn real-usage anchor. Detached from the engine: shares no in-loop live state.
-export { finalizeTurnCompaction } from "./compaction/finalize";
-export type { FinalizeTurnCompactionParams, TurnEndContext } from "./compaction/finalize";
+export { saveTurnAnchor } from "./compaction/finalize";
+export type { SaveTurnAnchorParams, TurnEndContext } from "./compaction/finalize";
 
 // Agent main-loop boundary errors
 export { isContextLengthError, describeContextLength } from "./errors";

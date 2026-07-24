@@ -370,7 +370,7 @@ export const wsHub = {
       void redis.publisher.publish(roomChannel(roomId), payload).catch((err) => {
         log.error("redis.publish_failed", { roomId, error: err });
       });
-      return; // Redis handler will do the local delivery
+      return;
     }
 
     // No Redis — local-only broadcast

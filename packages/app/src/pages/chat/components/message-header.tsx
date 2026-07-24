@@ -1,18 +1,29 @@
+import { useState } from "react";
 import { Icon } from "@iconify/react";
-import { Trash2 } from "lucide-react";
+import { Eraser, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { AgentAvatar } from "@/components/agent-avatar";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { AvatarGroup } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useChannelMembers } from "@/hooks/queries/use-chat";
+import { useRouter } from "@/context/router-context";
+import { useChannelMembers, useDeleteChat } from "@/hooks/queries/use-chat";
 
 import { useChatContext } from "../chat-context";
 
@@ -20,7 +31,31 @@ const MAX_MEMBER_PREVIEW = 3;
 
 export function MessageHeader() {
   const { t } = useTranslation("chat");
-  const { setShowProfile, wsStatus, agentMembers, conversation, conversationName } = useChatContext();
+  const { setShowProfile, wsStatus, agentMembers, conversation, conversationName, isStreaming, clearConversation } =
+    useChatContext();
+  const { navigate } = useRouter();
+  const deleteChat = useDeleteChat();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+  const handleDelete = () => {
+    if (!conversation?.id) return;
+    deleteChat.mutate(conversation.id, {
+      onSuccess: () => {
+        setConfirmDeleteOpen(false);
+        navigate("/chats");
+      },
+      onError: () => toast.error(t("header.deleteFailed")),
+    });
+  };
+
+  // Clearing is fire-and-forget over WS — the (empty) transcript + reset arrive
+  // via the `chat:cleared` broadcast handled in use-chat-stream. Just close the
+  // dialog; we stay in the conversation.
+  const handleClear = () => {
+    clearConversation();
+    setConfirmClearOpen(false);
+  };
 
   const isChannel = conversation?.type === "channel";
   const primaryAgent = agentMembers[0];
@@ -103,12 +138,57 @@ export function MessageHeader() {
             <Icon icon="mdi:cog-outline" className="size-4" />
             <span>{t("header.chatSettings")}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem className="text-destructive focus:text-destructive">
+          <DropdownMenuItem
+            disabled={isStreaming}
+            onSelect={() => setConfirmClearOpen(true)}
+            title={isStreaming ? t("header.clearWhileStreaming") : undefined}
+          >
+            <Eraser className="size-4" />
+            <span>{t("header.clearChat")}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive"
+            onSelect={() => setConfirmDeleteOpen(true)}
+          >
             <Trash2 className="size-4" />
             <span>{t("header.deleteChat")}</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Dialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("header.clearConfirmTitle")}</DialogTitle>
+            <DialogDescription>{t("header.clearConfirmDesc")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setConfirmClearOpen(false)}>
+              {t("header.cancel")}
+            </Button>
+            <Button variant="destructive" size="sm" onClick={handleClear}>
+              {t("header.clearChat")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("header.deleteConfirmTitle")}</DialogTitle>
+            <DialogDescription>{t("header.deleteConfirmDesc")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setConfirmDeleteOpen(false)}>
+              {t("header.cancel")}
+            </Button>
+            <Button variant="destructive" size="sm" onClick={handleDelete} disabled={deleteChat.isPending}>
+              {deleteChat.isPending ? t("header.deleting") : t("header.deleteChat")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 

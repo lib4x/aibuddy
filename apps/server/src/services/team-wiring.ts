@@ -1,8 +1,8 @@
 /**
  * Team Wiring — registers Agent Team services in the backend team-registry,
- * marks the Lead context as team-enabled, and wires the server-side
+ * marks the Coordinator context as team-enabled, and wires the server-side
  * MemberWakeRuntimeFactory that lets team-execution re-spawn a member
- * stream when the parent (Lead) stream is gone.
+ * stream when the parent (Coordinator) stream is gone.
  *
  * Why so much here:
  *   The wake runtime factory needs everything chat-execution uses for
@@ -14,8 +14,8 @@
 
 import { and, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
 
-import { TEAM_ROLE_LEAD, type TeamMember } from "@zapvol/common";
-import { TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
+import { TEAM_ROLE_COORDINATOR, type TeamMember } from "@zapvol/common";
+import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
 import {
   buildMemberContext,
   createAgentRuntimeService,
@@ -34,6 +34,7 @@ import {
   type AgentRuntimeService,
   type CreditService,
   type KanbanService,
+  type MemberChatSink,
   type MemberWakeRuntime,
   type RuntimeContext,
   type TeamCoordinator,
@@ -57,6 +58,7 @@ import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
+import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
@@ -134,6 +136,112 @@ function buildWakeRuntimeFactory(deps: {
   };
 }
 
+/**
+ * Member → chat-timeline sink factory. Projects each team member turn into the
+ * host conversation as a first-class chat message so members read as channel
+ * participants (the group-chat view), streamed as parts snapshots:
+ *   first non-empty snapshot → createAgentMessage + WS message:new (snapshot mode)
+ *   subsequent snapshots      → WS message:updated
+ *   turn end                  → finalizeAgentMessage + WS message:done
+ *
+ * Identity resolves the member's agent by slug WITHIN the conversation (a member's
+ * agentType IS an agent slug). If that agent isn't a channel member the sink stays
+ * dormant (never materializes a message) — the member is then panel-only.
+ *
+ * Snapshot handling is serialized through `chain` so the throttled 100ms ticks
+ * can't race two createAgentMessage calls into existence for one turn.
+ */
+// A member's chat_message stores ONLY its DELIVERY — the `complete` tool part.
+// The full execution trace (tools / reasoning / narration) is NOT duplicated here;
+// it lives in team_member_message (audit + panel) and streams live via
+// `team:member-part`. Rationale: a member is a worker whose deliverable is
+// projected into the channel, not a chat author — the timeline shows the delivery,
+// the process is one drill-in away. See TeamContext / message-row for the read side.
+const DELIVERY_PART_TYPE = `tool-${TOOL_NAME_COMPLETE}`;
+function pickDelivery(parts: unknown[]): unknown[] {
+  return parts.filter(
+    (p) => typeof p === "object" && p !== null && (p as { type?: unknown }).type === DELIVERY_PART_TYPE,
+  );
+}
+
+function createMemberChatSinkFactory(
+  db: Database,
+): (convId: string, member: { id: string; name: string; agentType: string }) => MemberChatSink {
+  const chatRepo = createChatRepository(db);
+  return (convId, member) => {
+    // senderId = the team member id (distinct per member → distinct timeline
+    // groups + distinct persona). The member's display NAME is resolved
+    // client-side from the team-store (members share the underlying agentType,
+    // so we must NOT key identity on the agent). No channel-membership needed.
+    const senderId = member.id;
+    let messageId: string | null = null;
+    let chain: Promise<void> = Promise.resolve();
+
+    // Only chat-hosted teams project into a timeline. A team spawned by a task
+    // has taskId = task.id (not a chat_conversation) — creating a chat_message
+    // there would violate the conversation FK. Checked lazily, once.
+    let isChatConv: Promise<boolean> | undefined;
+    const ensureChatConv = (): Promise<boolean> => {
+      isChatConv ??= db
+        .select({ id: chatConversation.id })
+        .from(chatConversation)
+        .where(eq(chatConversation.id, convId))
+        .limit(1)
+        .then((rows) => rows.length > 0);
+      return isChatConv;
+    };
+
+    return {
+      snapshot(parts) {
+        // Materialize on first real content (full parts) so the member appears in
+        // the timeline "working" early — but the row's PARTS carry only the delivery
+        // (empty until `complete`; the live "working / latest step" is driven by the
+        // team store, not this message). Keeps the chat_message a slim projection.
+        if (parts.length === 0) return;
+        const delivery = pickDelivery(parts);
+        chain = chain
+          .then(async () => {
+            if (!(await ensureChatConv())) return; // team hosted by a task, not a chat channel
+            if (!messageId) {
+              const created = await chatRepo.createAgentMessage(convId, senderId);
+              messageId = created.id;
+              wsHub.broadcast(convId, {
+                type: "message:new",
+                conversationId: convId,
+                streamMode: "snapshot",
+                message: {
+                  id: messageId,
+                  senderType: "agent",
+                  senderId,
+                  parts: delivery,
+                  status: "streaming",
+                  // DB-assigned createdAt (not `new Date()`) so members sort on the
+                  // same clock as the user + coordinator messages in the timeline.
+                  createdAt: created.createdAt,
+                },
+              });
+            }
+            wsHub.broadcast(convId, { type: "message:updated", conversationId: convId, messageId, parts: delivery });
+          })
+          .catch((err) => {
+            log.error("member_chat_sink.snapshot_failed", {
+              convId,
+              member: member.name,
+              err: err instanceof Error ? err.message : String(err),
+            });
+          });
+      },
+      async end(parts, status) {
+        await chain; // ensure any in-flight create settled before finalizing
+        if (!messageId) return; // never materialized — nothing to finalize
+        const delivery = pickDelivery(parts);
+        await chatRepo.finalizeAgentMessage(messageId, convId, senderId, delivery, status);
+        wsHub.broadcast(convId, { type: "message:done", conversationId: convId, messageId, parts: delivery, status });
+      },
+    };
+  };
+}
+
 function ensureRegistered(db: Database): void {
   if (teamServicesRegistry.has()) return;
 
@@ -183,6 +291,9 @@ function ensureRegistered(db: Database): void {
     broadcastMemberPart: ({ convId, teamId, memberId, parts }) => {
       wsHub.broadcast(convId, { type: "team:member-part", teamId, memberId, parts });
     },
+    // Members also stream into the conversation timeline as first-class chat
+    // messages (group-chat view) — see createMemberChatSinkFactory.
+    memberChatSink: createMemberChatSinkFactory(db),
     // 跟 chatExecution.wake 共用同一个 wakeLocker 单例，两条 wake 路径落在同一个
     // 互斥命名空间里。key 走前缀区分：chat 用 `conv:<convId>`，team 用
     // `member:<memberId>`，不会撞。
@@ -203,35 +314,35 @@ export function ensureTeamServicesRegistered(db: Database = dbInstance): void {
 
 /**
  * Enable team feature for this agent run: register process-wide services
- * (idempotent) and mark the Lead context with team identity.
+ * (idempotent) and mark the Coordinator context with team identity.
  *
  * Called from chat-execution-service after subagentDefs and agentConfig
  * are resolved. Does nothing if "team" is not in toolKeys.
  *
- * The optional `leadAgentId` is recorded on the Lead context so team_create
+ * The optional `coordinatorAgentId` is recorded on the Coordinator context so team_create
  * can persist it into the team row — enabling the team-wake-bridge to know
  * which agent in the conversation to wake when a team event fires.
  *
  * Member contexts (spawned from team/team-execution.ts) set their own
  * `ctx.team = { memberId, teamId }` directly — they don't call this.
  *
- * @param context - The Lead RuntimeContext to mark
+ * @param context - The Coordinator RuntimeContext to mark
  * @param toolKeys - The resolved tool config keys for this agent
  * @param db - Database instance for building team repository on first call
- * @param leadAgentId - The agent ID of the Lead in its host conversation
+ * @param coordinatorAgentId - The agent ID of the Coordinator in its host conversation
  */
 export function setupTeamForLead(
   context: RuntimeContext,
   toolKeys: readonly string[],
   db: Database,
-  leadAgentId?: string,
+  coordinatorAgentId?: string,
 ): void {
   if (!toolKeys.includes(TOOL_NAME_TEAM)) return;
 
   ensureRegistered(db);
-  context.team = { leadAgentId };
+  context.team = { coordinatorAgentId };
 
-  log.info("team.enabled", { taskId: context.taskId, leadAgentId });
+  log.info("team.enabled", { taskId: context.taskId, coordinatorAgentId });
 }
 
 /**
@@ -267,7 +378,7 @@ export function setupTeamForLead(
  *
  * Cases skipped (intended):
  *  - terminal status (done/failed/cancelled) — work already resolved
- *  - Lead row — has no team-execution stream
+ *  - Coordinator row — has no team-execution stream
  *  - member with no open task — alive-idle, harmless to skip
  *  - team.status != "active" — team itself already dissolved/aborted
  *
@@ -317,7 +428,7 @@ export async function recoverActiveMemberStreams(db: Database = dbInstance): Pro
     return;
   }
 
-  // Step 2 — filter to non-terminal, non-Lead members. The invariant
+  // Step 2 — filter to non-terminal, non-Coordinator members. The invariant
   // "member.status terminal ⇒ no open task" holds when reconcile ran
   // cleanly; the defensive notInArray guards against a partial reconcile
   // (process died after failing a task but before flipping member.status).
@@ -331,7 +442,7 @@ export async function recoverActiveMemberStreams(db: Database = dbInstance): Pro
     .where(
       and(
         inArray(teamMemberTable.id, memberIdsWithOpenWork),
-        ne(teamMemberTable.role, TEAM_ROLE_LEAD),
+        ne(teamMemberTable.role, TEAM_ROLE_COORDINATOR),
         notInArray(teamMemberTable.status, ["done", "failed", "cancelled"]),
       ),
     );

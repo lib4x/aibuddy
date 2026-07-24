@@ -31,7 +31,11 @@ function AvatarImage({ className, ...props }: React.ComponentProps<typeof Avatar
       data-slot="avatar-image"
       // object-cover (not the browser default `fill`) so non-square uploads center-crop
       // rather than stretch — applies to every avatar in the app, not just AgentAvatar.
-      className={cn("aspect-square size-full object-cover", className)}
+      // rounded-[inherit]: the image rounds its OWN corners to match the root radius. Relying
+      // only on the root's overflow-hidden clip leaves jagged corners on <img> in Chrome (the
+      // clip isn't anti-aliased for replaced elements), which show as a rough fringe once the
+      // root has a contrasting background (e.g. bg-primary).
+      className={cn("aspect-square size-full rounded-[inherit] object-cover", className)}
       {...props}
     />
   );

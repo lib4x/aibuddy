@@ -1,21 +1,21 @@
 "use client";
 
 import { useMemo } from "react";
-import { FileSearch, SearchX } from "lucide-react";
+import { FileSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ToolComponentProps } from "@zapvol/common";
 import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.tool";
 
-import { getToolStatus } from "@/lib/utils";
+import { getToolStatus, toDisplayPath } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
-import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
 
-// glob 折叠行 = 「Glob · pattern」,secondary = 「N matches」;详情 =
-// OutputCell:匹配文件树 + footer(总数 / 截断 / max)。与 read_file / write_file
+// glob 折叠行 = 「Glob · pattern」,secondary = 「N matches (truncated)」;详情 =
+// OutputCell:匹配文件树 + footer(in cwd / max —— 只放行里没有的)。与 read_file / write_file
 // 同一条 reasoning 行轨道(CollapsibleToolLine + OutputCell)。
 
 // ===== Tree Building =====
@@ -73,6 +73,10 @@ function TreeRenderer({ nodes }: { nodes: TreeNode[] }) {
     return a.type === "directory" ? -1 : 1;
   });
 
+  // 只有当这一层真有文件夹(带展开三角)时,才给同层文件留三角占位以对齐图标。
+  // 纯文件的层(常见的扁平 glob 结果)不留 —— 否则每行前面顶着一段没意义的空白。
+  const levelHasFolders = sortedNodes.some((n) => n.type === "directory");
+
   return (
     <>
       {sortedNodes.map((node) =>
@@ -81,7 +85,7 @@ function TreeRenderer({ nodes }: { nodes: TreeNode[] }) {
             <TreeRenderer nodes={node.children} />
           </FileTreeFolder>
         ) : (
-          <FileTreeFile key={node.path} name={node.name} path={node.path} />
+          <FileTreeFile key={node.path} name={node.name} path={node.path} chevronSpacer={levelHasFolders} />
         ),
       )}
     </>
@@ -117,16 +121,16 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
         })
       : undefined;
 
-  const footer = data ? (
-    <OutputMeta
-      left={
-        <span className="flex items-center gap-3">
-          {data.truncated && <span className="text-warning font-medium">Truncated</span>}
-        </span>
-      }
-      right={input?.maxResults ? <span>Max: {input.maxResults}</span> : undefined}
-    />
-  ) : undefined;
+  // footer 只放行里没有的信息:cwd(匹配是相对 cwd 的,给它一个基准,与 grep 的「in path」对齐)。
+  // pattern/计数/截断都已在折叠行 primary+secondary,不复述。有内容才渲染,避免空 footer 条。
+  const cwdDisplay = data ? toDisplayPath(data.cwd) : "";
+  const footer =
+    data && (cwdDisplay || input?.maxResults != null) ? (
+      <OutputMeta
+        left={cwdDisplay ? <span className="font-mono">in {cwdDisplay}</span> : undefined}
+        right={input?.maxResults ? <span>Max: {input.maxResults}</span> : undefined}
+      />
+    ) : undefined;
 
   return (
     <CollapsibleToolLine
@@ -142,21 +146,12 @@ export default function FsGlob({ part }: ToolComponentProps<FsGlobOutput>) {
         </OutputCell>
       ) : data && data.matches.length > 0 ? (
         <OutputCell footer={footer}>
-          <div className="p-2">
-            <FileTree defaultExpanded={defaultExpanded} className="border-0 bg-transparent font-sans">
-              <TreeRenderer nodes={fileTree} />
-            </FileTree>
-          </div>
+          {/* FileTree 自带 p-2,不再外包一层 p-2(否则双层 16px 左内边距,结果前顶出一段空白) */}
+          <FileTree defaultExpanded={defaultExpanded} className="border-0 bg-transparent font-sans">
+            <TreeRenderer nodes={fileTree} />
+          </FileTree>
         </OutputCell>
-      ) : data ? (
-        <ToolEmptyResult
-          icon={<SearchX className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-          title={t("tools.fs.globEmptyTitle", { defaultValue: "No matches found" })}
-          description={t("tools.fs.globEmptyDescription", {
-            defaultValue: "No files matched the glob pattern in the searched paths.",
-          })}
-        />
-      ) : part.state === "output-error" ? (
+      ) : data ? null : part.state === "output-error" ? ( // 0 匹配 → 折叠行「0 matches」自述,不展开
         <ToolErrorEmpty part={part} title={t("tools.fs.globError", { defaultValue: "Glob failed" })} />
       ) : null}
     </CollapsibleToolLine>

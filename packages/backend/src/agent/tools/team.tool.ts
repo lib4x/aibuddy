@@ -1,15 +1,15 @@
 /**
  * Agent Team tool — 5-tool config key implementing the member-centric DAG model.
  *
- * Tools exposed (all 5 visible to both Lead and Member; role enforcement in execute):
- *   team_create        — Lead declares the entire DAG (members + dependsOn) in one shot
- *   team_dissolve      — Lead tears down team
- *   team_replan        — Lead's failure recovery: cancel members + add new ones
+ * Tools exposed (all 5 visible to both Coordinator and Member; role enforcement in execute):
+ *   team_create        — Coordinator declares the entire DAG (members + dependsOn) in one shot
+ *   team_dissolve      — Coordinator tears down team
+ *   team_replan        — Coordinator's failure recovery: cancel members + add new ones
  *   team_status        — Snapshot of team state (member-centric, no UUIDs)
- *   team_send_message  — Lead or Member sends a message (name / "Lead" / "broadcast")
+ *   team_send_message  — Coordinator or Member sends a message (name / "Coordinator" / "broadcast")
  *
  * Design principles (see common/tools/team.tool.ts for the contract):
- *  1. No UUIDs surface to the LLM — Lead references everything by member name.
+ *  1. No UUIDs surface to the LLM — Coordinator references everything by member name.
  *  2. No teamId parameter on any tool — framework resolves from ctx (one active team per conversation).
  *  3. DAG declared once; failures recovered by team_replan, not by incremental edits.
  *  4. Member delivery uses the generic `complete` tool (branched on ctx.team?.memberId).
@@ -19,7 +19,7 @@ import { zodSchema, type ToolSet } from "ai";
 
 import {
   TEAM_MESSAGE_BROADCAST,
-  TEAM_ROLE_LEAD,
+  TEAM_ROLE_COORDINATOR,
   TOOL_NAME_TEAM,
   TOOL_NAME_TEAM_CREATE,
   TOOL_NAME_TEAM_DISSOLVE,
@@ -62,11 +62,11 @@ import type { ServerToolConfig, ToolBuildDeps } from "./types";
 const log = getLogger("team-tool");
 
 // ──────────────────────────────────────────────────────────────────
-// Lead-facing constitution. Member instructions live in
+// Coordinator-facing constitution. Member instructions live in
 // agent/prompts/team-instructions.ts (separate system prompt).
 // ──────────────────────────────────────────────────────────────────
 
-const TEAM_TOOL_INSTRUCTIONS_LEAD = `### Agent Team — Lead Role
+const TEAM_COORDINATOR_TOOL_INSTRUCTIONS = `### Agent Team — Coordinator Role
 
 You orchestrate a persistent team of cooperating agents. The team runs in a separate execution surface; you steer it
 via the 5 team tools below.
@@ -97,14 +97,37 @@ Don't expect a synchronous reply — if you want a response, end your turn after
 again when one arrives. Use \`to: "broadcast"\` for cross-cutting announcements (wakes everyone except you), but
 prefer 1:1 by name for most coordination.
 
+**Redirecting a running member.** When a new message means "the current direction is wrong", you decide how hard to
+steer — there is NO immediate mid-step kill (a member finishes its current step before it can change course):
+- Course-correct → \`team_send_message\` worded plainly as "stop the current approach; do X instead". The member reads
+  it at its next step and pivots, keeping its identity and progress.
+- The whole approach is wrong and must restart clean → \`team_replan\`: cancel the mis-directed member and add a
+  replacement with a corrected brief (downstream that depended on the bad output is cancelled too, so it redoes).
+
 **\`team_create\` and \`task\` are NOT interchangeable.** Use \`task\` for one-shot, fire-and-forget delegation
 (returns a single artifact set). Use \`team_create\` for persistent multi-member coordination with real dependencies
 (members react to each other's completions via the wake bridge). When in doubt: if work needs ≥3 specialists with
 a dependency between them, that's a team; one specialist with one delivery is a task.`;
 
-// Member-side prompt is delivered via the team-member system prompt (separate
-// file). The tool layer adds nothing for Members — the member-step reminder
-// already covers all the situational guidance they need.
+// Member-facing tool guidance — the two team tools a member may call (Coordinator-only
+// orchestration tools reject members at execute time). HOW to call them lives
+// here (self-describing tool layer); WHEN to end a turn / lifecycle stays in the
+// TEAM_WORKER_INSTRUCTIONS system prompt.
+const TEAM_WORKER_TOOL_INSTRUCTIONS = `### Agent Team — Member Role
+
+You're one member of a running team. Two team tools are yours (the Coordinator-only orchestration tools reject you):
+
+**\`team_send_message({ to, content })\`** — your only channel to the rest of the team. Recipients:
+- a member name (e.g. \`"SecurityReviewer"\`)
+- \`"Coordinator"\` or \`"Lead"\` (both reach the channel lead — your only route to the human user)
+- \`"broadcast"\` (every other member; wakes them all — use sparingly)
+
+Messages are fire-and-forget: persisted to the recipient's inbox, delivered on their next step or via wake if idle.
+Don't block waiting for a reply in the same turn. Keep each message tight — what the recipient must act on, not your
+full reasoning.
+
+**\`team_status\`** — a whole-team snapshot. It returns identical data mid-turn, so calling it more than once per turn
+throws. Use it at most ONCE per turn, only when you need to see the team's state.`;
 
 // ──────────────────────────────────────────────────────────────────
 // Helpers — Resolve team from ctx, cycle / name validation, topo sort
@@ -129,7 +152,7 @@ function isMember(teamCtx: TeamContext): boolean {
 
 /**
  * Resolve the single active team for this conversation. Throws if none.
- * Lead context: no teamId on ctx — look up by conversation (ctx.taskId).
+ * Coordinator context: no teamId on ctx — look up by conversation (ctx.taskId).
  * Member context: teamId is already on ctx.
  */
 async function resolveTeamId(
@@ -221,14 +244,15 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
 
   instructions: async (deps: ToolBuildDeps) => {
     if (!deps.teamRole) return "";
+
+    // Members get their own tool block (send_message + status). They don't need
+    // the agent-type roster — that's a Coordinator concern (choosing whom to spawn).
+    if (deps.teamRole === "member") return TEAM_WORKER_TOOL_INSTRUCTIONS;
+
     const defs = deps.subagentDefs ?? [];
     if (defs.length === 0) return "";
-
-    // Members get the team-member system prompt; no tool-layer block needed.
-    if (deps.teamRole === "member") return "";
-
-    const agentDescriptions = defs.map((d) => `- "${d.type}": ${d.description}`).join("\n");
-    return `${TEAM_TOOL_INSTRUCTIONS_LEAD}\n\nAvailable agent types for members:\n${agentDescriptions}`;
+    const memberDescriptions = defs.map((d) => `- "${d.type}": ${d.description}`).join("\n");
+    return `${TEAM_COORDINATOR_TOOL_INSTRUCTIONS}\n\nAvailable agent types for members:\n${memberDescriptions}`;
   },
 
   createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
@@ -241,15 +265,20 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
 
     return {
       // ══════════════════════════════════════════════════════════
-      // team_create — Lead-only
+      // team_create — Coordinator-only
       // ══════════════════════════════════════════════════════════
 
       [TOOL_NAME_TEAM_CREATE]: defineTool({
         description:
-          "Create the team and declare the entire DAG in one call. Each member gets a pre-assigned task (its title " +
+          "Create a team and declare the entire DAG in one call. Each member gets a pre-assigned task (its title " +
           "+ prompt). Members without `dependsOn` run in parallel; members with `dependsOn` start blocked and " +
           "auto-claim when their upstream completes. The framework topologically sorts and rejects cycles before " +
-          "any spawn. Returns member names + initial work status. **Lead only**.",
+          "any spawn. Returns member names + initial work status. **Coordinator only**.\n\n" +
+          "GATE — a team is expensive (each member spawns a stream). Create one ONLY when the request breaks into " +
+          "TWO OR MORE substantial sub-tasks that need distinct specialists or can run in parallel. If you could " +
+          "answer or do it yourself in a turn or two — a single question, one document, one analysis, one lookup — " +
+          "do NOT create a team; just handle it. When unsure, handle it yourself; over-creating a team is the most " +
+          "common and most costly mistake.",
         inputSchema: zodSchema(teamCreateInputSchema),
         execute: async (input: TeamCreateInput, { toolCallId, context }): Promise<TeamCreateOutput> => {
           const innerCtx = context;
@@ -257,7 +286,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
 
           if (isMember(teamCtx)) {
             throw new Error(
-              "team_create is Lead-only. Members cannot create new teams — use team_send_message to ask the Lead.",
+              "team_create is Coordinator-only. Members cannot create new teams — use team_send_message to ask the Coordinator.",
             );
           }
 
@@ -276,25 +305,25 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           // Create team row
           let team;
           try {
-            team = await coordinator.createTeam(innerCtx.taskId, input.name, teamCtx.leadAgentId);
+            team = await coordinator.createTeam(innerCtx.taskId, input.name, teamCtx.coordinatorAgentId);
           } catch (err) {
             throw err instanceof Error
               ? new Error(`team_create failed: ${err.message}`)
               : new Error(`team_create failed: ${String(err)}`);
           }
 
-          // Spawn Lead row (bookkeeping — so messages have a valid fromId)
+          // Spawn Coordinator row (bookkeeping — so messages have a valid fromId)
           try {
             teamCtx.spawnToolCallId = toolCallId;
             const leadDef = subagentDefs[0];
-            const leadMember = await coordinator.spawnMember(
+            const coordinatorMember = await coordinator.spawnMember(
               team.id,
-              { name: "Lead", agentType: TEAM_ROLE_LEAD, initialPrompt: "" },
+              { name: "Coordinator", agentType: TEAM_ROLE_COORDINATOR, initialPrompt: "" },
               leadDef?.model.id ?? "unknown",
-              TEAM_ROLE_LEAD,
+              TEAM_ROLE_COORDINATOR,
             );
-            // Lead has no team-execution stream; mark idle so status doesn't show "spawning" forever.
-            await coordinator.updateMemberStatus(team.id, leadMember.id, "idle");
+            // Coordinator has no team-execution stream; mark idle so status doesn't show "spawning" forever.
+            await coordinator.updateMemberStatus(team.id, coordinatorMember.id, "idle");
 
             // Spawn each declared member in topo order; map name → taskId for dependsOn resolution.
             const nameToTaskId = new Map<string, string>();
@@ -331,36 +360,60 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
               });
               nameToTaskId.set(decl.name, task.id);
 
+              // Only members whose task can start NOW are launched here. A blocked
+              // member is NOT spawned — spawning it just to report "waiting on upstream"
+              // and end is pure noise + wasted tokens. Its status is set to idle so the
+              // UI reads it as blocked (idle + unmet deps); the wake bridge starts its
+              // first run when an upstream completes and its task flips to claimable.
+              // Gate on the CREATED task's status (same predicate as team_replan) — a
+              // task with unmet deps is `blocked`, a startable one is in_progress/
+              // claimable. Keeping the two gates identical avoids the drift that once
+              // shipped team_replan without this gate at all.
+              const canStartNow = task.status === "in_progress" || task.status === "claimable";
+
               memberRows.push({
                 id: member.id,
                 name: member.name,
                 agentType: member.agentType,
-                status: member.status,
+                status: canStartNow ? member.status : "idle",
                 workTitle: task.title,
                 workStatus: task.status,
                 dependsOn: decl.dependsOn ?? [],
               });
 
-              // Launch member stream regardless of task status (blocked members
-              // see "no work yet" in prepareStep and end turn; wake bridge resumes
-              // them when their upstream completes).
-              execution.launchMember(team.id, member, def, decl.prompt, innerCtx).catch((err) => {
-                log.error(
-                  "team.member.launch_failed",
-                  { teamId: team.id, memberId: member.id, err },
-                  "Member stream launch rejected — member stuck in spawning",
-                );
-              });
+              if (canStartNow) {
+                // Defer the stream spawn to the Coordinator's turn commit (see
+                // TeamContext.deferredActions): the team + task rows are already
+                // written, but the member must not start streaming until the
+                // Coordinator has finished its turn. Per-iteration `member`/`def`/
+                // `decl` are block-scoped, so each thunk captures its own member.
+                (teamCtx.deferredActions ??= []).push(() => {
+                  execution.launchMember(team.id, member, def, decl.prompt, innerCtx).catch((err) => {
+                    log.error(
+                      "team.member.launch_failed",
+                      { teamId: team.id, memberId: member.id, err },
+                      "Member stream launch rejected — member stuck in spawning",
+                    );
+                  });
+                });
+              } else {
+                await coordinator.updateMemberStatus(team.id, member.id, "idle");
+              }
             }
 
-            return { teamId: team.id, name: team.name, createdAt: team.createdAt, members: memberRows };
+            return {
+              teamId: team.id,
+              name: team.name,
+              intent: input.intent,
+              createdAt: team.createdAt,
+              members: memberRows,
+            };
           } catch (err) {
             // Compensating cleanup. Abort any already-launched member streams
             // before dissolving so they don't keep running against a team
             // that's about to flip to "completed" (and racing reconcile writes).
             try {
-              await execution.stopAllMembers(team.id);
-              await coordinator.dissolveTeam(team.id);
+              await execution.teardownTeam(team.id);
             } catch (cleanupErr) {
               log.error(
                 "team.create.cleanup_failed",
@@ -374,13 +427,13 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
       }),
 
       // ══════════════════════════════════════════════════════════
-      // team_dissolve — Lead-only
+      // team_dissolve — Coordinator-only
       // ══════════════════════════════════════════════════════════
 
       [TOOL_NAME_TEAM_DISSOLVE]: defineTool({
         description:
           "Dissolve the active team. Stops all member streams and marks the team completed. Use when work is done " +
-          "(write a final summary first) or when failures can't be recovered. **Lead only**.",
+          "(write a final summary first) or when failures can't be recovered. **Coordinator only**.",
         inputSchema: zodSchema(teamDissolveInputSchema),
         execute: async (_input: TeamDissolveInput, { context }): Promise<TeamDissolveOutput> => {
           const innerCtx = context;
@@ -388,19 +441,18 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
 
           if (isMember(teamCtx)) {
             throw new Error(
-              "team_dissolve is Lead-only. Members can't dissolve the team — finish your task and let your turn end.",
+              "team_dissolve is Coordinator-only. Members can't dissolve the team — finish your task and let your turn end.",
             );
           }
 
           const teamId = await resolveTeamId(innerCtx, coordinator);
-          await execution.stopAllMembers(teamId);
-          await coordinator.dissolveTeam(teamId);
+          await execution.teardownTeam(teamId);
           return { status: "completed" };
         },
       }),
 
       // ══════════════════════════════════════════════════════════
-      // team_replan — Lead-only
+      // team_replan — Coordinator-only
       // ══════════════════════════════════════════════════════════
 
       [TOOL_NAME_TEAM_REPLAN]: defineTool({
@@ -408,14 +460,14 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           "Failure recovery: cancel one or more members + add replacements in one atomic call. `cancel` lists " +
           "member names to remove (their open + downstream tasks are marked cancelled). `add` lists new members " +
           "using the same schema as team_create.members[] (names must be unique across team history). " +
-          "Topological sort + cycle detection runs over the combined graph. **Lead only**.",
+          "Topological sort + cycle detection runs over the combined graph. **Coordinator only**.",
         inputSchema: zodSchema(teamReplanInputSchema),
         execute: async (input: TeamReplanInput, { context }): Promise<TeamReplanOutput> => {
           const innerCtx = context;
           const teamCtx = getTeamCtx(innerCtx);
 
           if (isMember(teamCtx)) {
-            throw new Error("team_replan is Lead-only. Members can't replan — message the Lead instead.");
+            throw new Error("team_replan is Coordinator-only. Members can't replan — message the Coordinator instead.");
           }
 
           const teamId = await resolveTeamId(innerCtx, coordinator);
@@ -432,7 +484,10 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
             existingMembers
               .filter(
                 (m) =>
-                  m.status !== "done" && m.status !== "failed" && m.status !== "cancelled" && m.role !== TEAM_ROLE_LEAD,
+                  m.status !== "done" &&
+                  m.status !== "failed" &&
+                  m.status !== "cancelled" &&
+                  m.role !== TEAM_ROLE_COORDINATOR,
               )
               .map((m) => [m.name, m]),
           );
@@ -481,7 +536,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           const cancelledMembers: string[] = [];
           for (const name of cancelNames) {
             const m = activeMembersByName.get(name)!;
-            await coordinator.cancelMemberCascade(teamId, m.id, `Replan by Lead`);
+            await coordinator.cancelMemberCascade(teamId, m.id, `Replan by Coordinator`);
             await execution.stopMember(teamId, m.id);
             cancelledMembers.push(name);
           }
@@ -544,13 +599,32 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
             nameToTaskId.set(decl.name, task.id);
             addedNames.push(decl.name);
 
-            execution.launchMember(teamId, member, def, decl.prompt, innerCtx).catch((err) => {
-              log.error(
-                "team.member.launch_failed",
-                { teamId, memberId: member.id, err },
-                "Member stream launch rejected (replan)",
-              );
-            });
+            // Mirror team_create's plan-C gate — the replan bug was the absence of it.
+            // createTask ran refreshTaskStatuses and promoted a pre-assigned,
+            // dependency-free task to in_progress. A task still `blocked` (deps on
+            // another just-added member, or an upstream not yet complete) must NOT be
+            // launched: a prematurely-spawned blocked member finds no claimable task,
+            // alive-idle-exits without doing its work, and burns its single stream slot
+            // — so the legitimate wake (fired when the upstream completes and the task
+            // flips claimable) mis-fires and the member ends "finished" having never
+            // executed. Leave it idle; the wake bridge starts its first run at the
+            // right time (same as never-launched blocked members from team_create).
+            const canStartNow = task.status === "in_progress" || task.status === "claimable";
+            if (canStartNow) {
+              // Same turn-commit deferral as team_create — replacements start only
+              // after the Coordinator's replan turn finishes (see deferredActions).
+              (teamCtx.deferredActions ??= []).push(() => {
+                execution.launchMember(teamId, member, def, decl.prompt, innerCtx).catch((err) => {
+                  log.error(
+                    "team.member.launch_failed",
+                    { teamId, memberId: member.id, err },
+                    "Member stream launch rejected (replan)",
+                  );
+                });
+              });
+            } else {
+              await coordinator.updateMemberStatus(teamId, member.id, "idle");
+            }
           }
 
           return { cancelled: cancelledMembers, added: addedNames };
@@ -558,7 +632,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
       }),
 
       // ══════════════════════════════════════════════════════════
-      // team_status — read snapshot (Lead + Member; one-call-per-turn cap)
+      // team_status — read snapshot (Coordinator + Member; one-call-per-turn cap)
       // ══════════════════════════════════════════════════════════
 
       [TOOL_NAME_TEAM_STATUS]: defineTool({
@@ -608,7 +682,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
             name: view.team.name,
             status: view.team.status,
             members: view.members
-              .filter((m) => m.role !== TEAM_ROLE_LEAD)
+              .filter((m) => m.role !== TEAM_ROLE_COORDINATOR)
               .map((m) => {
                 const myTasks = tasksByMember.get(m.id) ?? [];
                 // Pick most-recently-created active task; if none, most-recent terminal.
@@ -641,12 +715,12 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
       }),
 
       // ══════════════════════════════════════════════════════════
-      // team_send_message — Lead or Member
+      // team_send_message — Coordinator or Member
       // ══════════════════════════════════════════════════════════
 
       [TOOL_NAME_TEAM_SEND_MESSAGE]: defineTool({
         description:
-          "Send a message to a member by name (e.g. 'SecurityReviewer'), to 'Lead', or 'broadcast' (everyone " +
+          "Send a message to a member by name (e.g. 'SecurityReviewer'), to 'Coordinator', or 'broadcast' (everyone " +
           "except yourself). Fire-and-forget: persisted to the recipient's inbox, delivered on next prepareStep " +
           "or via wake if they're idle. Sender does NOT block — end your turn after sending if you want a reply.",
         inputSchema: zodSchema(teamSendMessageInputSchema),
@@ -655,23 +729,52 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           const teamCtx = getTeamCtx(innerCtx);
           const teamId = await resolveTeamId(innerCtx, coordinator);
 
-          // Resolve sender: member uses its own memberId; Lead uses its lead-member row id.
+          // Members list resolved once — used for sender id, recipient count, and
+          // the from/to role classification that drives the UI's lane color.
+          const members = await coordinator.listMembers(teamId);
+
+          // Resolve sender: member uses its own memberId; Coordinator uses its coordinator-member row id.
+          // A worker run carries teamCtx.memberId; the Coordinator (main chat agent) does not.
+          const fromRole: TeamSendMessageOutput["fromRole"] = teamCtx.memberId ? "member" : "coordinator";
           let fromId: string;
           if (teamCtx.memberId) {
             fromId = teamCtx.memberId;
           } else {
-            const members = await coordinator.listMembers(teamId);
-            const leadRow = members.find((m) => m.role === TEAM_ROLE_LEAD);
-            fromId = leadRow?.id ?? TEAM_ROLE_LEAD;
+            const coordinatorRow = members.find((m) => m.role === TEAM_ROLE_COORDINATOR);
+            fromId = coordinatorRow?.id ?? TEAM_ROLE_COORDINATOR;
           }
 
-          // Normalize "Lead" alias — coordinator.sendMessage already accepts it,
-          // but pass through as-is.
-          const recipientCount =
-            input.to === TEAM_MESSAGE_BROADCAST ? Math.max(0, (await coordinator.listMembers(teamId)).length - 1) : 1;
+          const isBroadcast = input.to === TEAM_MESSAGE_BROADCAST;
+          const recipientCount = isBroadcast ? Math.max(0, members.length - 1) : 1;
 
-          await coordinator.sendMessage(teamId, fromId, { to: input.to, content: input.content });
-          return { delivered: true, recipientCount };
+          // Write the inbox NOW (a still-running recipient reads it on its next
+          // step), but defer the wake-triggering emit to the SENDER's turn commit
+          // (see TeamContext.deferredActions). Uniform for Coordinator and member
+          // senders: the recipient only *starts* (spawns) after the sender has
+          // finished its turn — the Coordinator's flush lives in chat-orchestrator,
+          // the member's in runMemberStream. The `message_sent` emit still routes
+          // through the bus/wake-bridge dispatcher, so member→Coordinator wakes
+          // work without the member side needing chatExecution.
+          // (complete / task_completed stays immediate — the deliverable is
+          // already written, so downstream handoff shouldn't wait for idle-exit.)
+          const msg = await coordinator.sendMessage(
+            teamId,
+            fromId,
+            { to: input.to, content: input.content },
+            { emit: false },
+          );
+          const emitTo = isBroadcast ? TEAM_MESSAGE_BROADCAST : msg.to;
+          (teamCtx.deferredActions ??= []).push(() => coordinator.notifyMessageSent(teamId, fromId, emitTo));
+
+          // Recipient role from the resolved recipient id (msg.to). member→member =
+          // horizontal peer lane; anything with the coordinator = vertical.
+          const toRole: TeamSendMessageOutput["toRole"] = isBroadcast
+            ? "broadcast"
+            : members.find((m) => m.id === msg.to)?.role === TEAM_ROLE_COORDINATOR
+              ? "coordinator"
+              : "member";
+
+          return { delivered: true, recipientCount, fromRole, toRole };
         },
       }),
     };
@@ -693,11 +796,21 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           input: members
             ? {
                 name: inp?.name,
+                intent: inp?.intent,
                 members: members.map((m) => ({ name: m.name, agentType: m.agentType, dependsOn: m.dependsOn })),
               }
             : undefined,
           output: {
+            // teamId + createdAt are kept even though the LLM references members
+            // by name (never by teamId): they are the join key + birth time the
+            // FRONTEND needs to rehydrate the whole team from the snapshot on a
+            // cold-open of a compacted conversation. Dropping teamId made the team
+            // unresolvable client-side (roster/DAG gone, workers fell back to
+            // "Agent"); both fields are tiny and don't defeat compaction.
+            teamId: out.teamId,
             name: out.name,
+            intent: out.intent,
+            createdAt: out.createdAt,
             memberCount: (out.members as unknown[])?.length ?? 0,
           },
         });

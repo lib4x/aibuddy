@@ -177,7 +177,18 @@ export function ToolCompactRow({
                 {secondary}
               </Shimmer>
             ) : (
-              <span className={cn("font-normal", secondaryColor ?? "text-muted-foreground/70")}>{secondary}</span>
+              // 默认计数随 hover 与 primary 一起升一档(muted/70 → muted-foreground),整行作为
+              // 一个交互单元响应,但仍低于 primary 的 foreground —— 主次差保留。语义色 secondary
+              // (如 Exit N 的 warning)不参与:那是状态信号,不能因 hover 闪动。
+              // 空态行不套 .group/tool,此 hover 不触发 —— 不可交互的行本就无 hover 反馈。
+              <span
+                className={cn(
+                  "font-normal transition-colors",
+                  secondaryColor ?? "text-muted-foreground/70 group-hover/tool:text-muted-foreground",
+                )}
+              >
+                {secondary}
+              </span>
             )}
           </span>
         )}

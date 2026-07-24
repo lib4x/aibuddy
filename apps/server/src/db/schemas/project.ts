@@ -19,8 +19,8 @@ export const project = pgTable(
     color: varchar("color", { length: 50 }),
     icon: varchar("icon", { length: 100 }),
     isArchived: boolean("is_archived").default(false).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("project_user_id_idx").on(t.userId),

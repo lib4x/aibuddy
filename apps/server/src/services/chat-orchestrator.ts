@@ -16,15 +16,20 @@ import { createUIMessageStream } from "ai";
 import {
   AgentStateKey,
   DataPartEvent,
+  findSystemAgent,
   INTERRUPTED_TOOL_ERROR_TEXT,
+  SYSTEM_LEAD_AGENT,
   terminatePendingToolParts,
   type AppMessage,
   type AppUIMessage,
   type ChatConversation,
 } from "@zapvol/common";
+import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
 import {
   addSetupReminders,
   AppError,
+  buildAgentInstructions,
+  TEAM_LEAD_OVERLAY,
   createAgentRuntimeService,
   createAgentService,
   createApiKeyService,
@@ -39,6 +44,7 @@ import {
   createPlaintextKeyEncryption,
   createPreferenceService,
   createRuntimeContext,
+  buildCompactionDeps,
   createSandbox,
   createUserMemoryService,
   describeContextLength,
@@ -47,7 +53,9 @@ import {
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
+  saveTurnAnchor,
   seedUploadsIntoSandbox,
+  teamServicesRegistry,
   toAgentUIMessageStream,
   toStreamWriter,
   tryAttachToolDiscovery,
@@ -73,7 +81,9 @@ import { uploadStaging } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
+import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
+import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
 import { createDeliveryRepository } from "@/repositories/delivery-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
@@ -82,6 +92,43 @@ import { createPreferenceRepository } from "@/repositories/preference-repository
 import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("chat-execution");
+
+const MEMBER_DELIVERY_PART_TYPE = `tool-${TOOL_NAME_COMPLETE}`;
+
+/**
+ * Rewrite a team member's delivery message into an attributed, plain-text history
+ * entry for the Coordinator's next turn. A member's stored parts carry only the
+ * `complete` tool part (a delivery card for the UI); feeding that raw to the
+ * Coordinator would read as a tool call IT never made, and drops the author. We
+ * instead project it to `[团队成员 X 的交付] <summary> + 交付文件` so the Coordinator
+ * knows WHO produced WHAT and can route a precise follow-up (continue vs. new).
+ * Storage / UI are untouched — this is a read-side, model-only transform.
+ */
+function attributeMemberDelivery(authorName: string, parts: unknown[]): unknown[] {
+  const summaries: string[] = [];
+  const paths: string[] = [];
+  for (const part of parts) {
+    if (typeof part !== "object" || part === null) continue;
+    const p = part as { type?: unknown; input?: unknown; output?: unknown };
+    if (p.type !== MEMBER_DELIVERY_PART_TYPE) continue;
+    const input = (p.input ?? {}) as { summary?: unknown; paths?: unknown };
+    const output = (p.output ?? {}) as { artifacts?: unknown };
+    if (typeof input.summary === "string" && input.summary.trim() !== "") summaries.push(input.summary.trim());
+    const artifacts = Array.isArray(output.artifacts) ? output.artifacts : [];
+    for (const a of artifacts) {
+      const path = (a as { path?: unknown })?.path;
+      if (typeof path === "string") paths.push(path);
+    }
+    if (paths.length === 0 && Array.isArray(input.paths)) {
+      for (const path of input.paths) if (typeof path === "string") paths.push(path);
+    }
+  }
+  const lines = [`[Delivery from team member ${authorName}]`];
+  if (summaries.length > 0) lines.push(summaries.join("\n"));
+  if (paths.length > 0) lines.push(`Files delivered:\n${paths.map((p) => `- ${p}`).join("\n")}`);
+  if (summaries.length === 0 && paths.length === 0) lines.push("(no delivery content)");
+  return [{ type: "text", text: lines.join("\n") }];
+}
 
 /**
  * Active agent streams per conversation — the concurrency gate (one running
@@ -99,6 +146,29 @@ const activeStreams = new Map<string, AbortController>();
  */
 const inFlight = new Set<Promise<void>>();
 
+/**
+ * Wakes that arrived while a conversation was already running an agent (the
+ * `wake()` fast-path). Instead of dropping them — which could strand a team that
+ * quiesced during the Coordinator's own turn, since the delivery wake fires on a
+ * single `task_completed` and is never re-evaluated — we record the latest here
+ * and re-fire it in `runChatAgent`'s finally once the slot frees. Latest-wins per
+ * conversation: the woken turn re-reads live team state, so only the freshest
+ * nudge matters. Self-terminating: only set on a busy-drop, so the re-fired turn
+ * won't re-arm unless a genuinely new event calls `wake()` again.
+ */
+const pendingWakes = new Map<string, { userId: string; agentId: string; reminder: string }>();
+
+/**
+ * User sends that arrived while a conversation was already running an agent. The
+ * channel composer never locks (mid-flight injection is a feature), so a follow-up
+ * message must not be dropped or error out — its message is already persisted to
+ * history, so we record a single pending re-run here and fire it once the slot
+ * frees. The follow-up turn re-reads history, so several mid-flight sends coalesce
+ * into ONE turn that answers them all (latest targetAgentId wins). Distinct from
+ * `pendingWakes` (external event nudges): this is "the user spoke, answer them".
+ */
+const pendingReruns = new Map<string, { userId: string; targetAgentId?: string }>();
+
 export interface ChatOrchestratorDeps {
   /** When set, every non-nudge write rearms the channel's idle countdown. */
   nudgeScheduler: NudgeScheduler | null;
@@ -114,6 +184,16 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
+  // Compaction persistence for chat turns — snapshots keyed by (source_type="chat",
+  // source_id=convId), so a long channel reuses its rolling summary across turns
+  // instead of re-summarizing the whole history every turn. Same PG store as task
+  // compaction, discriminated by source_type (no FK). Budget-snapshot persistence
+  // (taskBudgetRepo, task-scoped) is intentionally omitted — the budget policy still
+  // runs in-loop; only its admin telemetry is task-only.
+  const chatCompactionRepos = {
+    snapshotRepo: createCompactionSnapshotRepository(db, "chat"),
+    toolCompactionRepo: createCompactionToolRepository(db, "chat"),
+  };
   const agentRuntimeService = createAgentRuntimeService(
     modelService,
     agentService,
@@ -158,11 +238,15 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
 
     let agentMessageId: string | undefined;
     let agentSenderId: string | undefined;
+    // Coordinator turn context — hoisted out of the try so the finally can flush
+    // any member launches team_create / team_replan deferred to turn-commit.
+    let leadContext: ReturnType<typeof createRuntimeContext> | undefined;
 
     try {
       // Create agent message placeholder + broadcast streaming start
       agentSenderId = targetAgent.id;
-      agentMessageId = await chatService.createAgentMessage(convId, targetAgent.id);
+      const createdAgent = await chatService.createAgentMessage(convId, targetAgent.id);
+      agentMessageId = createdAgent.id;
 
       wsHub.broadcast(convId, {
         type: "message:new",
@@ -173,7 +257,9 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
           senderId: targetAgent.id,
           parts: [],
           status: "streaming",
-          createdAt: new Date().toISOString(),
+          // DB-assigned createdAt (not `new Date()`) so this sorts on the same clock
+          // as the user message's createdAt — otherwise clock skew reorders them.
+          createdAt: createdAgent.createdAt,
         },
       });
 
@@ -191,7 +277,9 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         .map((m) => ({
           id: m.id,
           role: m.role,
-          parts: m.parts,
+          // Member deliveries (authorName set) are attributed + flattened to text so the
+          // Coordinator reads "who delivered what"; its own / channel-agent messages pass through.
+          parts: m.authorName ? attributeMemberDelivery(m.authorName, m.parts) : m.parts,
         })) as AppMessage[];
 
       // Kick off MCP connection concurrently with the rest of setup — it only needs
@@ -245,23 +333,45 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       const mcpTools = await mcpToolsPromise;
       const mcpServerNames = await agentRuntimeService.getMcpServerNames(convId);
 
-      // extraInstructions carries channel-level + per-agent customization only.
+      // agentInstructions carries channel-level + per-agent customization only.
       // Cross-tool routing / quality rules are co-located with each tool's own
       // INSTRUCTIONS block (system-prompt segment) — see task.tool.ts,
       // team.tool.ts, write-todos.tool.ts.
-      const charter = buildChannelCharter(conversation);
-      // Per-conversation override → P3 "User Preference" charter ("" if unset).
+      const channelInstructions = buildChannelInstructions(conversation);
+      // Per-conversation override → P3 "User Preference" instructions ("" if unset).
       // Channels are shared: do NOT inherit the triggering member's personal
       // global default (it would make the agent behave differently per sender).
       // The channel override is the standing contract; direct chats still
       // inherit the operator's global default.
-      const prefsCharter = await preferenceService.buildCharter({
+      const preferenceInstructions = await preferenceService.buildInstructions({
         userId,
         conversationId: convId,
         inheritGlobalDefault: conversation.type !== "channel",
       });
-      const extraInstructions =
-        [charter, prefsCharter, targetAgent.instructions].filter(Boolean).join("\n\n") || undefined;
+      // The channel's MAIN agent (defaultAgentId) becomes the team LEAD when it has
+      // the team tool AND there are other members to marshal. Lead is NOT a separate
+      // identity: the agent keeps its MAIN constitution (a capable doer) and we APPEND
+      // the TEAM_LEAD_OVERLAY (how to escalate to / coordinate a team) plus the channel
+      // roster (who's available to delegate to). A solo-agent channel (no other members)
+      // or an @-mentioned member stays a plain main agent and answers directly. `kind`
+      // stays "main" in all cases — the team-lead posture rides in agentInstructions.
+      let teamLead = "";
+      let channelRoster = "";
+      const isMainAgent = targetAgent.id === SYSTEM_LEAD_AGENT.id;
+      if (isMainAgent && toolKeys.includes(TOOL_NAME_TEAM)) {
+        const roster = (await chatService.getAgentMembers(convId)).filter(
+          (a) => a.id !== targetAgent.id && a.id !== conversation.nudgeAgentId,
+        );
+        if (roster.length > 0) {
+          teamLead = TEAM_LEAD_OVERLAY;
+          const rosterLines = roster.map((a) => `- ${a.name} (agentType: "${a.slug}")`).join("\n");
+          channelRoster = `This channel's members — assign each sub-task to the best-fit member by using its agentType, and use DIFFERENT members for different roles (never route everything to a single generic agent):\n${rosterLines}`;
+        }
+      }
+      const agentInstructions =
+        [teamLead, channelRoster, channelInstructions, preferenceInstructions, targetAgent.instructions]
+          .filter(Boolean)
+          .join("\n\n") || undefined;
 
       const streamStartedAt = Date.now();
       const assistantMessageId = agentMessageId;
@@ -277,6 +387,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
             sandbox,
             writer: toStreamWriter(writer),
           });
+          leadContext = context;
           // Injected tool-build services — passed to runAgentLoop (construction-time), not on the runtime
           // context. The turn-end memory job below uses the closure-scoped `memoryService` directly.
           const toolServices = {
@@ -309,13 +420,19 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
             input: {
               messages: injectedMessages,
               mcpTools,
-              extraInstructions,
+              // kind is always "main" now — the team-lead posture rides in
+              // agentInstructions (TEAM_LEAD_OVERLAY), not a separate constitution.
+              instructions: buildAgentInstructions({ agentInstructions }),
               memory: memoryIndex || undefined,
             },
             // 本轮 assistant 消息 id —— 压缩盖进快照的 StepAddress,让 admin 按 step 对齐。
             assistantId: assistantMessageId,
             control: { abortSignal: abortController.signal },
             toolServices,
+            // Persist compaction (snapshots + tool compactions) keyed by convId so a
+            // long channel reuses its rolling summary across turns. In-loop reduction
+            // ran regardless; this adds the cross-turn store.
+            compactionRepos: chatCompactionRepos,
           });
 
           context.writeTransient(DataPartEvent.AGENT_STATE, {
@@ -406,6 +523,18 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         status: doneStatus,
       });
 
+      // 写跨 turn 真实锚(后台):据本轮末步真实 usage 落 `meta:anchor`,供下一 turn preflight 种入。
+      // 消息已落库(finalizeAgentMessage),锚才有效。绝不写消息流;失败仅记录,永不致命。
+      // 与 task-runner 同源:同 (config, context) → buildCompactionDeps 产出一致的引擎无关核心,
+      // 保证锚写入与 in-loop 步压缩器不在 model / BYOK 凭据上漂移。
+      if (leadContext) {
+        await saveTurnAnchor({
+          ctx: { assistantId: agentMessageId, finalUsage: stepUsages.at(-1)?.usage },
+          deps: buildCompactionDeps(agentConfig, leadContext),
+          repos: chatCompactionRepos,
+        }).catch((err) => log.error("compaction.finalize_turn_failed", { convId, err }));
+      }
+
       const totalTokens = stepUsages.reduce((sum, s) => sum + (s.usage.totalTokens ?? 0), 0);
       if (totalTokens > 0) {
         void creditService.consume(userId, convId, agentMessageId, totalTokens).catch((err) => {
@@ -482,13 +611,119 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         throw error;
       }
     } finally {
+      // Commit deferred member launches now that the Coordinator turn is over
+      // (team + task rows were written during the turn; only the stream spawn
+      // waited for this boundary — so members start AFTER the Coordinator finishes,
+      // never racing its still-streaming turn). Runs on success AND error so a
+      // team created just before a failure isn't stranded; skipped on abort, since
+      // a stopped run shouldn't start the members it was about to dispatch.
+      if (!abortController.signal.aborted && leadContext?.team?.deferredActions?.length) {
+        const launches = leadContext.team.deferredActions;
+        leadContext.team.deferredActions = [];
+        log.info("team.launch.flush", { convId, count: launches.length });
+        for (const launch of launches) {
+          try {
+            launch();
+          } catch (err) {
+            log.error("team.launch.flush_failed", { convId, error: err });
+          }
+        }
+      }
       markSettled();
       inFlight.delete(settled);
       activeStreams.delete(convId);
+
+      // Re-fire any wake that arrived while this turn held the slot (e.g. the
+      // team quiesced mid-turn and its delivery wake was deferred). The slot is
+      // now free, so wake()'s fast-path won't bounce it. Fire-and-forget.
+      const pending = pendingWakes.get(convId);
+      if (pending) {
+        pendingWakes.delete(convId);
+        void service.wake(pending.userId, convId, pending.agentId, pending.reminder);
+      }
+
+      // Answer any user follow-up that arrived while this turn held the slot. The
+      // message is already in history, so a fresh turn reads + responds to it.
+      // runResponse re-checks the slot, so it re-defers if a wake grabbed it first.
+      const rerun = pendingReruns.get(convId);
+      if (rerun) {
+        pendingReruns.delete(convId);
+        void runResponse(rerun.userId, convId, rerun.targetAgentId).catch((err) =>
+          log.error("chat.rerun_failed", { convId, error: err }),
+        );
+      }
     }
   }
 
-  return {
+  /**
+   * Resolve a conversation's responder and run its turn. Busy-guarded: when the
+   * agent slot is occupied, coalesce into a single pending re-run (fired by the
+   * holding turn's finally) instead of throwing — a mid-flight user send must
+   * never error out or interrupt the running stream. Resolution rules:
+   *   - explicit targetAgentId → that member (404 if not a member).
+   *   - channel, no @-mention → the code-defined built-in lead (Miraptor). It is
+   *     NOT a DB member; it answers directly and marshals the channel's specialist
+   *     members as team lead (TEAM_LEAD_OVERLAY injection in runChatAgent).
+   *   - direct/group with a bound agent → that agent.
+   *   - else → first non-nudge agent member.
+   */
+  async function runResponse(userId: string, convId: string, targetAgentId?: string): Promise<void> {
+    if (activeStreams.has(convId)) {
+      pendingReruns.set(convId, { userId, targetAgentId });
+      log.debug("chat.response_deferred_active", { convId, targetAgentId });
+      return;
+    }
+
+    const conversation = await chatService.get(userId, convId);
+    const agents = await chatService.getAgentMembers(convId);
+    let targetAgent: (typeof agents)[number];
+    if (targetAgentId) {
+      const mentioned = agents.find((a) => a.id === targetAgentId);
+      if (!mentioned) {
+        throw AppError.notFound("Mentioned agent is not a member of this conversation");
+      }
+      targetAgent = mentioned;
+    } else if (conversation.type === "channel") {
+      targetAgent = SYSTEM_LEAD_AGENT;
+    } else if (conversation.defaultAgentId) {
+      const bound = agents.find((a) => a.id === conversation.defaultAgentId);
+      if (!bound) {
+        throw AppError.notFound("Default agent is no longer a member of this conversation");
+      }
+      targetAgent = bound;
+    } else {
+      const first = agents.find((a) => a.id !== conversation.nudgeAgentId);
+      if (!first) {
+        throw AppError.notFound("No agent found in this conversation");
+      }
+      targetAgent = first;
+    }
+
+    await runChatAgent({ userId, convId, conversation, targetAgent });
+  }
+
+  /**
+   * Best-effort teardown of an active team spawned in this conversation. Team
+   * members run as SEPARATE streams not covered by aborting the lead's chat turn,
+   * so both Stop (abort) and Clear must dissolve the team explicitly or its work
+   * is orphaned (running members writing into a halted / wiped conversation).
+   * Swallows its own errors — a leftover team is caught by the reaper / a retry.
+   */
+  async function dissolveActiveTeam(convId: string, logKind: string): Promise<void> {
+    try {
+      if (!teamServicesRegistry.has()) return;
+      const { coordinator, execution } = teamServicesRegistry.get();
+      const team = await coordinator.getTeamByTaskId(convId);
+      if (team && team.status === "active") {
+        await execution.teardownTeam(team.id);
+        log.info(logKind, { convId, teamId: team.id });
+      }
+    } catch (err) {
+      log.error("chat.team_halt_failed", { convId, error: err });
+    }
+  }
+
+  const service = {
     /**
      * Execute an agent response in a chat conversation.
      * Broadcasts via WS room instead of returning a Response.
@@ -500,8 +735,9 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       targetAgentId?: string,
       files?: Array<{ path: string; filename?: string; mediaType?: string }>,
     ): Promise<void> {
-      // 1. Verify access
-      const conversation = await chatService.get(userId, convId);
+      // 1. Verify access (throws if the user isn't a member). Resolution + the
+      //    conversation re-fetch happen in runResponse.
+      await chatService.get(userId, convId);
 
       // 2. Persist user message + broadcast (always, even when no agent will respond)
       const userMessage = await chatService.sendMessage(userId, convId, content, files);
@@ -518,35 +754,42 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         },
       });
 
-      // 3. Resolve target agent:
-      //   - explicit targetAgentId → that agent (404 if not a member)
-      //   - channel with conversation.defaultAgentId set → that agent
-      //   - else → first agent member (legacy behaviour for direct/group + un-
-      //     configured channels). nudgeAgentId is filtered out so a channel
-      //     that only has a Nudge bound doesn't end up dispatching user
-      //     messages to the Nudge agent.
-      const agents = await chatService.getAgentMembers(convId);
-      let targetAgent;
-      if (targetAgentId) {
-        targetAgent = agents.find((a) => a.id === targetAgentId);
-        if (!targetAgent) {
-          throw AppError.notFound("Mentioned agent is not a member of this conversation");
-        }
-      } else if (conversation.defaultAgentId) {
-        targetAgent = agents.find((a) => a.id === conversation.defaultAgentId);
-        if (!targetAgent) {
-          throw AppError.notFound("Channel default agent is no longer a member of this conversation");
-        }
-      } else {
-        // Fall back to the first non-nudge agent member.
-        targetAgent = agents.find((a) => a.id !== conversation.nudgeAgentId);
-        if (!targetAgent) {
-          throw AppError.notFound("No agent found in this conversation");
+      // 2b. Team-channel soft-inject: when a specific member is @-mentioned and
+      // this conversation has an active team hosting that agent, deliver the
+      // message into that member's mailbox (waking it if idle) instead of
+      // spawning a fresh chat-path turn. The member folds it into its ongoing
+      // work at its next step — the "mid-flight input" default (no interrupt).
+      // Falls through to the normal resolution below when there's no matching
+      // running member.
+      if (targetAgentId && teamServicesRegistry.has()) {
+        const { coordinator } = teamServicesRegistry.get();
+        const team = await coordinator.getTeamByTaskId(convId);
+        if (team && team.status === "active") {
+          const mentioned = (await chatService.getAgentMembers(convId)).find((a) => a.id === targetAgentId);
+          if (mentioned) {
+            const members = await coordinator.listMembers(team.id);
+            const member = members.find((m) => m.role !== "coordinator" && m.agentType === mentioned.slug);
+            if (member) {
+              try {
+                await coordinator.sendMessage(team.id, "Operator", { to: member.id, content });
+                log.info("chat.soft_inject", { convId, teamId: team.id, memberId: member.id });
+                return;
+              } catch (err) {
+                // Team dissolved between the active-check and delivery (a
+                // concurrent Stop) — fall through to normal resolution below
+                // instead of surfacing an execution error to the user.
+                log.warn("chat.soft_inject_failed", { convId, teamId: team.id, error: err });
+              }
+            }
+          }
         }
       }
 
-      // 4. Run agent (delegates to shared helper — same path used by submitToolOutput)
-      await runChatAgent({ userId, convId, conversation, targetAgent });
+      // 3. Resolve the responder + run. `runResponse` is busy-guarded: if the
+      //    agent already holds this conversation's slot, the just-persisted user
+      //    message is queued as a pending re-run (NOT an error) and answered when
+      //    the current turn frees — the channel composer never locks.
+      await runResponse(userId, convId, targetAgentId);
     },
 
     /**
@@ -576,15 +819,17 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         parts: message.parts,
       });
 
-      // Re-fetch conversation for charter (applyToolOutput already verified access)
+      // Re-fetch conversation for channel instructions (applyToolOutput already verified access)
       const conversation = await chatService.get(userId, convId);
       if (!conversation) throw AppError.notFound("Conversation not found");
 
-      // The continuation agent is the one who issued the tool call.
+      // The continuation agent is the one who issued the tool call. Fall back to a
+      // code-defined system agent (the built-in lead / nudge) — it issues tool
+      // calls in channels but is not a DB member, so getAgentMembers won't list it.
       const agents = await chatService.getAgentMembers(convId);
-      const targetAgent = agents.find((a) => a.id === agentId);
+      const targetAgent = agents.find((a) => a.id === agentId) ?? findSystemAgent(agentId);
       if (!targetAgent) {
-        throw AppError.notFound("Agent that issued the tool call is no longer a member of this conversation");
+        throw AppError.notFound("Agent that issued the tool call is no longer available in this conversation");
       }
 
       await runChatAgent({ userId, convId, conversation, targetAgent });
@@ -609,7 +854,11 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       // 进程内 fast-path：本节点已经在跑同一 conv 的 agent 就直接 skip，避免一次
       // Redis 往返。`activeStreams` 是进程内 Map，单节点命中率最高的就是这条。
       if (activeStreams.has(convId)) {
-        log.debug("chat.wake_skipped_active", { convId, agentId });
+        // Busy in THIS process — don't drop the wake: record it so the running
+        // turn's finally re-fires it once the slot frees (prevents a quiesce /
+        // delivery wake that lands mid-Coordinator-turn from being lost forever).
+        log.debug("chat.wake_deferred_active", { convId, agentId });
+        pendingWakes.set(convId, { userId, agentId, reminder });
         return;
       }
 
@@ -626,8 +875,12 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       const stopHeartbeat = lockHandle.startHeartbeat();
       try {
         const conversation = await chatService.get(userId, convId);
+        // Fall back to a code-defined system agent — the team coordinator/lead is
+        // the built-in Miraptor (SYSTEM_LEAD_AGENT), which is NOT a DB member, so
+        // getAgentMembers won't list it. Without this, member-progress wakes for a
+        // code-defined lead silently no-op and team coordination stalls.
         const agents = await chatService.getAgentMembers(convId);
-        const targetAgent = agents.find((a) => a.id === agentId);
+        const targetAgent = agents.find((a) => a.id === agentId) ?? findSystemAgent(agentId);
         if (!targetAgent) {
           log.warn("chat.wake_agent_not_member", { convId, agentId });
           return;
@@ -692,18 +945,48 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     async abort(userId: string, convId: string): Promise<void> {
       await chatService.get(userId, convId);
 
+      // (1) Abort the coordinator's chat turn if one is running. Free the
+      // concurrency gate immediately so the user can start a new turn right away;
+      // the aborted run keeps winding down + persisting (its `settled` stays in
+      // `inFlight`, awaited by shutdown, until its `finally` clears it).
       const controller = activeStreams.get(convId);
-      if (!controller) {
-        log.warn("abort.not_found", { convId });
-        return;
+      if (controller) {
+        controller.abort("user_cancelled");
+        activeStreams.delete(convId);
+        log.info("chat.aborted", { convId, userId });
       }
 
-      // Free the concurrency gate immediately so the user can start a new turn
-      // right away. The aborted run keeps winding down + persisting; its `settled`
-      // stays in `inFlight` (awaited by shutdown) until its `finally` clears it.
-      controller.abort("user_cancelled");
-      activeStreams.delete(convId);
-      log.info("chat.aborted", { convId, userId });
+      // (2) Blunt "stop everything" escape hatch. Team members run as SEPARATE
+      // streams not covered by the coordinator-turn abort above — and the
+      // coordinator is usually idle while they work, so (1) alone would leave the
+      // team running. Dissolve the active team so Stop actually halts the work.
+      await dissolveActiveTeam(convId, "chat.team_dissolved_on_abort");
+    },
+
+    /**
+     * Clear a conversation's transcript — delete every message + its compaction
+     * state, keeping the conversation, members, and settings. Distinct from
+     * `remove` (delete channel). Broadcasts `chat:cleared` so every viewer drops
+     * its live state + refetches the now-empty history.
+     */
+    async clearConversation(userId: string, convId: string): Promise<void> {
+      await chatService.get(userId, convId); // access check — throws if not a member
+
+      // Refuse while the lead is actively streaming: clearing mid-write would race
+      // the run's finalize + broadcast against the delete. The UI also disables the
+      // action while streaming; this is the defensive backstop.
+      if (activeStreams.has(convId)) {
+        throw AppError.conflict("Stop the current response before clearing the conversation");
+      }
+
+      // Dissolve any active team — its work references the transcript we're about
+      // to wipe, so leaving it running would orphan it.
+      await dissolveActiveTeam(convId, "chat.team_dissolved_on_clear");
+
+      await chatService.clearConversation(userId, convId);
+
+      wsHub.broadcast(convId, { type: "chat:cleared", conversationId: convId });
+      log.info("chat.cleared", { convId, userId });
     },
 
     /**
@@ -736,16 +1019,18 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       log.info("chat.shutdown_drained", { total: pending.length, drained, timedOut: drained < pending.length });
     },
   };
+
+  return service;
 }
 
 export type ChatOrchestrator = ReturnType<typeof createChatOrchestrator>;
 
 /**
- * Build a charter block from channel meta for prompt injection.
+ * Build a channel instruction block from channel meta for prompt injection.
  * Returns "" for non-channels or channels with no meta — caller handles
  * empty-string fallback to the agent's own instructions.
  */
-function buildChannelCharter(conversation: {
+function buildChannelInstructions(conversation: {
   type: string;
   slug: string | null;
   description: string | null;

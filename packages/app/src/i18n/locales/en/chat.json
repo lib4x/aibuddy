@@ -32,9 +32,13 @@
     "create": "Create",
     "creating": "Creating...",
     "cancel": "Cancel",
+    "injbar": {
+      "running": "An agent is working — you can still send. Your message won't be dropped; it's folded into the ongoing work."
+    },
     "errors": {
       "slugRequired": "Channel name is required",
       "slugInvalid": "Use lowercase letters, digits, hyphens, or underscores only",
+      "mainAgentRequired": "Pick a main agent to handle this channel",
       "createFailed": "Failed to create channel",
       "partialInvite_one": "Channel created, but {{count}} agent could not be added.",
       "partialInvite_other": "Channel created, but {{count}} agents could not be added."
@@ -94,11 +98,12 @@
     },
     "overviewTab": {
       "basicsTitle": "Basics",
-      "repliesTitle": "Replies",
-      "repliesDescription": "When on, a chosen agent answers channel messages automatically. Either way, @-mentioning an agent always routes directly to it.",
-      "autoReplyLabel": "Auto-reply",
-      "responderLabel": "Responding agent",
+      "repliesTitle": "Main agent",
+      "repliesDescription": "The agent that handles every message not @-mentioned to a specific member. With the Team tool and other members present it coordinates them; on its own it answers directly.",
+      "responderLabel": "Main agent",
       "responderPlaceholder": "Choose an agent",
+      "mainAgentHint": "Required. Receives messages not @-mentioned to a member. It dispatches work to members when it has the Team tool and others exist; otherwise it replies directly.",
+      "mainAgentNoTeamHint": "This agent has no Team tool, so it will answer directly instead of dispatching to members. Add the Team tool to enable team dispatch.",
       "nudgeTitle": "Proactive nudges",
       "nudgeDescription": "Let an agent review the channel after it goes quiet and nudge if it helps.",
       "nudgeEnable": "Enable nudges",
@@ -108,13 +113,18 @@
       "instructionsDescription": "Standing guidance every agent follows in this channel. Applies to everyone here, independent of personal preferences.",
       "instructionsSaved": "Channel instructions saved",
       "detailsTitle": "Details",
-      "repliesSummaryAuto": "Replies automatically via {{name}}",
-      "repliesSummaryMention": "Replies only when @-mentioned",
+      "repliesSummaryAuto": "Handled by {{name}}",
+      "repliesSummaryMention": "No main agent set",
       "nudgeSummaryOn": "Nudges via {{name}}",
       "nudgeSummaryOff": "Nudges off",
       "save": "Save changes",
       "saving": "Saving…",
       "saved": "Saved"
+    },
+    "member": {
+      "working": "Working… · {{count}} steps",
+      "viewProcess": "{{count}} steps · view work",
+      "handoffFrom": "Building on {{names}}"
     },
     "aboutCard": {
       "topic": "Topic",
@@ -153,8 +163,8 @@
       "fieldDescription": "Description",
       "descriptionPlaceholder": "What is this channel about?",
       "fieldVisibility": "Visibility",
-      "fieldDefaultAgent": "Default agent",
-      "defaultAgentHint": "Replies to user messages when no agent is explicitly @-mentioned.",
+      "fieldDefaultAgent": "Main agent",
+      "defaultAgentHint": "The channel's main agent. Handles messages not @-mentioned to a member, and coordinates members when it has the Team tool.",
       "fieldNudgeAgent": "Nudge agent",
       "nudgeAgentHint": "Analyses idle conversations 5 minutes after the last message and decides whether to nudge the channel.",
       "agentNone": "None",
@@ -220,7 +230,16 @@
     "toggleProfile": "Toggle agent info",
     "unmute": "Unmute",
     "chatSettings": "Chat Settings",
-    "deleteChat": "Delete Chat"
+    "clearChat": "Clear conversation",
+    "clearConfirmTitle": "Clear this conversation?",
+    "clearConfirmDesc": "All messages are permanently deleted, but the chat, its members, and settings are kept. This can't be undone.",
+    "clearWhileStreaming": "Stop the current response before clearing",
+    "deleteChat": "Delete Chat",
+    "deleteConfirmTitle": "Delete this chat?",
+    "deleteConfirmDesc": "This conversation and its messages are permanently deleted. This can't be undone.",
+    "deleting": "Deleting…",
+    "deleteFailed": "Failed to delete chat",
+    "cancel": "Cancel"
   },
   "status": {
     "error": "Agent response failed.",

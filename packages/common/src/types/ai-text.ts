@@ -6,12 +6,6 @@ export type AITextAction = "improve" | "expand" | "summarize" | "translate" | "g
 
 export type AITextContextType = "prompt" | "description" | "task" | "chat" | "generic";
 
-/** Compact descriptor of an agent capability — passed to the assistant so it can write tool-aware prompts. */
-export interface AITextCapabilityRef {
-  name: string;
-  description?: string;
-}
-
 export interface AITextRequest {
   action: AITextAction;
   /** Existing text to operate on (required for all except generate) */
@@ -23,12 +17,6 @@ export interface AITextRequest {
     type: AITextContextType;
     entityName?: string;
     entityDescription?: string;
-    /** When type === "prompt": the agent's enabled tools (resolved labels + descriptions). */
-    agentTools?: AITextCapabilityRef[];
-    /** When type === "prompt": the agent's enabled skills. */
-    agentSkills?: AITextCapabilityRef[];
-    /** When type === "prompt": the agent's enabled MCP servers. */
-    agentMcpServers?: AITextCapabilityRef[];
     /** When type === "prompt": output language the assistant should write in. */
     agentLocale?: "en" | "zh";
   };
@@ -58,6 +46,8 @@ export type PromptDefectSeverity = "high" | "medium" | "low";
  * - `missing-self-trigger` — negation/red-line without self-checkable trigger or positive dual
  * - `vague-quantifier` — "be concise / appropriate length" without a concrete number
  * - `flat-rule-list` — pile of bullets at the same emphasis level, no priority signal
+ * - `frame-duplication` — restates something the frame / tool layer already owns (policy, workflow, delivery, tool usage)
+ * - `mode-coupled-vocab` — names "the Lead" / a tool instead of the abstract "your principal" / "your channel"
  */
 export type PromptDefectType =
   | "conflict"
@@ -66,7 +56,9 @@ export type PromptDefectType =
   | "ai-slop"
   | "missing-self-trigger"
   | "vague-quantifier"
-  | "flat-rule-list";
+  | "flat-rule-list"
+  | "frame-duplication"
+  | "mode-coupled-vocab";
 
 /** A specific defect found in the prompt */
 export interface PromptDefect {
@@ -79,7 +71,7 @@ export interface PromptDefect {
 
 /** Dimension scores for prompt evaluation (each 0-100) */
 export interface PromptEvaluationScores {
-  /** Whether the model knows its identity, positioning, and tone */
+  /** Delta: Identity + Responsibilities — who the agent is and what is / isn't its job */
   roleDefinition: number;
   /** Each rule is unambiguous and directly executable, no guessing needed */
   instructionClarity: number;
@@ -91,7 +83,7 @@ export interface PromptEvaluationScores {
   outputFormat: number;
   /** Structure is sound, no redundancy or duplication */
   expressionQuality: number;
-  /** Protection against misuse, overreach, and injection attacks */
+  /** Frame discipline: defers to the frame (doesn't restate policy / workflow / tool usage), never weakens guardrails */
   safety: number;
 }
 

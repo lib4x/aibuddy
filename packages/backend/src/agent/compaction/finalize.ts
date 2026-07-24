@@ -1,5 +1,5 @@
 /**
- * Turn 末压缩收尾 —— 从压缩引擎里脱出来的独立副作用函数。
+ * 写跨 turn 真实锚 —— 从压缩引擎里脱出来的独立副作用函数。
  *
  * 它与 in-loop 引擎**不共享任何 live state**:输入全是 config 派生的静态值(`deps`)+ 本轮的仓(`repos`)+ caller 侧事实(`ctx`)。
  * 故不挂在 `CompactionEngine` 接口上 —— 由 caller 在消息**落库后**直接调(失败永不致命,caller 包 `.catch`)。
@@ -28,7 +28,7 @@ export interface TurnEndContext {
   finalUsage?: LanguageModelUsage;
 }
 
-export interface FinalizeTurnCompactionParams {
+export interface SaveTurnAnchorParams {
   /** caller 侧的 turn 末事实(assistantId / 末步 usage)—— 本次收尾的主体。 */
   ctx: TurnEndContext;
   /** config 派生的引擎无关核心(taskId / 窗口 / 压缩模型)。 */
@@ -38,11 +38,11 @@ export interface FinalizeTurnCompactionParams {
 }
 
 /**
- * turn 末压缩收尾。在消息落库后由 caller 调,失败永不致命(caller 包 `.catch`)。
+ * 写跨 turn 真实锚。在消息落库后由 caller 调,失败永不致命(caller 包 `.catch`)。
  * 下一 turn 的 preflight 从写入的 `meta:anchor` 种入。本函数自建 store(从 taskId + repo 重建),
  * 不依赖 in-loop 引擎实例。
  */
-export async function finalizeTurnCompaction({ ctx, deps, repos = {} }: FinalizeTurnCompactionParams): Promise<void> {
+export async function saveTurnAnchor({ ctx, deps, repos = {} }: SaveTurnAnchorParams): Promise<void> {
   const u = ctx.finalUsage;
   if (u?.inputTokens == null) return;
   const store = createSnapshotStore({ taskId: deps.taskId, repo: repos.snapshotRepo });

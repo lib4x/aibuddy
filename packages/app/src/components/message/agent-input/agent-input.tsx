@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import type { Model, ModelTier, PlanningMode, TaskApprovalMode, UserMetadata } from "@zapvol/common";
+import { providerMetaMap } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import {
@@ -38,6 +39,7 @@ import {
   usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
+import { useApiKeyList } from "@/hooks/queries/use-api-key";
 import { useSubscription } from "@/hooks/queries/use-credit";
 import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
@@ -243,6 +245,15 @@ export interface AgentInputProps {
    * the protocol first before exposing the menu).
    */
   showAttachments?: boolean;
+  /**
+   * Allow sending WHILE an agent is streaming ("mid-flight injection"). Default
+   * `false` — task surfaces keep the idle-gate (a mid-turn submit would race the
+   * task lock). Channels pass `true`: the composer never locks, and a send made
+   * during a run is delivered soft (next-step) — @-mentioned member → its mailbox,
+   * un-@-mentioned → the coordinator's next arbitration turn. The submit control
+   * shows Send when the draft is non-empty (soft-inject) and Stop when empty.
+   */
+  allowSendWhileStreaming?: boolean;
 }
 
 // State model:
@@ -271,6 +282,7 @@ export function AgentInput({
   showSkills = false,
   mentionables,
   showAttachments = true,
+  allowSendWhileStreaming = false,
 }: AgentInputProps) {
   const { t } = useTranslation("task");
   const [hasUploading, setHasUploading] = useState(false);
@@ -279,6 +291,13 @@ export function AgentInput({
   // the inline skill chips. State (not ref) so children re-render once ready.
   const [editor, setEditor] = useState<Editor | null>(null);
   const [text, setText] = useState("");
+
+  // Mid-flight (channels): while an agent streams, present the submit control as
+  // Send when the user has typed something (soft-inject / next-step delivery),
+  // and keep Stop only when the draft is empty (so the run stays cancelable).
+  const midFlightSend =
+    allowSendWhileStreaming && (status === "streaming" || status === "submitted") && Boolean(text.trim());
+  const submitStatus: ChatStatus = midFlightSend ? "ready" : status;
 
   const selectedModelId = useSelectedModelId(taskId);
   const { data: systemModels = [], isPending: systemPending } = useModelList();
@@ -289,6 +308,24 @@ export function AgentInput({
     const deduped = userModels.filter((m) => !systemSlugs.has(m.slug));
     return [...systemModels, ...deduped];
   }, [systemModels, userModels]);
+
+  // Only offer models the operator can actually run given their configured
+  // credentials — the selector stays consistent with API-key settings. A model
+  // is available when: it's platform-provided (web, keyless), OR the user holds
+  // a gateway key (routes to any model), OR a direct key for one of the model's
+  // providers. On desktop (BYOK-only, no platform models): no key → nothing; a
+  // direct provider key → that provider's models; a gateway key (e.g. AI
+  // Gateway) → the whole catalog it can serve. Lookups for the selected / locked
+  // model still use the full `models` so a bound model renders even if its key
+  // was removed.
+  const { data: apiKeys = [] } = useApiKeyList();
+  const availableModels = useMemo(() => {
+    const keyProviders = new Set(apiKeys.map((k) => k.provider));
+    const hasGatewayKey = [...keyProviders].some((p) => providerMetaMap[p]?.compatMode === "gateway");
+    return models.filter(
+      (m) => m.source === "platform" || hasGatewayKey || m.providers.some((p) => keyProviders.has(p)),
+    );
+  }, [models, apiKeys]);
 
   const { data: subscription } = useSubscription();
   const userTier: ModelTier = subscription?.tier ?? "pro";
@@ -330,20 +367,20 @@ export function AgentInput({
 
   // Default-selection effects only matter while the model is still selectable.
   useEffect(() => {
-    if (isLocked || !modelsLoaded || models.length === 0) return;
-    const ids = new Set(models.map((m) => m.id));
+    if (isLocked || !modelsLoaded || availableModels.length === 0) return;
+    const ids = new Set(availableModels.map((m) => m.id));
     if (!selectedModelId || !ids.has(selectedModelId)) {
-      setSelectedModelId(models[0].id, taskId ?? null);
+      setSelectedModelId(availableModels[0].id, taskId ?? null);
     }
-  }, [isLocked, modelsLoaded, models, selectedModelId, taskId, setSelectedModelId]);
+  }, [isLocked, modelsLoaded, availableModels, selectedModelId, taskId, setSelectedModelId]);
 
   useEffect(() => {
-    if (isLocked || !selectedModelData || models.length === 0) return;
+    if (isLocked || !selectedModelData || availableModels.length === 0) return;
     if (!isModelAccessible(selectedModelData, userTier)) {
-      const fallback = models.find((m) => isModelAccessible(m, userTier));
+      const fallback = availableModels.find((m) => isModelAccessible(m, userTier));
       if (fallback) setSelectedModelId(fallback.id, taskId ?? null);
     }
-  }, [isLocked, userTier, selectedModelData, models, taskId, setSelectedModelId]);
+  }, [isLocked, userTier, selectedModelData, availableModels, taskId, setSelectedModelId]);
 
   // Group by provider so the provider identity (logo) is shown once per group
   // heading instead of repeated on every row. Within a provider: BYOK last,
@@ -359,21 +396,22 @@ export function AgentInput({
       return a.name.localeCompare(b.name);
     };
     const groups: { provider: string; models: Model[] }[] = [];
-    for (const m of [...models].sort(cmp)) {
+    for (const m of [...availableModels].sort(cmp)) {
       const last = groups[groups.length - 1];
       if (last && last.provider === m.provider) last.models.push(m);
       else groups.push({ provider: m.provider, models: [m] });
     }
     return groups;
-  }, [models]);
+  }, [availableModels]);
 
   const handleSubmit = useCallback(
     (message: PromptInputMessage) => {
-      // Compose-ahead is allowed (editor stays editable during a run), but
-      // sending is gated to idle: a mid-turn submit would race the task lock
-      // (409) and land as an orphan message. Button + Enter paths already gate
-      // on this; this is the last-resort guard against any other trigger.
-      if (status === "submitted" || status === "streaming") return;
+      // Compose-ahead is allowed (editor stays editable during a run). Sending is
+      // gated to idle EXCEPT when the surface opts into mid-flight injection
+      // (channels): a task-surface mid-turn submit would race the task lock (409)
+      // and land as an orphan, so it stays gated; a channel send during a run is
+      // soft-delivered downstream (mailbox / next arbitration).
+      if (!allowSendWhileStreaming && (status === "submitted" || status === "streaming")) return;
 
       const hasText = Boolean(message.text);
       const hasAttachments = Boolean(message.files?.length);
@@ -453,6 +491,7 @@ export function AgentInput({
     },
     [
       status,
+      allowSendWhileStreaming,
       onSend,
       userTier,
       models,
@@ -650,10 +689,14 @@ export function AgentInput({
                 // Generating (submitted OR streaming) → button is Stop, keep it
                 // enabled so the connecting phase is cancelable. Idle → it's
                 // Send, disable on empty draft. Also blocked by HITL / uploads.
+                // `submitStatus` flips to "ready" for channel mid-flight sends so
+                // a non-empty draft shows Send (soft-inject) instead of Stop.
                 disabled={
-                  hitlActive || hasUploading || (status !== "streaming" && status !== "submitted" && !text.trim())
+                  hitlActive ||
+                  hasUploading ||
+                  (submitStatus !== "streaming" && submitStatus !== "submitted" && !text.trim())
                 }
-                status={status}
+                status={submitStatus}
                 onStop={onStop}
               />
             </PromptInputTools>

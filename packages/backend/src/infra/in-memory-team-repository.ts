@@ -57,11 +57,11 @@ export function createInMemoryTeamRepository(): TeamRepository {
   return {
     // ── Team CRUD ──
 
-    async createTeam(taskId: string, name: string, leadAgentId?: string): Promise<Team> {
+    async createTeam(taskId: string, name: string, coordinatorAgentId?: string): Promise<Team> {
       const team: Team = {
         id: randomUUID(),
         taskId,
-        leadAgentId,
+        coordinatorAgentId,
         name,
         status: "active",
         createdAt: Date.now(),
@@ -93,7 +93,7 @@ export function createInMemoryTeamRepository(): TeamRepository {
       teamId: string,
       input: SpawnMemberInput,
       modelId: string,
-      role: "lead" | "member",
+      role: "coordinator" | "worker",
     ): Promise<TeamMember> {
       const member: TeamMember = {
         id: randomUUID(),

@@ -5,7 +5,15 @@ import type { TaskRepository } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
-import { agentExecution, task, taskMessage, taskStepInfo, taskTokenUsage } from "@/db/schemas";
+import {
+  agentExecution,
+  task,
+  taskCompactionSnapshot,
+  taskMessage,
+  taskStepInfo,
+  taskToolCompaction,
+  taskTokenUsage,
+} from "@/db/schemas";
 import { toCreateTaskData, toMessage, toTask, toTaskDetail } from "@/mappers/task-mapper";
 
 const log = createLogger("task-repository");
@@ -111,6 +119,14 @@ export function createTaskRepository(db: Database): TaskRepository {
     },
 
     async remove(taskId) {
+      // Compaction rows are polymorphic (no FK to task) — delete this task's scope
+      // explicitly. Other task-owned tables still cascade via their own FKs.
+      await db
+        .delete(taskToolCompaction)
+        .where(and(eq(taskToolCompaction.sourceType, "task"), eq(taskToolCompaction.sourceId, taskId)));
+      await db
+        .delete(taskCompactionSnapshot)
+        .where(and(eq(taskCompactionSnapshot.sourceType, "task"), eq(taskCompactionSnapshot.sourceId, taskId)));
       await db.delete(task).where(eq(task.id, taskId));
     },
 

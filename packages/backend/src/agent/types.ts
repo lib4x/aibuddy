@@ -20,10 +20,10 @@ export interface AgentCompactionRepos {
 }
 
 /**
- * Agent turn 类型 —— 决定 [1] System Core 选用哪个 instructions(instructions-builder 消费),
- * 也用于 logging / observability 区分。三家共用 `agentLoop` 这一个 kernel。
+ * Agent turn 类型 —— 供 `buildAgentInstructions` 选核心系统段,也用于 logging /
+ * observability 区分。三家共用 `agentLoop` 这一个 kernel。
  */
-export type AgentKind = "main" | "subagent" | "team";
+export type AgentKind = "main" | "subagent" | "worker";
 
 /**
  * agentLoop 的入参,按角色分组:
@@ -64,12 +64,13 @@ export interface AgentLoopParams {
 export interface TurnInput {
   messages: AppMessage[];
   /**
-   * 选择系统 prompt 的核心段(`CORE_INSTRUCTIONS_BY_KIND`)。默认 `"main"`。
-   * 详细语义见 `AgentKind` 定义。
+   * 本轮 agent 类型 —— 仅用于 logging / observability(见 `AgentKind`)。默认 `"main"`。
+   * 核心段的选择已下沉到调用方的 `buildAgentInstructions`,不再由此驱动。
    */
   kind?: AgentKind;
   mcpTools?: ToolSet;
-  extraInstructions?: string;
+  /** agent 的完整宪法(调用方经 `buildAgentInstructions` 拼好)。见 instructions-builder。 */
+  instructions: string;
   memory?: string;
 }
 

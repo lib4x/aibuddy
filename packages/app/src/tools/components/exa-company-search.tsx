@@ -9,7 +9,7 @@ import type { ToolComponentProps } from "@zapvol/common";
 import type { SearchCompaniesOutput, SearchCompaniesResult } from "@zapvol/common/tools/exa-search.tool";
 
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
-import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -336,9 +336,7 @@ export function SearchCompaniesComponent({ part }: ToolComponentProps<SearchComp
                 <CompanyResultItem key={i} result={result} onSelect={() => setSelected(result)} />
               ))}
             </div>
-          ) : (
-            <ToolEmptyResult title={t("tools.search.noResults")} description={t("tools.search.emptyDescription")} />
-          )
+          ) : null // 0 结果 → 折叠行「0 companies」自述,不展开
         ) : part.state === "output-error" ? (
           <ToolErrorEmpty part={part} title={t("tools.search.error", { defaultValue: "Search failed" })} />
         ) : null}

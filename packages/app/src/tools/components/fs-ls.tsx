@@ -9,7 +9,7 @@ import type { FsLsInput, FsLsOutput } from "@zapvol/common/tools/filesystem.tool
 import { formatBytes, getToolStatus, toDisplayPath } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
-import { ToolEmptyResult, ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import { OutputCell, OutputCellHeader, OutputMeta, OutputSkeleton } from "@/tools/components/notebook-code";
 
@@ -183,13 +183,7 @@ export const FsLsComponent = ({ part }: ToolComponentProps<FsLsOutput>) => {
                   ))}
           </FileTree>
         </OutputCell>
-      ) : data ? (
-        <ToolEmptyResult
-          icon={<FolderOpen className="text-muted-foreground/50 size-5" strokeWidth={1.5} />}
-          title={t("tools.fs.ls.emptyTitle")}
-          description={t("tools.fs.ls.emptyDescription")}
-        />
-      ) : part.state === "output-error" ? (
+      ) : data ? null : part.state === "output-error" ? ( // 空目录 → 折叠行「0 项」自述,不展开
         <ToolErrorEmpty part={part} title={t("tools.fs.ls.errorTitle")} />
       ) : null}
     </CollapsibleToolLine>

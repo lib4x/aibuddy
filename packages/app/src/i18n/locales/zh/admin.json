@@ -580,6 +580,8 @@
     "aiDefectConflict": "语义冲突",
     "aiDefectDuplication": "重复定义",
     "aiDefectAmbiguity": "模糊指令",
+    "aiDefectFrame-duplication": "重述帧内容",
+    "aiDefectMode-coupled-vocab": "模式耦合措辞",
     "aiSeverityHigh": "高",
     "aiSeverityMedium": "中",
     "aiSeverityLow": "低",

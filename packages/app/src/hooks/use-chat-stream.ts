@@ -50,7 +50,7 @@ interface ChatStreamState {
 }
 
 type ChatStreamAction =
-  | { type: "MESSAGE_NEW"; conversationId: string; message: ChatMessageItem }
+  | { type: "MESSAGE_NEW"; conversationId: string; message: ChatMessageItem; streamMode?: "chunks" | "snapshot" }
   /** Snapshot from readUIMessageStream — overwrites streaming.parts wholesale. */
   | { type: "STREAM_UPDATE"; messageId: string; parts: AppMessagePart[] }
   /** In-place edit to an existing message (e.g. HITL tool output resolution). */
@@ -70,9 +70,11 @@ function reducer(state: ChatStreamState, action: ChatStreamAction): ChatStreamSt
   switch (action.type) {
     case "MESSAGE_NEW": {
       const msg = action.message;
+      const isAgentStreaming = msg.status === "streaming" && msg.senderType === "agent";
 
-      // If this is a streaming agent message, track it separately
-      if (msg.status === "streaming" && msg.senderType === "agent") {
+      // Chunk-streamed agent message (router / directly-@-mentioned agent):
+      // tracked in the single stream slot, fed by chat:stream:frame chunks.
+      if (isAgentStreaming && action.streamMode !== "snapshot") {
         return {
           ...state,
           streaming: {
@@ -87,7 +89,11 @@ function reducer(state: ChatStreamState, action: ChatStreamAction): ChatStreamSt
         };
       }
 
-      // Completed message (e.g., user message) — add to live list
+      // Everything else — completed messages (e.g. user) AND snapshot-streamed
+      // team members — lives in the normal list. Members stream concurrently
+      // and update in place via message:updated, so they can't share the single
+      // chunk slot. Dedupe by id (a resent placeholder must not double-insert).
+      if (state.liveMessages.some((m) => m.id === msg.id)) return state;
       return {
         ...state,
         liveMessages: [...state.liveMessages, msg],
@@ -119,9 +125,21 @@ function reducer(state: ChatStreamState, action: ChatStreamAction): ChatStreamSt
     }
 
     case "MESSAGE_DONE": {
-      // Move streaming message to live messages as completed.
-      // Server's `parts` is authoritative (assembled by onFinish); prefer it
-      // over the chunk-assembled streaming.parts in case they diverged.
+      // Snapshot-streamed member message already lives in liveMessages — finalize
+      // it in place (preserve its sender identity + createdAt). Must NOT touch the
+      // chunk-stream slot: a member finishing while the router still streams would
+      // otherwise clear the router's stream.
+      const existingIdx = state.liveMessages.findIndex((m) => m.id === action.messageId);
+      if (existingIdx !== -1) {
+        const next = state.liveMessages.slice();
+        next[existingIdx] = { ...next[existingIdx], parts: action.parts, status: action.status };
+        return { ...state, liveMessages: next };
+      }
+
+      // Chunk-streamed message — move the stream slot to the live list. Server's
+      // `parts` is authoritative (assembled by onFinish); prefer it over the
+      // chunk-assembled streaming.parts in case they diverged. Only clear the
+      // slot when it's THIS message (concurrent member dones must leave it).
       const finalMessage: ChatMessageItem = {
         id: action.messageId,
         conversationId: action.conversationId,
@@ -135,7 +153,7 @@ function reducer(state: ChatStreamState, action: ChatStreamAction): ChatStreamSt
 
       return {
         ...state,
-        streaming: null,
+        streaming: state.streaming?.id === action.messageId ? null : state.streaming,
         liveMessages: [...state.liveMessages, finalMessage],
       };
     }
@@ -310,7 +328,9 @@ export function useChatStream(conversationId: string | undefined) {
         switch (msg.type) {
           case "message:new": {
             const isAgentStreaming = msg.message.status === "streaming" && msg.message.senderType === "agent";
-            if (isAgentStreaming) {
+            // Snapshot-streamed messages (team members) update via message:updated,
+            // not the chunk session — only chunk-mode opens a stream session.
+            if (isAgentStreaming && msg.streamMode !== "snapshot") {
               // Open a stream session BEFORE the reducer dispatch so any
               // immediately-following chat:stream:frame finds the session.
               startStream(msg.message.id);
@@ -318,6 +338,7 @@ export function useChatStream(conversationId: string | undefined) {
             dispatch({
               type: "MESSAGE_NEW",
               conversationId: msg.conversationId,
+              streamMode: msg.streamMode,
               message: {
                 id: msg.message.id,
                 conversationId: msg.conversationId,
@@ -394,6 +415,16 @@ export function useChatStream(conversationId: string | undefined) {
             });
             break;
 
+          case "chat:cleared":
+            // Transcript wiped server-side (own or another viewer's clear). Tear
+            // down any half-open stream, drop live state, and refetch the now-empty
+            // history + sidebar preview. Mirrors the reconnect-recovery reset.
+            closeStream();
+            dispatch({ type: "RESET" });
+            void queryClient.invalidateQueries({ queryKey: ["chat", "messages", conversationId] });
+            void queryClient.invalidateQueries({ queryKey: ["chat", "list"] });
+            break;
+
           case "typing":
             dispatch({
               type: "TYPING",
@@ -417,7 +448,7 @@ export function useChatStream(conversationId: string | undefined) {
           case "team:state-update": {
             // PG state transition (task/member/team) → mirror into the store.
             // This is the realtime sync channel that fills the gap between
-            // team_status calls (rate-limited per Lead's per-run cap), so
+            // team_status calls (rate-limited per Coordinator's per-run cap), so
             // task/member status in the panel reflects DB without waiting.
             const { teamId, kind, taskId, memberId, status, resultSummary, failureReason, totalTokens, stepCount } =
               msg;
@@ -458,9 +489,12 @@ export function useChatStream(conversationId: string | undefined) {
           }
 
           case "error":
-            if (conversationId) {
-              dispatch({ type: "ERROR", conversationId });
-            }
+            // Conversation-level action error (e.g. a send that couldn't start).
+            // A running stream reports its OWN failures via `chat:stream:error`
+            // (which finalizes the exact message), so a generic error frame must
+            // NEVER finalize the currently-streaming message — doing so used to
+            // interrupt a healthy in-flight response when an unrelated send was
+            // rejected. Nothing to tear down here.
             break;
         }
       },
@@ -498,6 +532,11 @@ export function useChatStream(conversationId: string | undefined) {
   const abort = useCallback(() => {
     if (!conversationId) return;
     send({ type: "abort", conversationId });
+  }, [conversationId, send]);
+
+  const clearConversation = useCallback(() => {
+    if (!conversationId) return;
+    send({ type: "chat:clear", conversationId });
   }, [conversationId, send]);
 
   /**
@@ -554,6 +593,8 @@ export function useChatStream(conversationId: string | undefined) {
     sendTyping,
     /** Abort current agent stream */
     abort,
+    /** Clear the conversation transcript (keeps the conversation + members) */
+    clearConversation,
     /** HITL: submit tool output (e.g. ask_user_question form) */
     addToolOutput,
   };

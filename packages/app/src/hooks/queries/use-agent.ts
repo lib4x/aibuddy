@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
+
 import { useAgentClient } from "../../context/service-context";
 
 export function useAgentList() {
@@ -25,6 +27,19 @@ export function useAgent(idOrSlug: string) {
     queryFn: () => agent.getAgent(idOrSlug),
     enabled: !!idOrSlug,
   });
+}
+
+/**
+ * True when `idOrSlug` resolves to an agent whose tools are an EXPLICIT subset
+ * that omits the Team tool — so as a channel's main agent it can't dispatch a
+ * team and will only answer directly. `null` / `["*"]` / empty tools inherit the
+ * tier default and are treated as "probably fine" (no warning). Returns false
+ * while loading or when no id is given.
+ */
+export function useAgentLacksTeamTool(idOrSlug: string | null): boolean {
+  const { data } = useAgent(idOrSlug ?? "");
+  const tools = data?.tools;
+  return Array.isArray(tools) && tools.length > 0 && !tools.includes(TOOL_NAME_TEAM) && !tools.includes("*");
 }
 
 export function useUpdateAgent() {

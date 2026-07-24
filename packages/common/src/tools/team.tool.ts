@@ -69,6 +69,15 @@ const memberDeclarationSchema = z.object({
 
 export const teamCreateInputSchema = z.object({
   name: z.string().max(100).describe("Team name for identification"),
+  intent: z
+    .string()
+    .max(280)
+    .optional()
+    .describe(
+      "One-line summary of what the user is actually asking for — including sub-goals they implied but did not " +
+        "spell out. Shown to the user as the dispatch headline (the routing card), so write it in the USER'S " +
+        "language, not English by default.",
+    ),
   members: z
     .array(memberDeclarationSchema)
     .min(1)
@@ -90,6 +99,12 @@ export interface TeamCreateOutput {
    */
   teamId: string;
   name: string;
+  /**
+   * One-line intent summary echoed from input — the recognized "what the user
+   * wants", rendered as the routing card's headline. Optional (Lead may omit it
+   * for trivial dispatches).
+   */
+  intent?: string;
   /**
    * Server-side team creation timestamp (epoch ms). Persisted as part of the
    * tool output so that on cold-open of an old conversation the UI knows the
@@ -240,6 +255,14 @@ export type TeamSendMessageInput = z.infer<typeof teamSendMessageInputSchema>;
 export interface TeamSendMessageOutput {
   delivered: true;
   recipientCount: number;
+  /**
+   * Sender / recipient roles — let the UI render the message's collaboration
+   * LANE: a member→member message is horizontal peer collaboration (rendered in
+   * the peer hue), anything touching the coordinator is vertical (primary hue).
+   * `toRole` is "broadcast" for a team-wide send.
+   */
+  fromRole: "coordinator" | "member";
+  toRole: "coordinator" | "member" | "broadcast";
 }
 
 // ── Base config (for ServerToolConfig spread) ────────────────────

@@ -580,6 +580,8 @@
     "aiDefectConflict": "Conflict",
     "aiDefectDuplication": "Duplication",
     "aiDefectAmbiguity": "Ambiguity",
+    "aiDefectFrame-duplication": "Frame duplication",
+    "aiDefectMode-coupled-vocab": "Mode-coupled wording",
     "aiSeverityHigh": "High",
     "aiSeverityMedium": "Medium",
     "aiSeverityLow": "Low",

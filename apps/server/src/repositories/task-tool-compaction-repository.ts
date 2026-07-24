@@ -6,13 +6,20 @@ import type { Database } from "@/db";
 import { taskToolCompaction } from "@/db/schemas";
 import { toStoredToolCompaction } from "@/mappers/compaction-mapper";
 
-export function createTaskToolCompactionRepository(db: Database): ToolCompactionRepository {
+/**
+ * PG `ToolCompactionRepository`, scoped to one `sourceType` ("task" | "chat").
+ * The repo interface passes the host id (sourceId) per call; the factory binds the
+ * discriminator, so the engine stays source-agnostic. Store key is
+ * (source_type, source_id, tool_call_id) with upsert.
+ */
+export function createCompactionToolRepository(db: Database, sourceType: string): ToolCompactionRepository {
   return {
-    async put(taskId, entry) {
+    async put(sourceId, entry) {
       await db
         .insert(taskToolCompaction)
         .values({
-          taskId,
+          sourceType,
+          sourceId,
           toolCallId: entry.toolCallId,
           toolName: entry.toolName,
           payload: entry.payload,
@@ -21,9 +28,9 @@ export function createTaskToolCompactionRepository(db: Database): ToolCompaction
           offloadRef: entry.offloadRef,
           method: entry.method,
         })
-        // Store key (task_id, tool_call_id) — re-compacting the same call overwrites.
+        // Re-compacting the same call overwrites.
         .onConflictDoUpdate({
-          target: [taskToolCompaction.taskId, taskToolCompaction.toolCallId],
+          target: [taskToolCompaction.sourceType, taskToolCompaction.sourceId, taskToolCompaction.toolCallId],
           set: {
             toolName: entry.toolName,
             payload: entry.payload,
@@ -35,9 +42,13 @@ export function createTaskToolCompactionRepository(db: Database): ToolCompaction
         });
     },
 
-    async find(taskId, toolCallId): Promise<StoredToolCompaction | null> {
+    async find(sourceId, toolCallId): Promise<StoredToolCompaction | null> {
       const row = await db.query.taskToolCompaction.findFirst({
-        where: and(eq(taskToolCompaction.taskId, taskId), eq(taskToolCompaction.toolCallId, toolCallId)),
+        where: and(
+          eq(taskToolCompaction.sourceType, sourceType),
+          eq(taskToolCompaction.sourceId, sourceId),
+          eq(taskToolCompaction.toolCallId, toolCallId),
+        ),
       });
       return row ? toStoredToolCompaction(row) : null;
     },

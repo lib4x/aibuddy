@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/sidebar";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
+import { useAgentList } from "@/hooks/queries/use-agent";
 import { useChatList } from "@/hooks/queries/use-chat";
 import { ModuleSidebar } from "@/layouts/module-sidebar";
 import { CreateChannelDialog } from "@/pages/chat/components/create-channel-dialog";
@@ -46,7 +47,16 @@ function EmptyState({ icon: IconComponent, messageKey }: { icon: LucideIcon; mes
 // Channel "#topic" vs. DM "Alice" diverge only on leading glyph + tooltip
 // prefix + name fallback chain — the rest (unread badge, font-weight, mute
 // styling, sidebar collapse behavior) is identical.
-function ChatListItem({ chat, isActive }: { chat: ChatConversation; isActive: boolean }) {
+function ChatListItem({
+  chat,
+  isActive,
+  agentDesc,
+}: {
+  chat: ChatConversation;
+  isActive: boolean;
+  /** agentId/slug → description, for the DM second line (agent DMs only). */
+  agentDesc: Map<string, string>;
+}) {
   const { Link } = useRouter();
   const isChannel = chat.type === "channel";
   const displayName = isChannel
@@ -54,16 +64,31 @@ function ChatListItem({ chat, isActive }: { chat: ChatConversation; isActive: bo
     : (chat.name ?? chat.otherMember?.name ?? "Direct message");
   const tooltip = isChannel ? `#${chat.slug ?? displayName}` : displayName;
   const showUnread = chat.unreadCount > 0;
+  // DM second line = the agent's own description. Only for agent DMs; user DMs and channels
+  // have no such description, so they stay single-line.
+  const description =
+    !isChannel && chat.otherMember?.type === "agent"
+      ? (agentDesc.get(chat.otherMember.id) ??
+        (chat.otherMember.slug ? agentDesc.get(chat.otherMember.slug) : undefined))
+      : undefined;
 
   return (
     <SidebarMenuItem className="min-w-0">
-      <SidebarMenuButton asChild size="sm" isActive={isActive} className={cn(COLLAPSED_BUTTON_CLS)} tooltip={tooltip}>
+      {/* DMs carry a 32px avatar → the taller `lg` (h-12) row gives it breathing room; channels
+          have a small hash icon and stay compact on `sm`. */}
+      <SidebarMenuButton
+        asChild
+        size={isChannel ? "sm" : "lg"}
+        isActive={isActive}
+        className={cn(COLLAPSED_BUTTON_CLS, !isChannel && "gap-2.5")}
+        tooltip={tooltip}
+      >
         <Link to={`/chats/${chat.id}`}>
           {isChannel ? (
             <Hash className="text-muted-foreground size-4 shrink-0" />
           ) : (
             <AgentAvatar
-              size="sm"
+              size="default"
               shape="square"
               name={displayName}
               avatar={chat.avatar ?? chat.otherMember?.avatar ?? null}
@@ -71,14 +96,19 @@ function ChatListItem({ chat, isActive }: { chat: ChatConversation; isActive: bo
               className="shrink-0"
             />
           )}
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-xs group-data-[collapsible=icon]:hidden",
-              showUnread && !chat.isMuted ? "font-semibold" : "font-normal",
-            )}
-          >
-            {displayName}
-          </span>
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 group-data-[collapsible=icon]:hidden">
+            <span
+              className={cn(
+                "truncate leading-tight",
+                isChannel ? "text-xs" : "text-sm",
+                showUnread && !chat.isMuted ? "font-semibold" : "font-normal",
+              )}
+            >
+              {displayName}
+            </span>
+            {/* DM second line — the agent's description. */}
+            {description && <span className="text-muted-foreground truncate text-xs leading-tight">{description}</span>}
+          </div>
           {showUnread && (
             <Badge
               variant={chat.isMuted ? "secondary" : "default"}
@@ -129,6 +159,18 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
 
   const { data: chatList = [] } = useChatList();
 
+  // agentId/slug → description, resolved from the agents list (ChatSender carries no description).
+  const { data: agents } = useAgentList();
+  const agentDesc = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of agents ?? []) {
+      if (!a.description) continue;
+      m.set(a.id, a.description);
+      if (a.slug) m.set(a.slug, a.description);
+    }
+    return m;
+  }, [agents]);
+
   const { channels, directs } = useMemo(() => {
     const base = chatList.filter((c) => !c.isArchived);
     return {
@@ -169,7 +211,12 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
                   {channels.length > 0 ? (
                     <SidebarMenu className="gap-0.5">
                       {channels.map((chat) => (
-                        <ChatListItem key={chat.id} chat={chat} isActive={pathname === `/chats/${chat.id}`} />
+                        <ChatListItem
+                          key={chat.id}
+                          chat={chat}
+                          isActive={pathname === `/chats/${chat.id}`}
+                          agentDesc={agentDesc}
+                        />
                       ))}
                     </SidebarMenu>
                   ) : (
@@ -188,7 +235,12 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
                 <SidebarGroupContent>
                   <SidebarMenu className="gap-0.5">
                     {directs.map((chat) => (
-                      <ChatListItem key={chat.id} chat={chat} isActive={pathname === `/chats/${chat.id}`} />
+                      <ChatListItem
+                        key={chat.id}
+                        chat={chat}
+                        isActive={pathname === `/chats/${chat.id}`}
+                        agentDesc={agentDesc}
+                      />
                     ))}
                   </SidebarMenu>
                 </SidebarGroupContent>

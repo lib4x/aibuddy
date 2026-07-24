@@ -17,7 +17,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AgentAvatar } from "@/components/agent-avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -70,7 +70,6 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
   const nextTierLabel = subscription?.tier === "lite" ? "Pro" : subscription?.tier === "pro" ? "Ultra" : null;
   const name = user.name || user.username || "User";
   const email = user.email ?? "";
-  const initials = name.slice(0, 1).toUpperCase();
 
   const currentLang = i18n.language as Language;
 
@@ -94,14 +93,10 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
               collapsed ? "size-8 justify-center" : "w-full gap-2 p-1",
             )}
           >
-            {/* Avatar stays size-6 in both states so toggling collapse never
-                resizes it (avoids flicker). */}
-            <Avatar className="size-6 rounded-md">
-              <AvatarImage src={user.avatar ?? undefined} alt={name} />
-              <AvatarFallback className="bg-primary text-primary-foreground rounded-md text-xs font-medium">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
+            {/* Avatar stays size-6 (sm) in both states so toggling collapse never resizes it
+                (avoids flicker). Reuses AgentAvatar so it tracks the app-wide avatar treatment;
+                `flat` matches the sibling chat-sidebar avatars (subtle in the hover row). */}
+            <AgentAvatar name={name} avatar={user.avatar} size="sm" flat className="shrink-0" />
             {!collapsed && (
               <>
                 <div className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left text-sm leading-tight">

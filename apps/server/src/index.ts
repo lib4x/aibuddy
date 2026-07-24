@@ -2,51 +2,42 @@ import "dotenv/config";
 
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
-import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { createCreditService, createTaskService, setLogger } from "@zapvol/backend";
+import { createCreditService, createTaskService, setLogger, teamServicesRegistry } from "@zapvol/backend";
+import { createApp } from "@zapvol/http";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
-import { globalErrorHandler } from "@/lib/error-handler";
+import { verifyJwt } from "@/lib/auth-jwt";
 import { h } from "@/lib/h";
 import { flushLogger, logger } from "@/lib/logger";
+import { mcpClientManager } from "@/lib/mcp-client-manager";
 import { getQueues } from "@/lib/queues";
 import { RequestContext } from "@/lib/request-context";
-import type { AppEnv } from "@/lib/types";
+import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
+import { getUserRoles } from "@/lib/user-roles";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { db } from "@/db";
 import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createDevBrowserPairingValidator } from "@/infra/browser-pairing";
 import { createBullMQNudgeScheduler } from "@/infra/bullmq-nudge-scheduler";
 import { pinoLogger } from "@/middleware/pino-logger";
-import { requestContext } from "@/middleware/request-context";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
 import adminQueuesRoute from "@/routes/admin-queues";
-import agentRoute from "@/routes/agents";
 import aiTextRoute from "@/routes/ai-text";
-import apiKeyRoute from "@/routes/api-keys";
 import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
 import { createBrowserBridgeHandler } from "@/routes/browser-bridge";
 import browserExtensionRoute from "@/routes/browser-extension";
-import { createChatsRoute } from "@/routes/chats";
-import creditRoute from "@/routes/credits";
 import deliverablesRoute from "@/routes/deliverables";
-import kanbanRoute from "@/routes/kanban";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
-import mcpServerRoute from "@/routes/mcp-servers";
 import modelRoute from "@/routes/models";
-import projectRoute from "@/routes/projects";
-import { createSchedulesRoute } from "@/routes/schedules";
-import skillRoute from "@/routes/skills";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
-import { createTeamsRoute } from "@/routes/teams";
 import uploadRoute from "@/routes/upload";
-import userRoute from "@/routes/users";
 import { createWsHandler } from "@/routes/ws";
+import { serverRepos, serverServices } from "@/service-registry";
 import { createBrowserTaskEntrypoint } from "@/services/browser-task-entrypoint";
 import { createChatOrchestrator } from "@/services/chat-orchestrator";
 import { buildNudgeSubsystem } from "@/services/nudge-wiring";
@@ -54,7 +45,7 @@ import { buildScheduleSubsystem } from "@/services/schedule-wiring";
 import { createTaskReconciler } from "@/services/task-reconciliation";
 import { createTeamMemberReaper } from "@/services/team-member-reaper";
 import { installTeamWakeBridge } from "@/services/team-wake-bridge";
-import { recoverActiveMemberStreams } from "@/services/team-wiring";
+import { ensureTeamServicesRegistered, recoverActiveMemberStreams } from "@/services/team-wiring";
 import { createWsService } from "@/services/ws-service";
 
 // Install the ambient logger for @zapvol/backend before any backend code runs.
@@ -67,24 +58,7 @@ setLogger(logger);
 // skill-mirror reconcile that feeds the admin list.
 initAgentRuntime({ reconcileSystemSkills: true });
 
-const app = new Hono<AppEnv>();
-const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
-
-// Global middleware — order matters: context → logger → cors
-app.use("*", requestContext);
-app.use("*", pinoLogger());
-app.use(
-  "*",
-  cors({
-    origin: ["http://localhost:8000", "http://localhost:8002"],
-    credentials: true,
-    // /api/auth/get-session 响应会写 set-auth-jwt;不暴露浏览器 JS 读不到
-    exposeHeaders: ["set-auth-jwt"],
-  }),
-);
-
-// Global error handler — converts AppError to err() response
-app.onError(globalErrorHandler);
+// ── Subsystems (built before the app; none need the app instance) ──
 
 // Nudge scheduler — debounced delayed-job timer for chat-channel Nudge agent.
 // Created up-front so both chatExecution (agent writes) and the chats route
@@ -98,10 +72,33 @@ const nudgeScheduler = queues ? createBullMQNudgeScheduler(queues.nudge) : null;
 // activeStreams map to enforce one-stream-per-conversation correctly.
 const chatOrchestrator = createChatOrchestrator({ nudgeScheduler });
 
-// WebSocket route — must be registered before other routes
-const wsService = createWsService({ taskOrchestrator, chatExecution: chatOrchestrator });
-const wsHandler = createWsHandler(upgradeWebSocket as any, wsService);
-app.get("/ws", wsHandler as any);
+// Schedule subsystem — recurring agent tasks. Wires CRUD service + fire handler +
+// BullMQ Worker. start() boots reconciliation and fire-runner (no-op without Redis).
+const scheduleTaskService = createTaskService(createTaskRepository(db));
+const creditService = createCreditService(createCreditRepository(db));
+const scheduleSubsystem = buildScheduleSubsystem({
+  db,
+  taskService: scheduleTaskService,
+  taskOrchestrator,
+  hasQuota: async (userId) => {
+    const { credits } = await creditService.checkQuota(userId);
+    return credits > 0;
+  },
+});
+void scheduleSubsystem.start();
+
+// Nudge subsystem — chat-channel idle analyser. armNudge debounce + worker.
+// Disabled silently when Redis is absent (chat works without nudge).
+const nudgeSubsystem = buildNudgeSubsystem({ chatExecutionService: chatOrchestrator });
+void nudgeSubsystem.start();
+
+// Task reconciler —— 多实例环境下清理僵尸任务(进程死亡 / 滚动升级残留的 isActive=true 行)。
+// 60s 后跑首次,之后每 2 分钟扫一次。操作幂等,多实例并发跑无害。
+const taskReconciler = createTaskReconciler({
+  taskRepo: createTaskRepository(db),
+  log: logger.child({ scope: "task-reconciler" }),
+});
+taskReconciler.start();
 
 // Team→chat wake bridge. Subscribes to team events and re-triggers Lead
 // turns in the host conversation when a member event warrants attention.
@@ -136,14 +133,6 @@ const teamMemberReaper = createTeamMemberReaper({
 });
 teamMemberReaper.start();
 
-// Browser Extension WS bridge — per-user, pairing-token authenticated
-const browserBridgeHandler = createBrowserBridgeHandler(
-  upgradeWebSocket as any,
-  browserBridgePool,
-  createDevBrowserPairingValidator(),
-);
-app.get("/ws/browser", browserBridgeHandler as any);
-
 // Page-triggered task entrypoint (Cmd+K inside extension → backend task).
 // Late-bound because the pool singleton loads before taskOrchestrator is ready.
 const browserTaskEntrypointLog = logger.child({ module: "browser-task-entrypoint" });
@@ -162,36 +151,62 @@ browserBridgePool.setOnUserTaskTrigger((userId, event) => {
   );
 });
 
-// Schedule subsystem — recurring agent tasks. Wires CRUD service + fire handler +
-// BullMQ Worker. start() boots reconciliation and fire-runner (no-op without Redis).
-const scheduleTaskService = createTaskService(createTaskRepository(db));
-const creditService = createCreditService(createCreditRepository(db));
-const scheduleSubsystem = buildScheduleSubsystem({
-  db,
-  taskService: scheduleTaskService,
-  taskOrchestrator,
-  hasQuota: async (userId) => {
-    const { credits } = await creditService.checkQuota(userId);
-    return credits > 0;
-  },
-});
-void scheduleSubsystem.start();
-
-// Nudge subsystem — chat-channel idle analyser. armNudge debounce + worker.
-// Disabled silently when Redis is absent (chat works without nudge).
-const nudgeSubsystem = buildNudgeSubsystem({ chatExecutionService: chatOrchestrator });
-void nudgeSubsystem.start();
-
-// Task reconciler —— 多实例环境下清理僵尸任务(进程死亡 / 滚动升级残留的 isActive=true 行)。
-// 60s 后跑首次,之后每 2 分钟扫一次。操作幂等,多实例并发跑无害。
-const taskReconciler = createTaskReconciler({
-  taskRepo: createTaskRepository(db),
-  log: logger.child({ scope: "task-reconciler" }),
-});
-taskReconciler.start();
-
 // `wait_and_resume` is wired directly inside task-runner (from an injected
 // schedule service built off db + the scheduling queue), so no late-binding here.
+
+// ── App — shared routes + global middleware assembled by createApp (the same
+// factory desktop uses). The server mounts its platform-specific routes +
+// WebSocket on the returned instance below. ──
+const app = createApp({
+  authenticate: verifyJwt,
+  getUserRoles,
+  // Applied after createApp's built-in request-context: logger → cors.
+  middleware: [
+    pinoLogger(),
+    cors({
+      origin: ["http://localhost:8000", "http://localhost:8002"],
+      credentials: true,
+      // /api/auth/get-session 响应会写 set-auth-jwt;不暴露浏览器 JS 读不到
+      exposeHeaders: ["set-auth-jwt"],
+    }),
+  ],
+  routes: {
+    projectService: serverServices.project,
+    userService: serverServices.user,
+    preferenceService: serverServices.preference,
+    apiKeyService: serverServices.apiKey,
+    creditService: serverServices.credit,
+    kanbanService: serverServices.kanban,
+    agentService: serverServices.agent,
+    agentPromptService: serverServices.agentPrompt,
+    skillService: serverServices.skill,
+    mcpService: serverServices.mcp,
+    mcpClient: mcpClientManager,
+    chatRepo: serverRepos.chat,
+    nudgeScheduler,
+    scheduleService: scheduleSubsystem.service,
+    scheduleFireHandler: scheduleSubsystem.fireHandler,
+    getTeamSnapshot: (teamId) => {
+      ensureTeamServicesRegistered(db);
+      return teamServicesRegistry.get().coordinator.getTeamSnapshot(teamId);
+    },
+  },
+});
+
+const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
+
+// WebSocket route — task + chat streaming.
+const wsService = createWsService({ taskOrchestrator, chatExecution: chatOrchestrator });
+const wsHandler = createWsHandler(upgradeWebSocket as any, wsService);
+app.get("/ws", wsHandler as any);
+
+// Browser Extension WS bridge — per-user, pairing-token authenticated.
+const browserBridgeHandler = createBrowserBridgeHandler(
+  upgradeWebSocket as any,
+  browserBridgePool,
+  createDevBrowserPairingValidator(),
+);
+app.get("/ws/browser", browserBridgeHandler as any);
 
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
@@ -200,31 +215,17 @@ app.get(
   h({}, async () => ({ ok: true })),
 );
 
-// Routes — auth handled per-route via h() declarations
+// ── Server-specific routes (not in the shared @zapvol/http package) ──
 app.route("/api/auth", authRoute);
 app.route("/api/tasks", taskRoute);
-app.route("/api/chats", createChatsRoute({ nudgeScheduler }));
-app.route("/api/users", userRoute);
-app.route("/api/api-keys", apiKeyRoute);
 app.route("/api/models", modelRoute);
-app.route("/api/projects", projectRoute);
-app.route("/api/mcp-servers", mcpServerRoute);
 app.route("/api/mcp-oauth", mcpOAuthRoute);
-app.route("/api/skills", skillRoute);
-app.route("/api/credits", creditRoute);
 app.route("/api/upload", uploadRoute);
 app.route("/api/attachments", attachmentsRoute);
-app.route("/api/agents", agentRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
-app.route("/api/kanban", kanbanRoute);
 app.route("/api/deliverables", deliverablesRoute);
-app.route(
-  "/api/schedules",
-  createSchedulesRoute({ scheduleService: scheduleSubsystem.service, fireHandler: scheduleSubsystem.fireHandler }),
-);
-app.route("/api/teams", createTeamsRoute({ db }));
 app.route("/admin/queues", adminQueuesRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {
@@ -232,6 +233,12 @@ const server = serve({ fetch: app.fetch, port: 8001 }, () => {
 });
 
 injectWebSocket(server);
+
+// Runtime-health heartbeat — memory + event-loop lag → `runtime.heartbeat` (Loki).
+// On by default in prod (compose sets NODE_ENV=production); opt in for local dev
+// with RUNTIME_HEARTBEAT=true to avoid heartbeat noise in the dev terminal.
+const stopRuntimeHeartbeat =
+  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true" ? startRuntimeHeartbeat() : null;
 
 // ── Graceful shutdown ──
 // SIGTERM 来自容器编排(Railway / Docker / k8s)做 rolling upgrade 时;SIGINT 是 Ctrl+C。
@@ -257,6 +264,7 @@ async function shutdown(signal: string): Promise<void> {
 
   try {
     // 1. 停周期性 timer(纯 clearInterval,瞬时)。
+    stopRuntimeHeartbeat?.();
     taskReconciler.stop();
     teamMemberReaper.stop();
 
