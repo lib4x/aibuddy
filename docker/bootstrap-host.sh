@@ -4,7 +4,7 @@
 # Idempotent: safe to re-run. Does the machine-side setup Railway did for you:
 #   1. Install Docker Engine + compose plugin (via the official cross-distro script)
 #   2. Add the current user to the `docker` group
-#   3. Create the deploy dir and flatten the compose files + Caddyfile into it
+#   3. Create the deploy dir and flatten the compose files into it
 #   4. Seed a .env from .env.example (only if one doesn't exist yet)
 #   5. Optionally log in to ghcr.io (if GHCR_USER + GHCR_PAT are exported)
 #
@@ -44,7 +44,7 @@ fi
 # ── 3. Deploy dir + flatten the compose files ──
 log "Preparing deploy dir: $DEPLOY_DIR"
 mkdir -p "$DEPLOY_DIR"
-for f in docker-compose.yaml docker-compose.prod.yaml Caddyfile; do
+for f in docker-compose.yaml docker-compose.prod.yaml; do
   cp "$SCRIPT_DIR/$f" "$DEPLOY_DIR/$f"
   echo "  copied $f"
 done
@@ -68,13 +68,15 @@ fi
 # ── Next steps ──
 log "Bootstrap complete. Next:"
 cat <<EOF
-  1. Edit secrets + domain:   \$EDITOR $DEPLOY_DIR/.env
-       required: COMPOSE_FILE, SERVER_DOMAIN, BASE_URL, POSTGRES_PASSWORD,
+  1. Edit secrets:            \$EDITOR $DEPLOY_DIR/.env
+       required: COMPOSE_FILE, SERVER_PORT=80, BASE_URL, POSTGRES_PASSWORD,
                  BETTER_AUTH_SECRET, one AI key (ANTHROPIC_API_KEY / ...)
-  2. Point DNS:               A record  \$SERVER_DOMAIN -> this host's public IP
-                              (Cloudflare: DNS only / grey cloud — not proxied)
-  3. Start:                   cd $DEPLOY_DIR && docker compose pull && docker compose up -d
-  4. Verify:                  curl https://\$SERVER_DOMAIN/health   # -> {"ok":true}
+  2. Cloudflare DNS:          A record  BASE_URL host -> this host's public IP, PROXIED
+                              (orange cloud); SSL/TLS mode: Flexible
+  3. Firewall:                allow :80 only from Cloudflare IP ranges (cloudflare.com/ips),
+                              plus :22 for SSH — so nobody bypasses CF to hit the origin
+  4. Start:                   cd $DEPLOY_DIR && docker compose pull && docker compose up -d
+  5. Verify:                  curl https://<your-hostname>/health   # -> {"ok":true}
 EOF
 
 if [ "${NEED_RELOGIN:-0}" = "1" ]; then

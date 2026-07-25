@@ -36,7 +36,11 @@ logs/
 *.log
 
 # Database
+# drizzle-kit scratch output stays ignored, but the server's migration files ARE
+# committed — db-migrate applies them at container start (see docker/entrypoint.sh).
 drizzle/
+!apps/server/drizzle/
+!apps/server/drizzle/**
 
 ../claude-code/
 tmp/

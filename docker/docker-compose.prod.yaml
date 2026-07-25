@@ -1,61 +1,37 @@
-# Zapvol — production overlay for a self-hosted single host (e.g. AWS EC2).
+# Zapvol — production overlay for a self-hosted single host (e.g. AWS EC2)
+# fronted by Cloudflare as a reverse proxy.
 #
-# Layers on top of docker-compose.yaml. It adds ONE thing the managed platform
-# (Railway) used to give you for free: a TLS-terminating reverse proxy.
+# Cloudflare (proxied / orange-cloud) reverse-proxies straight to this host — no
+# extra proxy or tunnel on the box. CF terminates TLS at its edge; the origin
+# speaks plain HTTP. Cloudflare's proxy only connects to origins on a fixed set
+# of ports (80 / 443 / 8080 / ...), and 8001 is NOT one — so publish the server
+# on port 80 (SERVER_PORT=80 in .env) and set the Cloudflare SSL/TLS mode to
+# "Flexible" (no origin certificate needed). WebSocket (/ws) + SSE stream through.
 #
-# Caddy fronts `server` on 80/443, obtains + auto-renews Let's Encrypt certs, and
-# proxies HTTP + WebSocket to server:8001 over the internal compose network.
+# ── Setup ──
+# 1. Cloudflare DNS: A record  api.example.com -> this host's public IP, PROXIED
+#    (orange cloud). SSL/TLS mode: Flexible.
+# 2. .env:
+#      COMPOSE_FILE=docker-compose.yaml:docker-compose.prod.yaml
+#      SERVER_PORT=80
+#      BASE_URL=https://api.example.com   # public HTTPS URL (OAuth + secure cookies)
+# 3. docker compose pull && docker compose up -d
 #
-# ── Usage on the host ──
-# Flatten these files into the deploy dir (e.g. ~/zapvol/):
-#   docker-compose.yaml  docker-compose.prod.yaml  Caddyfile  .env
-# In .env set:
-#   COMPOSE_FILE=docker-compose.yaml:docker-compose.prod.yaml
-#   SERVER_DOMAIN=api.example.com
-#   BASE_URL=https://api.example.com
-# Then the plain command (matches the CI deploy step, no flags needed):
-#   docker compose pull && docker compose up -d
+# SECURITY: restrict inbound :80 to Cloudflare's published IP ranges
+# (https://www.cloudflare.com/ips/) so nobody can reach the origin directly and
+# bypass Cloudflare. Keep 22 for SSH; nothing else needs to be open.
 #
-# ── Local test from repo root ──
-#   SERVER_DOMAIN=api.localhost \
-#   docker compose -f docker/docker-compose.yaml -f docker/docker-compose.prod.yaml up -d
-#
-# Note: `server` stays published on the host per the base file. Keep 8001 closed at
-# the firewall / EC2 security group (open only 80, 443, 22). To also bind it to
-# loopback as defense-in-depth, set SERVER_PORT=127.0.0.1:8001 in .env.
+# (Railway uses the SAME strategy — CF reverse-proxies to Railway's own HTTPS
+# URL; there the origin already has a valid cert so use SSL/TLS mode "Full
+# (Strict)" instead of Flexible. No overlay needed on Railway.)
 
 services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      SERVER_DOMAIN: ${SERVER_DOMAIN:?set SERVER_DOMAIN in .env, e.g. api.example.com}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - server
-
-  # Memory bounds (host-capacity-specific, so they live in the prod overlay).
-  # mem_limit is the cgroup ceiling — exceeding it OOM-kills the container
-  # (exit 137, visible as a restart). --max-old-space-size sits below it so V8
-  # GCs before the kernel kills the process, turning a leak from "mysterious
-  # restart" into "visible GC pressure". STARTING POINTS for a t3.large (8 GB) —
-  # tune per instance size and observed heap (see the runtime-health doc).
+  # Memory bound (host-capacity-specific, so it lives in the prod overlay).
+  # mem_limit is the cgroup ceiling for the WHOLE container — both server +
+  # worker share it; exceeding it OOM-kills the container (exit 137, visible as
+  # a restart). Each process's --max-old-space-size lives in supervisord.conf
+  # (server 1536 + worker 1024 = 2560); keep their sum below this ceiling so V8
+  # GCs before the kernel kills the container. STARTING POINT for a t3.large
+  # (8 GB) — tune per instance size and observed heap (see the runtime-health doc).
   server:
     mem_limit: 3g
-    environment:
-      NODE_OPTIONS: --max-old-space-size=2560
-
-  worker:
-    mem_limit: 2g
-    environment:
-      NODE_OPTIONS: --max-old-space-size=1536
-
-volumes:
-  caddy_data:
-  caddy_config:

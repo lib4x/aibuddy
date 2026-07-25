@@ -3,23 +3,13 @@
 # Usage from repo root:
 #   docker compose -f docker/docker-compose.yaml -f docker/docker-compose.build.yaml up -d --build
 #
-# All three services (migrate / server / worker) share the same image, so the
-# build runs once and the image is reused.
-
-x-build: &build
-  context: ..
-  dockerfile: docker/Dockerfile
-  target: production
+# The single `server` container (server + worker via supervisord) is the only
+# service that uses the built image.
 
 services:
-  migrate:
-    image: zapvol-server:local
-    build: *build
-
   server:
     image: zapvol-server:local
-    build: *build
-
-  worker:
-    image: zapvol-server:local
-    build: *build
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: production

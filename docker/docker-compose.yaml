@@ -11,8 +11,10 @@
 #      Local-build (no ghcr):
 #        docker compose -f docker/docker-compose.yaml -f docker/docker-compose.build.yaml up -d --build
 #
-# Migrations run automatically: the one-shot `migrate` service executes drizzle
-# migrations and exits before `server` / `worker` start.
+# ONE `server` container runs BOTH the API server and the BullMQ worker under
+# supervisord (cost-conscious). Its entrypoint applies drizzle migrations once
+# before starting either process. Manage the two processes with:
+#   docker compose exec server supervisorctl status
 
 x-server-env: &server-env
   NODE_ENV: production
@@ -50,8 +52,7 @@ x-server-env: &server-env
   R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
   R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
   R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
-  # Skills
-  SKILLS_DIR: /app/skills
+  # System skills load from R2 (see buildSkillStorage); no in-image skills/ dir.
   JOB_FAILURE_WEBHOOK_URL: ${JOB_FAILURE_WEBHOOK_URL:-}
 
 services:
@@ -81,87 +82,36 @@ services:
       timeout: 3s
       retries: 5
 
-  # One-shot — runs Drizzle migrations and exits. server / worker wait for completion.
-  migrate:
-    image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
-    command: ["node", "apps/server/dist/db-migrate.mjs"]
-    restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-zapvol}:${POSTGRES_PASSWORD:-zapvol}@postgres:5432/${POSTGRES_DB:-zapvol}
-
+  # ONE container: entrypoint migrates, then supervisord runs server + worker.
+  # (--report-on-fatalerror / --report-on-signal diagnostics live per-process in
+  # docker/supervisord.conf, not here.)
   server:
     image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
-    # --report-on-fatalerror / --report-on-signal (SIGUSR2): dump a diagnostic
-    # report (heap, handles, libuv, native stack) into /app/reports. Zero
-    # steady-state cost — writes only on a fatal error or an on-demand signal.
-    command:
-      [
-        "node",
-        "--report-on-fatalerror",
-        "--report-on-signal",
-        "--report-directory=/app/reports",
-        "apps/server/dist/index.mjs",
-      ]
     restart: unless-stopped
+    # supervisord's stopwaitsecs (25s) needs room to drain in-flight HTTP /
+    # BullMQ work before the kernel SIGKILLs; Docker's 10s default is too short.
+    stop_grace_period: 30s
     ports:
       - "${SERVER_PORT:-8001}:8001"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
     environment:
       <<: *server-env
-    # Liveness: restart a wedged-but-not-crashed process (restart:unless-stopped
-    # alone only covers crashes). Node runs the probe — alpine has no curl.
+    # Liveness for BOTH processes in the container: the server /health endpoint
+    # AND the worker's heartbeat file (stamped every ~30s). A wedged-but-alive
+    # worker — which supervisord's autorestart (exit-only) can't catch — goes
+    # stale here and fails the container so the orchestrator restarts it. Node
+    # runs the probe — alpine has no curl.
     healthcheck:
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:8001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-        ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 40s
-    volumes:
-      - uploads_data:/app/uploads
-      - workspace_data:/app/workspace
-      - reports_data:/app/reports
-
-  worker:
-    image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
-    command:
-      [
-        "node",
-        "--report-on-fatalerror",
-        "--report-on-signal",
-        "--report-directory=/app/reports",
-        "apps/server/dist/worker.mjs",
-      ]
-    restart: unless-stopped
-    depends_on:
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    environment:
-      <<: *server-env
-    # The worker has no HTTP endpoint; the runtime heartbeat stamps a liveness
-    # file each tick (~30s) and the probe checks it's fresh (< 90s old).
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "const fs=require('fs');const
-          f=process.env.WORKER_LIVENESS_FILE||'/tmp/worker-heartbeat';try{process.exit(Date.now()-fs.statSync(f).mtimeMs<90000?0:1)}catch(e){process.exit(1)}",
+          "const fs=require('fs');const f=process.env.WORKER_LIVENESS_FILE||'/tmp/worker-heartbeat';const w=(()=>{try{return Date.now()-fs.statSync(f).mtimeMs<90000}catch{return false}})();fetch('http://127.0.0.1:8001/health').then(r=>process.exit(r.ok&&w?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 30s
       timeout: 5s
