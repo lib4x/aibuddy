@@ -3,7 +3,7 @@ import { UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import groupMeetingIllustration from "@/assets/illustrations/group-meeting.svg";
+import meetingIllustration from "@/assets/illustrations/meeting.svg";
 
 import { useChatContext } from "../chat-context";
 import { InviteChannelMemberDialog } from "./invite-channel-member-dialog";
@@ -37,11 +37,11 @@ export function ChannelEmptyState() {
       {/* Fixed box (shared with the DM empty state) so switching conversations
           doesn't shift layout — object-contain fits the art without distortion. */}
       <img
-        src={groupMeetingIllustration}
+        src={meetingIllustration}
         alt=""
         aria-hidden
         draggable={false}
-        className="aspect-[8/5] w-full max-w-lg object-contain"
+        className="aspect-[8/5] w-full max-w-lg object-contain dark:invert"
       />
 
       <div className="max-w-md space-y-1.5">
