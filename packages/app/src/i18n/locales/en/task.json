@@ -80,11 +80,15 @@
   },
   "toolViewPlaceholder": "Tool view coming soon",
   "model": {
+    "label": "Model",
     "select": "Select model",
     "search": "Search models...",
     "empty": "No models found.",
     "byok": "Your API Key",
     "locked": "Model is fixed for this task"
+  },
+  "locked": {
+    "reason": "Fixed for this task when it was created — it can't be changed."
   },
   "addMenu": {
     "comingSoon": "Coming soon",
@@ -98,8 +102,20 @@
     "skillsAvailable": "{{count}} available",
     "skillsEmpty": "No skills available"
   },
+  "capability": {
+    "attachments": "Attachments",
+    "skills": "Skills",
+    "knowledge": "Knowledge",
+    "mcp": "MCP",
+    "searchSkills": "Search skills…",
+    "searchKnowledge": "Search knowledge…",
+    "searchMcp": "Search MCP…",
+    "knowledgeEmpty": "No knowledge bases available",
+    "locked": "Locked"
+  },
   "approval": {
     "locked": "Approval mode is fixed for this task",
+    "label": "Approval",
     "ask": {
       "title": "Ask to approve",
       "desc": "Always ask before editing external files or using the internet"
@@ -115,6 +131,7 @@
   },
   "planning": {
     "locked": "Planning mode is fixed for this task",
+    "label": "Planning",
     "classic": {
       "title": "Todo planning",
       "desc": "Maintain a full todo list; update statuses as work progresses"

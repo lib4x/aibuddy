@@ -1,10 +1,12 @@
 import { useState, type ComponentType } from "react";
-import { CheckCheck, ChevronDown } from "lucide-react";
+import { CheckCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { PromptInputButton } from "@/components/ai-elements/prompt-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+import { LockedChip } from "./locked-chip";
 
 // ─────────────────────────────────────────────
 // Generic pre-first-send mode selector (approval mode, planning mode, …).
@@ -45,17 +47,15 @@ export function ModeSelector<T extends string>({
 
   if (lockedMode) {
     const { icon: Icon } = metaFor(lockedMode);
-    // Bound for this task → static chip. Absence of the chevron (and any hover
-    // affordance) already signals non-interactivity; the tooltip explains why.
-    // No trailing lock glyph — it read as a redundant second icon.
+    // Bound for this task (immutable) → unified locked-chip: click opens a read-only
+    // popover with the value + why it's fixed. Same lock language as the other
+    // immutable task settings (model / the sibling mode).
     return (
-      <span
-        className="text-muted-foreground inline-flex items-center gap-1.5 px-1.5 text-xs"
-        title={t(`${i18nPrefix}.locked`)}
-      >
-        <Icon className="size-3.5 shrink-0" />
-        <span className="max-w-32 truncate">{t(`${i18nPrefix}.${lockedMode}.title`)}</span>
-      </span>
+      <LockedChip
+        icon={<Icon className="size-3.5" />}
+        label={t(`${i18nPrefix}.label`)}
+        value={t(`${i18nPrefix}.${lockedMode}.title`)}
+      />
     );
   }
 
@@ -64,10 +64,16 @@ export function ModeSelector<T extends string>({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <PromptInputButton className="text-muted-foreground gap-1.5">
+        <PromptInputButton className="text-muted-foreground gap-1.5" title={t(`${i18nPrefix}.${selected}.title`)}>
+          {/* Icon AND text both reflect the SELECTED value (not the static category) so
+              they stay in sync — the icon already tracks the selection, so the label does
+              too. Matches the locked chip, which also shows the value. The category lives
+              in the popover. No chevron — matches the capability buttons; label collapses
+              under @container/bar. */}
           <SelectedIcon className="size-4 shrink-0" />
-          <span className="max-w-32 truncate text-xs">{t(`${i18nPrefix}.${selected}.title`)}</span>
-          <ChevronDown className="size-3 shrink-0 opacity-60" />
+          <span className="hidden max-w-32 truncate text-xs @xl/bar:inline">
+            {t(`${i18nPrefix}.${selected}.title`)}
+          </span>
         </PromptInputButton>
       </PopoverTrigger>
       <PopoverContent
