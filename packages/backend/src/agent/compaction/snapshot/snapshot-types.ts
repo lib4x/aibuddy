@@ -1,5 +1,5 @@
 /**
- * 快照数据模型 —— 内容寻址账本里「一次削减 / 一代 summary / 跨 turn 锚」分别长什么样。
+ * 【store】快照数据模型 —— 内容寻址账本里「一次削减 / 一代 summary / 跨 turn 锚」分别长什么样。
  *
  * 为什么单独一个文件、不并进 `types.ts`:这套类型被两侧共同依赖 —— 数据访问契约 `SnapshotRepository`
  * (`repositories/compaction-repository.ts`)与运行时 store `createSnapshotStore`(`./snapshot-store.ts`)。
@@ -65,7 +65,7 @@ export interface SummarySnapshot {
 
 /**
  * 该任务的跨 turn 压缩**真实锚** —— store 里唯一固定 key 的运行时元数据 entry。在终步持久化,下一 turn 的
- * preflight 种入,使其从上轮真实锚起步(+ 只估新用户输入)而非冷启整体估算(见 `compactor-state`)。只存
+ * preflight 种入,使其从上轮真实锚起步(+ 只估新用户输入)而非冷启整体估算(见 `compaction-state`)。只存
  * `prevRealTokens` 一个数;char→real 校准由 `compact` 当场算,无需持久 char 侧。非内容寻址;store 的 `parts()` /
  * `latestSummary()` 投影按 `kind` 过滤、忽略它。
  */

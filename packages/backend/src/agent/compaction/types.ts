@@ -1,5 +1,5 @@
 /**
- * Compaction 模块类型定义
+ * 【契约 contract】Compaction 模块类型定义(CompactionDeps / CompactionRepos —— 引擎注入契约)
  */
 
 import type { ModelRef } from "@zapvol/common";
@@ -7,19 +7,13 @@ import type { ModelRef } from "@zapvol/common";
 import type { ISandbox } from "../../infra/sandbox";
 import type { SnapshotRepository, ToolCompactionRepository } from "../../repositories/compaction-repository";
 import type { CompactionModelFactory } from "../model";
-import { createSandboxToolDataStore, type ToolDataStore } from "./tool/tool-data-store";
-
-// Tool data store 抽象再导出(单测 / app 层注入用)
-export type { ToolDataStore } from "./tool/tool-data-store";
-export { createSandboxToolDataStore } from "./tool/tool-data-store";
 
 // ============================================================================
 // 依赖注入
 // ============================================================================
 
-/** 文件存储接口（沙箱 / 本地文件系统 / mock） */
+/** 文件存储接口（沙箱 / 本地文件系统 / mock）—— compaction 只**写** offload;读回由 view_tool_call 直接走 sandbox。 */
 export interface CompactionStorage {
-  read(path: string): Promise<string | null>;
   write(path: string, content: string): Promise<void>;
 }
 
@@ -28,27 +22,19 @@ export interface CompactionDeps {
   /** 任务 ID（落盘路径前缀） */
   taskId: string;
   /**
-   * BYOK 信号 —— 是否让 summarize worker 从金库重解析用户 provider key(秘密不进 payload)。
+   * BYOK 信号 —— 是否让 fold worker 从金库重解析用户 provider key(秘密不进 payload)。
    * false / 缺省 → 压缩走 gateway。归属用的 userId 由 orchestrator 自持,不经压缩 deps 透传。
    */
   useUserKey?: boolean;
-  /** 文件存储 */
+  /** 文件存储 —— compaction 把 offload 的裸 I/O 写到这里(路径见 `tool/offload-path`)。 */
   storage: CompactionStorage;
-  /**
-   * 工具 raw I/O 存储 —— tool-compactor 预压工具输出时写入,agent 通过 `read_file` 回取。
-   *
-   * 默认 sandbox 实现(`createSandboxToolDataStore`),可注入 DB / R2 / 内存替代实现。
-   * 接口对称 (`write` + `read`) 但当前 `read_file` 工具仍直接走 sandbox.readFile —— 沙箱
-   * 实现下 retrieval URI 就是沙箱 path,行为等价。
-   */
-  toolDataStore: ToolDataStore;
   /** 创建语言模型实例 */
   createModel: CompactionModelFactory;
   /** 主模型的上下文窗口大小（token 数） */
   contextWindow: number;
   /**
    * 压缩模型 + 其上下文窗口(choice A:tier 配死、platform 解析)。压缩模型 identity(`.id`)
-   * 与窗口的单一来源 —— summarize 用它的窗口算 input 预算,而非主模型 `contextWindow`。
+   * 与窗口的单一来源 —— fold 用它的窗口算 input 预算,而非主模型 `contextWindow`。
    */
   compactionModel: ModelRef;
 }
@@ -80,13 +66,6 @@ export function createCompactionDeps(options: {
   compactionModel: ModelRef;
 }): CompactionDeps {
   const storage: CompactionStorage = {
-    async read(path: string) {
-      try {
-        return (await options.sandbox.readFile({ path })).content;
-      } catch {
-        return null;
-      }
-    },
     async write(path: string, content: string) {
       await options.sandbox.writeFile({ path, content, createDirs: true });
     },
@@ -95,7 +74,6 @@ export function createCompactionDeps(options: {
     taskId: options.taskId,
     useUserKey: options.useUserKey,
     storage,
-    toolDataStore: createSandboxToolDataStore({ storage, taskId: options.taskId }),
     createModel: options.createModel,
     contextWindow: options.contextWindow,
     compactionModel: options.compactionModel,

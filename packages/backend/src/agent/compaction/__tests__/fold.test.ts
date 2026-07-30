@@ -1,5 +1,5 @@
 /**
- * The FLOOR summarizer — reuses the summarize constitution + a primary→fallback chain, and (the
+ * The FLOOR fold — reuses the fold constitution + a primary→fallback chain, and (the
  * point of the floor) NEVER throws: empty output escalates to the next tier, total failure yields a
  * deterministic static fallback. `aiGenerateText` is mocked so no real model is called.
  */
@@ -7,11 +7,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PartMessage, UIPart } from "../part-message";
-import { TASK_CONTEXT_HEADER } from "../reducers";
-import { createSummarizer } from "../summarizer";
+import { createFoldReducer, TASK_CONTEXT_HEADER } from "../reducers";
 import type { CompactionDeps } from "../types";
 
-// agent/ai — the summarizer's "../ai" resolves here; this path resolves to the same module.
+// agent/ai — the fold's "../ai" resolves here; this path resolves to the same module.
 // `vi.hoisted` so the fn exists before the hoisted `vi.mock` factory references it.
 const { aiGenerateText } = vi.hoisted(() => ({ aiGenerateText: vi.fn() }));
 vi.mock("../../ai", () => ({ aiGenerateText }));
@@ -30,8 +29,7 @@ const covered: PartMessage[] = [pm("user", "research the EU market"), pm("assist
 function createDeps(overrides: Partial<CompactionDeps> = {}): CompactionDeps {
   return {
     taskId: "t1",
-    storage: { read: async () => null, write: async () => {} },
-    toolDataStore: { write: async () => null, read: async () => null },
+    storage: { write: async () => {} },
     createModel: () => ({}) as never,
     contextWindow: 200_000,
     compactionModel: { id: "primary-model", contextWindow: 200_000 },
@@ -41,10 +39,10 @@ function createDeps(overrides: Partial<CompactionDeps> = {}): CompactionDeps {
 
 beforeEach(() => aiGenerateText.mockReset());
 
-describe("summarizer (summarize floor)", () => {
+describe("fold (fold floor)", () => {
   it("does not resolve the model at construction (lazy)", () => {
     const createModel = vi.fn(() => ({}) as never);
-    createSummarizer(createDeps({ createModel }));
+    createFoldReducer(createDeps({ createModel }));
     expect(createModel).not.toHaveBeenCalled();
   });
 
@@ -53,7 +51,7 @@ describe("summarizer (summarize floor)", () => {
       text: "<analysis>scratch</analysis><summary>## Findings\nmarket ~€2.4B</summary>",
       usage: {},
     });
-    const out = await createSummarizer(createDeps())!(covered);
+    const out = await createFoldReducer(createDeps())!(covered);
     expect(out.content).toBe("## Findings\nmarket ~€2.4B");
     expect(out.reducedTokens).toBeGreaterThan(0);
     expect(aiGenerateText).toHaveBeenCalledTimes(1);
@@ -61,42 +59,42 @@ describe("summarizer (summarize floor)", () => {
 
   it("empty output is a failure → static fallback (never persists an empty summary)", async () => {
     aiGenerateText.mockResolvedValueOnce({ text: "<summary>   </summary>", usage: {} });
-    const out = await createSummarizer(createDeps())!(covered);
-    expect(out.content).toContain("fallback — LLM summarizer unavailable");
+    const out = await createFoldReducer(createDeps())!(covered);
+    expect(out.content).toContain("fallback — LLM fold unavailable");
     expect(aiGenerateText).toHaveBeenCalledTimes(1);
   });
 
   it("model fails → static fallback, NEVER throws, keeps the continuation anchor", async () => {
     aiGenerateText.mockRejectedValueOnce(new Error("down"));
-    const out = await createSummarizer(createDeps())!(covered);
-    expect(out.content).toContain("fallback — LLM summarizer unavailable");
+    const out = await createFoldReducer(createDeps())!(covered);
+    expect(out.content).toContain("fallback — LLM fold unavailable");
     expect(out.content).toContain("research the EU market"); // most recent user ask preserved
     expect(out.reducedTokens).toBeGreaterThan(0);
   });
 });
 
-describe("summarizer — Σ-cap (bounded summary growth)", () => {
+describe("fold — Σ-cap (bounded summary growth)", () => {
   const promptOf = (): string => aiGenerateText.mock.calls[0][0].prompt as string;
 
   it("engages the demotion ladder when the carried prior summary is over budget", async () => {
     aiGenerateText.mockResolvedValueOnce({ text: "<summary>ok</summary>", usage: {} });
-    // covered[0] = a prior checkpoint (has the Task Context header) well over SUMMARY_BUDGET_TOKENS.
+    // covered[0] = a prior checkpoint (has the Task Context header) well over ROLLING_SUMMARY_BUDGET_TOKENS.
     const bigSummary = `${TASK_CONTEXT_HEADER}\n\n${"fact ".repeat(4000)}`; // ~5k tokens > 2500
-    await createSummarizer(createDeps())!([pm("user", bigSummary), pm("assistant", "recent work")]);
+    await createFoldReducer(createDeps())!([pm("user", bigSummary), pm("assistant", "recent work")]);
     expect(promptOf()).toContain("DEMOTE, never DELETE"); // the Σ-cap note is present
   });
 
   it("does NOT add the note when the head is a small prior summary", async () => {
     aiGenerateText.mockResolvedValueOnce({ text: "<summary>ok</summary>", usage: {} });
     const smallSummary = `${TASK_CONTEXT_HEADER}\n\nshort summary`;
-    await createSummarizer(createDeps())!([pm("user", smallSummary), pm("assistant", "work")]);
+    await createFoldReducer(createDeps())!([pm("user", smallSummary), pm("assistant", "work")]);
     expect(promptOf()).not.toContain("DEMOTE, never DELETE");
   });
 
   it("does NOT add the note when the head is not a prior summary (no header)", async () => {
     aiGenerateText.mockResolvedValueOnce({ text: "<summary>ok</summary>", usage: {} });
     // A huge NON-summary head (plain user text) must not trigger the ladder — only a carried summary does.
-    await createSummarizer(createDeps())!([pm("user", "x".repeat(20_000)), pm("assistant", "work")]);
+    await createFoldReducer(createDeps())!([pm("user", "x".repeat(20_000)), pm("assistant", "work")]);
     expect(promptOf()).not.toContain("DEMOTE, never DELETE");
   });
 });

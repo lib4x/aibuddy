@@ -2,12 +2,12 @@
  * 压缩子系统的 summarize prompt 材料 —— rolling-summary(FLOOR)summarizer 的 system constitution + Σ-budget。
  * 与 `main/task/team/title-instructions` 同属 `prompts/`;专供 compaction 的 `summarizer.ts` / `evaluate.ts` 消费。
  *
- * `FLOOR_SUMMARY_INSTRUCTIONS`(system / constitution)—— cache-stable 的结构化模板:APPEND-ONLY 的
+ * `ROLLING_SUMMARY_INSTRUCTIONS`(system / constitution)—— cache-stable 的结构化模板:APPEND-ONLY 的
  * fact 段落(## Requests / Deliverables / Decisions / Constraints / Ruled out / Findings /
  * Archived),每条 fact 一行,只 reconcile 不删除;`deliverable` 文件路径是 PRIMARY ASSET,永不 drop;
  * 外加单个 OVERWRITE 的 `## Current state`。以资产为中心:保护交付文件句柄 + 用户意图 + 长期
- * constraint,而非过程。LLM 每 turn 重新发出 + reconcile;`SUMMARY_OVER_BUDGET_NOTE` 在超过
- * `SUMMARY_BUDGET_TOKENS` 后启用降级 ladder。
+ * constraint,而非过程。LLM 每 turn 重新发出 + reconcile;`ROLLING_SUMMARY_OVER_BUDGET_NOTE` 在超过
+ * `ROLLING_SUMMARY_BUDGET_TOKENS` 后启用降级 ladder。
  *
  * Prompt 设计(`feedback_prompt_design`):system = constitution(cache-stable);
  * user = per-call 可变内容(由 summarizer 自建,见 `summarizer.buildUserPrompt`)。
@@ -15,17 +15,17 @@
 
 /**
  * Σ-cap:一旦 rolling summary 超过此 token budget,就告知 summarize 主动压缩(而非仅 append)——
- * 这是启用降级 ladder(`SUMMARY_OVER_BUDGET_NOTE`)的确定性 trigger。它同时也是 per-turn 的
+ * 这是启用降级 ladder(`ROLLING_SUMMARY_OVER_BUDGET_NOTE`)的确定性 trigger。它同时也是 per-turn 的
  * 「memory tax」(Task Context 每 turn 重读一次),故更低的 cap 直接降低长任务上的持续成本。
  * 2500 在实际较长的任务上启用降级,同时不影响短 / 正常任务。
  */
-export const SUMMARY_BUDGET_TOKENS = 2500;
+export const ROLLING_SUMMARY_BUDGET_TOKENS = 2500;
 
 // ============================================================================
 // System prompt —— 跨多次 summarize 保持稳定,cache 友好。
 // ============================================================================
 
-export const FLOOR_SUMMARY_INSTRUCTIONS = `\
+export const ROLLING_SUMMARY_INSTRUCTIONS = `\
 # Rolling conversation summary
 
 You maintain a rolling summary of an AI agent's task — the agent's PRIMARY record
@@ -195,10 +195,10 @@ REMINDER: plain text ONLY — an <analysis> block then a <summary> block. Do NOT
 
 /**
  * summary 超其 Σ-budget 时追加的降级 ladder note —— 保持「每 turn 重发」的 summary 有界的长程阀门。
- * DEMOTE(降为可恢复的 pointer),绝不 DELETE;P0(Requests + safety)永不降级。与 `FLOOR_SUMMARY_INSTRUCTIONS`
+ * DEMOTE(降为可恢复的 pointer),绝不 DELETE;P0(Requests + safety)永不降级。与 `ROLLING_SUMMARY_INSTRUCTIONS`
  * 引用同一批段落,单一 source of truth。
  */
-export const SUMMARY_OVER_BUDGET_NOTE = `NOTE: the summary is over budget — shrink it in this safety order. The rule is DEMOTE, never DELETE:
+export const ROLLING_SUMMARY_OVER_BUDGET_NOTE = `NOTE: the summary is over budget — shrink it in this safety order. The rule is DEMOTE, never DELETE:
 1. COMPRESS the Current-state part + any prose to a terse snapshot; collapse a superseded fact's "(was: …)" tail.
 2. Move the OLDEST findings into the \`### Archived\` block — a "see <file>" pointer when it was written to a file, otherwise a terse gist (folded turn content has no per-turn pointer). Re-readable pointer / gist, NOT deletion.
 3. Thin the per-turn growers WITHOUT losing them (this is the main long-horizon valve): for OLD requests keep the ask but shrink its long verbatim quote to a terse gist — RECENT asks stay verbatim; for OLD deliverables keep the path but drop its one-line note (the file is re-readable). If delivered paths still dominate, write them to a manifest file and keep recent paths inline + a pointer to it.

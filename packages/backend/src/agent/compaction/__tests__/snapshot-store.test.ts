@@ -1,5 +1,5 @@
 /**
- * L2 — snapshot store: content-addressed cache of every reduction (part:* + summary:*), with a
+ * snapshot store: content-addressed cache of every reduction (part:* + summary:*), with a
  * durable-repo seam and an in-memory fallback. Guards: put/get, monotonic overwrite (escalation),
  * parts()/latestSummary() projections, load() warming, and the no-repo in-memory path.
  */
@@ -15,7 +15,7 @@ import {
   type PartSnapshot,
   type SnapshotEntry,
   type SummarySnapshot,
-} from "../snapshot-store";
+} from "../snapshot/snapshot-store";
 
 const part = (text: string): UIPart => ({ type: "text", text }) as unknown as UIPart;
 

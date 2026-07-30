@@ -7,8 +7,8 @@ import type { LanguageModelUsage } from "ai";
 import { describe, expect, it } from "vitest";
 
 import type { SnapshotRepository } from "../../../repositories/compaction-repository";
-import { saveTurnAnchor } from "../finalize";
-import { ANCHOR_KEY, type SnapshotEntry } from "../snapshot-store";
+import { saveTurnAnchor } from "../engine";
+import { ANCHOR_KEY, type SnapshotEntry } from "../snapshot/snapshot-store";
 import type { CompactionDeps } from "../types";
 
 const usage = (inputTokens: number, outputTokens: number): LanguageModelUsage =>
@@ -27,8 +27,7 @@ function fakeSnapshotRepo(): SnapshotRepository & { rows: Map<string, SnapshotEn
 function createDeps(overrides: Partial<CompactionDeps> = {}): CompactionDeps {
   return {
     taskId: "t-finalize",
-    storage: { read: async () => null, write: async () => {} },
-    toolDataStore: { write: async (id: string) => `mock://${id}`, read: async () => null },
+    storage: { write: async () => {} },
     createModel: () => {
       throw new Error("finalize must not call the model");
     },

@@ -10,7 +10,7 @@ import type { ConfirmInput } from "@zapvol/common/tools/confirm.tool";
 import type { ToolNormalizeFn } from "../../tools";
 import { askUserQuestionServerConfig } from "../../tools/ask-user-question.tool";
 import { confirmServerConfig } from "../../tools/confirm.tool";
-import { normalizeHitlParts } from "../normalize-hitl";
+import { normalizeParts } from "../normalize-parts";
 import type { PartMessage, UIPart } from "../part-message";
 
 const toolPm = (toolName: string, input: unknown, output: unknown, answered = true): PartMessage => ({
@@ -28,9 +28,9 @@ const toolPm = (toolName: string, input: unknown, output: unknown, answered = tr
 
 const normalizers: Record<string, ToolNormalizeFn> = { ask_user_question: () => "ANSWERED" };
 
-describe("normalizeHitlParts — structural transform", () => {
+describe("normalizeParts — structural transform", () => {
   it("answered HITL tool part → role=user text part (short answer → ephemeral, not tool)", () => {
-    const out = normalizeHitlParts([toolPm("ask_user_question", { title: "T" }, { f: "v" })], normalizers);
+    const out = normalizeParts([toolPm("ask_user_question", { title: "T" }, { f: "v" })], normalizers);
     expect(out).toHaveLength(1);
     expect(out[0].role).toBe("user");
     expect(out[0].address.by).toBe("ephemeral"); // 短答复:deriveAddress → ephemeral(不再是 tool)
@@ -40,7 +40,7 @@ describe("normalizeHitlParts — structural transform", () => {
 
   it("long answer → content-addressed (goes through deriveAddress like any text part)", () => {
     const long = "decision ".repeat(400); // > ADDRESS_CANDIDATE_MIN_TOKENS
-    const out = normalizeHitlParts([toolPm("ask_user_question", { title: "T" }, { f: "v" })], {
+    const out = normalizeParts([toolPm("ask_user_question", { title: "T" }, { f: "v" })], {
       ask_user_question: () => long,
     });
     expect(out[0].address.by).toBe("content"); // 长文本按内容 hash 寻址,可去重 / 可当 summary 锚
@@ -48,25 +48,25 @@ describe("normalizeHitlParts — structural transform", () => {
 
   it("unanswered (no output) → tool part left intact (still a live interaction)", () => {
     const pm = toolPm("ask_user_question", { title: "T" }, undefined, false);
-    expect(normalizeHitlParts([pm], normalizers)).toEqual([pm]);
+    expect(normalizeParts([pm], normalizers)).toEqual([pm]);
   });
 
   it("non-HITL tool (no normalizer) → unchanged", () => {
     const pm = toolPm("read_file", { path: "x" }, { content: "y" });
-    expect(normalizeHitlParts([pm], normalizers)).toEqual([pm]);
+    expect(normalizeParts([pm], normalizers)).toEqual([pm]);
   });
 
   it("empty normalizers map → no-op", () => {
     // Explicit empty map short-circuits. (Omitting the arg defaults to toolRegistry.getNormalizers() —
     // exercised by the compaction integration, not this pure unit which always injects a map.)
     const pm = toolPm("ask_user_question", { title: "T" }, { f: "v" });
-    expect(normalizeHitlParts([pm], {})).toEqual([pm]);
+    expect(normalizeParts([pm], {})).toEqual([pm]);
   });
 
   it("undroppable HITL part (shares a signed-reasoning turn) → left as tool part, NOT normalized", () => {
     const pm = { ...toolPm("ask_user_question", { title: "T" }, { f: "v" }), undroppable: true };
     // Normalizing it would orphan the signed reasoning block → provider rejection.
-    expect(normalizeHitlParts([pm], normalizers)).toEqual([pm]);
+    expect(normalizeParts([pm], normalizers)).toEqual([pm]);
   });
 });
 

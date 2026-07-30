@@ -1,37 +1,32 @@
 /**
- * HITL 归一化 —— 把**已完成**的人机交互(ask_user_question / confirm)从 tool-call/result 对改写成一条 **role=user** 的文本 part。
+ * 【编排 orchestration】parts 归一化 pass —— 对每个注册了 `normalize` 钩子的工具 part,用工具自己声明的规范形态改写它。
  *
- * 为什么不是压缩、而是归一化:一次答完的澄清语义上是**用户提供的决定**,不是一次工具操作。
- * tool 形态只是 HITL 采集机制的产物;答完后用 user 文本承载它才对 —— role 正确(模型把 user 消息当权威约束)、无 tool 残渣、
- * 且**无恢复损失**(问题脚手架 options/defaults 答完即死,决定已完整落在文本里,不像 skill/file 有重取价值)。
+ * **通用机制,不含任何工具专属逻辑**:遍历 parts,凡带 `normalize` 钩子且已有 output 的工具 part,交给该钩子改写;
+ * 钩子返回 null / 未答则原样保留。"哪些工具要归一化"完全由工具是否注册 `normalize` 决定——本 pass 对此一视同仁。
  *
- * 所以这一步**无条件**跑(不看预算),在 reconstruct 之后、replay/reduce 之前:HITL 工具 part 在此就被换成 user 文本,
- * 下游只见到一个 ephemeral 寻址的文本 part(不再是可削的 tool part)。
- * 渲染逻辑归工具自己的 `normalize` 钩子(它懂自己的 schema);本 pass 只做结构替换。
+ * 当前唯一实例是 HITL(`ask_user_question` / `confirm`):一次答完的澄清/确认语义上是**用户提供的决定**,不是工具操作,
+ * 故它们的钩子把自己改写成 **role=user** 文本——role 正确(模型把 user 消息当权威约束)、无 tool 残渣、且**无恢复损失**
+ * (问题脚手架 options/defaults 答完即死,决定已完整落在文本里,不像 skill/file 有重取价值)。将来任何工具都可注册 `normalize`
+ * 复用本 pass(改写成别的规范形态),无需动这里——所以文件名叫 normalize-parts 而非 hitl。
  *
- * 未答的交互(output 缺失,如当前轮尚在等待)保持 tool part 原样 —— `normalize` 返回 null 时跳过。
+ * 这一步**无条件**跑(不看预算),在 reconstruct 之后、replay/reduce 之前:带钩子的工具 part 在此被换成规范文本,
+ * 下游只见到一个 ephemeral 寻址的文本 part(不再是可削的 tool part)。渲染逻辑归工具自己的 `normalize` 钩子(它懂自己的
+ * schema);本 pass 只做结构替换。未答的交互(output 缺失,如当前轮尚在等待)保持 tool part 原样。
  */
 
 import { isToolUIPart } from "ai";
 
 import { toolRegistry, type ToolNormalizeFn } from "../tools";
-import { deriveAddress, type PartMessage, type UIPart } from "./part-message";
+import { deriveAddress, toolNameOf, type PartMessage, type UIPart } from "./part-message";
 import { estimateTokens } from "./utils/messages";
 
-/** `tool-<name>` → `<name>`;非 `tool-*` 返回 null。 */
-function toolNameOf(part: UIPart): string | null {
-  const type = (part as { type?: unknown }).type;
-  return typeof type === "string" && type.startsWith("tool-") ? type.slice("tool-".length) : null;
-}
-
 /**
- * 把已完成的 HITL 工具 part 归一化成 role=user 文本 part。非 HITL / 未答的 part 原样返回。
+ * 对带 `normalize` 钩子的工具 part 应用其钩子、改写成规范文本 part。无钩子 / 未答的 part 原样返回。
  *
  * `normalizers` 是进程级不变量(哪些工具带 `normalize` 钩子),故**默认自取** `toolRegistry.getNormalizers()` ——
- * 它不是 per-turn 数据,不进 `CompactContext`;这里作为本模块(HITL 归一化)自持的在题依赖。测试传自定义 map 覆盖;
- * 空 map → 整体 no-op。
+ * 它不是 per-turn 数据,不进 `CompactContext`;作为本 pass 自持的在题依赖。测试传自定义 map 覆盖;空 map → 整体 no-op。
  */
-export function normalizeHitlParts(
+export function normalizeParts(
   parts: PartMessage[],
   normalizers: Record<string, ToolNormalizeFn> = toolRegistry.getNormalizers(),
 ): PartMessage[] {

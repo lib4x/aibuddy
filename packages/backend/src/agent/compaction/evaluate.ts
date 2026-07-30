@@ -1,5 +1,5 @@
 /**
- * 压缩**质量评测**(LLM-as-judge)—— 给单个 part 的一次压缩(raw → compacted)打分:丢没丢要紧信息、是否忠实、
+ * 【内省 introspection】压缩**质量评测**(LLM-as-judge)—— 给单个 part 的一次压缩(raw → compacted)打分:丢没丢要紧信息、是否忠实、
  * method 用得对不对。只读、不写库,供 admin「上下文压缩」tab 的逐 part「评测」按钮调用。
  *
  * 与 `inspect.ts` 的关系:inspect 重建"压成什么样",evaluate 判"压得好不好"。二者共用 part 文本投影
@@ -8,7 +8,7 @@
  *
  * 两条评审路径分工不同:
  *   - **per-part**(trim/llm/drop):判这一次削减好不好 —— 没有可调 prompt(trim/drop 是确定性的,llm 是逐 part 改写)。
- *   - **summary fold**:摘要由一份**可调**的宪法 prompt(`FLOOR_SUMMARY_INSTRUCTIONS`)生成,所以这里把评审升级为**审 prompt**——
+ *   - **summary fold**:摘要由一份**可调**的宪法 prompt(`ROLLING_SUMMARY_INSTRUCTIONS`)生成,所以这里把评审升级为**审 prompt**——
  *     judge 连同宪法一起看,把每个缺陷**归因**到「prompt 缺口(该加/该收紧的指令)」还是「model 走样(prompt 已讲清但模型没照做)」,
  *     只对前者给出具体的改 prompt 建议(`promptFindings`)。这正是"结果不好 → 大概率 prompt 有问题"的落点。
  */
@@ -16,10 +16,10 @@
 import { compactionEvalSchema, type AppMessage } from "@zapvol/common";
 
 import { aiStreamStructured } from "../ai";
-import { FLOOR_SUMMARY_INSTRUCTIONS } from "../prompts/summary-instructions";
-import { buildRawParts, textOf, toolNameOf } from "./inspect";
-import { addressKey } from "./part-message";
-import { type CompactionMethod, type SnapshotEntry } from "./snapshot-store";
+import { ROLLING_SUMMARY_INSTRUCTIONS } from "../prompts/rolling-summary-instructions";
+import { buildRawParts, textOf } from "./inspect";
+import { addressKey, toolNameOf } from "./part-message";
+import { type CompactionMethod, type SnapshotEntry } from "./snapshot/snapshot-store";
 import { cap } from "./utils/text";
 
 /** 评审模型 —— 独立、能力够(与 prompt 评审同款);评审要中立,不用被评任务自己的模型。 */
@@ -90,7 +90,7 @@ function buildSummaryPrompt(raw: string, summary: string, foldedCount: number): 
   return [
     `Compaction method: summary — ${SUMMARY_METHOD_DESC}.`,
     `Source: ${foldedCount} earlier conversation parts, concatenated below in order, folded into one summary.`,
-    `--- GENERATING PROMPT (the constitution under audit) ---\n${FLOOR_SUMMARY_INSTRUCTIONS}`,
+    `--- GENERATING PROMPT (the constitution under audit) ---\n${ROLLING_SUMMARY_INSTRUCTIONS}`,
     `--- ORIGINAL (${foldedCount} folded source parts) ---\n${cap(raw, MAX_EVAL_CHARS)}`,
     `--- COMPACTED (rolling summary) ---\n${cap(summary, MAX_EVAL_CHARS)}`,
   ].join("\n\n");

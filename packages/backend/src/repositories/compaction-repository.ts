@@ -5,14 +5,14 @@
  *   - `ToolCompactionRepository` — per-toolCallId store for compacted tool parts (below).
  *   - `SnapshotRepository`       — per-key store for the content-addressed snapshot ledger (bottom).
  *
- * The snapshot DATA MODEL (`SnapshotEntry` etc.) lives in `agent/compaction/snapshot-types.ts` — a
+ * The snapshot DATA MODEL (`SnapshotEntry` etc.) lives in `agent/compaction/snapshot/snapshot-types.ts` — a
  * dependency-neutral module both this contract and the runtime store import from, so neither imports the
  * other (no cycle). This contract references it as a type — same posture as `task-repository` importing
  * agent types.
  *
  */
 
-import type { SnapshotEntry } from "../agent/compaction/snapshot-types";
+import type { SnapshotEntry } from "../agent/compaction/snapshot/snapshot-types";
 
 // ============================================================================
 // Tool Compaction Repository — durable, per-toolCallId store for compacted tool parts.
@@ -40,7 +40,7 @@ export interface StoredToolCompaction {
   payload: unknown;
   rawTokens: number | null;
   compactedTokens: number | null;
-  /** Retrieval URI for the offloaded raw I/O (ToolDataStore.write result); null if not offloaded. */
+  /** Retrieval URI for the offloaded raw I/O (the offload write path, `toolOffloadPath`); null if not offloaded. */
   offloadRef: string | null;
   /** Which compaction strategy the tool used — `trim` (deterministic slice) / `llm` (model summary) /
    *  `drop` (tool declared the output disposable → index card + offload). Audit/traceability; null for

@@ -1,7 +1,7 @@
 /**
- * L6 — compact assembly: replay → anchor/anti-thrash gate → continue → project. The gate reads the
+ * compact assembly: replay → anchor/anti-thrash gate → continue → project. The gate reads the
  * state's decision (real anchor + increment), NOT the replayed char size — so tests seed an anchor to
- * mean "over budget." Fake shrink + in-memory store keep it pure. The core `compact` takes already-
+ * mean "over budget." Fake reduce + in-memory store keep it pure. The core `compact` takes already-
  * reconstructed parts; the two entrypoints (`runPreflight` / `compactStep`) own reconstruction,
  * cross-turn seed, and overflow handling.
  */
@@ -13,16 +13,22 @@ import type { AppMessage } from "@zapvol/common";
 
 import type { BudgetPolicy } from "../budget";
 import { compact, runPreflight, type CompactContext } from "../compact";
-import { createCompactorState, type CompactorState } from "../compactor-state";
+import { createCompactionState, type CompactionState } from "../compaction-state";
 import { addressKey, toPartMessages } from "../part-message";
-import type { ShrinkReducer, SummarizeReducer } from "../reducers";
-import { ANCHOR_KEY, createSnapshotStore, summaryKey, type PartSnapshot, type SnapshotStore } from "../snapshot-store";
+import type { FoldFn, PartReducer } from "../reducers";
+import {
+  ANCHOR_KEY,
+  createSnapshotStore,
+  summaryKey,
+  type PartSnapshot,
+  type SnapshotStore,
+} from "../snapshot/snapshot-store";
 
-const neverShrink: ShrinkReducer = async () => null;
+const neverShrink: PartReducer = async () => null;
 // Floor is the guaranteed backstop (engine always injects it), so it's required on the ctx. This stub
 // DECLINES (summary never smaller → reduce's "not smaller → skip" guard leaves it), so tests that assert
 // a no-fold outcome exercise it with the floor PRESENT, mirroring production.
-const uselessFloor: SummarizeReducer = async () => ({ content: "", reducedTokens: Number.MAX_SAFE_INTEGER });
+const uselessFloor: FoldFn = async () => ({ content: "", reducedTokens: Number.MAX_SAFE_INTEGER });
 
 // Only trigger / stop drive reduce; the rest are along for the BudgetPolicy shape.
 const budget: BudgetPolicy = {
@@ -34,8 +40,8 @@ const budget: BudgetPolicy = {
 };
 
 /** ctx for the core `compact` (reconstruct done by the caller). */
-function mkCtx(store: SnapshotStore, state: CompactorState, shrink: ShrinkReducer = neverShrink): CompactContext {
-  return { store, state, shrink, budget, assistantId: "a1", summarize: uselessFloor };
+function mkCtx(store: SnapshotStore, state: CompactionState, reduce: PartReducer = neverShrink): CompactContext {
+  return { store, state, reduce, budget, assistantId: "a1", fold: uselessFloor };
 }
 
 /** A conversation whose single tool output is `size` chars — tune to sit over/under budget. */
@@ -63,30 +69,30 @@ const parts = (messages: ModelMessage[]) => toPartMessages(messages);
 describe("compact — gating", () => {
   it("under trigger → replay-only, no reduction, no store writes", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const out = await compact(parts(convo(40)), mkCtx(store, createCompactorState())); // small
+    const out = await compact(parts(convo(40)), mkCtx(store, createCompactionState()), () => {}); // small
     expect(out.compacted).toBe(false);
     expect(out.overflowed).toBe(false);
     expect([...store.parts().keys()]).toEqual([]);
     expect(out.modelMessages.length).toBeGreaterThan(0);
   });
 
-  it("over trigger → reduce fires; with no shrink form + declining floor, the tool is SKIPPED (not framework-dropped)", async () => {
+  it("over trigger → reduce fires; with no reduce form + declining floor, the tool is SKIPPED (not framework-dropped)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState();
+    const state = createCompactionState();
     state.seedAnchor(5000, 0); // real anchor 5k, over the 1k trigger (the gate reads the anchor, not raw chars)
-    const out = await compact(parts(convo(20_000)), mkCtx(store, state));
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), () => {});
     expect(out.compacted).toBe(true); // gate fired
-    expect([...store.parts().keys()]).toEqual([]); // no shrink hit + no explicit drop → nothing stored
-    expect(out.overflowed).toBe(true); // couldn't reduce → over trigger (an effective summarizer would fold it; this stub declines)
+    expect([...store.parts().keys()]).toEqual([]); // no reduce hit + no explicit drop → nothing stored
+    expect(out.overflowed).toBe(true); // couldn't reduce → over trigger (an effective fold would fold it; this stub declines)
   });
 
   it("anti-thrash: state with 2 prior ineffective results → skips continue even when over trigger", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState();
+    const state = createCompactionState();
     state.seedAnchor(5000, 0); // over trigger → the thrash guard (not the threshold) is what gates it off
     state.recordReduction(4990); // reduce from 5000 → 0.2% saved → ineffective #1
     state.recordReduction(4985); // 0.3% saved → ineffective #2 → thrash guard armed
-    const out = await compact(parts(convo(20_000)), mkCtx(store, state));
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), () => {});
     expect(out.compacted).toBe(false); // gated off despite being over trigger
     expect([...store.parts().keys()]).toEqual([]);
   });
@@ -95,29 +101,29 @@ describe("compact — gating", () => {
 describe("compact — successive over-budget calls both fire (regression)", () => {
   it("a second over-budget compaction over the same state still fires (not stuck after the first)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState(); // shared across both calls, like an engine instance
+    const state = createCompactionState(); // shared across both calls, like an engine instance
     state.seedAnchor(5000, 0); // real anchor over trigger; stays over across both growths
 
-    const r1 = await compact(parts(convo(20_000, "tc_1")), mkCtx(store, state));
+    const r1 = await compact(parts(convo(20_000, "tc_1")), mkCtx(store, state), () => {});
     expect(r1.compacted).toBe(true);
 
     // Second over-budget growth (different tool) must still fire — the first (effective) compaction
     // reset the thrash guard, and the seeded anchor keeps the decision over trigger.
-    const r2 = await compact(parts(convo(20_000, "tc_2")), mkCtx(store, state));
+    const r2 = await compact(parts(convo(20_000, "tc_2")), mkCtx(store, state), () => {});
     expect(r2.compacted).toBe(true);
   });
 });
 
-describe("compact — always attempts the injected shrink", () => {
-  it("shrinks via the reducer instead of dropping when shrink returns a form", async () => {
+describe("compact — always attempts the injected reduce", () => {
+  it("shrinks via the reducer instead of dropping when reduce returns a form", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const shrink: ShrinkReducer = async (pm) => {
+    const reduce: PartReducer = async (pm) => {
       const part = { type: "text", text: "COMPACTED" } as never;
       return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: pm.tokens, reducedTokens: 20 } };
     };
-    const state = createCompactorState();
+    const state = createCompactionState();
     state.seedAnchor(5000, 0); // over the 1k trigger
-    const out = await compact(parts(convo(20_000)), mkCtx(store, state, shrink));
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state, reduce), () => {});
     expect(out.compacted).toBe(true);
     const snap = store.get(addressKey({ by: "tool", toolCallId: "tc_1" })) as PartSnapshot;
     expect(snap?.method).toBe("llm");
@@ -190,9 +196,9 @@ function twoToolConvo(size1: number, size2: number): ModelMessage[] {
 describe.skip("compact — [retired] projected output after a removal-based drop (drop now keeps the pair)", () => {
   it("dropping the sole tool removes BOTH its call and result — no orphan", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState();
+    const state = createCompactionState();
     state.seedAnchor(5000, 0); // over the 1k trigger
-    const out = await compact(parts(convo(20_000)), mkCtx(store, state));
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), () => {});
     expect(out.compacted).toBe(true);
     const { calls, results, roles } = structure(out.modelMessages);
     expect(calls).not.toContain("tc_1"); // call gone
@@ -205,10 +211,10 @@ describe.skip("compact — [retired] projected output after a removal-based drop
 
   it("dropping the OLDEST of two tools keeps the newest pair intact", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState();
+    const state = createCompactionState();
     state.seedAnchor(5000, 0); // over the 1k trigger
     // oldest tool huge, newest small → oldest-first drop hits tc_old, stops before tc_new.
-    const out = await compact(parts(twoToolConvo(20_000, 20)), mkCtx(store, state));
+    const out = await compact(parts(twoToolConvo(20_000, 20)), mkCtx(store, state), () => {});
     const { calls, results } = structure(out.modelMessages);
     expect(calls).toContain("tc_new"); // newest pair survives
     expect(results).toContain("tc_new");
@@ -221,9 +227,9 @@ describe.skip("compact — [retired] projected output after a removal-based drop
 describe("compact — anchor affects the gate (real anchor + increment)", () => {
   it("a seeded anchor pushes a raw-under-trigger context over trigger → gate fires", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState();
+    const state = createCompactionState();
     state.seedAnchor(5000, 0); // seeded real anchor 5k (well over the 1k trigger), no increment
-    const out = await compact(parts(convo(40)), mkCtx(store, state)); // raw estimate well under trigger
+    const out = await compact(parts(convo(40)), mkCtx(store, state), () => {}); // raw estimate well under trigger
     // The gate reads the decision (anchor + increment = 5k), NOT the tiny raw char-estimate → it fires.
     // (The lone tool here is well below the size gate, so nothing is individually reducible — the point
     // of this test is the gate decision, not what reduce then does.)
@@ -232,7 +238,7 @@ describe("compact — anchor affects the gate (real anchor + increment)", () => 
 
   it("no anchor → the same tiny context stays under trigger (replay-only)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const out = await compact(parts(convo(40)), mkCtx(store, createCompactorState()));
+    const out = await compact(parts(convo(40)), mkCtx(store, createCompactionState()), () => {});
     expect(out.compacted).toBe(false);
   });
 });
@@ -242,21 +248,21 @@ describe("runPreflight — cross-turn anchor seed", () => {
     const store = createSnapshotStore({ taskId: "t1" });
     // 500 < trigger(1000); this test only asserts the cross-turn seed, not folding.
     await store.put(ANCHOR_KEY, { kind: "anchor", prevRealTokens: 500 });
-    const state = createCompactorState();
-    await runPreflight([], { store, state, shrink: neverShrink, budget, assistantId: "a1", summarize: uselessFloor });
+    const state = createCompactionState();
+    await runPreflight([], { store, state, reduce: neverShrink, budget, assistantId: "a1", fold: uselessFloor });
     expect(state.anchor()).toBe(500); // seeded from the persisted real anchor
   });
 
   it("no persisted anchor → seeds the fixed overhead as the cold anchor floor (not 0)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState();
+    const state = createCompactionState();
     const ctx: CompactContext = {
       store,
       state,
-      shrink: neverShrink,
+      reduce: neverShrink,
       budget: { ...budget, overhead: { instructionsTokens: 30_000, toolsTokens: 4200 } },
       assistantId: "a1",
-      summarize: uselessFloor,
+      fold: uselessFloor,
     };
     // step0 的真实 input 恒含 overhead;冷启种 overhead(34.2k)而非 0,predicted 才不比实测少一个 overhead。
     // 引擎恒有种入、不回落 agent-loop 的 `overhead + 全量估` 兜底,故必须在 runPreflight 补进。
@@ -286,7 +292,7 @@ const toolAppMsg = (id: string, toolCallId: string, outputSize: number): AppMess
 describe("runPreflight — long-horizon: replays the persisted checkpoint → bounded M0", () => {
   it("folds old history into the stored summary instead of returning it raw", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    // A prior turn's floor summarized history through tc_old. Persist that summary (the checkpoint).
+    // A prior turn's floor folded history through tc_old. Persist that summary (the checkpoint).
     const coverage = addressKey({ by: "tool", toolCallId: "tc_old" });
     await store.put(summaryKey(coverage), {
       kind: "summary",
@@ -306,11 +312,11 @@ describe("runPreflight — long-horizon: replays the persisted checkpoint → bo
     ];
     const m0 = await runPreflight(rawHistory, {
       store,
-      state: createCompactorState(),
-      shrink: neverShrink,
+      state: createCompactionState(),
+      reduce: neverShrink,
       budget,
       assistantId: "a1",
-      summarize: uselessFloor,
+      fold: uselessFloor,
     });
 
     const serialized = JSON.stringify(m0);
@@ -330,9 +336,9 @@ describe("compact — replay applies stored forms to the projection (independent
       rawTokens: 5000,
       reducedTokens: 20,
     });
-    const state = createCompactorState();
+    const state = createCompactionState();
     state.seedAnchor(300, 0); // anchor reflects the already-reduced reality → under the 1k trigger
-    const out = await compact(parts(convo(20_000)), mkCtx(store, state));
+    const out = await compact(parts(convo(20_000)), mkCtx(store, state), () => {});
     expect(out.compacted).toBe(false); // gate is anchor-based and under trigger → no new reduction
     expect(JSON.stringify(out.modelMessages)).not.toContain("x".repeat(1000)); // raw swapped out by replay
   });
@@ -341,14 +347,14 @@ describe("compact — replay applies stored forms to the projection (independent
 describe("runPreflight — cold increment covers the WHOLE conversation, not just the tail", () => {
   it("no anchor + prior history → increment = tokensOf(all parts) (pre-tail history is counted)", async () => {
     const store = createSnapshotStore({ taskId: "t1" });
-    const state = createCompactorState();
+    const state = createCompactionState();
     const ctx: CompactContext = {
       store,
       state,
-      shrink: neverShrink,
+      reduce: neverShrink,
       budget: { ...budget, overhead: { instructionsTokens: 100, toolsTokens: 0 } },
       assistantId: "a1",
-      summarize: uselessFloor,
+      fold: uselessFloor,
     };
     // A large pre-tail user message, an assistant turn, then a tiny trailing user input. With NO
     // measured anchor, `tailUserTokens` would count only the trailing "b" (~1 token) and miss the big

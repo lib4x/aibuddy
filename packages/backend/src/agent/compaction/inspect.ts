@@ -1,5 +1,5 @@
 /**
- * 压缩**只读检视** —— 给 admin 观测页重建「压缩前 vs 压缩后」两种视图,判断压缩效果。
+ * 【内省 introspection】压缩**只读检视** —— 给 admin 观测页重建「压缩前 vs 压缩后」两种视图,判断压缩效果。
  *
  * 复用引擎的 replay 原语,**不调 LLM、不写库**:
  *   - 裸视图(压缩前) = `toPartMessages(toModelMessages(asUIMessages(messages)))`,不套 store。
@@ -7,7 +7,7 @@
  * 对已完成 turn 字节级忠实(所有削减都已入库)。**逐 pass**检视:admin service 按快照 `origin`(StepAddress)把快照归到
  * "压缩 pass",选某 pass → replay 该 pass 及更早的**全部**快照(ord ≤ step),并把这些 key 作为**累计** `newKeys` 传入高亮 ——
  * 早先几个 pass 的削减在看后一个 pass 时保持 active(第2次 = 第1次 + 第2次)。**每个 pass 都忠实可重建**:reduce 对一个
- * part 只压一次(`compact` 的 `sweep` 里唯 `existing === undefined` 才 `shrink`;已压过直接跳过,不重压、无 trim→drop 升级),
+ * part 只压一次(`compact` 的 `sweep` 里唯 `existing === undefined` 才 `reduce`;已压过直接跳过,不重压、无 trim→drop 升级),
  * 故 part 快照 `origin` 写一次即稳定;后续 pass 只压新增长,已压部分靠 `replay` 还原。summary 代际(不同 key)各自带 origin。
  * 因此选任一 pass 都精确对应"该 pass 跑完时的真实压缩态"——**不存在 upsert 塌缩**(一个 key 至多被 put 一次)。
  *
@@ -18,9 +18,14 @@ import { isToolUIPart } from "ai";
 
 import { asUIMessages, type AppMessage, type CompactionEval } from "@zapvol/common";
 
-import { addressKey, toPartMessages, type PartMessage, type UIPart } from "./part-message";
+import { addressKey, toolNameOf, toPartMessages, type PartMessage, type UIPart } from "./part-message";
 import { replay } from "./reducers";
-import { createSnapshotStore, type CompactionMethod, type SnapshotEntry, type SummarySnapshot } from "./snapshot-store";
+import {
+  createSnapshotStore,
+  type CompactionMethod,
+  type SnapshotEntry,
+  type SummarySnapshot,
+} from "./snapshot/snapshot-store";
 import { toModelMessages } from "./utils/messages";
 
 /** 一个 part 在压缩后的去向。`kept` = 原样;其余对应 store 里的削减手段;`folded` = 被 summary 前缀吞入。 */
@@ -122,16 +127,6 @@ function safeJson(value: unknown): string {
   }
 }
 
-/** `tool-<name>` → `<name>`;动态工具 part 读 `toolName`;非工具 part → null。也供 evaluate.ts 复用。 */
-export function toolNameOf(part: UIPart): string | null {
-  if (!isToolUIPart(part)) return null;
-  if (part.type === "dynamic-tool") {
-    const n = (part as { toolName?: unknown }).toolName;
-    return typeof n === "string" ? n : null;
-  }
-  return part.type.startsWith("tool-") ? part.type.slice("tool-".length) : null;
-}
-
 /** 截断长文本,保留可判断性(超长在末尾标注)。 */
 function preview(text: string): string {
   if (text.length <= PREVIEW_MAX) return text;
@@ -168,7 +163,7 @@ export interface InspectCompactionOptions {
 
 /**
  * 重建压缩的检视视图。纯只读:构造一个只装给定快照的内存 store,在裸 parts 上 replay,再逐 part 比对裸态与
- * replay 后的去向。不触发 shrink/summarize(那些才写 store / 调 LLM),故绝不产生副作用。
+ * replay 后的去向。不触发 reduce/fold(那些才写 store / 调 LLM),故绝不产生副作用。
  */
 export async function inspectCompaction(opts: InspectCompactionOptions): Promise<CompactionInspection> {
   const { messages, snapshots, newKeys, evalByKey } = opts;

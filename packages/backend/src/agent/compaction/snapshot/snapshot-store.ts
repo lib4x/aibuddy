@@ -1,5 +1,5 @@
 /**
- * L2 — 快照 store:**一个**内容寻址的 store,存下我们套用的每一次削减。
+ * 【store】快照存储(snapshot/)—— **一个**内容寻址的 store,存下我们套用的每一次削减。
  *
  * 确定模型(见 DESIGN.md):
  *   - 统一 store,按字符串 key。两种 entry:
@@ -14,7 +14,7 @@
  * 存活,对这些路径可接受)。PG / SQLite 的 `SnapshotRepository` 实现于 composition root 接线。
  */
 
-import type { SnapshotRepository } from "../../repositories/compaction-repository";
+import type { SnapshotRepository } from "../../../repositories/compaction-repository";
 import type { PartSnapshot, SnapshotEntry, SummarySnapshot } from "./snapshot-types";
 
 // 数据模型迁至 `./snapshot-types`(断开 store ↔ repository 的类型环);此处重导出,消费方仍可从 `snapshot-store` 取。

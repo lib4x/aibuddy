@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDroppedToolPart, type ToolPart } from "../build-part";
+import { buildDroppedToolPart, type ToolPart } from "../tool-compactor";
 
 const toolPart = (): ToolPart =>
   ({

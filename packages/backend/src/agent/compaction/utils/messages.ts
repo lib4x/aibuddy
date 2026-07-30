@@ -1,4 +1,4 @@
-/** Message 结构操作：sanitize、UI ↔ Model 转换 + alternation 收口 */
+/** 【表示 representation · util】Message 结构操作：sanitize、UI ↔ Model 转换 + alternation 收口 */
 
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 import type { ZodType } from "zod";

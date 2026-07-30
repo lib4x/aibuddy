@@ -1,5 +1,5 @@
 /**
- * L3 — replay (Phase-1 projection: summary collapse + per-part swap). Pure over its inputs.
+ * reducers: replay (Phase-1 projection: summary collapse + per-part swap). Pure over its inputs.
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { noopLogger, setLogger, type Logger } from "../../../logger";
 import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
 import { replay } from "../reducers";
-import { createSnapshotStore, summaryKey, type SummarySnapshot } from "../snapshot-store";
+import { createSnapshotStore, summaryKey, type SummarySnapshot } from "../snapshot/snapshot-store";
 
 const textPart = (text: string): UIPart => ({ type: "text", text }) as UIPart;
 
