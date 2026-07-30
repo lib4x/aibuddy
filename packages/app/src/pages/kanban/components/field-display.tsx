@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { Check, Minus } from "lucide-react";
+import { Calendar, Check, Minus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { FieldDef, FieldValue } from "@zapvol/common";
@@ -11,10 +11,26 @@ import { fieldLabel, optionLabel } from "../i18n-helpers";
 import { ContactChip } from "./contact-chip";
 
 /**
+ * How a field value is rendered on a card:
+ * - `"chip"` (default) — compact inline pill/text, used in the secondary row.
+ * - `"figure"` — promotes a `number` field to the card's headline metric
+ *   (large, light-weight, tabular). Only `number` honors it; others ignore it.
+ */
+type FieldDisplayVariant = "chip" | "figure";
+
+/**
  * Render a single field's value on a card. Returns null when the value is
  * empty/null so callers can filter out empty rows.
  */
-export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue }) {
+export function FieldDisplay({
+  def,
+  value,
+  variant = "chip",
+}: {
+  def: FieldDef;
+  value: FieldValue;
+  variant?: FieldDisplayVariant;
+}) {
   const { t } = useTranslation("kanban");
   if (value === null || value === undefined || value === "") return null;
 
@@ -44,9 +60,13 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
     }
 
     case "date":
+      // Chip with a leading calendar glyph. The field label is dropped — on a
+      // card the icon already reads as "a date", and its position (figure row,
+      // right-aligned) conveys which date without a "Close Date:" prefix.
       return (
-        <span className="text-muted-foreground text-xs">
-          {fieldLabel(def, t)}: {dayjs(String(value)).format("MMM D")}
+        <span className="text-muted-foreground border-border/60 bg-muted/40 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs tabular-nums">
+          <Calendar className="text-muted-foreground/60 size-3" />
+          {dayjs(String(value)).format("MMM D")}
         </span>
       );
 
@@ -62,8 +82,17 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
       if (typeof value !== "number") return null;
       const display =
         def.format === "currency"
-          ? (value / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })
+          ? (value / 100).toLocaleString("en-US", {
+              style: "currency",
+              currency: "USD",
+              maximumFractionDigits: 0,
+            })
           : value.toLocaleString();
+      // Headline metric — large, light weight reads as premium rather than
+      // shouty; tabular-nums so figures line up column-wise across cards.
+      if (variant === "figure") {
+        return <span className="text-foreground text-xl font-light tracking-tight tabular-nums">{display}</span>;
+      }
       return (
         <span className="text-muted-foreground text-xs">
           {fieldLabel(def, t)}: {display}

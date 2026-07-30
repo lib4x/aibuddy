@@ -10,8 +10,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 export function ContactChip({ name, className }: { name: string; className?: string }) {
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      <Avatar className="size-5 shrink-0">
-        <AvatarFallback className="bg-muted text-foreground/70 text-2xs font-medium">
+      <Avatar className="size-5 shrink-0 rounded-sm">
+        <AvatarFallback className="bg-primary text-primary-foreground text-2xs rounded-sm font-medium">
           {getInitials(name)}
         </AvatarFallback>
       </Avatar>

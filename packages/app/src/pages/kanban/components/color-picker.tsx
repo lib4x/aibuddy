@@ -8,7 +8,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 import { fieldDotStyle } from "../colors";
 
-const COLOR_CHOICES: FieldColor[] = ["primary", "success", "warning", "destructive", "muted"];
+// Ordered cold→warm so the row reads as a spectrum, matching how stages span
+// a pipeline. `info` (blue) + `purple` widen the palette beyond the semantic
+// states so adjacent stages need not collide (see colors.ts).
+const COLOR_CHOICES: FieldColor[] = ["muted", "info", "primary", "purple", "warning", "success", "destructive"];
 
 interface ColorPickerProps {
   value: FieldColor | undefined;
@@ -20,7 +23,7 @@ interface ColorPickerProps {
  * `StageIconPicker` — used in `EditBoardDialog`'s stage row.
  *
  * Visual: a small filled dot showing the current color (fallback to "muted")
- * wrapped in a ghost button. Clicking opens a popover with all 5 choices
+ * wrapped in a ghost button. Clicking opens a popover with all choices
  * laid out horizontally. Dots use inline `style` via `fieldDotStyle` so
  * `success` / `warning` render reliably regardless of Tailwind utility cache.
  */

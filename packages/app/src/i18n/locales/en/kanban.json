@@ -57,9 +57,11 @@
     "newStageDefaultLabel": "New Stage"
   },
   "contact": {
-    "searchPlaceholder": "Search or add a person…",
-    "addNew": "Add",
-    "emptyHint": "No contacts yet. Type to add.",
+    "placeholder": "Select a user",
+    "searchPlaceholder": "Search users…",
+    "searchHint": "Type at least 2 characters to search users",
+    "searching": "Searching…",
+    "noMatch": "No matching users",
     "clear": "Clear"
   },
   "addColumn": {
@@ -92,6 +94,7 @@
     "addNewTask": "Add New Task",
     "taskTitlePlaceholder": "Enter the title of new task",
     "addTask": "Add Task",
+    "addFailed": "Failed to add task",
     "taskTitle": "Task Title",
     "inList": "in list",
     "labels": "Labels",

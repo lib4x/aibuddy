@@ -130,6 +130,24 @@ export function KanbanBoard() {
   // Failing here means a template seeded wrong — developer-facing, no UI.
   if (!columnField || columnField.type !== "single_select") return null;
 
+  // Column roll-up: sum the board's currency field per column, plus the
+  // board-wide max so every column's weight bar shares one scale. Skipped
+  // entirely when the board has no currency field (cheap; columns/cards are
+  // small, and this only runs after the early returns above).
+  const valueField = cardFields.find((f) => f.type === "number" && f.format === "currency");
+  const columnSums = new Map<string, number>();
+  let columnMax = 0;
+  if (valueField) {
+    for (const option of columnField.options) {
+      const sum = (grouped.get(option.value) ?? []).reduce((acc, card) => {
+        const v = card.values[valueField.key];
+        return acc + (typeof v === "number" ? v : 0);
+      }, 0);
+      columnSums.set(option.value, sum);
+      if (sum > columnMax) columnMax = sum;
+    }
+  }
+
   return (
     <div className="min-h-0 flex-1">
       <DndContext
@@ -146,6 +164,7 @@ export function KanbanBoard() {
               cards={grouped.get(option.value) ?? []}
               cardFields={cardFields}
               columnFieldKey={board.columnFieldKey}
+              agg={valueField ? { sum: columnSums.get(option.value) ?? 0, max: columnMax } : null}
             />
           ))}
         </div>

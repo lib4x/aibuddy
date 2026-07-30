@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useUpdateBoard } from "@/hooks/queries/use-kanban";
 
+import { fieldDotStyle } from "../colors";
 import { optionLabel } from "../i18n-helpers";
 import { DEFAULT_STAGE_ICON } from "../stage-icons";
 import { ColorPicker } from "./color-picker";
@@ -285,6 +286,14 @@ function StageRow({ stage, canDelete, onChange, onRemove }: StageRowProps) {
       >
         <GripVertical className="size-4" />
       </button>
+
+      {/* Stage color rail — mirrors the board's column cap, so the stack of
+          stage rows reads as a vertical spectrum (a live preview of the board).
+          Follows `stage.color` as the user edits it via the picker on the right. */}
+      <span
+        className="min-h-6 w-[3px] shrink-0 self-stretch rounded-full"
+        style={fieldDotStyle(stage.color ?? "muted")}
+      />
 
       {/* Icon avatar — tinted with stage color, click opens icon picker */}
       <StageIconPicker value={stage.icon} onChange={(icon) => onChange({ icon })} color={stage.color} />

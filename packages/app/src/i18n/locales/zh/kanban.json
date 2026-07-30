@@ -57,9 +57,11 @@
     "newStageDefaultLabel": "新阶段"
   },
   "contact": {
-    "searchPlaceholder": "搜索或添加联系人…",
-    "addNew": "添加",
-    "emptyHint": "暂无联系人，输入即可添加。",
+    "placeholder": "选择用户",
+    "searchPlaceholder": "搜索用户…",
+    "searchHint": "输入至少 2 个字符搜索用户",
+    "searching": "搜索中…",
+    "noMatch": "无匹配的用户",
     "clear": "清除"
   },
   "addColumn": {
@@ -92,6 +94,7 @@
     "addNewTask": "添加新任务",
     "taskTitlePlaceholder": "输入新任务标题",
     "addTask": "添加任务",
+    "addFailed": "添加任务失败",
     "taskTitle": "任务标题",
     "inList": "在列表",
     "labels": "标签",
