@@ -135,6 +135,10 @@
       "steps_other": "{{count}} steps",
       "running": "Running subagent…",
       "completed": "Completed",
+      "viewProcess": "View execution",
+      "kind": {
+        "knowledge": "Knowledge base"
+      },
       "delivered": "Delivered {{count}} file",
       "delivered_other": "Delivered {{count}} files"
     },
