@@ -1,0 +1,108 @@
+{
+  "nav": { "title": "Knowledge" },
+  "page": {
+    "title": "Knowledge Base",
+    "count": "{{count}} documents",
+    "import": "Import document",
+    "empty": "No documents yet",
+    "emptyHint": "Import a document, review it, and publish it for the agent to read.",
+    "mapNote": "This list is the agent's map — it reads each document's title and summary to decide which to open. Only published documents are visible to the agent.",
+    "searchPlaceholder": "Test retrieval — search the way the agent does…",
+    "searchHint": "Searches published documents only (the agent's visible set).",
+    "searchCount": "{{count}} matches across {{docs}} document(s)",
+    "searchNoHits": "No matches for \"{{query}}\" in published documents. The agent would say the knowledge base doesn't cover it, rather than guess."
+  },
+  "scope": {
+    "personal": "Personal",
+    "system": "Shared"
+  },
+  "kpi": {
+    "documents": "Documents",
+    "ready": "Published",
+    "pending": "In review",
+    "rejected": "Rejected"
+  },
+  "status": {
+    "processing": "Processing",
+    "pending": "In review",
+    "ready": "Published",
+    "rejected": "Rejected"
+  },
+  "table": {
+    "document": "Document",
+    "scope": "Scope",
+    "owner": "Owner",
+    "status": "Status",
+    "sections": "Sections",
+    "updated": "Updated",
+    "noSummary": "No summary yet"
+  },
+  "admin": {
+    "title": "Knowledge Review",
+    "subtitle": "Review imported documents and publish them so the agent can read them.",
+    "all": "All",
+    "review": "Review",
+    "empty": "No shared documents yet.",
+    "emptyFiltered": "No documents in this status."
+  },
+  "actions": {
+    "delete": "Delete",
+    "cancel": "Cancel"
+  },
+  "import": {
+    "title": "Import document",
+    "description": "Upload a standard Markdown file (.md). It's held for review before the agent can read it.",
+    "scopeLabel": "Add to",
+    "scopeHint": {
+      "personal": "Personal — only you can use it; you review and publish it yourself.",
+      "system": "Shared — available to everyone; an admin reviews it in Admin → Knowledge before it goes live."
+    },
+    "tabFile": "Upload file",
+    "tabText": "Paste text",
+    "filePick": "Drop a file here, or click to choose",
+    "fileHint": "Markdown or plain text (.md, .txt)",
+    "fileChosen": "Selected · click to replace",
+    "nameLabel": "Title",
+    "namePlaceholder": "e.g. Reimbursement Policy 2026",
+    "sourceLabel": "Source URL (optional)",
+    "textLabel": "Content",
+    "textPlaceholder": "Paste the document text here…",
+    "submit": "Import"
+  },
+  "detail": {
+    "back": "Knowledge Base",
+    "save": "Save",
+    "edit": "Edit",
+    "preview": "Preview",
+    "publish": "Publish",
+    "reject": "Reject",
+    "reingest": "Re-import",
+    "delete": "Delete",
+    "outline": "Outline",
+    "mapEntry": "Agent summary · read_doc",
+    "noHeadingsWarning": "This document has no Markdown headings, so the agent can't navigate it by section — it can only read the whole document. Add headings (#, ##) and re-import for section-level retrieval.",
+    "structure": "Structure · read_section",
+    "searchInDoc": "Search in this document…",
+    "hits": "matches",
+    "noHits": "No matches in this document.",
+    "noHeadings": "No headings — the whole document is one section.",
+    "summaryLabel": "Summary",
+    "summaryPlaceholder": "One or two lines describing what this document covers…",
+    "summaryHint": "Shown in the agent's document map — this is how it decides which document to open.",
+    "markdownLabel": "Markdown",
+    "markdownHint": "This is exactly what the agent reads. Use headings (#, ##) so it can navigate sections.",
+    "markdownPlaceholder": "# Title\n\nDocument content…",
+    "meta": {
+      "status": "Status",
+      "scope": "Scope",
+      "owner": "Owner",
+      "source": "Source",
+      "sections": "Sections",
+      "updated": "Updated"
+    },
+    "reingestTitle": "Re-import document",
+    "reingestDescription": "Paste the latest text to re-normalize. The document returns to review.",
+    "deleteTitle": "Delete document",
+    "deleteDescription": "This permanently removes the document."
+  }
+}

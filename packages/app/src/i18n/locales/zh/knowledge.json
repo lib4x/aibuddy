@@ -1,0 +1,108 @@
+{
+  "nav": { "title": "知识库" },
+  "page": {
+    "title": "知识库",
+    "count": "{{count}} 个文档",
+    "import": "导入文档",
+    "empty": "还没有文档",
+    "emptyHint": "导入文档,复核后发布,agent 即可阅读。",
+    "mapNote": "这份列表就是 agent 的地图 —— 它检索前先看每篇的标题和概要,决定打开哪一篇。只有已发布的文档对 agent 可见。",
+    "searchPlaceholder": "测试检索 —— 像 agent 一样搜整个知识库…",
+    "searchHint": "仅检索已发布文档(= agent 可见集)。待复核 / 已退回的不会被命中。",
+    "searchCount": "{{count}} 条命中 · 跨 {{docs}} 篇文档",
+    "searchNoHits": "已发布文档中没有命中「{{query}}」。agent 会如实回答“知识库未涵盖”,而不是编造。"
+  },
+  "scope": {
+    "personal": "个人",
+    "system": "共享"
+  },
+  "kpi": {
+    "documents": "文档",
+    "ready": "已发布",
+    "pending": "待复核",
+    "rejected": "已退回"
+  },
+  "status": {
+    "processing": "处理中",
+    "pending": "待复核",
+    "ready": "已发布",
+    "rejected": "已退回"
+  },
+  "table": {
+    "document": "文档",
+    "scope": "范围",
+    "owner": "归属",
+    "status": "状态",
+    "sections": "章节",
+    "updated": "更新",
+    "noSummary": "暂无概要"
+  },
+  "admin": {
+    "title": "知识库审核",
+    "subtitle": "复核导入的文档并发布,agent 才能读取。",
+    "all": "全部",
+    "review": "复核",
+    "empty": "还没有共享文档。",
+    "emptyFiltered": "该状态下没有文档。"
+  },
+  "actions": {
+    "delete": "删除",
+    "cancel": "取消"
+  },
+  "import": {
+    "title": "导入文档",
+    "description": "上传标准 Markdown 文件(.md),进入复核后 agent 方可阅读。",
+    "scopeLabel": "添加到",
+    "scopeHint": {
+      "personal": "个人 —— 仅你可用,由你自己复核并发布。",
+      "system": "共享 —— 全员可用,需管理员在「管理 → 知识库」复核后才生效。"
+    },
+    "tabFile": "上传文件",
+    "tabText": "粘贴文本",
+    "filePick": "拖拽文件到此,或点击选择",
+    "fileHint": "Markdown 或纯文本(.md、.txt)",
+    "fileChosen": "已选择 · 点击更换",
+    "nameLabel": "标题",
+    "namePlaceholder": "例如:员工报销政策 2026",
+    "sourceLabel": "来源链接(可选)",
+    "textLabel": "内容",
+    "textPlaceholder": "在此粘贴文档文本…",
+    "submit": "导入"
+  },
+  "detail": {
+    "back": "知识库",
+    "save": "保存",
+    "edit": "编辑",
+    "preview": "预览",
+    "publish": "发布",
+    "reject": "退回",
+    "reingest": "重新导入",
+    "delete": "删除",
+    "outline": "大纲",
+    "mapEntry": "agent 概要 · read_doc",
+    "noHeadingsWarning": "本文档没有 Markdown 标题,agent 无法按章节导航,只能整篇读取。请补充标题(#、##)后重新导入,以启用章节级检索。",
+    "structure": "结构 · read_section",
+    "searchInDoc": "在本文档内检索…",
+    "hits": "命中",
+    "noHits": "本文档内未命中。",
+    "noHeadings": "无标题 —— 整篇是一个章节。",
+    "summaryLabel": "概要",
+    "summaryPlaceholder": "一两句话说明这篇文档讲什么…",
+    "summaryHint": "会展示在 agent 的文档地图里 —— agent 据此判断该打开哪篇文档。",
+    "markdownLabel": "Markdown",
+    "markdownHint": "这就是 agent 实际阅读的内容。用标题(#、##)让它能定位章节。",
+    "markdownPlaceholder": "# 标题\n\n文档内容…",
+    "meta": {
+      "status": "状态",
+      "scope": "范围",
+      "owner": "归属",
+      "source": "来源",
+      "sections": "章节",
+      "updated": "更新时间"
+    },
+    "reingestTitle": "重新导入文档",
+    "reingestDescription": "粘贴最新文本重新规范化。文档将回到复核状态。",
+    "deleteTitle": "删除文档",
+    "deleteDescription": "此操作将永久删除该文档。"
+  }
+}
