@@ -63,7 +63,7 @@ export {
 } from "./tools";
 
 // Compaction
-export { createCompactionDeps, estimateTokens, sanitizeForLLM } from "./compaction";
+export { createCompactionDeps, estimateTokens } from "./compaction";
 export type { CompactionDeps, CompactionStorage, CompactionRepos } from "./compaction";
 
 // Compaction engine — agent loop only ever touches the engine interface (in-loop only).
@@ -72,8 +72,8 @@ export type { CompactionEngine, StepCompactor } from "./compaction/engine";
 
 // Turn-end compaction — standalone side effect (caller calls it after persist) that writes
 // the cross-turn real-usage anchor. Detached from the engine: shares no in-loop live state.
-export { saveTurnAnchor } from "./compaction/finalize";
-export type { SaveTurnAnchorParams, TurnEndContext } from "./compaction/finalize";
+export { saveTurnAnchor } from "./compaction/engine";
+export type { SaveTurnAnchorParams, TurnEndContext } from "./compaction/engine";
 
 // Agent main-loop boundary errors
 export { isContextLengthError, describeContextLength } from "./errors";

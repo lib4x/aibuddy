@@ -38,7 +38,7 @@ export const confirmServerConfig: ServerToolConfig<typeof confirmInputSchema, Co
     }),
   }),
 
-  // 已完成的确认 = 用户的批准/拒绝决定 → 压缩重建时归一化为 role=user 文本(见 normalize-hitl)。
+  // 已完成的确认 = 用户的批准/拒绝决定 → 压缩重建时归一化为 role=user 文本(见 normalize-parts)。
   normalize: ({ input, output }) =>
     `[Confirmation ${output.confirmed ? "approved" : "declined"} by user] ${input.message}`,
 };
