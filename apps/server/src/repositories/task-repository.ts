@@ -78,6 +78,8 @@ export function createTaskRepository(db: Database): TaskRepository {
             approvalMode: data.approvalMode ?? null,
             // Planning mode bound at create, same immutability contract.
             planningMode: data.planningMode ?? null,
+            // Knowledge docs bound at create, same immutability contract.
+            knowledgeIds: data.knowledgeIds ?? null,
           })
           .returning();
 
@@ -113,6 +115,8 @@ export function createTaskRepository(db: Database): TaskRepository {
               : new Date(data.awaitingUserInputAt);
       }
       if (data.lastFinishReason !== undefined) updates.lastFinishReason = data.lastFinishReason;
+      // Knowledge is an editable resource — persist the new set; the next run reads it.
+      if (data.knowledgeIds !== undefined) updates.knowledgeIds = data.knowledgeIds;
 
       const [updated] = await db.update(task).set(updates).where(eq(task.id, taskId)).returning();
       return toTaskDetail(updated);
@@ -217,6 +221,7 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
+        knowledgeIds: (row.knowledgeIds as string[] | null) ?? null,
       };
     },
 
@@ -232,6 +237,7 @@ export function createTaskRepository(db: Database): TaskRepository {
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
+        knowledgeIds: (row.knowledgeIds as string[] | null) ?? null,
       };
     },
 

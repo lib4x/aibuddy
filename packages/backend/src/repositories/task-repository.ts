@@ -37,6 +37,10 @@ export interface TaskExecutionData {
    *  resolves which planning tool is injected from this — NOT per-message metadata.
    *  Null ⇒ default (`classic`) in buildRuntimeConfig. */
   planningMode: PlanningMode | null;
+  /** Knowledge-base document ids attached to the task, captured at create. The
+   *  orchestrator scopes the knowledge subagent's visible docs to these — NOT
+   *  per-message metadata. Null/empty ⇒ knowledge subagent not offered. */
+  knowledgeIds: string[] | null;
 }
 
 export interface TaskCreateExtras {

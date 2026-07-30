@@ -53,6 +53,10 @@
       "label": "Tool Search",
       "description": "按需发现并激活 MCP 工具,节省上下文窗口"
     },
+    "knowledge": {
+      "label": "Knowledge Base",
+      "description": "在内部知识库中导航 —— 打开文档、grep、阅读章节"
+    },
     "reflect": {
       "label": "Self-Reflection",
       "description": "暂停以评估当前思路并调整计划"

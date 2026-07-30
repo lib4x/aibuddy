@@ -293,6 +293,8 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
+        // Knowledge-base attachment is not offered on desktop yet — always null.
+        knowledgeIds: null,
       };
     },
 
@@ -308,6 +310,8 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         modelProvider: row.modelProvider ?? null,
         approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
+        // Knowledge-base attachment is not offered on desktop yet — always null.
+        knowledgeIds: null,
       };
     },
 

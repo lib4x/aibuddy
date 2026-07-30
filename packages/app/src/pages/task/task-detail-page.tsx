@@ -24,7 +24,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { getAuthToken } from "@/api/auth-token";
 import { createWsFetch } from "@/api/ws-fetch-adapter";
 import { useTransport } from "@/context/transport-context";
-import { useAbortTask, useTask, useTaskMessages } from "@/hooks/queries/use-task";
+import { useAbortTask, useTask, useTaskMessages, useUpdateTask } from "@/hooks/queries/use-task";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
 import { useTaskUIActions } from "@/stores/task-ui-store";
@@ -84,6 +84,7 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
       modelSlug={task.modelSlug ?? null}
       approvalMode={task.approvalMode ?? null}
       planningMode={task.planningMode ?? null}
+      knowledgeIds={task.knowledgeIds ?? []}
       historicMessages={messagesResult?.messages ?? []}
       streamStatus={messagesResult?.streamStatus ?? "not_found"}
       scheduleTrigger={readScheduleTrigger(messagesResult?.messages ?? [])}
@@ -148,6 +149,8 @@ interface TaskDetailContentProps {
   approvalMode: TaskApprovalMode | null;
   /** Planning mode the task is locked to (null for legacy tasks). */
   planningMode: PlanningMode | null;
+  /** Knowledge docs the task is bound to (empty array = none; still locked/read-only). */
+  knowledgeIds: string[];
   historicMessages: MessageData[];
   streamStatus: TaskStreamStatus;
   scheduleTrigger: ScheduleTriggerInfo | null;
@@ -160,6 +163,7 @@ function TaskDetailContent({
   modelSlug,
   approvalMode,
   planningMode,
+  knowledgeIds,
   historicMessages,
   streamStatus,
   scheduleTrigger,
@@ -348,6 +352,18 @@ function TaskDetailContent({
     void abortTask.mutateAsync(id);
   }, [abortTask, id]);
 
+  // Knowledge is an editable resource on an existing task: toggling persists the new
+  // set to task.knowledge_ids, which the NEXT message's run reads (never rewrites
+  // past turns). Model / approval / planning stay immutable (locked) by contrast.
+  const updateTask = useUpdateTask();
+  const handleKnowledgeToggle = useCallback(
+    (docId: string) => {
+      const next = knowledgeIds.includes(docId) ? knowledgeIds.filter((x) => x !== docId) : [...knowledgeIds, docId];
+      void updateTask.mutateAsync({ id, data: { knowledgeIds: next } });
+    },
+    [knowledgeIds, id, updateTask],
+  );
+
   // Tool panel mount drives the split — when no tool is active the workspace
   // returns null internally; instead of leaving a stranded ResizableHandle next
   // to a 0-px panel, conditionally swap to a single-column layout.
@@ -389,6 +405,8 @@ function TaskDetailContent({
             lockedModelSlug={modelSlug}
             lockedApprovalMode={approvalMode}
             lockedPlanningMode={planningMode}
+            taskKnowledgeIds={knowledgeIds}
+            onKnowledgeToggle={handleKnowledgeToggle}
             onSend={handleSendMessage}
             status={status}
             onStop={handleStop}

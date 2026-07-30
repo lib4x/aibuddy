@@ -74,12 +74,21 @@ export const createTaskSchema = z.object({
   /** Planning mode the task binds to, captured once at create. Same posture as
    *  approvalMode: a task-level property, resolved from the task row, immutable. */
   planningMode: planningModeSchema.optional(),
+  /** Knowledge-base document ids attached to the task, captured once at create.
+   *  Same posture as approvalMode: a task-level property resolved from the task
+   *  row, immutable across turns (the KB map is part of the cached prompt prefix).
+   *  Scopes the knowledge subagent's visible set; empty/absent ⇒ subagent inactive. */
+  knowledgeIds: z.array(z.string()).optional(),
 });
 
 export const updateTaskSchema = z.object({
   title: z.string().trim().min(1).optional(),
   isPinned: z.boolean().optional(),
   projectId: z.uuid().nullable().optional(),
+  /** Knowledge-base docs the task uses. Unlike model/approval/planning (fixed at
+   *  create), knowledge is an editable RESOURCE — updating it applies to subsequent
+   *  messages (each run reads the current value); it never rewrites past turns. */
+  knowledgeIds: z.array(z.string()).optional(),
 });
 
 export const streamTaskSchema = z.object({

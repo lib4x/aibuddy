@@ -22,6 +22,10 @@ interface TaskUIState {
   inputText: string;
   agentStatuses: Record<string, AgentStatus>;
   enabledMcpServerIds: Set<string>;
+  /** Knowledge-base documents attached to the next task (by document id). Like
+   *  MCP, a per-send loadout selection — empty means the knowledge subagent
+   *  stays inactive for that task. */
+  enabledKnowledgeIds: Set<string>;
   /** Default approval mode for a brand-new task (= most recently picked). Bound
    *  to the task at create, then immutable — existing tasks read their locked
    *  mode from the server, not from here. */
@@ -48,6 +52,7 @@ interface TaskUIActions {
   toggleMcpServer: (serverId: string) => void;
   setMcpServerEnabled: (serverId: string, enabled: boolean) => void;
   syncMcpServers: (authorizedServerIds: string[]) => void;
+  toggleKnowledge: (documentId: string) => void;
   setSelectedApprovalMode: (mode: TaskApprovalMode) => void;
   setSelectedPlanningMode: (mode: PlanningMode) => void;
 }
@@ -122,6 +127,11 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   inputText: "",
   agentStatuses: {},
   enabledMcpServerIds: loadMcpServerIds(),
+  // Knowledge selection is a per-new-task DRAFT (captured into the task at create,
+  // then immutable) — NOT a durable preference. Start empty; never persisted to
+  // localStorage; reset when the task context changes (see setCurrentTaskId) so it
+  // can't leak from one task into the next / into a new task.
+  enabledKnowledgeIds: new Set(),
   selectedApprovalMode: loadEnumSetting(APPROVAL_MODE_STORAGE_KEY, APPROVAL_MODES, DEFAULT_APPROVAL_MODE),
   selectedPlanningMode: loadEnumSetting(PLANNING_MODE_STORAGE_KEY, PLANNING_MODES, DEFAULT_PLANNING_MODE),
 
@@ -129,7 +139,8 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   // a draft typed for task A doesn't belong on task B (or on the new-task
   // page). Without this, slash tokens like `/code-review` would survive
   // navigation and render as chips in an unrelated context.
-  setCurrentTaskId: (id) => set((s) => (s.currentTaskId === id ? s : { currentTaskId: id, inputText: "" })),
+  setCurrentTaskId: (id) =>
+    set((s) => (s.currentTaskId === id ? s : { currentTaskId: id, inputText: "", enabledKnowledgeIds: new Set() })),
   setSearchQuery: (query) => set({ searchQuery: query }),
   setSelectedModelId: (modelId, taskId) => {
     localStorage.setItem(STORAGE_KEY, modelId);
@@ -183,6 +194,14 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
       return { enabledMcpServerIds: next };
     }),
 
+  toggleKnowledge: (documentId) =>
+    set((s) => {
+      const next = new Set(s.enabledKnowledgeIds);
+      if (next.has(documentId)) next.delete(documentId);
+      else next.add(documentId);
+      return { enabledKnowledgeIds: next };
+    }),
+
   setSelectedApprovalMode: (mode) => {
     localStorage.setItem(APPROVAL_MODE_STORAGE_KEY, mode);
     set({ selectedApprovalMode: mode });
@@ -214,6 +233,8 @@ export const useAgentStatus = (taskId: string | null) =>
 
 export const useEnabledMcpServerIds = () => useTaskUIStore((s) => s.enabledMcpServerIds);
 
+export const useEnabledKnowledgeIds = () => useTaskUIStore((s) => s.enabledKnowledgeIds);
+
 export const useSelectedApprovalMode = () => useTaskUIStore((s) => s.selectedApprovalMode);
 
 export const useSelectedPlanningMode = () => useTaskUIStore((s) => s.selectedPlanningMode);
@@ -230,6 +251,7 @@ export const useTaskUIActions = () =>
       toggleMcpServer: s.toggleMcpServer,
       setMcpServerEnabled: s.setMcpServerEnabled,
       syncMcpServers: s.syncMcpServers,
+      toggleKnowledge: s.toggleKnowledge,
       setSelectedApprovalMode: s.setSelectedApprovalMode,
       setSelectedPlanningMode: s.setSelectedPlanningMode,
     })),

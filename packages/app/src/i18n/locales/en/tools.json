@@ -53,6 +53,10 @@
       "label": "Tool Search",
       "description": "Discover and activate MCP tools on demand to save context window"
     },
+    "knowledge": {
+      "label": "Knowledge Base",
+      "description": "Navigate the internal knowledge base — open documents, grep, and read sections"
+    },
     "reflect": {
       "label": "Self-Reflection",
       "description": "Pause to evaluate the current approach and adjust the plan"

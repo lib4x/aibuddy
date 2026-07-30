@@ -9,6 +9,7 @@ import {
   CreditCard,
   Globe,
   LayoutDashboard,
+  Library,
   ListTodo,
   PackageCheck,
   Palette,
@@ -25,6 +26,7 @@ import type { Platform } from "@zapvol/common";
 
 import { AgentEditPage } from "@/pages/admin/agent-edit-page";
 import { AgentsPage } from "@/pages/admin/agents-page";
+import { KnowledgeAdminPage } from "@/pages/admin/knowledge-admin-page";
 import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
 import { ModelsPage } from "@/pages/admin/models-page";
 import { ReportsPage } from "@/pages/admin/reports-page";
@@ -45,6 +47,8 @@ import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
 import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
 import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
+import { KnowledgeDetailPage } from "@/pages/knowledge/knowledge-detail-page";
+import { KnowledgeListPage } from "@/pages/knowledge/knowledge-list-page";
 import { ScheduleCalendarPage } from "@/pages/schedule/schedule-calendar-page";
 import { ScheduleDetailPage } from "@/pages/schedule/schedule-detail-page";
 import { ScheduleEditPage } from "@/pages/schedule/schedule-edit-page";
@@ -130,6 +134,18 @@ function AdminTaskDetailRoute() {
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
   return <AdminTaskDetailPage id={id} />;
+}
+
+function KnowledgeDetailRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <KnowledgeDetailPage id={id} />;
+}
+
+function AdminKnowledgeDetailRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <KnowledgeDetailPage id={id} variant="admin" />;
 }
 
 // ============================================================================
@@ -226,6 +242,8 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/admin/models", element: <ModelsPage /> },
       { path: "/admin/mcp", element: <McpAdminPage /> },
       { path: "/admin/skills", element: <SkillsAdminPage /> },
+      { path: "/admin/knowledge", element: <KnowledgeAdminPage /> },
+      { path: "/admin/knowledge/:id", element: <AdminKnowledgeDetailRoute /> },
       { path: "/admin/tiers", element: <TiersPage /> },
       { path: "/admin/schedules", element: <AdminSchedulesPage /> },
       { path: "/admin/tasks", element: <AdminTasksPage /> },
@@ -270,6 +288,15 @@ export const MODULE_CONFIG: ModuleConfig[] = [
         element: <SkillsPage />,
         sidebar: { id: "skills", icon: Box, i18nKey: "sidebar.skills" },
       },
+      // Knowledge base — a reference asset you equip the agent with, sibling to Skills.
+      // Web-only until the desktop SQLite knowledge repository lands.
+      {
+        path: "/settings/knowledge",
+        element: <KnowledgeListPage />,
+        platform: "web",
+        sidebar: { id: "knowledge", icon: Library, i18nKey: "sidebar.knowledge" },
+      },
+      { path: "/settings/knowledge/:id", element: <KnowledgeDetailRoute />, platform: "web" },
       {
         path: "/settings/api-keys",
         element: <ApiKeysPage />,
