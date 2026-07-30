@@ -1,0 +1,16 @@
+# Canonical line endings: LF in the repo AND the working tree (matches core.eol=lf).
+# `text=auto` lets git auto-detect and leave binary files untouched.
+* text=auto eol=lf
+
+# Explicit binary guards — never touched by EOL normalization.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
