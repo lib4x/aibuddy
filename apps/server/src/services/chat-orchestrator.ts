@@ -39,6 +39,7 @@ import {
   createCreditService,
   createDeliveryService,
   createKanbanService,
+  createKnowledgeService,
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
@@ -84,6 +85,7 @@ import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createDeliveryRepository } from "@/repositories/delivery-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
+import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
@@ -180,6 +182,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
   const creditService = createCreditService(createCreditRepository(db));
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const kanbanService = createKanbanService(createKanbanRepository(db));
+  const knowledgeService = createKnowledgeService(createKnowledgeRepository(db));
   const deliveryService = createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client()));
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
@@ -394,6 +397,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
             memoryService,
             browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
             kanbanService,
+            knowledgeService,
             deliveryService,
             subagentDefs,
           };

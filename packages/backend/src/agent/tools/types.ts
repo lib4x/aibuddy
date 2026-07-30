@@ -15,6 +15,7 @@ import type { ISandbox } from "../../infra/sandbox";
 import type { ToolCompactionRepository } from "../../repositories/compaction-repository";
 import type { DeliveryService } from "../../services/delivery-service";
 import type { KanbanService } from "../../services/kanban-service";
+import type { KnowledgeService } from "../../services/knowledge-service";
 import type { MemoryService } from "../memory";
 import type { ToolDiscoveryPool } from "../tool-discovery";
 import type { SubagentDefinition } from "../types";
@@ -28,6 +29,8 @@ export interface AgentToolServices {
   memoryService?: MemoryService;
   browserBridge?: BrowserBridge;
   kanbanService?: KanbanService;
+  /** Enables the `search_knowledge` tool. Absent → tool omitted from the loadout. */
+  knowledgeService?: KnowledgeService;
   /** Aggregates `complete` deliverables (materialize bytes + index). Absent → delivery not recorded. */
   deliveryService?: DeliveryService;
   waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>;

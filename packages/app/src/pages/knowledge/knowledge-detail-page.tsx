@@ -170,7 +170,7 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
             <Loader2 className="text-muted-foreground size-6 animate-spin" />
           </div>
         ) : (
-          <div className="mx-auto grid max-w-4xl grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,1fr)_236px]">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,1fr)_236px]">
             <main className="min-w-0">
               {/* header: meta + title + map entry */}
               <header className="border-border border-b pb-6">
@@ -238,7 +238,12 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
               ) : (
                 <div
                   ref={proseRef}
-                  className="font-prose mt-7 max-w-2xl text-base leading-8 [&_h1]:scroll-mt-24 [&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24 [&_h4]:scroll-mt-24"
+                  // No own max-w: the reading measure is single-sourced by the outer `max-w-6xl`
+                  // grid minus the fixed 236px panel, so the prose column lands at ~836px (~52 CJK
+                  // chars/line). Because the panel is fixed-width, capping the container IS capping
+                  // the line length — the only cap that matters for this reading view; a second cap
+                  // here was near-dead (only bit in a ~720–767px sliver, left-aligning the prose).
+                  className="font-prose mt-7 text-base leading-8 [&_h1]:scroll-mt-24 [&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24 [&_h4]:scroll-mt-24"
                 >
                   <MessageResponse>{document.markdown}</MessageResponse>
                 </div>

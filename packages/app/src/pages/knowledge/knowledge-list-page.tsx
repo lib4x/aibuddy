@@ -115,7 +115,12 @@ export function KnowledgeListPage() {
             </div>
           </aside>
 
-          <ScrollArea className="min-w-0 flex-1">
+          {/* [&…>div]:!block — Radix wraps the viewport content in a `display:table` box that
+              sizes to content, so a nowrap child (the meta row / a long summary token) expands the
+              whole list past the viewport and defeats the rows' `truncate` (overflow is then clipped
+              by the card, with no ellipsis). Forcing that box to `block` binds the list to the
+              viewport width so `truncate` produces "…". Vertical-only list — no horizontal scroll lost. */}
+          <ScrollArea className="min-w-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
             <div className="space-y-6 p-6">
               <section className="space-y-3">
                 <p className="text-muted-foreground text-sm leading-relaxed text-pretty">{t("page.mapNote")}</p>
@@ -165,7 +170,7 @@ export function KnowledgeListPage() {
                         <div className="text-muted-foreground mt-0.5 truncate text-xs">
                           {doc.summary || doc.source || t("table.noSummary")}
                         </div>
-                        <div className="text-muted-foreground/70 mt-1.5 flex items-center gap-2 text-xs">
+                        <div className="text-muted-foreground/70 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                           <StatusBadge status={doc.status} processing={isProcessing(doc)} />
                           <span className="text-border">·</span>
                           <span>{t(`scope.${doc.scope}`)}</span>

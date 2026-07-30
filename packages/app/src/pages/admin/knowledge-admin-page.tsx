@@ -66,7 +66,10 @@ export function KnowledgeAdminPage() {
             </RailGroup>
           </aside>
 
-          <ScrollArea className="min-w-0 flex-1">
+          {/* [&…>div]:!block — bind the Radix viewport (a content-sized `display:table` box) to the
+              viewport width so rows' `truncate` yields "…" instead of overflowing and being clipped
+              by the card. Same fix as the settings list; see comment there. */}
+          <ScrollArea className="min-w-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
             <div className="p-6">
               <p className="text-muted-foreground mb-5 text-sm">{t("admin.subtitle")}</p>
 
@@ -98,7 +101,7 @@ export function KnowledgeAdminPage() {
                           <div className="text-muted-foreground mt-0.5 truncate text-xs">
                             {doc.summary || doc.source || t("table.noSummary")}
                           </div>
-                          <div className="text-muted-foreground/70 mt-1.5 flex items-center gap-2 text-xs">
+                          <div className="text-muted-foreground/70 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             <StatusBadge status={doc.status} processing={processing} />
                             <span className="text-border">·</span>
                             <span>{t(`scope.${doc.scope}`)}</span>
