@@ -4,22 +4,27 @@
  * Replaces Google Fonts CDN links to avoid network dependency
  * and accessibility issues in regions where Google is blocked.
  *
- * Stack (Adobe Source family — three roles, three faces):
- * - Source Sans 3 Variable   — UI chrome / menus / nav / controls (Latin); --font-sans
- * - Source Serif 4 Variable  — long-form reading content (chat messages); --font-prose
- * - Source Code Pro Variable — code, kbd, pre; --font-mono
- * - Noto Sans SC             — Simplified Chinese fallback (system PingFang / YaHei
- *                              wins via the fallback chain when present)
+ * Stack (IBM Plex family — three roles, three faces; matches the marketing site):
+ * - IBM Plex Sans Variable — UI chrome / menus / nav / controls (Latin); --font-sans
+ * - IBM Plex Serif         — long-form reading content (chat + doc prose); --font-prose
+ * - IBM Plex Mono          — code, kbd, pre; --font-mono
+ * - Noto Sans SC           — Simplified Chinese fallback (system PingFang / YaHei
+ *                            wins via the fallback chain when present)
  */
 
-/* Source Sans 3 Variable — full wght axis */
-@import "@fontsource-variable/source-sans-3";
+/* IBM Plex Sans Variable — full wght axis */
+@import "@fontsource-variable/ibm-plex-sans";
 
-/* Source Serif 4 Variable — full wght axis */
-@import "@fontsource-variable/source-serif-4";
+/* IBM Plex Serif — 400 / 600 / 700 */
+@import "@fontsource/ibm-plex-serif/400.css";
+@import "@fontsource/ibm-plex-serif/600.css";
+@import "@fontsource/ibm-plex-serif/700.css";
 
-/* Source Code Pro Variable — full wght axis */
-@import "@fontsource-variable/source-code-pro";
+/* IBM Plex Mono — 400 / 500 / 600 / 700 */
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+@import "@fontsource/ibm-plex-mono/700.css";
 
 /* Noto Sans SC — Simplified Chinese (400, 500, 700) */
 @import "@fontsource/noto-sans-sc/400.css";
