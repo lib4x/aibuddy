@@ -19,6 +19,7 @@ import Redis from "ioredis";
 import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
+import { startEventLoopMonitor } from "@/lib/event-loop-monitor";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
 import { RequestContext } from "@/lib/request-context";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
@@ -35,6 +36,10 @@ const log = createLogger("worker");
 // process from the API server, so it must install its own — job processors
 // build backend modules that log via getLogger("module").
 setLogger(logger);
+
+// Same probe as the API process. The worker has no HTTP endpoint, so its periodic
+// log line is the only way to see whether agent concurrency is stalling the loop.
+startEventLoopMonitor();
 
 // Tool registry + skill subsystem are process-global singletons; the worker is a
 // separate process from the API, so it must init them itself — otherwise the

@@ -9,6 +9,7 @@ import { createApp } from "@zapvol/http";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { verifyJwt } from "@/lib/auth-jwt";
+import { readEventLoopLag, startEventLoopMonitor } from "@/lib/event-loop-monitor";
 import { h } from "@/lib/h";
 import { flushLogger, logger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
@@ -52,6 +53,9 @@ import { createWsService } from "@/services/ws-service";
 // Backend modules take their logger via getLogger("module") instead of a
 // threaded `log` param; this hands them the pino + AsyncLocalStorage impl.
 setLogger(logger);
+
+// Start before anything heavy so boot-time synchronous work is captured too.
+startEventLoopMonitor();
 
 // Tool registry + skill subsystem (process-global). The worker inits these too
 // (separate process) via the same helper. This (API) process owns the R2 → DB
@@ -210,9 +214,13 @@ app.get("/ws/browser", browserBridgeHandler as any);
 
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
+//
+// `eventLoopLag` is reported but deliberately does NOT affect `ok`: a saturated
+// loop still serves requests, and failing liveness on it would restart the
+// process exactly when it is busiest. It is here to be scraped and alerted on.
 app.get(
   "/health",
-  h({}, async () => ({ ok: true })),
+  h({}, async () => ({ ok: true, eventLoopLag: readEventLoopLag() })),
 );
 
 // ── Server-specific routes (not in the shared @zapvol/http package) ──
