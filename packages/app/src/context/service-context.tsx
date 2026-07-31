@@ -11,6 +11,7 @@ import type { ChatClient } from "@/contracts/chat.contract";
 import type { CreditClient } from "@/contracts/credit.contract";
 import type { DeliverablesClient } from "@/contracts/deliverables.contract";
 import type { KanbanClient } from "@/contracts/kanban.contract";
+import type { KnowledgeClient } from "@/contracts/knowledge.contract";
 import type { McpClient } from "@/contracts/mcp.contract";
 import type { ModelClient } from "@/contracts/model.contract";
 import type { ProjectClient } from "@/contracts/project.contract";
@@ -39,6 +40,7 @@ interface Clients {
   skill: SkillClient;
   credit: CreditClient;
   kanban: KanbanClient;
+  knowledge?: KnowledgeClient; // web-only initially; desktop wiring deferred
   deliverables: DeliverablesClient;
   upload?: UploadClient; // web-only (admin pages); not wired on desktop
   admin?: AdminClient; // web-only, optional for desktop
@@ -93,6 +95,11 @@ export const useMcpClient = () => useClients().mcp;
 export const useSkillClient = () => useClients().skill;
 export const useCreditClient = () => useClients().credit;
 export const useKanbanClient = () => useClients().kanban;
+export function useKnowledgeClient() {
+  const clients = useClients();
+  if (!clients.knowledge) throw new Error("KnowledgeClient is not available on this platform");
+  return clients.knowledge;
+}
 export const useDeliverablesClient = () => useClients().deliverables;
 export function useUploadClient() {
   const clients = useClients();

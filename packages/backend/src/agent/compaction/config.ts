@@ -1,9 +1,11 @@
 /**
- * Compaction 算法参数
+ * 【策略 policy】Compaction 算法参数
  *
  * 纯常量,控制压缩行为。
  * 模型相关配置(上下文窗口、压缩模型 ID)由应用层通过 CompactionDeps 注入。
  */
+
+import { readIntEnv, readRatioEnv } from "../../lib/env";
 
 // ============================================================================
 // env 覆盖读取(压缩阈值旋钮,prod + test 同一套)
@@ -15,22 +17,7 @@
 //   COMPACTION_STOP_RATIO        压到 wEff 的多少比例停(默认 0.5,须 < trigger)
 //   COMPACTION_PRECOMPACT_TOKENS 单工具 precompact 阈值(默认 2500)
 // 本地示例:TRIGGER_RATIO=0.05 STOP_RATIO=0.02 PRECOMPACT_TOKENS=300 → 普通会话即可触发全链路。
-
-/** 读一个非负整数 env 覆盖;未设 / 非法 → undefined(走默认)。 */
-export function readCompactionEnvOverride(envName: string): number | undefined {
-  const raw = process.env[envName];
-  if (raw == null || raw === "") return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
-}
-
-/** 读一个 (0,1] 区间的比例 env 覆盖;未设 / 非法 → undefined(走默认)。 */
-function readCompactionRatioOverride(envName: string): number | undefined {
-  const raw = process.env[envName];
-  if (raw == null || raw === "") return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 && n <= 1 ? n : undefined;
-}
+// env 解析原语(readIntEnv / readRatioEnv)是领域中立的,已下沉到 `lib/env`;此处只把它们套到具体旋钮 + 默认值。
 
 // ============================================================================
 // 预算(computeBudgetPolicy 用;逻辑在 budget.ts)
@@ -48,26 +35,23 @@ function readCompactionRatioOverride(envName: string): number | undefined {
  * 经验值:实测 ~0.8 时上下文质量已开始变差,故取更保守的 0.65(别再往上调)。
  */
 export const COMPACTION_TRIGGER_RATIO_DEFAULT = 0.65;
-export const COMPACTION_TRIGGER_RATIO =
-  readCompactionRatioOverride("COMPACTION_TRIGGER_RATIO") ?? COMPACTION_TRIGGER_RATIO_DEFAULT;
+export const COMPACTION_TRIGGER_RATIO = readRatioEnv("COMPACTION_TRIGGER_RATIO") ?? COMPACTION_TRIGGER_RATIO_DEFAULT;
 
 /** 压到 wEff 的多少比例停(须 < trigger,中间是 hysteresis 死区);env `COMPACTION_STOP_RATIO` 覆盖。 */
 export const COMPACTION_STOP_RATIO_DEFAULT = 0.5;
-export const COMPACTION_STOP_RATIO =
-  readCompactionRatioOverride("COMPACTION_STOP_RATIO") ?? COMPACTION_STOP_RATIO_DEFAULT;
+export const COMPACTION_STOP_RATIO = readRatioEnv("COMPACTION_STOP_RATIO") ?? COMPACTION_STOP_RATIO_DEFAULT;
 
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
 /**
- * 近窗**硬保护**的步数(step = 一条 assistant 消息 = 一次模型生成)。REDUCE 阶段先削这 N 步**之外**的老 tool,
+ * 裸窗**硬保护**的步数(step = 一条 assistant 消息 = 一次模型生成)。REDUCE 阶段先削这 N 步**之外**的老 tool,
  * 摘要也只折老前缀;只有"削老 + 摘要"都用尽仍 > trigger,才**击穿**这 N 步继续削(见 compact.ts reduceToBudget)。
  * 按 step 计数(不按 token):无论某步产出多大,最近 N 步都不会被"顺手"压掉——治"读完下一步就被压、被迫重读"。
- * env `COMPACTION_PROTECT_RECENT_STEPS` 覆盖。
+ * env `COMPACTION_PROTECT_RECENT_STEPS` 覆盖(env 变量名保留旧串以兼容既有部署;TS 常量已改名 RAW_WINDOW_STEPS)。
  */
-export const COMPACTION_PROTECT_RECENT_STEPS_DEFAULT = 5;
-export const COMPACTION_PROTECT_RECENT_STEPS =
-  readCompactionEnvOverride("COMPACTION_PROTECT_RECENT_STEPS") ?? COMPACTION_PROTECT_RECENT_STEPS_DEFAULT;
+export const RAW_WINDOW_STEPS_DEFAULT = 5;
+export const RAW_WINDOW_STEPS = readIntEnv("COMPACTION_PROTECT_RECENT_STEPS") ?? RAW_WINDOW_STEPS_DEFAULT;
 
 // ============================================================================
 // 阈值常量
@@ -77,10 +61,10 @@ export const COMPACTION_PROTECT_RECENT_STEPS =
 export const DEFAULT_COMPACTION_CONTEXT_WINDOW = 200_000;
 
 /**
- * 压缩 FLOOR(summarize)那次 LLM 调用的 **soft-timeout**(ms)。
+ * 压缩 FLOOR(fold)那次 LLM 调用的 **soft-timeout**(ms)。
  *
- * 压缩是**前置刚需**:硬打断它上下文照样超长、turn 照样跑不了(见 [[project_compaction_segmented]])。故这不是
- * "放弃压缩",而是超时后降级到 `summarizer` 的**确定性静态兜底**(仍产出一份 checkpoint、仍把上下文压下来)——
+ * 压缩是**前置刚需**:硬打断它上下文照样超长、turn 照样跑不了。故这不是
+ * "放弃压缩",而是超时后降级到 `fold` 的**确定性静态兜底**(仍产出一份 checkpoint、仍把上下文压下来)——
  * 保证压缩**永远有界完成、永不 hang**。它同时封住了压缩耗时的上限。
  *
  * 双重用途:也是 `agent-loop.buildStreamTimeouts` 给 `stepMs` 追加的"压缩津贴"。`stepMs` 在 `prepareStep`
@@ -92,7 +76,7 @@ export const DEFAULT_COMPACTION_CONTEXT_WINDOW = 200_000;
  */
 export const COMPACTION_SUMMARIZE_TIMEOUT_MS_DEFAULT = 60_000;
 export const COMPACTION_SUMMARIZE_TIMEOUT_MS =
-  readCompactionEnvOverride("COMPACTION_SUMMARIZE_TIMEOUT_MS") ?? COMPACTION_SUMMARIZE_TIMEOUT_MS_DEFAULT;
+  readIntEnv("COMPACTION_SUMMARIZE_TIMEOUT_MS") ?? COMPACTION_SUMMARIZE_TIMEOUT_MS_DEFAULT;
 
 // ============================================================================
 // 工具压缩(tool-compactor)
@@ -106,4 +90,4 @@ export const COMPACTION_SUMMARIZE_TIMEOUT_MS =
  */
 export const TOOL_PRECOMPACT_THRESHOLD_DEFAULT = 2500;
 export const TOOL_PRECOMPACT_THRESHOLD =
-  readCompactionEnvOverride("COMPACTION_PRECOMPACT_TOKENS") ?? TOOL_PRECOMPACT_THRESHOLD_DEFAULT;
+  readIntEnv("COMPACTION_PRECOMPACT_TOKENS") ?? TOOL_PRECOMPACT_THRESHOLD_DEFAULT;

@@ -31,12 +31,17 @@ export const HR_CANDIDATE_PIPELINE_TEMPLATE: BoardTemplate = {
       // sparkles (radial) → phone-call (waveform) → clipboard-check (vertical) →
       // file-text (vertical/lined) → message-square (square/tail) →
       // handshake (paired) → party-popper (burst) → user-x (single + cross).
-      // Colors trace a temperature arc: muted → primary → warning → success / destructive.
+      // Cold→warm spectrum, one hue per stage so columns read as a gradient.
+      // 8 stages, 7 palette colors — the only shared hue is offered/placed
+      // (both terminal "success" states, so sharing green is semantically
+      // right). Earlier first_touch/evaluated (both primary=near-black) and
+      // submitted/interviewing (both warning) collided; `info` + `purple` split
+      // them apart.
       options: [
         { value: "identified", label: "Identified", icon: "sparkles", color: "muted" },
-        { value: "first_touch", label: "1st Touch", icon: "phone-call", color: "primary" },
+        { value: "first_touch", label: "1st Touch", icon: "phone-call", color: "info" },
         { value: "evaluated", label: "Evaluated", icon: "clipboard-check", color: "primary" },
-        { value: "submitted", label: "Submitted", icon: "file-text", color: "warning" },
+        { value: "submitted", label: "Submitted", icon: "file-text", color: "purple" },
         { value: "interviewing", label: "Interviewing", icon: "message-square", color: "warning" },
         { value: "offered", label: "Offered", icon: "handshake", color: "success" },
         { value: "placed", label: "Placed", icon: "party-popper", color: "success" },

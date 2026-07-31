@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-import type { ToolStreamChunk } from "@zapvol/common";
+import type { AppMessagePart, ToolStreamChunk } from "@zapvol/common";
 
 // ============================================================================
 // Types
@@ -26,6 +26,13 @@ interface ToolState {
   /** Accumulated stream chunks per toolCallId */
   streamChunks: Map<string, ToolStreamChunk[]>;
   /**
+   * Persisted subagent execution traces per task toolCallId — the subagent's
+   * complete UIMessage parts, indexed from the `data-subagent-trace` message parts
+   * (survives reload; the transient streamChunks don't). Read by the task panel's
+   * "view execution" view, rendered with the same MessageBody the chat uses.
+   */
+  subagentTraces: Map<string, AppMessagePart[]>;
+  /**
    * User-overridden inline-expand state per toolCallId. When absent, the row
    * derives its expanded state from the auto-policy (latest streaming tool is
    * expanded, completed tools collapse). When present, the explicit boolean
@@ -43,6 +50,8 @@ interface ToolActions {
   closeDeliverables: () => void;
   appendStreamChunk: (toolCallId: string, chunk: ToolStreamChunk) => void;
   clearStreamChunks: (toolCallId: string) => void;
+  /** Upsert a persisted subagent trace (idempotent — skips if unchanged length). */
+  setSubagentTrace: (toolCallId: string, parts: AppMessagePart[]) => void;
   /** Toggle (or explicitly set) the user's inline-expand override for one tool. */
   toggleExpand: (toolCallId: string, force?: boolean) => void;
   clearAll: () => void;
@@ -58,6 +67,7 @@ export const useToolStore = create<ToolStore>((set) => ({
   activeToolCallId: null,
   deliverablesPanel: null,
   streamChunks: new Map(),
+  subagentTraces: new Map(),
   expandOverrides: new Map(),
 
   // Selecting a tool takes over the workspace slot from the deliverables view.
@@ -86,6 +96,18 @@ export const useToolStore = create<ToolStore>((set) => ({
       return { streamChunks: next };
     }),
 
+  setSubagentTrace: (toolCallId, parts) =>
+    set((s) => {
+      // Idempotent: re-indexing the same message parts (every render) must not
+      // churn the Map ref, or subscribers re-render forever. Length is a cheap
+      // proxy — a persisted trace only ever grows to its final parts once.
+      const prev = s.subagentTraces.get(toolCallId);
+      if (prev && prev.length === parts.length) return s;
+      const next = new Map(s.subagentTraces);
+      next.set(toolCallId, parts);
+      return { subagentTraces: next };
+    }),
+
   toggleExpand: (toolCallId, force) =>
     set((s) => {
       const next = new Map(s.expandOverrides);
@@ -101,7 +123,13 @@ export const useToolStore = create<ToolStore>((set) => ({
     }),
 
   clearAll: () =>
-    set({ activeToolCallId: null, deliverablesPanel: null, streamChunks: new Map(), expandOverrides: new Map() }),
+    set({
+      activeToolCallId: null,
+      deliverablesPanel: null,
+      streamChunks: new Map(),
+      subagentTraces: new Map(),
+      expandOverrides: new Map(),
+    }),
 }));
 
 // ============================================================================
@@ -112,8 +140,16 @@ export const useActiveToolCallId = () => useToolStore((s) => s.activeToolCallId)
 
 export const useDeliverablesPanel = () => useToolStore((s) => s.deliverablesPanel);
 
+// Stable empty reference — returning a fresh `[]` from the selector makes Zustand's
+// useSyncExternalStore see a new snapshot every render → "getSnapshot should be
+// cached" → infinite update loop. Reuse one array instance for the empty case.
+const EMPTY_CHUNKS: ToolStreamChunk[] = [];
+
 export const useToolStreamChunks = (toolCallId: string | null) =>
-  useToolStore((s) => (toolCallId ? (s.streamChunks.get(toolCallId) ?? []) : []));
+  useToolStore((s) => (toolCallId ? (s.streamChunks.get(toolCallId) ?? EMPTY_CHUNKS) : EMPTY_CHUNKS));
+
+/** Persisted subagent trace for a task toolCallId (undefined until indexed). */
+export const useSubagentTrace = (toolCallId: string) => useToolStore((s) => s.subagentTraces.get(toolCallId));
 
 /**
  * Returns the user's explicit expand override for a tool call, or `undefined`
@@ -131,6 +167,7 @@ export const useToolActions = () =>
       closeDeliverables: s.closeDeliverables,
       appendStreamChunk: s.appendStreamChunk,
       clearStreamChunks: s.clearStreamChunks,
+      setSubagentTrace: s.setSubagentTrace,
       toggleExpand: s.toggleExpand,
       clearAll: s.clearAll,
     })),

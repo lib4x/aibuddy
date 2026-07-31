@@ -21,8 +21,14 @@ import type { FieldColor } from "@zapvol/common";
 
 const fieldColorVar: Record<FieldColor, string> = {
   primary: "var(--primary)",
+  // `info` (blue) + `purple` are distinct hues, not semantic states — they
+  // exist so a pipeline's stages can span a full cold→warm spectrum instead of
+  // collapsing onto `primary` (which is near-black under the mono theme) and
+  // colliding. Both pull raw hue tokens from tokens.css.
+  info: "var(--token-blue-500)",
   success: "var(--success)",
   warning: "var(--warning)",
+  purple: "var(--token-purple-500)",
   destructive: "var(--destructive)",
   muted: "var(--muted-foreground)",
 };

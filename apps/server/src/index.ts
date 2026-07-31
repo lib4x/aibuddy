@@ -32,6 +32,7 @@ import authRoute from "@/routes/auth";
 import { createBrowserBridgeHandler } from "@/routes/browser-bridge";
 import browserExtensionRoute from "@/routes/browser-extension";
 import deliverablesRoute from "@/routes/deliverables";
+import knowledgeRoute from "@/routes/knowledge";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
 import modelRoute from "@/routes/models";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
@@ -226,6 +227,7 @@ app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
 app.route("/api/deliverables", deliverablesRoute);
+app.route("/api/knowledge", knowledgeRoute);
 app.route("/admin/queues", adminQueuesRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {

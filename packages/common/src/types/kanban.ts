@@ -14,7 +14,7 @@
 
 export type FieldType = "text" | "single_select" | "badge" | "date" | "checkbox" | "number" | "contact";
 
-export type FieldColor = "primary" | "success" | "warning" | "destructive" | "muted";
+export type FieldColor = "primary" | "info" | "success" | "warning" | "purple" | "destructive" | "muted";
 
 export interface SelectOption {
   /** Stable machine value stored in card.values. Never localized. */

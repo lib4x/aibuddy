@@ -35,6 +35,10 @@ export const task = pgTable(
      *  at create, immutable. Drives which planning tool is injected at run time
      *  + the locked composer selector. Null ⇒ `classic`. */
     planningMode: varchar("planning_mode", { length: 16 }),
+    /** Knowledge-base document ids attached to the task — captured at create,
+     *  immutable. Scopes the knowledge subagent's visible docs at run time. Null
+     *  ⇒ no knowledge attached (subagent not offered). */
+    knowledgeIds: jsonb("knowledge_ids").$type<string[]>(),
     metadata: jsonb("metadata"),
     /** Denormalized: when set, this task was created by a fire of this Schedule.
      *  FK without `references()` to break circular dep with schedule.lastTaskId. */

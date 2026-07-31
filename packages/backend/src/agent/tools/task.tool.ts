@@ -14,10 +14,10 @@
  * its artifact paths are already real workspace paths.
  */
 
-import { toUIMessageStream, zodSchema, type LanguageModelUsage, type UIMessageChunk } from "ai";
+import { readUIMessageStream, toUIMessageStream, zodSchema, type LanguageModelUsage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 
-import { DataPartEvent } from "@zapvol/common";
+import { DataPartEvent, type AppMessagePart } from "@zapvol/common";
 import { TOOL_NAME_COMPLETE } from "@zapvol/common/ai/constants";
 import type { Artifact, CompleteOutput, SkippedPath } from "@zapvol/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
@@ -164,7 +164,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
 
     // 生成子 agent 所需的注入服务在**构造期**从 deps 闭包捕获(不再经运行期 context.toolDeps 拿) ——
     // 这样工具运行期看到的 ToolContext 只装每轮状态,注入的服务不从 context 漏出。
-    const { browserBridge, kanbanService } = deps;
+    const { browserBridge, kanbanService, knowledgeService } = deps;
 
     const agentTypes = definitions.map((d) => d.type);
     const descriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
@@ -229,21 +229,34 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
             // subagent 的稳定 turn id = toolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。
             assistantId: toolCallId,
             control: { abortSignal },
-            // Subagent tool-build services (construction-time) — browser/kanban captured at parent
+            // Subagent tool-build services (construction-time) — captured at parent
             // construction; passed here instead of riding the child runtime context.
-            toolServices: { browserBridge, kanbanService },
+            // knowledgeService is the task-scoped instance, so the knowledge subagent
+            // only ever sees the documents attached to this task.
+            toolServices: { browserBridge, kanbanService, knowledgeService },
           });
 
-          // Forward each UIMessageChunk to the client so the UI can render live progress. These go
-          // out via writeTransient (plane B), which does NOT reset the parent's chunkMs timer — a
-          // subagent step silently running a long tool emits no parent-stream chunk, so without the
-          // heartbeat below the parent's chunkMs (120s) would abort mid-subagent. Run consumption as a
-          // promise so plane-A heartbeats can fire alongside. See the ai-sdk/stream-timeouts doc.
-          const consume = (async () => {
-            const uiStream = toUIMessageStream({ stream: agentStream.stream });
-            // `toUIMessageStream` returns a ReadableStream that IS async-iterable at runtime (Node 22+);
-            // the cast only bridges the DOM-lib `ReadableStream` type, which omits `Symbol.asyncIterator`.
-            for await (const part of uiStream as unknown as AsyncIterable<UIMessageChunk>) {
+          // The subagent IS a full agent, so its execution is a standard UIMessage — not a
+          // stripped step list. We `tee()` its UI chunk stream into two independent readers:
+          //
+          //   • FORWARD — relays each raw UIMessageChunk to the client via writeTransient
+          //     (plane B) for the LIVE panel. Incremental + light; the client assembles these
+          //     buffered chunks into parts with `readUIMessageStream` for rendering. Plane B
+          //     does NOT reset the parent's chunkMs timer, hence the plane-A heartbeat below.
+          //   • ASSEMBLE — runs `readUIMessageStream` to build the subagent's complete
+          //     UIMessage. Its final `parts` are persisted (non-transient) as a
+          //     `data-subagent-trace` part so the panel renders the SAME standard message
+          //     after a reload, with the SAME MessageBody renderer the chat uses.
+          //
+          // `toModelMessages` strips all `data-*` parts, so this whole trace — live and
+          // persisted — never enters the parent agent's model context.
+          const uiStream = toUIMessageStream({ stream: agentStream.stream });
+          // `toUIMessageStream` returns a ReadableStream that IS async-iterable at runtime (Node 22+);
+          // the cast bridges the DOM-lib `ReadableStream` type, which omits `Symbol.asyncIterator`.
+          const [forwardStream, assembleStream] = (uiStream as unknown as ReadableStream<UIMessageChunk>).tee();
+
+          const forward = (async () => {
+            for await (const part of forwardStream as unknown as AsyncIterable<UIMessageChunk>) {
               context.writeTransient(DataPartEvent.TOOL_STREAM, {
                 toolCallId,
                 chunk: { kind: "agent", type: "step", data: part },
@@ -251,10 +264,26 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
             }
           })();
 
+          let assembledParts: AppMessagePart[] = [];
+          const assemble = (async () => {
+            for await (const msg of readUIMessageStream({
+              stream: assembleStream as unknown as ReadableStream<UIMessageChunk>,
+            })) {
+              assembledParts = msg.parts as AppMessagePart[];
+            }
+          })();
+
+          const consume = Promise.all([forward, assemble]);
           // Plane-A heartbeat: empty snapshots re-arm chunkMs while the subagent streams. Discarded
           // from model context (only the final yield below reaches the parent) → payload is throwaway.
           yield* emitHeartbeatsUntil(consume, () => ({ summary: "", artifacts: [], status: "completed", steps: 0 }));
           await consume; // rethrows if stream consumption failed → outer catch
+
+          // Persist the assembled UIMessage parts (non-transient) so the "view execution"
+          // panel renders the standard message after a reload. UI-only — stripped from model input.
+          if (assembledParts.length > 0) {
+            context.write(DataPartEvent.SUBAGENT_TRACE, { toolCallId, parts: assembledParts });
+          }
 
           // Collect results + usage after stream completes
           const fallbackText = await agentStream.text;

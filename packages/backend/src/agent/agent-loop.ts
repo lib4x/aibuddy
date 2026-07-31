@@ -244,7 +244,7 @@ function createOnStepEnd(
       const { raw: _raw, ...u } = step.usage;
 
       // 真实 usage 立锚(含实测 output),本步工具结果的 char 估作为**下一步的增量**,喂回 step compactor:
-      // 下一步 `predictedTokens` = 真实锚 + 只估这截增量(v3 私有全空间 state;v1 共享 CompactorState 的 turn 内校准)。
+      // 下一步 `predictedTokens` = 真实锚 + 只估这截增量(v3 私有全空间 state;v1 共享 CompactionState 的 turn 内校准)。
       // output 是实测的(在 usage 里),不用估。跨 turn 真实锚的**持久化**不在这做 —— 见 saveTurnAnchor
       // (消息落库后才写,in-loop 写会因 turn 未持久而失效)。冷 / 断连(input 缺失)时 observeUsage 内部不更新锚。
       const increment = estimateTokens(step.toolResults ?? []);

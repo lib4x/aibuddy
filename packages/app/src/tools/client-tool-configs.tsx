@@ -24,6 +24,7 @@ import type { TFunction } from "i18next";
 import {
   Activity,
   BookMarked,
+  BookOpenText,
   Building2,
   Calendar,
   CheckCircle,
@@ -86,7 +87,7 @@ import { MemoryRecallComponent, MemorySaveComponent } from "@/tools/components/m
 import { PlanStageComponent } from "@/tools/components/plan";
 import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
-import { TaskComponent } from "@/tools/components/task";
+import { TaskPanel, TaskResultBlock } from "@/tools/components/task";
 import { TavilySearchComponent } from "@/tools/components/tavily-search";
 import { TeamDissolveInline, TeamMessageInline, TeamReplanInline } from "@/tools/components/team-inline";
 import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
@@ -372,6 +373,57 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     component: SearchCompaniesComponent,
   },
 
+  // ── System — knowledge base (agentic search over Markdown) ──
+  // The knowledge subagent's three navigation tools. Same reasoning-lane
+  // treatment as the search tools: a collapsed one-line narrative per call.
+  read_doc: {
+    name: "read_doc",
+    icon: BookOpenText,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    toRow: (part, { t }) => {
+      const input = part.input as { document?: string } | undefined;
+      const verb = t("tools.readDoc.title", { defaultValue: "Open document" });
+      return { primary: buildVerbWithTarget(verb, input?.document) };
+    },
+  },
+
+  search_docs: {
+    name: "search_docs",
+    icon: TextSearch,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    toRow: (part, { t }) => {
+      const input = part.input as { query?: string } | undefined;
+      const output = part.output as { hits?: Array<unknown> } | undefined;
+      const { isPending } = getToolStatus(part);
+      if (isPending && !input?.query) {
+        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
+      }
+      const count = output?.hits?.length;
+      const verb = t("tools.searchDocs.title", { defaultValue: "Search knowledge base" });
+      return {
+        primary: buildVerbWithTarget(verb, input?.query),
+        secondary: count != null ? t("tools.searchDocs.found", { count, defaultValue: "{{count}} hits" }) : undefined,
+      };
+    },
+  },
+
+  read_section: {
+    name: "read_section",
+    icon: FileText,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    toRow: (part, { t }) => {
+      const input = part.input as { document?: string; section?: string } | undefined;
+      const verb = t("tools.readSection.title", { defaultValue: "Read section" });
+      return { primary: buildVerbWithTarget(verb, input?.section ?? input?.document) };
+    },
+  },
+
   // ── System — tool search ──
   tool_search: {
     name: "tool_search",
@@ -410,18 +462,19 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     component: ReflectComponent,
   },
-  // task — subagent execution. Component-driven T1 on the shared collapsible-
-  // narrative track (CollapsibleToolLine), same as read_file: collapsed = one
-  // borderless line, click expands the subagent transcript inline. TaskComponent
-  // self-manages collapse; no toRow / panelComponent and no T2 bg-sidebar chip —
-  // the row IS the header, the body has no card chrome.
+  // task — subagent execution, result-first. Main view (TaskResultBlock) shows the
+  // subagent's delivered RESULT (summary + source identity), not a process label;
+  // clicking opens TaskPanel in the workspace right side (expand: "panel") which
+  // shows the execution PROCESS — delegated prompt → step-by-step trace (persisted
+  // data-subagent-trace, or live chunks while running) → summary → artifacts.
   task: {
     name: "task",
     icon: Network,
     tier: "T1",
     family: "team",
-    expand: "none",
-    component: TaskComponent,
+    expand: "panel",
+    component: TaskResultBlock,
+    panelComponent: TaskPanel,
   },
   // view_skill — 两种调用都走 T1，secondary 显示真实 metadata 而非字面 label：
   //   SKILL.md 读取 → `{skillName} · {真实描述文本}`

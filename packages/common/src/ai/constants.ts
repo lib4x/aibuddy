@@ -79,6 +79,19 @@ export const TOOL_NAME_EXA_PEOPLE_SEARCH = "exa_people_search" as const;
 export const TOOL_NAME_EXA_COMPANY_SEARCH = "exa_company_search" as const;
 export const TOOL_NAME_TOOL_SEARCH = "tool_search" as const;
 
+// ============================================================================
+// 知识库工具（Knowledge — one config key, 3 tool names; agentic search over Markdown）
+// ============================================================================
+
+/** Config key (tier allowedTools / TOOL_CONFIG_METAS). */
+export const TOOL_NAME_KNOWLEDGE = "knowledge" as const;
+/** Open a document's outline (summary + sections). */
+export const TOOL_NAME_READ_DOC = "read_doc" as const;
+/** Ranked keyword search across the knowledge base; hits carry a section anchor. */
+export const TOOL_NAME_SEARCH_DOCS = "search_docs" as const;
+/** Read one bounded unit (section / subsection / page). */
+export const TOOL_NAME_READ_SECTION = "read_section" as const;
+
 // ============================================================
 // 记忆工具（Memory Tools）
 // ============================================================
@@ -190,6 +203,10 @@ export type ToolName =
   | typeof TOOL_NAME_EXA_PEOPLE_SEARCH
   | typeof TOOL_NAME_EXA_COMPANY_SEARCH
   | typeof TOOL_NAME_TOOL_SEARCH
+  | typeof TOOL_NAME_KNOWLEDGE
+  | typeof TOOL_NAME_READ_DOC
+  | typeof TOOL_NAME_SEARCH_DOCS
+  | typeof TOOL_NAME_READ_SECTION
   | typeof TOOL_NAME_MEMORY
   | typeof TOOL_NAME_SAVE_MEMORY
   | typeof TOOL_NAME_RECALL_MEMORY
@@ -395,6 +412,13 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "scan-search",
   },
   {
+    key: TOOL_NAME_KNOWLEDGE,
+    label: "Knowledge Base",
+    description: "Navigate the internal knowledge base — open documents, search, and read sections",
+    group: "system",
+    icon: "library",
+  },
+  {
     key: TOOL_NAME_REFLECT,
     label: "Self-Reflection",
     description: "Pause to evaluate the current approach and adjust the plan",
@@ -521,6 +545,8 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_EXA_PEOPLE_SEARCH]: [TOOL_NAME_EXA_PEOPLE_SEARCH],
   [TOOL_NAME_EXA_COMPANY_SEARCH]: [TOOL_NAME_EXA_COMPANY_SEARCH],
   [TOOL_NAME_TOOL_SEARCH]: [TOOL_NAME_TOOL_SEARCH],
+  // Knowledge — 3 tool names → 1 config key (agentic search over Markdown)
+  [TOOL_NAME_KNOWLEDGE]: [TOOL_NAME_READ_DOC, TOOL_NAME_SEARCH_DOCS, TOOL_NAME_READ_SECTION],
   // Advanced
   [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
   [TOOL_NAME_TASK]: [TOOL_NAME_TASK],

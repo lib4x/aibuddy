@@ -44,10 +44,11 @@ import { useSubscription } from "@/hooks/queries/use-credit";
 import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
-import { AgentInputAddMenu } from "./add-menu";
 import { ApprovalModeSelector } from "./approval-mode-selector";
+import { CapabilityBar } from "./capability-bar";
 import { EditorCore } from "./editor/editor-core";
 import type { MentionItem } from "./editor/mention-suggestion-popup";
+import { LockedChip } from "./locked-chip";
 import { PlanningModeSelector } from "./planning-mode-selector";
 
 export type { MentionItem };
@@ -174,6 +175,10 @@ export interface AgentInputProps {
     /** Selected planning mode — like `approvalMode`, only the new-task create path
      *  uses it to seed the task's bound mode. Ignored on existing tasks and chat. */
     planningMode?: PlanningMode;
+    /** Selected knowledge-base document ids — task-bound like `model`/`approvalMode`
+     *  (the KB map is part of the cached prompt prefix, so it's fixed at create and
+     *  immutable across turns). Only the new-task create path consumes it. */
+    knowledgeIds?: string[];
     messageId?: string;
   }) => void | Promise<void>;
   status: ChatStatus;
@@ -227,9 +232,22 @@ export interface AgentInputProps {
    */
   showMcp?: boolean;
   /**
-   * Render the "技能 (Skills)" submenu inside the `+` menu — picking a skill
-   * inserts its `/skill` chip into the editor (same activation as typing `/`).
-   * Default `false`. Task passes `true`.
+   * Render the "知识库 (Knowledge)" capability button — attaches ready knowledge
+   * documents to the task (scopes the knowledge subagent's visible set). Default
+   * `false`. Task passes `true`.
+   */
+  showKnowledge?: boolean;
+  /**
+   * Existing task: its CURRENT knowledge set (an array, even empty). Knowledge is an
+   * editable RESOURCE — `onKnowledgeToggle` persists a change (applies to the next
+   * message, never rewrites history). Null/undefined → new task, uses the store draft.
+   */
+  taskKnowledgeIds?: string[] | null;
+  onKnowledgeToggle?: (id: string) => void;
+  /**
+   * Render the "技能 (Skills)" capability button — picking a skill inserts its
+   * `/skill` chip into the editor (same activation as typing `/`). Default
+   * `false`. Task passes `true`.
    */
   showSkills?: boolean;
   /**
@@ -279,6 +297,9 @@ export function AgentInput({
   showPlanningMode = false,
   lockedPlanningMode,
   showMcp = false,
+  showKnowledge = false,
+  taskKnowledgeIds,
+  onKnowledgeToggle,
   showSkills = false,
   mentionables,
   showAttachments = true,
@@ -475,6 +496,15 @@ export function AgentInput({
         planningMode = lockedPlanningMode ?? useTaskUIStore.getState().selectedPlanningMode;
       }
 
+      // Knowledge bases — task-bound like model/approval; captured at create, then
+      // fixed (the KB map is part of the cached prompt prefix). Only sent on the
+      // knowledge-enabled surface; empty selection → omitted (subagent inactive).
+      let knowledgeIds: string[] | undefined;
+      if (showKnowledge) {
+        const ids = [...useTaskUIStore.getState().enabledKnowledgeIds];
+        knowledgeIds = ids.length > 0 ? ids : undefined;
+      }
+
       onSend({
         text: message.text || "",
         files: message.files,
@@ -482,6 +512,7 @@ export function AgentInput({
         model,
         approvalMode,
         planningMode,
+        knowledgeIds,
       });
 
       // PromptInput's onSubmit handler calls form.reset() right after this
@@ -504,6 +535,7 @@ export function AgentInput({
       lockedApprovalMode,
       showPlanningMode,
       lockedPlanningMode,
+      showKnowledge,
       t,
     ],
   );
@@ -557,6 +589,11 @@ export function AgentInput({
           uploadUrl="/api/attachments"
         >
           <PromptInputHeader>
+            {/* Only attachments get an always-on header preview: the attachment button
+                just opens a file dialog, so this strip is its sole surface to see/remove
+                selected files. Knowledge / MCP are NOT mirrored here — their capability
+                buttons carry a count badge and their pickers show + manage the selection
+                on click, so a persistent chip strip would be a redundant third surface. */}
             <AgentInputAttachmentsDisplay />
           </PromptInputHeader>
 
@@ -573,15 +610,20 @@ export function AgentInput({
             />
           </PromptInputBody>
 
-          <PromptInputFooter className="!py-1">
-            <PromptInputTools>
-              {(showAttachments || showMcp || showSkills) && (
-                <AgentInputAddMenu
-                  showAttachments={showAttachments}
-                  showMcp={showMcp}
-                  showSkills={showSkills}
+          {/* @container/bar: the footer is a container-query context so the
+              capability + mode labels collapse to icon-only under the breakpoint
+              and the control row never wraps (see CapabilityBar / ModeSelector). */}
+          <PromptInputFooter className="@container/bar !py-1">
+            <PromptInputTools className="min-w-0">
+              {(showAttachments || showMcp || showKnowledge || showSkills) && (
+                <CapabilityBar
                   editor={editor}
-                  attachmentLabel={t("input.addAttachment", { defaultValue: "Add photos or files" })}
+                  showAttachments={showAttachments}
+                  showSkills={showSkills}
+                  showKnowledge={showKnowledge}
+                  showMcp={showMcp}
+                  taskKnowledgeIds={taskKnowledgeIds}
+                  onKnowledgeToggle={onKnowledgeToggle}
                 />
               )}
 
@@ -594,18 +636,18 @@ export function AgentInput({
                 send action, not with the left-side attachment tools). */}
             <PromptInputTools>
               {showModelSelector && isLocked && (
-                // Model bound to this task — static, non-interactive.
-                <span
-                  className="text-muted-foreground inline-flex items-center gap-1.5 px-1.5 text-xs"
-                  title={t("model.locked")}
-                >
-                  {lockedModel?.provider && (
-                    <ModelSelectorLogo className="size-4" height={16} provider={lockedModel.provider} width={16} />
-                  )}
-                  <span className="max-w-40 truncate">
-                    {lockedModel ? modelDisplayName(lockedModel.name) : lockedModelSlug}
-                  </span>
-                </span>
+                // Model bound to this task (immutable) — unified locked-chip: click
+                // opens a read-only popover with the value + why it's fixed.
+                <LockedChip
+                  collapseAt="3xl"
+                  icon={
+                    lockedModel?.provider ? (
+                      <ModelSelectorLogo className="size-4" height={16} provider={lockedModel.provider} width={16} />
+                    ) : null
+                  }
+                  label={t("model.label", "模型")}
+                  value={lockedModel ? modelDisplayName(lockedModel.name) : (lockedModelSlug ?? "")}
+                />
               )}
 
               {showModelSelector && !isLocked && (
@@ -615,7 +657,7 @@ export function AgentInput({
                       {selectedModelData && (
                         <ModelSelectorLogo className="size-4" provider={selectedModelData.provider} />
                       )}
-                      <span className="max-w-40 truncate text-xs">
+                      <span className="hidden max-w-40 truncate text-xs @3xl/bar:inline">
                         {selectedModelData ? modelDisplayName(selectedModelData.name) : t("model.select")}
                       </span>
                       <ChevronDown className="size-3 shrink-0 opacity-60" />

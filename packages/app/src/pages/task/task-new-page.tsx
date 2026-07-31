@@ -34,6 +34,7 @@ export function TaskNewPage() {
       model?: { slug: string; provider: string };
       approvalMode?: TaskApprovalMode;
       planningMode?: PlanningMode;
+      knowledgeIds?: string[];
       messageId?: string;
     }) => {
       const content = message?.text ?? "";
@@ -71,6 +72,8 @@ export function TaskNewPage() {
         ...(message?.approvalMode && { approvalMode: message.approvalMode }),
         // Planning mode: same task-level binding, captured once at create.
         ...(message?.planningMode && { planningMode: message.planningMode }),
+        // Knowledge docs: task-level binding, captured once at create.
+        ...(message?.knowledgeIds?.length && { knowledgeIds: message.knowledgeIds }),
       });
       navigate(`/tasks/${result.task.id}`);
     },

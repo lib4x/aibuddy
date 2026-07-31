@@ -83,7 +83,6 @@ export function createAgentRuntimeService(
       planningMode?: PlanningMode | null,
     ): Promise<RuntimeConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
-
       const slug = modelSlug ?? tierCfg.defaultModelSlug;
       const provider = modelProvider ?? "platform";
       if (!slug) throw new Error(`Default model not configured for tier: ${tier}`);
@@ -157,7 +156,11 @@ export function createAgentRuntimeService(
       };
     },
 
-    async buildSubagentDefs(userId: string, tier: ModelTier): Promise<SubagentDefinition[]> {
+    async buildSubagentDefs(
+      userId: string,
+      tier: ModelTier,
+      opts?: { hasKnowledge?: boolean },
+    ): Promise<SubagentDefinition[]> {
       const [agents, tierCfg] = await Promise.all([agentService.listDetails(), modelService.getTierConfig(tier)]);
 
       const defaultSlug = tierCfg.defaultModelSlug;
@@ -179,6 +182,7 @@ export function createAgentRuntimeService(
         defaultContextWindow: resolvedDefault.contextWindow,
         compactionModel,
         maxSteps: tierCfg.maxSteps,
+        hasKnowledge: opts?.hasKnowledge ?? false,
       });
 
       const fromDb = await Promise.all(

@@ -69,7 +69,7 @@ export type {
   SummarySnapshot,
   CompactionMethod,
   StepAddress,
-} from "./agent/compaction/snapshot-store";
+} from "./agent/compaction/snapshot/snapshot-store";
 export { createToolCompactor } from "./agent/compaction/tool/tool-compactor";
 export type { ToolCompactor } from "./agent/compaction/tool/tool-compactor";
 // Compaction read-only inspection — powers the admin task-detail Context tab.
@@ -87,6 +87,12 @@ export { streamCompactionEval } from "./agent/compaction/evaluate";
 export type { CompactionEvalInput } from "./agent/compaction/evaluate";
 export type { PreferenceRepository } from "./repositories/preference-repository";
 export type { DeliveryRepository } from "./repositories/delivery-repository";
+export type {
+  KnowledgeRepository,
+  KnowledgeDocumentInsert,
+  KnowledgeDocumentPatch,
+  KnowledgeListFilter,
+} from "./repositories/knowledge-repository";
 
 // ── Infrastructure interfaces ──
 
@@ -214,6 +220,15 @@ export { createCreditService, type CreditService } from "./services/credit-servi
 export { createSkillService, type SkillService } from "./services/skill-service";
 export { createAgentPromptService, type AgentPromptService } from "./services/agent/agent-prompt";
 export { createUploadService, type UploadService, type UploadResult } from "./services/upload-service";
+export {
+  createKnowledgeService,
+  createScopedKnowledgeService,
+  type KnowledgeService,
+  type KnowledgeServiceDeps,
+  type KnowledgeSummarizer,
+} from "./services/knowledge-service";
+export { createGatewaySummarizer } from "./services/knowledge-summarizer";
+export { extractText } from "./services/knowledge-extract";
 export { createAttachmentService, type AttachmentService, type AttachmentResult } from "./services/attachment-service";
 export { createTitleService, type TitleService } from "./services/title-service";
 export { createTeamCoordinator, type TeamCoordinator } from "./services/team/team-coordinator";

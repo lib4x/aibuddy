@@ -8,6 +8,7 @@ import { createChatModule } from "./modules/chat";
 import { createCreditModule } from "./modules/credit";
 import { createDeliverablesModule } from "./modules/deliverables";
 import { createKanbanModule } from "./modules/kanban";
+import { createKnowledgeModule } from "./modules/knowledge";
 import { createMcpModule } from "./modules/mcp";
 import { createModelModule } from "./modules/model";
 import { createProjectModule } from "./modules/project";
@@ -33,6 +34,7 @@ export function createApiClient(baseURL = "") {
     credit: createCreditModule(request),
     deliverables: createDeliverablesModule(request),
     kanban: createKanbanModule(request),
+    knowledge: createKnowledgeModule(request),
     mcp: createMcpModule(request),
     model: createModelModule(request),
     project: createProjectModule(request),

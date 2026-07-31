@@ -1,8 +1,8 @@
 /**
- * L7 — engine glue smoke test. The over-budget cases reduce by drop alone (floor/summarizer never
+ * L7 — engine glue smoke test. The over-budget cases reduce by drop alone (floor/fold never
  * reached), so no model is needed. Verifies: over-budget step compaction shrinks the projected output,
  * under-budget passes through, and the shared store/state wire up. The pure logic is covered by
- * L1–L6; this only guards the engine wiring (budget from deps, source dispatch, project).
+ * each layer has its own suite; this only guards the engine wiring (budget from deps, source dispatch, project).
  */
 
 import type { LanguageModelUsage, ModelMessage } from "ai";
@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SnapshotRepository } from "../../../repositories/compaction-repository";
 import { createCompactionEngine } from "../engine";
-import { ANCHOR_KEY } from "../snapshot-store";
+import { ANCHOR_KEY } from "../snapshot/snapshot-store";
 import type { CompactionDeps } from "../types";
 import { estimateTokens } from "../utils/messages";
 
@@ -21,8 +21,7 @@ const usage = (inputTokens: number, outputTokens: number): LanguageModelUsage =>
 function createDeps(contextWindow: number): CompactionDeps {
   return {
     taskId: "t-engine",
-    storage: { read: async () => null, write: async () => {} },
-    toolDataStore: { write: async (id: string) => `mock://${id}`, read: async () => null },
+    storage: { write: async () => {} },
     createModel: () => {
       throw new Error("these cases reduce by drop alone; floor must not be reached (no model call)");
     },
@@ -63,7 +62,7 @@ describe("engine — step compactor", () => {
     step.observeUsage(usage(10_000, 0), 0);
     const input = convo(40_000);
     const before = estimateTokens(input);
-    const res = await step.apply(input, 0); // step0 itself compacts now — no skip, no preflight reuse
+    const res = await step.apply(input, 0, () => {}); // step0 itself compacts now — no skip, no preflight reuse
     expect(estimateTokens(res.messages)).toBeLessThan(before);
     expect(res.savedTokens).toBeGreaterThan(0);
   });
@@ -72,7 +71,7 @@ describe("engine — step compactor", () => {
     const engine = await createCompactionEngine(createDeps(1_000_000), { instructions: "", tools: {} }, "a1"); // huge window → trigger huge
     const step = engine.createStepCompactor();
     const input = convo(40);
-    const res = await step.apply(input, 0); // under budget → replay + project only
+    const res = await step.apply(input, 0, () => {}); // under budget → replay + project only
     expect(res.messages.length).toBeGreaterThan(0);
     expect(res.savedTokens).toBe(0);
   });
@@ -92,7 +91,7 @@ describe("engine — step compactor", () => {
     const step = engine.createStepCompactor();
     step.observeUsage(usage(10_000, 0), 0); // over trigger → reduce runs → store.put throws
     const input = convo(40_000);
-    const res = await step.apply(input, 0);
+    const res = await step.apply(input, 0, () => {});
     // Degraded to raw: no throw, original messages preserved, nothing counted as saved.
     expect(res.messages.length).toBe(input.length);
     expect(res.savedTokens).toBe(0);

@@ -13,6 +13,12 @@ export function useSession() {
   });
 }
 
+/** True when the signed-in user has the `admin` role. Drives admin-only UI affordances. */
+export function useIsAdmin(): boolean {
+  const { data: user } = useSession();
+  return user?.roles?.some((r) => r.name === "admin") ?? false;
+}
+
 export function useLogin() {
   const auth = useAuthClient();
   const queryClient = useQueryClient();

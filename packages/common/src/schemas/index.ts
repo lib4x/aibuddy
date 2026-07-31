@@ -12,6 +12,7 @@ export * from "./credit";
 export * from "./delivery";
 export * from "./kanban";
 export * from "./kanban-tool";
+export * from "./knowledge";
 export * from "./mcp";
 export * from "./memory";
 export * from "./project";

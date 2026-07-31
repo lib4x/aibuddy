@@ -1,5 +1,5 @@
 /**
- * L1 — reconstruct / project round-trip + address stamping.
+ * part-message: reconstruct / project round-trip + address stamping.
  *
  * The gate: `project(toPartMessages(m))` must preserve m's provider structure
  * (role blocks, tool-call/result pairing, reasoning signature, order). Also checks that reconstruct

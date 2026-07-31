@@ -15,6 +15,7 @@ import { draftScheduleServerConfig } from "./draft-schedule.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
 import { kanbanServerConfig } from "./kanban.tool";
+import { knowledgeServerConfig } from "./knowledge.tool";
 import { memoryServerConfig } from "./memory.tool";
 import { planServerConfig } from "./plan.tool";
 import { reflectServerConfig } from "./reflect.tool";
@@ -50,6 +51,7 @@ export function initToolRegistry() {
   toolRegistry.register(exaPeopleSearchServerConfig);
   toolRegistry.register(exaCompanySearchServerConfig);
   toolRegistry.register(toolSearchServerConfig);
+  toolRegistry.register(knowledgeServerConfig);
   toolRegistry.register(browserServerConfig);
 
   // Advanced tools — higher-level reasoning / execution
@@ -90,6 +92,7 @@ export const ALL_TOOL_KEYS = [
   "exa_people_search",
   "exa_company_search",
   "tool_search",
+  "knowledge",
   "reflect",
   "view_skill",
   "view_tool_call",

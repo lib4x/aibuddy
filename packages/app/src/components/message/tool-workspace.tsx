@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Blocks, Clock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessage, ToolComponentProps, ToolEntry } from "@zapvol/common";
+import type { AppMessage, AppMessagePart, ToolComponentProps, ToolEntry } from "@zapvol/common";
 import { extractToolName } from "@zapvol/common/ai/utils";
 
 import { ToolViewProvider, ToolWorkspaceProvider } from "@/components/ai-elements/tool-view";
@@ -45,7 +45,21 @@ export function ToolWorkspace({
 }: ToolWorkspaceProps) {
   const { t } = useTranslation("task");
   const activeToolCallId = useActiveToolCallId();
-  const { setActiveToolCallId } = useToolActions();
+  const { setActiveToolCallId, setSubagentTrace } = useToolActions();
+
+  // Index persisted `data-subagent-trace` parts into the tool-store so the task
+  // panel can render a subagent's execution after a reload (the live transient
+  // stream is gone by then). Idempotent upsert — re-scanning every render is cheap
+  // and the store skips no-op writes.
+  useEffect(() => {
+    for (const m of messages) {
+      for (const p of m.parts ?? []) {
+        if (p.type === "data-subagent-trace") {
+          setSubagentTrace(p.data.toolCallId, p.data.parts as AppMessagePart[]);
+        }
+      }
+    }
+  }, [messages, setSubagentTrace]);
 
   // Portal slot anchors — callback refs + state so context updates trigger child re-renders
   const [headerSlotEl, setHeaderSlotEl] = useState<HTMLDivElement | null>(null);

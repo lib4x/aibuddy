@@ -31,11 +31,14 @@ export const SALES_DEAL_PIPELINE_TEMPLATE: BoardTemplate = {
       key: "stage",
       label: "Stage",
       type: "single_select",
-      // Color arc: muted (cold) → primary (working) → warning (in flight) → success / destructive
+      // Cold→warm spectrum, one distinct hue per stage so the columns read as
+      // a progress gradient left→right. Each color is unique — earlier both
+      // qualified and proposal used `primary` (near-black under the mono theme)
+      // and collided; `info` (blue) + `purple` split them apart.
       options: [
         { value: "lead", label: "Lead", icon: "sparkles", color: "muted" },
-        { value: "qualified", label: "Qualified", icon: "user-check", color: "primary" },
-        { value: "proposal", label: "Proposal", icon: "file-text", color: "primary" },
+        { value: "qualified", label: "Qualified", icon: "user-check", color: "info" },
+        { value: "proposal", label: "Proposal", icon: "file-text", color: "purple" },
         { value: "negotiation", label: "Negotiation", icon: "message-square", color: "warning" },
         { value: "closed_won", label: "Closed Won", icon: "trophy", color: "success" },
         { value: "closed_lost", label: "Closed Lost", icon: "x-circle", color: "destructive" },

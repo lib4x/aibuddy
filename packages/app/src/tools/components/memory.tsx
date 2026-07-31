@@ -163,11 +163,19 @@ function MemoryEntry({ description, filename, content }: RecalledMemory) {
     <button
       type="button"
       onClick={() => setExpanded((v) => !v)}
-      className="hover:bg-muted/50 flex w-full gap-2 rounded-lg px-2 py-1.5 text-left transition-colors"
+      className="hover:bg-muted/50 flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors"
     >
-      {/* Bare icon (no chip) — mirrors the collapsed ToolCompactRow's icon grammar so the
-          expanded list reads as one continuous block; `text-primary` follows the theme. */}
-      <Icon className="text-primary mt-0.5 size-4 shrink-0" />
+      {/* Bare icon (no chip), sized + toned to the collapsed ToolCompactRow's icon grammar
+          (size-3.5 + muted — same as grep's per-file glyph). A recalled memory is a detail line
+          UNDER the recall header, so its glyph must not out-weigh the parent row's icon; a larger,
+          accent-colored glyph inverted that hierarchy. Category is told apart by icon *shape* + the
+          uppercase suffix, not by size or color, so the surface stays monochrome under any theme.
+          Boxed to h-5 (= text-sm's line height) + items-center so the glyph centers on the TITLE
+          line, not the whole (expandable) column — items-start keeps the box pinned to the first
+          line when the entry expands. */}
+      <span className="flex h-5 shrink-0 items-center">
+        <Icon className="text-muted-foreground size-3.5" />
+      </span>
       <span className="min-w-0 flex-1">
         {title && (
           <span className="flex items-baseline">

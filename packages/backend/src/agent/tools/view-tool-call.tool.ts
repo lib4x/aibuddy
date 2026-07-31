@@ -23,7 +23,7 @@ import { z } from "zod";
 
 import type { ReadFileResult } from "@zapvol/common";
 
-import { OFFLOAD_DIR_TOOL } from "../compaction/tool/tool-data-store";
+import { toolOffloadPath } from "../compaction/tool/offload-path";
 import { defineTool } from "./define-tool";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 
@@ -79,8 +79,8 @@ export const viewToolCallServerConfig: ServerToolConfig<typeof viewToolCallInput
         const { toolCallId } = input;
         const sandbox = context.sandbox;
         if (!sandbox) return { error: "No sandbox available to read the offloaded tool output." };
-        // Matches createSandboxToolDataStore's path — the offload store is keyed by toolCallId.
-        const path = `${OFFLOAD_DIR_TOOL}/${context.taskId}/${toolCallId}.json`;
+        // Shared path convention with the offload write side (tool-compactor) — single source, keyed by toolCallId.
+        const path = toolOffloadPath(context.taskId, toolCallId);
         try {
           return await sandbox.readFile({ path, signal: abortSignal });
         } catch (err) {

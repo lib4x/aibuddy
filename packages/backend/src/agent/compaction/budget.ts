@@ -1,5 +1,5 @@
 /**
- * 预算计算 —— 从 deps + config「预算」段常量算出 { wEff, buffer, trigger, stop } 四元。
+ * 【策略 policy】预算计算 —— 从 deps + config「预算」段常量算出 { wEff, buffer, trigger, stop } 四元。
  * 双阈值 hysteresis:trigger 开压、stop 停,中间留 buffer 防颠簸。公式与常量定义见 config.ts。
  */
 

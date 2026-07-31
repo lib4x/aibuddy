@@ -1,5 +1,5 @@
 /**
- * ModelMessage[] → UIMessage[] 反向转换
+ * 【表示 representation · util】ModelMessage[] → UIMessage[] 反向转换
  *
  * AI SDK 提供 convertToModelMessages（UIMessage → ModelMessage），
  * 本模块实现其反向操作：将 ModelMessage[] 还原为 UIMessage[]。

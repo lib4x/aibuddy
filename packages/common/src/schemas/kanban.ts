@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // ── Field schema (mirrors types/kanban.ts) ──
 
-const fieldColorSchema = z.enum(["primary", "success", "warning", "destructive", "muted"]);
+const fieldColorSchema = z.enum(["primary", "info", "success", "warning", "purple", "destructive", "muted"]);
 
 const selectOptionSchema = z.object({
   value: z.string().min(1).max(60),

@@ -25,6 +25,10 @@ export interface TaskInputProps {
   /** When set, the task is bound to this planning mode — the selector renders
    *  locked. Null/undefined → selectable (new task). */
   lockedPlanningMode?: PlanningMode | null;
+  /** Existing task: its current knowledge set (editable resource). `onKnowledgeToggle`
+   *  persists a change. Undefined on the new-task path → composer draft. */
+  taskKnowledgeIds?: string[] | null;
+  onKnowledgeToggle?: (id: string) => void;
   onSend: (message?: {
     text: string;
     files?: FileList | unknown[];
@@ -32,6 +36,7 @@ export interface TaskInputProps {
     model?: { slug: string; provider: string };
     approvalMode?: TaskApprovalMode;
     planningMode?: PlanningMode;
+    knowledgeIds?: string[];
     messageId?: string;
   }) => void | Promise<void>;
   status: ChatStatus;
@@ -108,6 +113,9 @@ export function TaskInput(props: TaskInputProps) {
       showPlanningMode
       lockedPlanningMode={props.lockedPlanningMode}
       showMcp
+      showKnowledge
+      taskKnowledgeIds={props.taskKnowledgeIds}
+      onKnowledgeToggle={props.onKnowledgeToggle}
       showSkills
       onSend={onSend}
       status={status}

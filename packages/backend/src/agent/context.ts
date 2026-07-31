@@ -263,7 +263,7 @@ export type RuntimeContext = z.infer<typeof runtimeContextSchema>;
  * `Context` 约束是 `Record<string, unknown>`,对象字面量别名可结构赋值,interface 缺隐式索引签名会被拒。
  */
 export type ToolContext = {
-  /** Task / conversation id —— task / browser / view_turn / complete 读。 */
+  /** Task / conversation id —— task / browser / complete 读。 */
   readonly taskId: string;
   /** 归属用户 id —— task 生成子 context 时透传。 */
   readonly userId: string;

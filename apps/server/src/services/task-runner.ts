@@ -42,6 +42,7 @@ import {
   createCreditService,
   createDeliveryService,
   createKanbanService,
+  createKnowledgeService,
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
@@ -49,6 +50,7 @@ import {
   createRuntimeContext,
   createSandbox,
   createScheduleService,
+  createScopedKnowledgeService,
   createTaskService,
   createTitleService,
   createUserMemoryService,
@@ -99,6 +101,7 @@ import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createDeliveryRepository } from "@/repositories/delivery-repository";
 import { createKanbanRepository } from "@/repositories/kanban-repository";
+import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
@@ -126,6 +129,7 @@ export interface TaskRunDeps {
   preferenceService: ReturnType<typeof createPreferenceService>;
   creditService: ReturnType<typeof createCreditService>;
   kanbanService: ReturnType<typeof createKanbanService>;
+  knowledgeService: ReturnType<typeof createKnowledgeService>;
   deliveryService: ReturnType<typeof createDeliveryService>;
   agentService: ReturnType<typeof createAgentService>;
   resourceRepo: ReturnType<typeof createResourceRepository>;
@@ -163,6 +167,7 @@ export function buildTaskRunDeps(db: Database, jobQueue: JobQueue): TaskRunDeps 
     preferenceService: createPreferenceService(createPreferenceRepository(db)),
     creditService: createCreditService(createCreditRepository(db)),
     kanbanService: createKanbanService(createKanbanRepository(db)),
+    knowledgeService: createKnowledgeService(createKnowledgeRepository(db)),
     deliveryService: createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client())),
     agentService,
     resourceRepo: createResourceRepository(db),
@@ -220,12 +225,13 @@ async function buildAgentSetup(
   modelProvider?: string,
   approvalMode?: TaskApprovalMode | null,
   planningMode?: PlanningMode | null,
+  hasKnowledge?: boolean,
 ) {
   const userTier = await deps.creditService.getUserTier(userId);
 
   const [agentConfig, subagentDefs] = await Promise.all([
     deps.agentRuntimeService.buildRuntimeConfig(userId, userTier, modelSlug, modelProvider, approvalMode, planningMode),
-    deps.agentRuntimeService.buildSubagentDefs(userId, userTier),
+    deps.agentRuntimeService.buildSubagentDefs(userId, userTier, { hasKnowledge }),
     sandbox.ensureReady(),
   ]);
 
@@ -516,6 +522,10 @@ export async function startTaskUiStream(
     // Planning mode is task-bound too (captured at create, immutable) — same cache-prefix
     // rationale as model / approval: which planning tool is injected can't change mid-task.
     const planningMode = taskData.planningMode ?? undefined;
+    // Knowledge docs are task-bound too (captured at create, immutable) — the KB
+    // map is part of the cached prompt prefix. Scopes the knowledge subagent's
+    // visible docs; empty ⇒ the subagent isn't offered this run.
+    const knowledgeIds = taskData.knowledgeIds ?? [];
     // 思考档位不再从消息 metadata 读:它是模型行上的属性,由 buildRuntimeConfig 经 resolveModel 派生。
 
     // 4. Stream —— meta role(压缩标记)不进 AI SDK 的 originalMessages
@@ -551,6 +561,7 @@ export async function startTaskUiStream(
           modelProvider,
           approvalMode,
           planningMode,
+          knowledgeIds.length > 0,
         );
 
         // Memory service (persistent, cross-session; per-user, fs-backed store owned
@@ -580,6 +591,9 @@ export async function startTaskUiStream(
           memoryService,
           browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
           kanbanService: deps.kanbanService,
+          // Task-scope knowledge to the attached docs so the knowledge subagent (and
+          // its tools, reached via task.tool propagation) only ever sees this task's set.
+          knowledgeService: createScopedKnowledgeService(deps.knowledgeService, knowledgeIds),
           deliveryService: deps.deliveryService,
           waitAndResume: scheduleService
             ? async (input: { delaySeconds: number; prompt: string }) => {

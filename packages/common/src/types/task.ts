@@ -157,6 +157,9 @@ export interface Task {
    *  Drives the locked planning-mode selector in the composer. Null ⇒ default
    *  (`classic`). See {@link PlanningMode}. */
   planningMode?: PlanningMode | null;
+  /** Knowledge-base document ids attached to the task — captured at create, then
+   *  immutable. Scopes the knowledge subagent's visible set. Null/empty ⇒ no KB. */
+  knowledgeIds?: string[] | null;
 }
 
 /**
@@ -259,6 +262,9 @@ export interface TaskDetail {
    *  Drives which planning tool is injected at run time (classic write_todos vs
    *  metronome plan/advance) and the locked composer selector. Null ⇒ `classic`. */
   planningMode?: PlanningMode | null;
+  /** Knowledge-base document ids the task is bound to — captured at create, then
+   *  immutable. Drives the locked (read-only) knowledge display in the composer. */
+  knowledgeIds?: string[] | null;
   /** Terminal verdict written when the task lands in an inactive state
    *  (completed / failed / aborted). Null while the task is still active or for
    *  legacy rows that terminated before this column existed. See {@link TaskFinishReason}. */

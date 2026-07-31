@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import workIllustration from "@/assets/illustrations/work.svg";
+import brainstormIllustration from "@/assets/illustrations/brainstorm.svg";
 
 import { useChatContext } from "../chat-context";
 
@@ -21,11 +21,11 @@ export function DirectEmptyState() {
       {/* Same fixed box as the channel empty state — keeps the illustration size
           identical across conversation types so switching doesn't flicker. */}
       <img
-        src={workIllustration}
+        src={brainstormIllustration}
         alt=""
         aria-hidden
         draggable={false}
-        className="aspect-[8/5] w-full max-w-lg object-contain"
+        className="aspect-[8/5] w-full max-w-lg object-contain dark:invert"
       />
 
       <p className="text-muted-foreground max-w-md text-sm leading-relaxed">{t("direct.emptyHint")}</p>

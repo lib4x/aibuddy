@@ -1,5 +1,5 @@
 /**
- * PartMessage —— 压缩的规范化、内容寻址工作表示。
+ * 【表示 representation】PartMessage —— 压缩的规范化、内容寻址工作表示。
  *
  * 一段对话就是一个扁平有序的 `PartMessage[]`。每个元素是**一个**消息 part(一个文本块、一次 tool call+result、一个 reasoning 块、一个文件……),
  * 外面裹一层**内容寻址的 `PartAddress`**,使它无论源是 UIMessage(turn 起手、有 id)
@@ -68,7 +68,7 @@ export interface PartMessage {
    * 源消息在本次扁平化里的下标 —— **step 定位用**。
    * 一条 assistant 消息 ≈ agent loop 的一步(一次模型生成 + 其工具结果,在 UIMessage 里合并进同一条 assistant 消息)。
    * 故"最近 N 步"= 尾部 N 条 assistant 消息,靠此字段划界。
-   * 位置性(非稳定身份),只在**单趟 reduce 内**用来判"谁在近窗";经 `replay` 的 `...pm` 展开保留。
+   * 位置性(非稳定身份),只在**单趟 reduce 内**用来判"谁在裸窗";经 `replay` 的 `...pm` 展开保留。
    * 合成 part(summary 头)不带,视为"非真实消息 / 老内容"。
    */
   msgIdx?: number;
@@ -90,7 +90,7 @@ export const ADDRESS_CANDIDATE_MIN_TOKENS = 300;
 /**
  * 为内容 hash 规范化文本 —— 幂等(`f(f(x)) === f(x)`)。抹平 UIMessage↔ModelMessage 往返带来的空白抖动,使同一逻辑
  * 文本从任一源都 hash 出相同值。刻意最小化(换行 + trim);结构差异(相邻文本合并)在 reconstruct 处理,不在这里。
- * 往返保真测试(L1)是「这够不够」的裁判。
+ * 往返保真测试(roundtrip-fidelity)是「这够不够」的裁判。
  */
 export function canonicalizeText(text: string): string {
   return text.replace(/\r\n?/g, "\n").trim();
@@ -131,6 +131,20 @@ export function addressKey(address: PartAddress): string {
     case "ephemeral":
       return `e:${address.at}`;
   }
+}
+
+/**
+ * `tool-<name>` → `<name>`;动态工具 part 读 `toolName`;非工具 part → null。压缩各处共用的规范 tool-name 抽取
+ * (**dynamic-aware**)。注:`tool/tool-compactor` 另有一个**故意 static-only** 的私有版本(dynamic 工具不预压),
+ * 语义不同,别混用。
+ */
+export function toolNameOf(part: UIPart): string | null {
+  if (!isToolUIPart(part)) return null;
+  if (part.type === "dynamic-tool") {
+    const n = (part as { toolName?: unknown }).toolName;
+    return typeof n === "string" ? n : null;
+  }
+  return part.type.startsWith("tool-") ? part.type.slice("tool-".length) : null;
 }
 
 // ============================================================================

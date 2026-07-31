@@ -80,7 +80,7 @@ export const askUserQuestionServerConfig: ServerToolConfig<typeof askUserQuestio
     }),
   }),
 
-  // 已完成的澄清 = 用户提供的决定 → 压缩重建时归一化为 role=user 文本(见 normalize-hitl)。渲染每个字段的
+  // 已完成的澄清 = 用户提供的决定 → 压缩重建时归一化为 role=user 文本(见 normalize-parts)。渲染每个字段的
   // label + 所选值(option value 映射回 label 以便可读;textarea 等无 options 的字段用原始文本)。
   normalize: ({ input, output }) => {
     const answers = (input.fields ?? [])
@@ -93,7 +93,7 @@ export const askUserQuestionServerConfig: ServerToolConfig<typeof askUserQuestio
         return `${field.label}: ${values.map(toLabel).join(", ")}`;
       })
       .filter((s): s is string => s !== null);
-    // 无任何字段有值 → 实际没答 → 返回 null,normalize-hitl 据此保留 tool part(不伪造一条空的"已答"user 文本)。
+    // 无任何字段有值 → 实际没答 → 返回 null,normalize-parts 据此保留 tool part(不伪造一条空的"已答"user 文本)。
     return answers.length > 0 ? `[Clarification answered by user — ${input.title}] ${answers.join("; ")}` : null;
   },
 };

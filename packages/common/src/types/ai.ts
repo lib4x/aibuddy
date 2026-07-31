@@ -141,6 +141,7 @@ export const DataPartEvent = {
   NOTIFICATION: "notification",
   TITLE_UPDATED: "title-updated",
   TOOL_STREAM: "tool-stream",
+  SUBAGENT_TRACE: "subagent-trace",
 } as const;
 
 export type DataPartEventType = (typeof DataPartEvent)[keyof typeof DataPartEvent];
@@ -167,6 +168,17 @@ export const dataPartsSchema = z.object({
       z.object({ kind: z.literal("agent"), type: z.literal("step"), data: z.unknown() }),
       z.object({ kind: z.literal("team"), type: z.literal("update"), data: z.unknown() }),
     ]),
+  }),
+  // Persisted (non-transient) execution trace of a `task` subagent, keyed by the
+  // task tool call — the subagent's COMPLETE UIMessage parts (assembled backend-side
+  // via readUIMessageStream), so the panel renders the standard message with the same
+  // MessageBody renderer the chat uses. `parts` is `unknown[]` because a precise
+  // `AppMessagePart[]` type would be circular (AppMessagePart ⊃ DataParts ⊃ this) —
+  // the client casts at the render boundary, mirroring the team's `memberParts`.
+  // Survives reload; stripped from model input as a data part.
+  [DataPartEvent.SUBAGENT_TRACE]: z.object({
+    toolCallId: z.string(),
+    parts: z.array(z.unknown()),
   }),
 });
 

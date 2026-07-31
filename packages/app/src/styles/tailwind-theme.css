@@ -66,19 +66,18 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* 字体 — Adobe Source 全家桶：菜单/界面用 Source Sans 3，正文内容用 Source Serif 4，代码用 Source Code Pro。
-     CJK fallback 到 Noto Sans SC（无 serif CJK 依赖，中文正文走 sans fallback）。 */
+  /* 字体 — IBM Plex 全家桶（与 marketing 站一致）：菜单/界面用 IBM Plex Sans，正文内容用 IBM Plex Serif，代码用 IBM Plex Mono。
+     CJK fallback 到 Noto Sans SC（IBM Plex 无 SC 包，中文走系统 PingFang/YaHei 或 Noto）。 */
   --font-sans:
-    "Source Sans 3 Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "IBM Plex Sans Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-heading:
-    "Source Sans 3 Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "IBM Plex Sans Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-prose:
-    "Source Serif 4 Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-serif, Georgia, Cambria,
-    "Times New Roman", Times, serif;
-  --font-mono:
-    "Source Code Pro Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    "IBM Plex Serif", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-serif, Georgia, Cambria, "Times New Roman",
+    Times, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-logo: "Aubrey", ui-sans-serif, system-ui, sans-serif;
 
   /* 字号 —— 项目自定义最小档（badge / 计数 / chip / ALL-CAPS group header 专用）。
