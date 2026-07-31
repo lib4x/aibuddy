@@ -1,4 +1,11 @@
-import type { AdminSystemSkill, CompactionEval, SkillDetail, TaskBudgetSnapshot, TaskLoadout } from "@zapvol/common";
+import type {
+  AdminSystemSkill,
+  CompactionEval,
+  MonitoringSnapshot,
+  SkillDetail,
+  TaskBudgetSnapshot,
+  TaskLoadout,
+} from "@zapvol/common";
 
 export interface AdminUserItem {
   id: string;
@@ -439,4 +446,11 @@ export interface AdminClient {
   toggleSystemSkillEnabled(name: string, enabled: boolean): Promise<{ name: string; enabled: boolean }>;
   /** Manual cache bust (for out-of-band R2 mutations). */
   refreshSystemSkillCache(): Promise<{ ok: true }>;
+
+  // Runtime monitoring
+  /**
+   * Every reporting instance's process metrics plus cluster-wide queue counts.
+   * Server-side cached ~2s, so polling faster than that returns the same object.
+   */
+  getMonitoringSnapshot(): Promise<MonitoringSnapshot>;
 }

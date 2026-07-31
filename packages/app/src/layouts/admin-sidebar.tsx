@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Activity,
   BarChart3,
   Bot,
   Box,
@@ -34,6 +35,7 @@ const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideI
   { labelKey: "sidebar.schedules", defaultLabel: "Schedules", icon: CalendarClock, href: "/admin/schedules" },
   { labelKey: "sidebar.tasks", defaultLabel: "Tasks", icon: ListChecks, href: "/admin/tasks" },
   { labelKey: "sidebar.reports", defaultLabel: "Reports", icon: ChartPie, href: "/admin/reports" },
+  { labelKey: "sidebar.monitoring", defaultLabel: "Monitoring", icon: Activity, href: "/admin/monitoring" },
   { labelKey: "sidebar.tableUsers", defaultLabel: "Table Users", icon: Table2, href: "/admin/table-users" },
   {
     labelKey: "sidebar.tableCourses",

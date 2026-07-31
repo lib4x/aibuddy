@@ -1,4 +1,4 @@
-import type { AdminSystemSkill, SkillDetail, TaskLoadout } from "@zapvol/common";
+import type { AdminSystemSkill, MonitoringSnapshot, SkillDetail, TaskLoadout } from "@zapvol/common";
 
 import type {
   AdminActivitySummary,
@@ -181,5 +181,7 @@ export function createAdminModule(request: RequestFn) {
         body: JSON.stringify({ enabled }),
       }),
     refreshSystemSkillCache: () => request<{ ok: true }>("/api/admin/skills/refresh-cache", { method: "POST" }),
+
+    getMonitoringSnapshot: () => request<MonitoringSnapshot>("/api/admin/monitoring"),
   };
 }

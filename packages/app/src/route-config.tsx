@@ -29,6 +29,7 @@ import { AgentsPage } from "@/pages/admin/agents-page";
 import { KnowledgeAdminPage } from "@/pages/admin/knowledge-admin-page";
 import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
 import { ModelsPage } from "@/pages/admin/models-page";
+import { MonitoringPage } from "@/pages/admin/monitoring-page";
 import { ReportsPage } from "@/pages/admin/reports-page";
 import { AdminSchedulesPage } from "@/pages/admin/schedules-page";
 import { SkillsAdminPage } from "@/pages/admin/skills-admin-page";
@@ -249,6 +250,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/admin/tasks", element: <AdminTasksPage /> },
       { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
       { path: "/admin/reports", element: <ReportsPage /> },
+      { path: "/admin/monitoring", element: <MonitoringPage /> },
       { path: "/admin/table-users", element: <TableUsersPage /> },
       { path: "/admin/table-courses", element: <TableCoursesPage /> },
       { path: "/admin/team-demo", element: <TeamDemoPage /> },

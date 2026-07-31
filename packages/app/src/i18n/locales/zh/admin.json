@@ -12,7 +12,8 @@
     "tasks": "任务",
     "tableUsers": "用户表格",
     "tableCourses": "课程表格",
-    "reports": "报告"
+    "reports": "报告",
+    "monitoring": "服务监控"
   },
   "skills": {
     "title": "系统技能",
@@ -308,7 +309,11 @@
         "evalLostItems": "丢失的信息",
         "evalPromptFindings": "提示词优化建议",
         "evalPromptFix": "改法：",
-        "verdict": { "ok": "良好", "minor": "轻微丢失", "major": "严重丢失" },
+        "verdict": {
+          "ok": "良好",
+          "minor": "轻微丢失",
+          "major": "严重丢失"
+        },
         "passesHint": "各次压缩 —— 选一次看截至该次的累计状态",
         "taskContext": "Task Context",
         "gen": "第 {{seq}} 代",
@@ -676,5 +681,49 @@
     "dailyTrend": "每日趋势（7天）",
     "topUsers": "用户 Token 消耗排行",
     "agentUsage": "智能体调用"
+  },
+  "monitoring": {
+    "loading": "正在加载运行时指标…",
+    "error": "无法加载运行时指标",
+    "autoRefresh": "自动刷新 · 5 秒",
+    "resume": "恢复自动刷新",
+    "noData": "—",
+    "noDataLabel": "无数据",
+    "normal": "正常",
+    "heapHigh": "堆偏高",
+    "stalledReporting": "上报已中断",
+    "uptime": "运行 {{h}} 小时",
+    "instancesReporting": "{{count}} 个实例正在上报",
+    "updatedAt": "更新于",
+    "focus": "只看这台",
+    "filteredTo": "已筛选到",
+    "clearFilter": "清除筛选",
+    "queues": "队列",
+    "instances": "实例",
+    "clusterWide": "集群共享",
+    "perHost": "每主机",
+    "queuesNote": "所有实例消费同一个 Redis,这里的数字是全局的",
+    "instancesNote": "每个容器内含 API 与 worker 两个进程",
+    "noRedis": "未配置 Redis —— 队列指标不可用",
+    "noBacklog": "无排队",
+    "queued": "排队",
+    "perWorker": "单 worker {{n}}",
+    "delayed": "延迟",
+    "failed": "失败",
+    "noFailures": "无失败",
+    "apiHeap": "API 堆内存",
+    "workerHeap": "Worker 堆内存",
+    "loopMax": "事件循环 max",
+    "verdict": {
+      "ok": "一切正常",
+      "warn": "已降级",
+      "crit": "需要处理"
+    },
+    "concern": {
+      "staleTitle": "未上报指标",
+      "staleDetail": "可能在滚动升级,也可能进程卡死 —— 监控侧无法区分。",
+      "heapTitle": "堆内存接近上限",
+      "backlogTitle": "积压超过处理容量"
+    }
   }
 }

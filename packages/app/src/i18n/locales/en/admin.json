@@ -12,7 +12,8 @@
     "tasks": "Tasks",
     "tableUsers": "Table Users",
     "tableCourses": "Table Courses",
-    "reports": "Reports"
+    "reports": "Reports",
+    "monitoring": "Monitoring"
   },
   "skills": {
     "title": "System skills",
@@ -308,7 +309,11 @@
         "evalLostItems": "Information lost",
         "evalPromptFindings": "Prompt improvements",
         "evalPromptFix": "Fix:",
-        "verdict": { "ok": "Good", "minor": "Minor loss", "major": "Major loss" },
+        "verdict": {
+          "ok": "Good",
+          "minor": "Minor loss",
+          "major": "Major loss"
+        },
         "passesHint": "Compaction passes — pick one to see the cumulative state through it",
         "taskContext": "Task Context",
         "gen": "Gen {{seq}}",
@@ -676,5 +681,49 @@
     "dailyTrend": "Daily Trend (7d)",
     "topUsers": "Top Users by Token Usage",
     "agentUsage": "Agent Usage"
+  },
+  "monitoring": {
+    "loading": "Loading runtime metrics…",
+    "error": "Could not load runtime metrics",
+    "autoRefresh": "Auto-refresh · 5s",
+    "resume": "Resume auto-refresh",
+    "noData": "—",
+    "noDataLabel": "No data",
+    "normal": "Normal",
+    "heapHigh": "Heap high",
+    "stalledReporting": "Reporting stalled",
+    "uptime": "up {{h}}h",
+    "instancesReporting": "{{count}} instance(s) reporting",
+    "updatedAt": "updated",
+    "focus": "Focus",
+    "filteredTo": "Filtered to",
+    "clearFilter": "Clear",
+    "queues": "Queues",
+    "instances": "Instances",
+    "clusterWide": "Cluster-wide",
+    "perHost": "Per host",
+    "queuesNote": "Every instance consumes the same Redis — these numbers are global",
+    "instancesNote": "Each container runs an API and a worker process",
+    "noRedis": "Redis is not configured — queue metrics unavailable",
+    "noBacklog": "No backlog",
+    "queued": "queued",
+    "perWorker": "{{n}}/worker",
+    "delayed": "delayed",
+    "failed": "failed",
+    "noFailures": "no failures",
+    "apiHeap": "API heap",
+    "workerHeap": "Worker heap",
+    "loopMax": "Loop max",
+    "verdict": {
+      "ok": "All systems normal",
+      "warn": "Degraded",
+      "crit": "Attention needed"
+    },
+    "concern": {
+      "staleTitle": "No metrics reported",
+      "staleDetail": "May be mid-deploy or may be wedged — monitoring cannot tell the two apart.",
+      "heapTitle": "Heap near its limit",
+      "backlogTitle": "Backlog exceeds capacity"
+    }
   }
 }
