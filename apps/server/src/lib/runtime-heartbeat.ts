@@ -2,7 +2,10 @@ import { writeFile } from "node:fs";
 import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
 
+import type { ProcessMetrics, ProcessRole } from "@zapvol/common";
+
 import { createLogger } from "@/lib/logger";
+import { publishRuntimeMetrics } from "@/lib/runtime-registry";
 
 const log = createLogger("runtime");
 
@@ -15,18 +18,15 @@ const NS_PER_MS = 1_000_000;
  * histogram), so they are a rolling ~intervalMs view rather than process
  * lifetime — one stall at boot must not pin `max` high forever.
  */
-export interface RuntimeMetrics {
-  rssMb: number;
-  heapUsedMb: number;
+/**
+ * The heartbeat's own log shape. Extends the subset that crosses the wire
+ * (ProcessMetrics, in @zapvol/common) with fields useful only in logs, so the
+ * API contract and the log line can't drift apart.
+ */
+export interface RuntimeMetrics extends ProcessMetrics {
   heapTotalMb: number;
-  /** V8's hard ceiling, i.e. what --max-old-space-size actually resolved to. */
-  heapLimitMb: number;
   externalMb: number;
   eventLoopLagMeanMs: number;
-  eventLoopLagP99Ms: number;
-  eventLoopLagMaxMs: number;
-  activeResources: number;
-  uptimeS: number;
 }
 
 let collector: (() => RuntimeMetrics) | null = null;
@@ -52,6 +52,13 @@ export interface RuntimeHeartbeatOptions {
    * `/health` probe already covers liveness.
    */
   livenessFile?: string;
+  /**
+   * Which process this is. When set, each tick also publishes the snapshot to
+   * Redis so the API process can aggregate every process on every instance for
+   * the monitoring page — a process can only read its own memory and loop.
+   * Omit to keep the heartbeat log-only.
+   */
+  publishAs?: ProcessRole;
 }
 
 /**
@@ -69,7 +76,7 @@ export interface RuntimeHeartbeatOptions {
  */
 export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): () => void {
   const intervalMs = options.intervalMs ?? 30_000;
-  const { livenessFile } = options;
+  const { livenessFile, publishAs } = options;
 
   // libuv-level event-loop delay histogram — a C++ timer, negligible overhead.
   const loopDelay: IntervalHistogram = monitorEventLoopDelay({ resolution: 20 });
@@ -109,6 +116,10 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
     loopDelay.reset();
 
     log.info("runtime.heartbeat", { ...metrics });
+
+    // Fire-and-forget: publishRuntimeMetrics swallows its own errors, and the
+    // heartbeat must not become a reason the loop stalls or the process throws.
+    if (publishAs) void publishRuntimeMetrics(publishAs, metrics);
 
     stampLiveness();
   }

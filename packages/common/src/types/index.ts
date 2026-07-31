@@ -88,3 +88,4 @@ export * from "./schedule";
 export * from "./preferences";
 export * from "./delivery";
 export * from "./knowledge";
+export * from "./monitoring";

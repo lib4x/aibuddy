@@ -25,6 +25,7 @@ import { pinoLogger } from "@/middleware/pino-logger";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
+import adminMonitoringRoute from "@/routes/admin-monitoring";
 import aiTextRoute from "@/routes/ai-text";
 import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
@@ -229,6 +230,7 @@ app.route("/api/upload", uploadRoute);
 app.route("/api/attachments", attachmentsRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
+app.route("/api/admin/monitoring", adminMonitoringRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
 app.route("/api/deliverables", deliverablesRoute);
 app.route("/api/knowledge", knowledgeRoute);
@@ -243,7 +245,7 @@ injectWebSocket(server);
 // On by default in prod (compose sets NODE_ENV=production); opt in for local dev
 // with RUNTIME_HEARTBEAT=true to avoid heartbeat noise in the dev terminal.
 const stopRuntimeHeartbeat =
-  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true" ? startRuntimeHeartbeat() : null;
+  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true" ? startRuntimeHeartbeat({ publishAs: "api" }) : null;
 
 // ── Graceful shutdown ──
 // SIGTERM 来自容器编排(Railway / Docker / k8s)做 rolling upgrade 时;SIGINT 是 Ctrl+C。

@@ -11,6 +11,27 @@ import { getRedisClient } from "./redis";
 export const QUEUE_NAMES = ["critical", "llm", "indexing", "scheduling", "nudge", "agent"] as const;
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
+/**
+ * How many jobs of each queue ONE worker process runs at a time.
+ *
+ * Lives here rather than at the `new Worker()` call sites because the monitoring
+ * route needs the same numbers to report capacity, and two copies would drift
+ * into reporting a utilisation the workers don't actually have. `scheduling` and
+ * `nudge` are started by their own subsystems, not worker.ts's main array — they
+ * are still listed so capacity is complete.
+ *
+ * `agent` is high because its jobs are IO-bound (awaiting LLM / tools), not
+ * CPU-bound. The real ceiling on it is worker heap, not this number.
+ */
+export const QUEUE_CONCURRENCY: Record<QueueName, number> = {
+  critical: 10,
+  llm: 2,
+  indexing: 5,
+  scheduling: 2,
+  nudge: 2,
+  agent: 50,
+};
+
 let instance: Record<QueueName, Queue> | null = null;
 
 export function getQueues(): Record<QueueName, Queue> | null {

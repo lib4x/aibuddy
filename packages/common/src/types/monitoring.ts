@@ -1,0 +1,70 @@
+/**
+ * Runtime observability types for the admin monitoring page.
+ *
+ * Two scopes, and the split matters for how the UI reads: queue state is
+ * CLUSTER-WIDE (every instance consumes the same Redis, so the numbers do not
+ * multiply with instance count), while process metrics are PER-INSTANCE.
+ */
+
+/** The two processes supervisord runs inside one container. */
+export type ProcessRole = "api" | "worker";
+
+export interface ProcessMetrics {
+  rssMb: number;
+  heapUsedMb: number;
+  /** V8's ceiling — what --max-old-space-size resolved to. The denominator that makes heapUsedMb meaningful. */
+  heapLimitMb: number;
+  eventLoopLagP99Ms: number;
+  /**
+   * Worst lag in the reporting window. Percentiles cannot see occasional stalls
+   * (one 800ms block is ~0.03% of a 60s window), so this is the field to alert on.
+   */
+  eventLoopLagMaxMs: number;
+  activeResources: number;
+  uptimeS: number;
+}
+
+export interface InstanceProcess {
+  role: ProcessRole;
+  metrics: ProcessMetrics;
+  /** ISO timestamp of the report this came from. */
+  reportedAt: string;
+}
+
+export interface MonitoringInstance {
+  /** Hostname as the container sees it — the instance identity. */
+  host: string;
+  processes: InstanceProcess[];
+  /**
+   * True when no process on this host reported recently. Deliberately distinct
+   * from healthy: a silent instance may be mid-rolling-deploy or may be wedged,
+   * and monitoring cannot tell which. Surfacing it as its own state stops a
+   * silent failure from reading as "fine".
+   */
+  stale: boolean;
+}
+
+export interface QueueSnapshot {
+  name: string;
+  /** Concurrency one worker process runs this queue at. */
+  concurrencyPerWorker: number;
+  /** concurrencyPerWorker x reporting worker count — the cluster's parallel capacity. */
+  capacity: number;
+  active: number;
+  waiting: number;
+  delayed: number;
+  failed: number;
+  /**
+   * RETAINED completed jobs, not a lifetime total — the value depends on each
+   * queue's removeOnComplete setting. Label it as such in any UI.
+   */
+  completed: number;
+}
+
+export interface MonitoringSnapshot {
+  generatedAt: string;
+  instances: MonitoringInstance[];
+  queues: QueueSnapshot[];
+  /** Null when Redis is absent — queues are unavailable but instance data may still be present. */
+  queuesAvailable: boolean;
+}

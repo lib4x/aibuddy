@@ -20,6 +20,7 @@ import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
+import { QUEUE_CONCURRENCY } from "@/lib/queues";
 import { RequestContext } from "@/lib/request-context";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
@@ -164,14 +165,12 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
 
 // ── Start workers ──
 
-const workers = [
-  createQueueWorker("critical", 10),
-  createQueueWorker("llm", 2),
-  createQueueWorker("indexing", 5),
-  // Agent runs are long-lived but IO-bound (awaiting LLM / tools), so a single
-  // worker handles many concurrently. Scale horizontally by running more workers.
-  createQueueWorker("agent", 50),
-];
+// Concurrency comes from QUEUE_CONCURRENCY so the monitoring route reports the
+// capacity these workers actually have. Agent runs are long-lived but IO-bound
+// (awaiting LLM / tools), so one worker handles many; scale by adding workers.
+const workers = (["critical", "llm", "indexing", "agent"] as const).map((name) =>
+  createQueueWorker(name, QUEUE_CONCURRENCY[name]),
+);
 
 log.info("worker.started", { queues: ["critical", "llm", "indexing", "agent"] });
 
@@ -181,7 +180,10 @@ log.info("worker.started", { queues: ["critical", "llm", "indexing", "agent"] })
 // with RUNTIME_HEARTBEAT=true.
 const stopRuntimeHeartbeat =
   process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true"
-    ? startRuntimeHeartbeat({ livenessFile: process.env.WORKER_LIVENESS_FILE ?? "/tmp/worker-heartbeat" })
+    ? startRuntimeHeartbeat({
+        publishAs: "worker",
+        livenessFile: process.env.WORKER_LIVENESS_FILE ?? "/tmp/worker-heartbeat",
+      })
     : null;
 
 // ── Graceful shutdown ──
