@@ -67,7 +67,6 @@ export interface E2BSandboxConfig extends BaseSandboxConfig {
 
 export interface NodeSandboxConfig extends BaseSandboxConfig {
   type: "node";
-  jupyterUrl?: string;
 }
 
 export type SandboxConfig = DaytonaSandboxConfig | E2BSandboxConfig | NodeSandboxConfig;
