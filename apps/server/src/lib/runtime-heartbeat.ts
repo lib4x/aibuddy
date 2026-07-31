@@ -1,11 +1,46 @@
 import { writeFile } from "node:fs";
 import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
+import { getHeapStatistics } from "node:v8";
 
 import { createLogger } from "@/lib/logger";
 
 const log = createLogger("runtime");
 
 const NS_PER_MS = 1_000_000;
+
+/**
+ * A point-in-time read of this process's runtime health.
+ *
+ * Lag fields describe the window since the last heartbeat emit (which resets the
+ * histogram), so they are a rolling ~intervalMs view rather than process
+ * lifetime — one stall at boot must not pin `max` high forever.
+ */
+export interface RuntimeMetrics {
+  rssMb: number;
+  heapUsedMb: number;
+  heapTotalMb: number;
+  /** V8's hard ceiling, i.e. what --max-old-space-size actually resolved to. */
+  heapLimitMb: number;
+  externalMb: number;
+  eventLoopLagMeanMs: number;
+  eventLoopLagP99Ms: number;
+  eventLoopLagMaxMs: number;
+  activeResources: number;
+  uptimeS: number;
+}
+
+let collector: (() => RuntimeMetrics) | null = null;
+
+/**
+ * Live metrics for the current process, or null before the heartbeat starts.
+ *
+ * Reading does NOT reset the lag histogram — only the heartbeat emit does, so
+ * polling this cannot blind the periodic log. The heartbeat only runs in
+ * production (or with RUNTIME_HEARTBEAT=true), which is why this can be null.
+ */
+export function readRuntimeMetrics(): RuntimeMetrics | null {
+  return collector?.() ?? null;
+}
 
 export interface RuntimeHeartbeatOptions {
   /** Emit interval in ms. Default 30s. */
@@ -48,26 +83,32 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
     });
   }
 
-  function emit(): void {
+  function collect(): RuntimeMetrics {
     const mem = process.memoryUsage();
-    // Histogram values are in nanoseconds; convert to ms, then reset so each
-    // heartbeat reports the lag distribution for its own interval.
-    const lagMeanMs = nsToMs(loopDelay.mean);
-    const lagP99Ms = nsToMs(loopDelay.percentile(99));
-    const lagMaxMs = nsToMs(loopDelay.max);
-    loopDelay.reset();
-
-    log.info("runtime.heartbeat", {
+    return {
       rssMb: bytesToMb(mem.rss),
       heapUsedMb: bytesToMb(mem.heapUsed),
       heapTotalMb: bytesToMb(mem.heapTotal),
+      heapLimitMb: bytesToMb(getHeapStatistics().heap_size_limit),
       externalMb: bytesToMb(mem.external),
-      eventLoopLagMeanMs: lagMeanMs,
-      eventLoopLagP99Ms: lagP99Ms,
-      eventLoopLagMaxMs: lagMaxMs,
+      // Histogram values are in nanoseconds.
+      eventLoopLagMeanMs: nsToMs(loopDelay.mean),
+      eventLoopLagP99Ms: nsToMs(loopDelay.percentile(99)),
+      eventLoopLagMaxMs: nsToMs(loopDelay.max),
       activeResources: process.getActiveResourcesInfo().length,
       uptimeS: Math.round(process.uptime()),
-    });
+    };
+  }
+
+  collector = collect;
+
+  function emit(): void {
+    const metrics = collect();
+    // Reset AFTER collecting so each heartbeat reports the lag distribution for
+    // its own interval. On-demand reads via readRuntimeMetrics never reset.
+    loopDelay.reset();
+
+    log.info("runtime.heartbeat", { ...metrics });
 
     stampLiveness();
   }
@@ -83,6 +124,7 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
   return () => {
     clearInterval(timer);
     loopDelay.disable();
+    collector = null;
   };
 }
 
