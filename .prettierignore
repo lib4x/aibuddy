@@ -11,6 +11,11 @@ build
 next-env.d.ts
 *.d.ts.map
 
+# Drizzle migration artifacts — written by drizzle-kit in its own format, and
+# committed. Formatting them makes `pnpm format` and `db:generate` fight over the
+# same files on every schema change.
+apps/server/drizzle
+
 # Lock files
 pnpm-lock.yaml
 package-lock.json

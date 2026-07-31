@@ -59,7 +59,8 @@ COPY --from=build /app/apps/server/dist/ apps/server/dist/
 COPY --from=build /app/apps/server/drizzle/ apps/server/drizzle/
 COPY docker/supervisord.conf /etc/supervisord.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY docker/exit-on-fatal.sh /usr/local/bin/exit-on-fatal.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/exit-on-fatal.sh
 EXPOSE 8001
 # Entrypoint: migrate once, then supervisord runs server + worker for the
 # container's life. Override the command only for one-off tasks (e.g. a shell).

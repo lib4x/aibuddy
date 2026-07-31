@@ -187,11 +187,12 @@ Stage 1: base          Node 22 Alpine + pnpm
 Stage 2: deps          Install all dependencies (dev + prod)
 Stage 3: build         Copy source → tsup build (common → backend → server)
 Stage 4: prod-deps     Install production dependencies only
-Stage 5a: server       prod-deps + compiled JS + drizzle migrations + skills
-Stage 5b: worker       prod-deps + compiled JS (no migrations/skills needed)
+Stage 5: production    prod-deps + compiled JS + drizzle migrations + supervisor
 ```
 
-Output: two minimal images containing only compiled `.mjs` files + production `node_modules`.
+Output: one minimal image containing only compiled `.mjs` files + production `node_modules`. It runs **both** the API
+server and the BullMQ worker as two processes under supervisord — the entrypoint applies migrations once, then hands
+off.
 
 ### CI/CD Pipeline (`.github/workflows/docker.yml`)
 
@@ -257,8 +258,8 @@ cp .env.example .env
 cp .env.example .env
 # Edit .env — set BETTER_AUTH_SECRET and at least one AI key
 
-# 2. Start all services (pulls pre-built images from ghcr.io).
-#    The one-shot `migrate` service runs Drizzle migrations before server / worker start.
+# 2. Start all services (pulls the pre-built image from ghcr.io).
+#    The server container's entrypoint applies Drizzle migrations before either process starts.
 docker compose -f docker/docker-compose.yaml up -d
 
 # 3. Server is now running at http://localhost:8001
@@ -272,18 +273,17 @@ docker compose -f docker/docker-compose.yaml -f docker/docker-compose.build.yaml
 
 **Services:**
 
-| Service    | Description                                  | Port |
-| ---------- | -------------------------------------------- | ---- |
-| `migrate`  | One-shot — runs Drizzle migrations and exits | —    |
-| `server`   | Hono API + WebSocket                         | 8001 |
-| `worker`   | BullMQ queue consumer (separate process)     | —    |
-| `postgres` | PostgreSQL 16                                | —    |
-| `redis`    | Redis 8                                      | —    |
+| Service    | Description                                                     | Port |
+| ---------- | --------------------------------------------------------------- | ---- |
+| `server`   | Migrations on start, then Hono API + BullMQ worker (supervisor) | 8001 |
+| `postgres` | PostgreSQL 16                                                   | —    |
+| `redis`    | Redis 8                                                         | —    |
 
 **Useful commands** (run from repo root, prefix every command with `-f docker/docker-compose.yaml`):
 
 ```bash
-docker compose -f docker/docker-compose.yaml logs -f server worker   # tail logs
+docker compose -f docker/docker-compose.yaml logs -f server          # tail logs (both processes)
+docker compose -f docker/docker-compose.yaml exec server supervisorctl status   # per-process state
 docker compose -f docker/docker-compose.yaml down                    # stop all
 docker compose -f docker/docker-compose.yaml down -v                 # stop + delete data
 ```
@@ -296,10 +296,10 @@ git tag v1.0.0 && git push origin v1.0.0
 
 # Manual deploy (if auto-deploy is disabled)
 ssh user@vps "cd ~/zapvol && VERSION=1.0.0 docker compose pull && VERSION=1.0.0 docker compose up -d"
-
-# Run migrations after update (if schema changed)
-ssh user@vps "cd ~/zapvol && docker compose exec server node apps/server/dist/db-migrate.mjs"
 ```
+
+Schema changes need no separate step — the container's entrypoint applies pending migrations on every start, before
+either process boots.
 
 ### Web Frontend (Cloudflare Pages)
 
