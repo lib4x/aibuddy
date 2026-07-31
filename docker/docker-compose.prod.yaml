@@ -37,10 +37,43 @@
 services:
   # Memory bound (host-capacity-specific, so it lives in the prod overlay).
   # mem_limit is the cgroup ceiling for the WHOLE container — both server +
-  # worker share it; exceeding it OOM-kills the container (exit 137, visible as
-  # a restart). Each process's --max-old-space-size lives in supervisord.conf
-  # (server 1536 + worker 1024 = 2560); keep their sum below this ceiling so V8
-  # GCs before the kernel kills the container. STARTING POINT for a t3.large
-  # (8 GB) — tune per instance size and observed heap (see the runtime-health doc).
+  # worker share it. Each process's --max-old-space-size lives in
+  # supervisord.conf (server 1536 + worker 1024 = 2560); keep their sum below
+  # this ceiling so V8 GCs before the kernel steps in.
+  #
+  # ── KNOWN TRADE-OFF: accepted for the demo environment, revisit before real
+  #    traffic ──
+  #
+  # 3072 - 2560 leaves ~512 MB of headroom, which has to cover:
+  #   - both Node processes' NON-heap RSS. --max-old-space-size bounds only V8's
+  #     old space, not Buffers / ArrayBuffers (external memory), native addons or
+  #     thread stacks — and this server streams AI responses and handles uploads,
+  #     so off-heap Buffer use is real.
+  #   - supervisord itself (~20-40 MB).
+  #   - agent-spawned sandbox children. With the default SANDBOX_TYPE=node,
+  #     node-sandbox.ts spawns agent commands INSIDE this container with a 30 s
+  #     timeout and NO memory cap — an unbounded consumer sharing that 512 MB.
+  #
+  # Consequence — the API's availability is now coupled to the worker's and the
+  # sandbox's memory behavior. On hitting the ceiling the kernel OOM-kills the
+  # largest process in the cgroup: a sandbox child (harmless), the worker
+  # (supervisord restarts it, in-flight jobs lost), the server (every in-flight
+  # HTTP / SSE / WebSocket connection drops — restart does not save them), or
+  # supervisord itself (whole container, exit 137). Before the single-container
+  # merge this was impossible: the worker had its own 2 GB cgroup, so a runaway
+  # task could only kill its own container. Total budget also dropped from 5 GB
+  # (3 + 2) to 3 GB, and the server's own heap from 2560 to 1536.
+  #
+  # When it starts hurting, in order of effort:
+  #   1. mem_limit: 5g — restores the pre-merge total budget (t3.large has 8 GB,
+  #      and 5 GB for these processes is what the old two-container setup used).
+  #   2. Bound the sandbox — a memory ulimit on spawned children, or move code
+  #      execution out of the container via Daytona / E2B. This is the root cause;
+  #      1 only buys margin.
+  #   3. Lower the two heap caps to buy headroom inside 3 GB — last resort, it
+  #      directly shrinks the context size an agent task can handle.
+  #
+  # Symptom to watch: container restarts with exit 137, or `supervisorctl status`
+  # showing an uptime much shorter than the container's.
   server:
     mem_limit: 3g
