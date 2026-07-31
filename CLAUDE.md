@@ -34,7 +34,7 @@ When a specific rule and this requirement seem to conflict, surface the tension 
 | Styling        | Tailwind CSS            | ^4 (Vite plugin)          |
 | State (client) | Zustand                 | ^5                        |
 | State (server) | TanStack React Query    | ^5                        |
-| AI             | Vercel AI SDK           | ai@^6                     |
+| AI             | Vercel AI SDK           | ai@^7                     |
 | Auth           | better-auth             | ^1.5                      |
 | Validation     | Zod                     | ^4                        |
 | i18n           | i18next + react-i18next | ^24 / ^15                 |

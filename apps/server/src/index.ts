@@ -12,9 +12,10 @@ import { verifyJwt } from "@/lib/auth-jwt";
 import { h } from "@/lib/h";
 import { flushLogger, logger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
+import { initOtel, shutdownOtel } from "@/lib/otel";
 import { getQueues } from "@/lib/queues";
-import { RequestContext } from "@/lib/request-context";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
+import { runWithTrace } from "@/lib/trace-context";
 import { getUserRoles } from "@/lib/user-roles";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { db } from "@/db";
@@ -53,6 +54,9 @@ import { createWsService } from "@/services/ws-service";
 // Backend modules take their logger via getLogger("module") instead of a
 // threaded `log` param; this hands them the pino + AsyncLocalStorage impl.
 setLogger(logger);
+
+// Operational tracing (server-only). No-op unless OTEL_TRACES_ENABLED=true.
+initOtel("zapvol-server");
 
 // Tool registry + skill subsystem (process-global). The worker inits these too
 // (separate process) via the same helper. This (API) process owns the R2 → DB
@@ -144,10 +148,10 @@ const browserTaskEntrypoint = createBrowserTaskEntrypoint({
   log: browserTaskEntrypointLog,
 });
 browserBridgePool.setOnUserTaskTrigger((userId, event) => {
-  // Establish an ALS context so the whole trigger → task-create → orchestrate
-  // chain logs under scope "browser-entrypoint" (this path runs outside any
-  // HTTP request, so there's no ambient traceId otherwise).
-  void RequestContext.run({ traceId: RequestContext.newTraceId(), userId, scope: "browser-entrypoint" }, () =>
+  // OTel span + ALS context so the whole trigger → task-create → orchestrate
+  // chain shares one trace id under scope "browser-entrypoint" (this path runs
+  // outside any HTTP request, so there's no ambient trace otherwise).
+  void runWithTrace("browser.entrypoint", { userId, scope: "browser-entrypoint" }, () =>
     browserTaskEntrypoint.trigger(userId, event),
   );
 });
@@ -288,6 +292,7 @@ async function shutdown(signal: string): Promise<void> {
     await scheduleSubsystem.stop();
     await nudgeSubsystem.stop();
     logger.info("server.stopped", { durationMs: Date.now() - startedAt });
+    await shutdownOtel();
     await flushLogger();
     process.exit(0);
   } catch (error) {

@@ -13,7 +13,7 @@ import type Redis from "ioredis";
 import { describeError } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
-import { RequestContext } from "@/lib/request-context";
+import { runWithTrace } from "@/lib/trace-context";
 import type { NudgeExecutionService } from "@/services/nudge-execution-service";
 
 const log = createLogger("nudge-fire-runner");
@@ -32,9 +32,7 @@ export function startNudgeFireRunner(connection: Redis, service: NudgeExecutionS
         log.warn("nudge.unknown_job", { name: job.name });
         return;
       }
-      await RequestContext.run({ traceId: RequestContext.newTraceId(), scope: "nudge" }, () =>
-        service.fire(job.data.conversationId),
-      );
+      await runWithTrace("nudge.fire", { scope: "nudge" }, () => service.fire(job.data.conversationId));
     },
     { connection, concurrency: 2 },
   );

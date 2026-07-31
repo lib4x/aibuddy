@@ -34,8 +34,13 @@ export const RequestContext = {
     if (store) Object.assign(store, data);
   },
 
-  /** Generate a new traceId */
+  /**
+   * Generate a new traceId — a 32-char lowercase hex string, i.e. a valid
+   * W3C / OpenTelemetry trace id. Used as the fallback when no active OTel span
+   * supplies one (see apps/server runWithTrace), so log-only ids share the same
+   * shape as Tempo trace ids and Grafana correlation never breaks on format.
+   */
   newTraceId(): string {
-    return randomUUID();
+    return randomUUID().replace(/-/g, "");
   },
 };
