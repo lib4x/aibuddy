@@ -36,141 +36,65 @@ if (process.platform === "win32") {
 const colorize = process.stdout.isTTY;
 
 // ============================================================================
-// Loki shipping gate — opt-in via LOG_LOKI_ENABLED
+// Loki — no longer shipped in-process
 // ============================================================================
 //
-// Two-stage gate: the switch must be explicitly "true" AND the three credential
-// fields must all be present. This lets you keep URL/USER/TOKEN in `.env.local`
-// permanently and flip `LOG_LOKI_ENABLED` between "true" / "false" to toggle
-// shipping — without having to clear credentials.
-//
-// Intentional design notes:
-// - `LOG_LOKI_ENABLED=true` with missing credentials → warn + silent fallback
-//   (never throw). Throwing would block production startup on env misconfig.
-// - `LOG_LOKI_ENABLED` unset or not "true" → credentials are NOT read at all.
-//
-// See: apps/marketing docs — /docs/{en,zh-cn}/operations/overview
+// The app used to push to Loki itself via a `pino-loki` worker target. It now
+// writes stdout only and leaves shipping to a collector, so LOG_LOKI_* are read
+// for one purpose: telling an operator who still sets them that nothing is
+// listening. Silence there would look identical to working shipping.
 // ============================================================================
 
-const lokiRequested = process.env.LOG_LOKI_ENABLED === "true";
-const lokiReady = Boolean(process.env.LOG_LOKI_URL && process.env.LOG_LOKI_USER && process.env.LOG_LOKI_TOKEN);
-const lokiEnabled = lokiRequested && lokiReady;
-
-if (lokiRequested && !lokiReady) {
-  // eslint-disable-next-line no-console
-  console.warn(
-    "[logger] LOG_LOKI_ENABLED=true but LOG_LOKI_URL/USER/TOKEN incomplete; Loki shipping disabled for this process",
-  );
-}
-
-function parseExtraLabels(raw: string | undefined): Record<string, string> {
-  if (!raw) return {};
-  return Object.fromEntries(
-    raw
-      .split(",")
-      .map((kv) => kv.split("=").map((s) => s.trim()))
-      .filter(([k, v]) => k && v) as [string, string][],
-  );
-}
+const lokiEnabled = process.env.LOG_LOKI_ENABLED === "true";
 
 const level = process.env.LOG_LEVEL || (isDev ? "debug" : "info");
 
 // ============================================================================
-// Stream wiring — dev: main-thread streams always; prod: worker transport
+// Stream wiring — main-thread streams everywhere; prod writes stdout only
 // ============================================================================
 //
-// `pino.transport({ targets })` spawns a worker_thread for log formatting and
-// shipping. The worker inherits `--inspect` / `--inspect-brk`, which makes
-// debuggers attach to both threads, fight for the debug port, and can hang
-// the process on detach. So dev ALWAYS uses in-process streams — even when
-// Loki is requested, we ignore it in dev (Loki is a production shipping
-// concern; running it alongside a debugger is rarely intentional and always
-// confusing). Prod uses the transport pipeline as before: breakpoints aren't
-// a concern there and async multi-destination is desirable.
+// Both modes use in-process streams. Dev did already, to keep `--inspect`
+// clean: `pino.transport()` spawns a worker_thread that inherits the debug
+// port, so debuggers attach to both threads, fight over it, and can hang the
+// process on detach.
+//
+// Prod now does too, and writes ONE sink: stdout. That is the containerized
+// contract — the app emits a JSON stream, the platform owns rotation (compose
+// caps json-file at 50m x 5) and shipping (a collector tails the container).
+// Doing either in-process duplicates what the platform already does, and the
+// worker transport only existed to fan out to those extra sinks.
+//
+// This also makes the output bundleable. `pino.transport({ targets })` resolves
+// each target as a module specifier FROM DISK inside the worker, so a bundler
+// cannot inline it — the image had to ship node_modules purely to satisfy
+// strings the container never even used (compose sets neither LOG_FILE nor
+// LOG_LOKI_*). Static imports have no such problem.
 // ============================================================================
 
-if (isDev && lokiEnabled) {
+if (lokiEnabled) {
   // eslint-disable-next-line no-console
-  console.warn("[logger] LOG_LOKI_ENABLED=true ignored in dev — Loki shipping is prod-only to keep --inspect clean");
+  console.warn(
+    "[logger] LOG_LOKI_ENABLED=true is ignored — the app no longer ships logs itself. " +
+      "Point a collector (Alloy / Promtail / Vector) at this container's stdout instead.",
+  );
+}
+
+if (!isDev && process.env.LOG_FILE) {
+  // eslint-disable-next-line no-console
+  console.warn(
+    "[logger] LOG_FILE is ignored in production — logs go to stdout so the platform can rotate them. " +
+      "An in-process file sink would be unbounded (pino-roll's retention is gone with the worker transport).",
+  );
 }
 
 function createPinoLogger(): pino.Logger {
-  const useWorker = !isDev;
-
-  if (useWorker) {
-    const targets: pino.TransportTargetOptions[] = [
-      isDev
-        ? {
-            target: "pino-pretty",
-            level,
-            options: { colorize, translateTime: "SYS:yyyy-mm-dd HH:MM:ss", ignore: "pid,hostname" },
-          }
-        : {
-            target: "pino/file",
-            level,
-            options: { destination: 1 }, // 1 = stdout
-          },
-    ];
-
-    if (process.env.LOG_FILE) {
-      targets.push(
-        isDev
-          ? {
-              target: "pino-pretty",
-              level,
-              options: {
-                colorize: false,
-                translateTime: "SYS:yyyy-mm-dd HH:MM:ss",
-                ignore: "pid,hostname",
-                destination: process.env.LOG_FILE,
-                mkdir: true,
-              },
-            }
-          : {
-              // pino/file only appends — it never rotates. pino-roll rolls the
-              // file daily (yyyy-MM-dd suffix) and prunes to the last 14 days via
-              // limit.count, so prod file retention is bounded without logrotate.
-              target: "pino-roll",
-              level,
-              options: {
-                file: process.env.LOG_FILE,
-                frequency: "daily",
-                dateFormat: "yyyy-MM-dd",
-                mkdir: true,
-                limit: { count: 14 },
-              },
-            },
-      );
-    }
-
-    if (lokiEnabled) {
-      targets.push({
-        target: "pino-loki",
-        // Always ship at info+ regardless of LOG_LEVEL — debug-level events can be
-        // voluminous (per-step cache.breakpoints_placed etc.) and would burn the
-        // Grafana Cloud free-tier quota.
-        level: "info",
-        options: {
-          host: process.env.LOG_LOKI_URL,
-          basicAuth: {
-            username: process.env.LOG_LOKI_USER,
-            password: process.env.LOG_LOKI_TOKEN,
-          },
-          labels: {
-            app: "zapvol-server",
-            env: isDev ? "dev" : "prod",
-            ...parseExtraLabels(process.env.LOG_LOKI_LABELS_EXTRA),
-          },
-          batching: true,
-          interval: 5, // seconds
-        },
-      });
-    }
-
-    return pino({ level }, pino.transport({ targets }));
+  // Prod: one sink, stdout. `pino.destination(1)` is a main-thread sonic-boom
+  // write to fd 1 — no worker, no runtime module resolution, fully bundleable.
+  if (!isDev) {
+    return pino({ level }, pino.destination(1));
   }
 
-  // Main-thread streams (dev, no Loki). `pino-pretty` doesn't manage file
+  // Dev: pretty streams. `pino-pretty` doesn't manage file
   // lifecycle, so the LOG_FILE sink wraps its destination with
   // `pino.destination({ mkdir: true })` to get sonic-boom + auto-mkdir.
   const terminalStream = pretty({ colorize, translateTime: "SYS:yyyy-mm-dd HH:MM:ss", ignore: "pid,hostname" });

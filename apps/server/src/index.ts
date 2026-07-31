@@ -25,7 +25,6 @@ import { pinoLogger } from "@/middleware/pino-logger";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
-import adminQueuesRoute from "@/routes/admin-queues";
 import aiTextRoute from "@/routes/ai-text";
 import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
@@ -228,7 +227,6 @@ app.route("/api/admin", adminRoute);
 app.route("/api/browser-extension", browserExtensionRoute);
 app.route("/api/deliverables", deliverablesRoute);
 app.route("/api/knowledge", knowledgeRoute);
-app.route("/admin/queues", adminQueuesRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {
   logger.info("server.started", { port: 8001 }, "Server running on http://localhost:8001");

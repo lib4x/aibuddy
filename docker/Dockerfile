@@ -40,22 +40,14 @@ COPY packages/backend/ packages/backend/
 COPY packages/http/ packages/http/
 COPY apps/server/ apps/server/
 COPY tsconfig.json ./
-# @zapvol/* is bundled into the server output (tsup noExternal), so esbuild reads
-# the packages' SOURCE — http needs no separate build step, only to be present.
+# Everything ends up inlined in the server bundle (tsup noExternal), so these
+# dists exist only for esbuild to resolve the workspace packages' entry points
+# while bundling — nothing ships them. http needs no build, only to be present.
 RUN pnpm --filter=@zapvol/common build && \
     pnpm --filter=@zapvol/backend build && \
     pnpm --filter=@zapvol/server build
 
-# ── Stage 4: Production dependencies only ──
-FROM base AS prod-deps
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY packages/common/package.json packages/common/
-COPY packages/backend/package.json packages/backend/
-COPY packages/http/package.json packages/http/
-COPY apps/server/package.json apps/server/
-RUN pnpm install --frozen-lockfile --filter=@zapvol/server... --prod
-
-# ── Stage 5: Production image ──
+# ── Stage 4: Production image ──
 # Same node major AND same distro as `base` above — see the notes there.
 FROM node:24-slim AS production
 WORKDIR /app
@@ -67,9 +59,9 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends supervisor \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=prod-deps /app/ ./
-COPY --from=build /app/packages/common/dist/ packages/common/dist/
-COPY --from=build /app/packages/backend/dist/ packages/backend/dist/
+# No node_modules, and no packages/*/dist: tsup inlines every dependency and
+# workspace package into these .mjs files, so this plus a node binary IS the
+# runtime. There is no prod-install stage for the same reason.
 COPY --from=build /app/apps/server/dist/ apps/server/dist/
 COPY --from=build /app/apps/server/drizzle/ apps/server/drizzle/
 COPY docker/supervisord.conf /etc/supervisord.conf
