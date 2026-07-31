@@ -10,9 +10,11 @@
 # Railway / Compose are configured to pass the repo root as context.
 
 # ── Stage 1: Base ──
+# Keep the node major in sync with root package.json "engines.node" (+ .nvmrc) —
+# .npmrc sets engine-strict=true, so a mismatch fails `pnpm install` outright.
 # Keep this pnpm version in sync with root package.json "packageManager" — else
 # corepack ignores the prepared version and re-downloads the one pinned there.
-FROM node:22-alpine AS base
+FROM node:24-alpine AS base
 RUN corepack enable && corepack prepare pnpm@11.14.0 --activate
 WORKDIR /app
 
@@ -48,7 +50,8 @@ COPY apps/server/package.json apps/server/
 RUN pnpm install --frozen-lockfile --filter=@zapvol/server... --prod
 
 # ── Stage 5: Production image ──
-FROM node:22-alpine AS production
+# Same node major as `base` above — see the engine-strict note there.
+FROM node:24-alpine AS production
 WORKDIR /app
 # supervisor manages server + worker as two processes in this one container.
 RUN apk add --no-cache supervisor
