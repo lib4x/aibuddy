@@ -16,6 +16,17 @@
 # before starting either process. Manage the two processes with:
 #   docker compose exec server supervisorctl status
 
+# Docker's json-file driver is UNBOUNDED by default — container stdout grows on
+# the host until the disk fills. The app deliberately logs to stdout only (see
+# apps/server/src/lib/logger.ts), so rotation is the platform's job, and this is
+# where it gets done. Applied to every service, not just `server`: postgres and
+# redis are quieter but equally unbounded.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
 x-server-env: &server-env
   NODE_ENV: production
   DATABASE_URL: postgresql://${POSTGRES_USER:-zapvol}:${POSTGRES_PASSWORD:-zapvol}@postgres:5432/${POSTGRES_DB:-zapvol}
@@ -59,6 +70,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-zapvol}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zapvol}
@@ -74,6 +86,7 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
+    logging: *default-logging
     volumes:
       - redis_data:/data
     healthcheck:
@@ -88,6 +101,7 @@ services:
   server:
     image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
     restart: unless-stopped
+    logging: *default-logging
     # supervisord's stopwaitsecs (25s) needs room to drain in-flight HTTP /
     # BullMQ work before the kernel SIGKILLs; Docker's 10s default is too short.
     stop_grace_period: 30s
@@ -103,7 +117,7 @@ services:
     # Liveness for BOTH processes in the container: the server /health endpoint
     # AND the worker's heartbeat file (stamped every ~30s), so a wedged-but-alive
     # worker — which supervisord's autorestart (exit-only) can't catch — shows up
-    # as unhealthy. Node runs the probe: alpine has no curl.
+    # as unhealthy. Node runs the probe: the slim image ships no curl.
     #
     # This is a SIGNAL, not recovery: plain `docker compose` never acts on health
     # status (`restart: unless-stopped` only reacts to process exit), so an
