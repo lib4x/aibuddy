@@ -44,14 +44,6 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
   return useMemo(
     (): ColumnDef<Agent>[] => [
       {
-        id: "status",
-        accessorKey: "isActive",
-        header: t("agents.fieldActive"),
-        cell: StatusCell,
-        size: 50,
-        enableSorting: false,
-      },
-      {
         accessorKey: "name",
         header: t("agents.fieldName"),
         cell: ({ row }) => {
@@ -90,6 +82,14 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
           ) : (
             <span className="text-muted-foreground/50 text-xs">{t("agents.modelDefault")}</span>
           ),
+      },
+      {
+        id: "status",
+        accessorKey: "isActive",
+        header: t("agents.fieldActive"),
+        cell: StatusCell,
+        size: 50,
+        enableSorting: false,
       },
     ],
     [t],
