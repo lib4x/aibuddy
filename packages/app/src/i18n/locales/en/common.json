@@ -134,7 +134,10 @@
       "steps": "{{count}} step",
       "steps_other": "{{count}} steps",
       "running": "Running subagent…",
+      "thinking": "Thinking…",
       "completed": "Completed",
+      "failed": "Failed",
+      "aborted": "Cancelled",
       "viewProcess": "View execution",
       "kind": {
         "knowledge": "Knowledge base"

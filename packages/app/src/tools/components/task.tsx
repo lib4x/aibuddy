@@ -1,20 +1,30 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { readUIMessageStream, type UIMessageChunk } from "ai";
-import { ChevronRight, LibraryBig, Network } from "lucide-react";
+import {
+  getToolName,
+  isReasoningUIPart,
+  isTextUIPart,
+  isToolUIPart,
+  readUIMessageStream,
+  type UIMessageChunk,
+} from "ai";
+import { LibraryBig, Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AgentStreamChunk, AppMessage, AppMessagePart, ToolComponentProps, ToolStreamChunk } from "@zapvol/common";
+import { TOOL_NAME_TO_KEY } from "@zapvol/common";
 import type { TaskInput, TaskOutput } from "@zapvol/common/tools/task.tool";
 
 import { cn, getToolStatus, truncate } from "@/lib/utils";
 import { Message } from "@/components/ai-elements/message";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { buildVerbWithTarget, ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { ToolBarHeader, ToolHeaderAgent } from "@/components/ai-elements/tool-view";
 import { MessageBody } from "@/components/message/message-body";
 import { MaskScrollArea } from "@/components/ui/mask-scroll-area";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
+import { useToolMetaMap, type LocalizedToolMeta } from "@/hooks/use-tool-meta";
 import { useSubagentTrace, useToolStreamChunks } from "@/stores/tool-store";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -33,6 +43,33 @@ function subagentKindLabel(input: TaskInput | undefined, t: TFn): string {
   return input?.subagent_type
     ? t(`tools.task.kind.${input.subagent_type}`, { defaultValue: input.subagent_type })
     : t("tools.task.title");
+}
+
+// The subagent's live "current step" — a one-line ticker for the main view while it runs.
+// Scans the assembled parts from the end for the most recent meaningful activity:
+//   text      → the agent's own narration (already localized) — the richest signal
+//   tool call → the tool's capability label ("Search" / "Filesystem" …), via TOOL_NAME_TO_KEY
+//   reasoning → a generic "Thinking…" (raw chain-of-thought isn't surfaced)
+// Returns undefined before any activity lands, so the caller falls back to "Running…".
+function latestStepLabel(
+  parts: readonly AppMessagePart[],
+  metaMap: Record<string, LocalizedToolMeta>,
+  t: TFn,
+): string | undefined {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (isTextUIPart(p)) {
+      const text = p.text?.trim();
+      if (text) return truncate(text, 60);
+    } else if (isToolUIPart(p)) {
+      const name = getToolName(p);
+      return metaMap[TOOL_NAME_TO_KEY[name]]?.label ?? name;
+    } else if (isReasoningUIPart(p)) {
+      const text = p.text?.trim();
+      if (text) return t("tools.task.thinking");
+    }
+  }
+  return undefined;
 }
 
 // ─── Live message assembly ─────────────────────────────────────────────────────
@@ -78,58 +115,62 @@ function useAssembledParts(chunks: ToolStreamChunk[]): AppMessagePart[] {
   return parts;
 }
 
-// ─── TaskResultBlock — main-view (result-first) ────────────────────────────────
-// The subagent step in the chat stream shows its RESULT (the delivered answer),
-// not a process label. A header line carries the source identity + a "查看执行过程"
-// affordance; the body is the summary. The whole block is click-to-open — the panel
-// (TaskPanel) shows the execution process. (Click wiring lives in message-part via
-// `expand: "panel"`.)
+// ─── TaskResultBlock — main-view (one-line, process-then-result) ───────────────
+// A single borderless narration row (same T1 language as memory / search / team_*),
+// click-to-open into TaskPanel (wiring lives in message-part via `expand: "panel"`):
+//   running  → live "current step" ticker, re-derived from the subagent's streamed
+//              parts on every chunk (latestStepLabel) — the main view is no longer dumb.
+//   done     → collapses to "已完成 · {summary first line}" with a step-count metric;
+//              the FULL summary + step-by-step trace stay one click away in the panel.
+// The live chunks are transient (gone after reload / for historical rows), so a settled
+// block assembles nothing — only the actively-running row pays the assembly cost.
 
 export const TaskResultBlock = ({ part }: ToolComponentProps<TaskOutput>) => {
   const { t } = useTranslation("common");
+  const metaMap = useToolMetaMap();
   const input = part.input as TaskInput | undefined;
   const output = part.output;
-  const { isPending, isError } = getToolStatus(part);
-  const warn = isError || output?.status === "error" || output?.status === "aborted";
+  const { isPending } = getToolStatus(part);
+
+  const liveChunks = useToolStreamChunks(part.toolCallId);
+  const liveParts = useAssembledParts(liveChunks);
 
   const HeaderIcon = iconForSubagentType(input?.subagent_type);
-  const kind = subagentKindLabel(input, t);
+  const isKnowledge = input?.subagent_type === "knowledge";
+  // The subagent finished but reported a non-clean semantic status — the tool part is
+  // still `output-available` (getToolStatus sees no error), so surface it ourselves via
+  // a truthful verb + warning-tinted identity icon instead of a misleading "Completed".
+  const warn = output?.status === "error" || output?.status === "aborted";
+  const doneVerb =
+    output?.status === "error"
+      ? t("tools.task.failed")
+      : output?.status === "aborted"
+        ? t("tools.task.aborted")
+        : t("tools.task.completed");
+
+  // Running → the live step ticker (falls back to "Running…" before the first part
+  // lands). Done → "{verb} · {summary first line}", the deliverable kept readable inline
+  // while the full text lives in the panel.
+  const summaryLine = output?.summary
+    ?.split("\n")
+    .find((l) => l.trim())
+    ?.trim();
+  const primary = isPending
+    ? (latestStepLabel(liveParts, metaMap, t) ?? t("tools.task.running"))
+    : summaryLine
+      ? buildVerbWithTarget(doneVerb, truncate(summaryLine, 60))
+      : doneVerb;
+  const secondary = !isPending && output?.steps ? t("tools.task.steps", { count: output.steps }) : undefined;
 
   return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-xl border transition-colors",
-        "group-hover/tool:border-border/80 group-hover/tool:shadow-sm",
-        warn ? "border-warning/40" : "border-border/70",
-      )}
-    >
-      <div className="border-border/50 bg-muted/30 flex items-center gap-2 border-b px-3 py-1.5 text-xs">
-        <span className="text-muted-foreground flex items-center gap-1.5">
-          <HeaderIcon
-            className={cn("size-3.5", input?.subagent_type === "knowledge" && "text-amber-600 dark:text-amber-400")}
-          />
-          {kind}
-        </span>
-        <span className="text-muted-foreground/70 ml-auto flex items-center gap-1.5">
-          {output?.steps != null && output.steps > 0 && (
-            <span className="bg-muted rounded px-1.5 py-0.5 tabular-nums">
-              {t("tools.task.steps", { count: output.steps })}
-            </span>
-          )}
-          {t("tools.task.viewProcess")}
-          <ChevronRight className="size-3.5" />
-        </span>
-      </div>
-      <div className="px-3 py-2.5 text-sm leading-relaxed">
-        {isPending ? (
-          <Shimmer className="text-sm">{t("tools.task.running")}</Shimmer>
-        ) : output?.summary ? (
-          <p className="text-foreground whitespace-pre-wrap">{output.summary}</p>
-        ) : (
-          <span className="text-muted-foreground/70 italic">{t("tools.task.noResult", { defaultValue: "—" })}</span>
-        )}
-      </div>
-    </div>
+    <ToolCompactRow
+      part={part}
+      borderless
+      icon={<HeaderIcon className="size-3.5" />}
+      iconColor={warn ? "text-warning" : isKnowledge ? "text-amber-600 dark:text-amber-400" : undefined}
+      primary={primary}
+      secondary={secondary}
+    />
   );
 };
 
