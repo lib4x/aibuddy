@@ -8,10 +8,33 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
+import { HttpsProxyAgent } from "https-proxy-agent";
 
 import { createLogger } from "@/lib/logger";
 
 const log = createLogger("r2");
+
+/**
+ * Routes S3 traffic through the proxy when one is configured.
+ *
+ * The AWS SDK does not use Node's global fetch, so neither the http_proxy
+ * variables nor NODE_USE_ENV_PROXY reach it — it opens sockets directly through
+ * node:https. Where R2 is only reachable via a proxy that means every call hangs
+ * until a timeout, and the first thing to notice is agent startup: it reads
+ * skill metadata from R2, so the 30s agent-setup deadline fires and the failure
+ * surfaces as "Timeout [agent-setup]" rather than as a network problem.
+ *
+ * Returns undefined with no proxy set, leaving the SDK's own default handler in
+ * place — production reaches R2 directly and should not pay for an agent.
+ */
+function buildRequestHandler(): NodeHttpHandler | undefined {
+  const proxyUrl = process.env.https_proxy ?? process.env.HTTPS_PROXY;
+  if (!proxyUrl) return undefined;
+
+  log.info("r2.proxy_enabled", { proxyUrl });
+  return new NodeHttpHandler({ httpsAgent: new HttpsProxyAgent(proxyUrl) });
+}
 
 interface R2Config {
   accountId: string;
@@ -109,6 +132,7 @@ export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
     region: "auto",
     endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId, secretAccessKey },
+    requestHandler: buildRequestHandler(),
   });
 
   return {
