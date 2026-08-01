@@ -166,7 +166,6 @@ export const dataPartsSchema = z.object({
       z.object({ kind: z.literal("shell"), type: z.literal("stdout"), line: z.string() }),
       z.object({ kind: z.literal("shell"), type: z.literal("stderr"), line: z.string() }),
       z.object({ kind: z.literal("agent"), type: z.literal("step"), data: z.unknown() }),
-      z.object({ kind: z.literal("team"), type: z.literal("update"), data: z.unknown() }),
     ]),
   }),
   // Persisted (non-transient) execution trace of a `task` subagent, keyed by the
@@ -270,4 +269,3 @@ export type AppMessageStreamWriter = UIMessageStreamWriter<AppUIMessage>;
 export type ToolStreamChunk = DataParts[typeof DataPartEvent.TOOL_STREAM]["chunk"];
 export type ShellStreamChunk = Extract<ToolStreamChunk, { kind: "shell" }>;
 export type AgentStreamChunk = Extract<ToolStreamChunk, { kind: "agent" }>;
-export type TeamStreamChunk = Extract<ToolStreamChunk, { kind: "team" }>;

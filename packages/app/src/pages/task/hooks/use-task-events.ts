@@ -5,8 +5,6 @@ import { toast } from "sonner";
 import { DataPartEvent, extractDataPartEvent, type DataParts } from "@zapvol/common";
 
 import { useTaskUIActions } from "@/stores/task-ui-store";
-import { useTeamActions } from "@/stores/team-store";
-import type { TeamMemberState, TeamState, TeamTaskState } from "@/stores/team-store";
 import { useToolActions } from "@/stores/tool-store";
 
 /**
@@ -18,7 +16,6 @@ import { useToolActions } from "@/stores/tool-store";
 export function useTaskEvents(taskId: string) {
   const { setTaskAgentStatus } = useTaskUIActions();
   const { appendStreamChunk } = useToolActions();
-  const { updateTeam, updateMember, updateTask } = useTeamActions();
   const queryClient = useQueryClient();
 
   /**
@@ -61,31 +58,12 @@ export function useTaskEvents(taskId: string) {
           const payload = part.data as DataParts[typeof DataPartEvent.TOOL_STREAM] | undefined;
           if (payload?.toolCallId && payload?.chunk) {
             appendStreamChunk(payload.toolCallId, payload.chunk);
-            // Handle team state updates pushed from backend
-            if (payload.chunk.kind === "team" && payload.chunk.type === "update") {
-              const teamData = payload.chunk.data as {
-                teamId: string;
-                type: "full" | "member" | "task";
-                state?: Partial<TeamState>;
-                memberId?: string;
-                memberState?: Partial<TeamMemberState>;
-                taskId?: string;
-                taskState?: Partial<TeamTaskState>;
-              };
-              if (teamData.type === "full" && teamData.state) {
-                updateTeam(teamData.teamId, teamData.state);
-              } else if (teamData.type === "member" && teamData.memberId && teamData.memberState) {
-                updateMember(teamData.teamId, teamData.memberId, teamData.memberState);
-              } else if (teamData.type === "task" && teamData.taskId && teamData.taskState) {
-                updateTask(teamData.teamId, teamData.taskId, teamData.taskState);
-              }
-            }
           }
           break;
         }
       }
     },
-    [taskId, setTaskAgentStatus, appendStreamChunk, updateTeam, updateMember, updateTask, queryClient],
+    [taskId, setTaskAgentStatus, appendStreamChunk, queryClient],
   );
 
   return { handleDataEvent };

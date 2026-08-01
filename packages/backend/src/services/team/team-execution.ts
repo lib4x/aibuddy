@@ -20,7 +20,6 @@ import { randomUUID } from "crypto";
 import { isStepCount, readUIMessageStream, toUIMessageStream } from "ai";
 
 import {
-  DataPartEvent,
   DEFAULT_PLANNING_MODE,
   INTERRUPTED_TOOL_ERROR_TEXT,
   TEAM_ROLE_COORDINATOR,
@@ -57,13 +56,8 @@ export interface MemberRuntimeDeps {
   memberContext: RuntimeContext;
   /** Resolved subagent definition for this member. */
   def: SubagentDefinition;
-  /** Stable toolCallId so pushEvent updates land on the same UI card. */
+  /** Stable toolCallId — the kickoff message id / assistantId for this member's turn. */
   spawnToolCallId: string;
-  /**
-   * Push a UI/transient event back to a parent stream consumer. Forwards to
-   * parentContext.writeTransient for spawn-driven runs; no-op for wake-driven runs (no parent stream attached).
-   */
-  pushEvent: (data: { teamId: string; type: "member" | "task" | "full"; [key: string]: unknown }) => void;
 }
 
 /**
@@ -281,21 +275,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
    */
   const activeStreams = new Map<string, Map<string, AbortController>>();
 
-  /**
-   * Push a team state update to the client via TOOL_STREAM with kind:"team".
-   * The team_create card's toolCallId is used for routing; if unknown, uses teamId as fallback.
-   */
-  function pushTeamEvent(
-    parentContext: ToolContext,
-    toolCallId: string,
-    data: { teamId: string; type: "member" | "task" | "full"; [key: string]: unknown },
-  ) {
-    parentContext.writeTransient(DataPartEvent.TOOL_STREAM, {
-      toolCallId,
-      chunk: { kind: "team" as const, type: "update" as const, data },
-    });
-  }
-
   function getTeamStreams(teamId: string): Map<string, AbortController> {
     let streams = activeStreams.get(teamId);
     if (!streams) {
@@ -438,7 +417,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
       memberContext,
       def,
       spawnToolCallId,
-      pushEvent: (data) => pushTeamEvent(parentContext, spawnToolCallId, data),
     };
   }
 
@@ -578,7 +556,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         coordinator.listMembers(teamId),
       ]);
       const coordinatorId = allMembers.find((m) => m.role === TEAM_ROLE_COORDINATOR)?.id;
-      rt.pushEvent({ teamId, type: "member", memberId: member.id, memberState: { status: "idle" } });
 
       // agentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),OOM 风险更高。
       // GC:只解构 agentStream,stepUsages 出 agentLoop 即不可达。
@@ -749,7 +726,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         });
       });
 
-      rt.pushEvent({ teamId, type: "member", memberId: member.id, memberState: { status: memberStatus } });
       log.info("team.member.finished", {
         teamId,
         memberId: member.id,
@@ -916,9 +892,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps) {
         memberContext: wakeRt.memberContext,
         def: wakeRt.def,
         spawnToolCallId,
-        // No parent stream — UI updates not forwarded. Visibility comes from
-        // team_member_message rows + the next team_status snapshot.
-        pushEvent: () => {},
       };
 
       // The placeholder prompt satisfies AI SDK's non-empty messages
