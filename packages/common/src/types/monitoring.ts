@@ -125,6 +125,16 @@ export interface QueueSnapshot {
   failuresPerMin: number[];
   /** Jobs finished so far in the minute still in progress. */
   completedThisMinute: number;
+  /**
+   * Registered repeatable schedules (BullMQ JobScheduler), where the queue has
+   * any. Null elsewhere.
+   *
+   * A scheduler is not a job: upsertJobScheduler writes its own Redis structure,
+   * so getJobCounts never sees it. Without this, a cron that fires hourly leaves
+   * the scheduling queue reading as empty for 59 minutes of every hour, which is
+   * indistinguishable from "no schedules exist".
+   */
+  schedulerCount: number | null;
 }
 
 export interface MonitoringSnapshot {

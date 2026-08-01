@@ -765,6 +765,7 @@
     "detachedContexts": "Detached contexts",
     "handlesByType": "Handles by type",
     "awaitingHistory": "collecting…",
-    "perMinSuffix": "/min"
+    "perMinSuffix": "/min",
+    "schedules": "{{n}} schedules"
   }
 }

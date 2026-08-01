@@ -2,8 +2,9 @@
  * BullMQ-backed Scheduler — uses BullMQ 5 JobScheduler (`upsertJobScheduler`).
  *
  * Single Redis source coordinates fire dispatch across multiple server instances.
- * Each schedule produces a `schedule.fire` job in the `llm` queue at the given cron;
- * worker picks it up and runs the platform-agnostic fire handler.
+ * Each schedule produces a `schedule.fire` job in the `scheduling` queue at the
+ * given cron; its Worker — which runs in the API process, not the worker —
+ * picks it up and runs the platform-agnostic fire handler.
  *
  * `start` / `stop` are no-ops because the dispatcher lives inside Redis itself —
  * BullMQ schedulers fire as long as Redis is up and at least one Worker is consuming.
@@ -19,14 +20,14 @@ const log = createLogger("scheduler");
 
 const FIRE_JOB_NAME = "schedule.fire";
 
-export function createBullMQScheduler(llmQueue: Queue): Scheduler {
+export function createBullMQScheduler(schedulingQueue: Queue): Scheduler {
   return {
     async start() {
       // No-op — BullMQ JobScheduler is always running while Redis + worker are up.
     },
 
     async upsert(scheduleId, cronExpr, timezone) {
-      await llmQueue.upsertJobScheduler(
+      await schedulingQueue.upsertJobScheduler(
         scheduleId,
         { pattern: cronExpr, tz: timezone },
         {
@@ -43,7 +44,7 @@ export function createBullMQScheduler(llmQueue: Queue): Scheduler {
     },
 
     async cancel(scheduleId) {
-      const removed = await llmQueue.removeJobScheduler(scheduleId);
+      const removed = await schedulingQueue.removeJobScheduler(scheduleId);
       log.info("scheduler.cancelled", { scheduleId, removed });
     },
 

@@ -765,6 +765,7 @@
     "detachedContexts": "已分离上下文",
     "handlesByType": "句柄类型分布",
     "awaitingHistory": "采集中…",
-    "perMinSuffix": "/分"
+    "perMinSuffix": "/分",
+    "schedules": "{{n}} 个定时器"
   }
 }

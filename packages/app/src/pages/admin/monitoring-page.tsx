@@ -396,6 +396,12 @@ export function MonitoringPage() {
                         <div className="flex items-baseline gap-2">
                           <span className="font-mono text-sm font-semibold">{q.name}</span>
                           <span className="text-muted-foreground ml-auto text-xs">
+                            {q.schedulerCount != null && (
+                              <>
+                                {t("monitoring.schedules", "{{n}} schedules", { n: q.schedulerCount })}
+                                <span className="text-muted-foreground/50"> · </span>
+                              </>
+                            )}
                             {t("monitoring.perWorker", "{{n}}/worker", { n: q.concurrencyPerWorker })}
                           </span>
                         </div>

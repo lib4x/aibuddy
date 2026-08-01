@@ -106,7 +106,13 @@ export async function listRuntimeInstances(): Promise<MonitoringInstance[]> {
   return [...byHost.values()].sort((a, b) => a.host.localeCompare(b.host));
 }
 
-/** Workers currently reporting — the multiplier for per-worker queue concurrency. */
-export function countWorkers(instances: MonitoringInstance[]): number {
-  return instances.filter((i) => !i.stale && i.processes.some((p) => p.role === "worker")).length;
+/**
+ * Processes of a given role currently reporting — the multiplier for a queue's
+ * per-process concurrency.
+ *
+ * Takes the role because not every queue is consumed by the worker: the
+ * scheduling and nudge Workers run inside the API process.
+ */
+export function countProcesses(instances: MonitoringInstance[], role: ProcessRole): number {
+  return instances.filter((i) => !i.stale && i.processes.some((p) => p.role === role)).length;
 }

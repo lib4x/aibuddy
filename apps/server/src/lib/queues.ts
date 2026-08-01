@@ -6,6 +6,8 @@
 
 import { Queue } from "bullmq";
 
+import type { ProcessRole } from "@zapvol/common";
+
 import { getRedisClient } from "./redis";
 
 export const QUEUE_NAMES = ["critical", "llm", "indexing", "scheduling", "nudge", "agent"] as const;
@@ -44,7 +46,25 @@ export const QUEUE_DISPLAY_ORDER: readonly QueueName[] = [
 export const QUEUE_METRICS_POINTS = 24 * 60;
 
 /**
- * How many jobs of each queue ONE worker process runs at a time.
+ * Which process role actually consumes each queue.
+ *
+ * Not all of them run in the worker. `scheduling` and `nudge` are started by
+ * subsystems inside index.ts, so their Workers live in the API process — which
+ * means capacity for those two scales with API instances, not worker instances.
+ * Getting this wrong reported "no worker consuming" for queues that were being
+ * consumed perfectly well.
+ */
+export const QUEUE_CONSUMER: Record<QueueName, ProcessRole> = {
+  agent: "worker",
+  critical: "worker",
+  llm: "worker",
+  indexing: "worker",
+  scheduling: "api",
+  nudge: "api",
+};
+
+/**
+ * How many jobs of each queue ONE consumer process runs at a time.
  *
  * Lives here rather than at the `new Worker()` call sites because the monitoring
  * route needs the same numbers to report capacity, and two copies would drift
