@@ -89,6 +89,22 @@ export interface JobQueue {
 }
 
 /** Inline fire-and-forget — equivalent to the former `DeferTask` noop behavior. */
+/**
+ * Runs each job in the caller's process, immediately.
+ *
+ * Every enqueue site passes a real closure, so all job types genuinely execute
+ * here — this is a different EXECUTION LOCATION, not a subset of the work. What
+ * it does not carry is everything Redis was providing:
+ *
+ *  - no retries: `attempts` is a BullMQ concept, so a failure is logged and gone
+ *  - no durability: a restart loses whatever was in flight
+ *  - no isolation: the work runs on the API process's heap and event loop,
+ *    competing with HTTP and WebSocket traffic
+ *
+ * Fine for local development and for deployments with no Redis. Not something a
+ * production deployment should reach by accident — see JOB_QUEUE_MODE, where
+ * `auto` will silently choose this if Redis is unreachable.
+ */
 export function createInlineJobQueue(logger?: Logger): JobQueue {
   return {
     enqueue(jobName, _payload, execute) {

@@ -765,6 +765,7 @@
     "detachedContexts": "Detached contexts",
     "handlesByType": "Handles by type",
     "perMinSuffix": "/min",
-    "schedules": "{{n}} schedules"
+    "schedules": "{{n}} schedules",
+    "throughput": "Throughput"
   }
 }

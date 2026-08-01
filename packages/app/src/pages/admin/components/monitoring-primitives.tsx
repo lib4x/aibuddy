@@ -615,8 +615,11 @@ export function ThroughputSpark({
         // history arrives.
         <span style={{ width: W, height: H }} aria-hidden="true" />
       )}
-      <span className="text-muted-foreground font-mono text-xs tabular-nums">
-        {current}
+      {/* Labelled: a bare "0/min" next to "12 / 50 running" reads as another
+          capacity figure. It is throughput — jobs finished in the last minute. */}
+      <span className="text-muted-foreground text-xs whitespace-nowrap">
+        {t("monitoring.throughput", "Throughput")}{" "}
+        <span className="text-foreground font-mono font-medium tabular-nums">{current}</span>
         {t("monitoring.perMinSuffix", "/min")}
       </span>
     </span>
