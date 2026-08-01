@@ -1,5 +1,25 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  // Turbo filters the environment for reproducibility, which also strips proxy
+  // settings — tasks then reach the network directly. Behind a proxy that means
+  // any blocked host fails on a 10s undici timeout instead of being routed, and
+  // the failure looks like a broken API rather than a missing variable.
+  //
+  // passThrough (not globalEnv) because these describe how to reach the network,
+  // not what is being built: they must not become part of the cache key, or the
+  // same source would cache differently for a dev behind a proxy.
+  //
+  // NODE_USE_ENV_PROXY is what makes Node's fetch honour the others at all;
+  // undici ignores http_proxy without it. All are no-ops when unset.
+  "globalPassThroughEnv": [
+    "NODE_USE_ENV_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY"
+  ],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true },
