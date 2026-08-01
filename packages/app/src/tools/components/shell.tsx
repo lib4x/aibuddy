@@ -11,6 +11,7 @@ import type { ShellInput, ShellOutput } from "@zapvol/common/tools/shell.tool";
 import { getToolStatus, truncate } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
+import { useToolStreamChunks } from "@/stores/tool-store";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 
 // execute 走 reasoning 展示语域(component-driven, tier T1)。
@@ -178,11 +179,14 @@ function ShellPanel({
 
 // ── Main Component ──
 
-export const ShellComponent = ({
-  part,
-  streamChunks = [],
-}: ToolComponentProps<ShellOutput> & { streamChunks?: ToolStreamChunk[] }) => {
+export const ShellComponent = ({ part }: ToolComponentProps<ShellOutput>) => {
   const { t } = useTranslation("common");
+  // The live stdout/stderr chunks the backend forwards via TOOL_STREAM, buffered by
+  // toolCallId in the tool-store (same seam the task subagent view uses). Read here
+  // directly rather than via a prop — message-part renders component-driven tools with
+  // a fixed prop set, so a `streamChunks` prop was never wired and the live terminal
+  // stayed empty during execution.
+  const streamChunks = useToolStreamChunks(part.toolCallId);
   const input = part.input as ShellInput | undefined;
   const data = part.output as ShellOutput | undefined;
   const { isError } = getToolStatus(part);
