@@ -21,6 +21,35 @@ export interface ProcessMetrics {
    */
   eventLoopLagMaxMs: number;
   activeResources: number;
+  /**
+   * Active handles by type. A count alone cannot distinguish healthy load from a
+   * leak; the breakdown can — hundreds of TCPSocketWrap with flat traffic is a
+   * socket leak, and nothing else in this payload would show it.
+   */
+  handleTypes: Record<string, number>;
+  /**
+   * V8's committed heap. heapUsed against heapTotal shows GC pressure that
+   * heapUsed against the limit hides: a process can sit at 30% of its limit and
+   * still be collecting constantly.
+   */
+  heapTotalMb: number;
+  /**
+   * Off-heap memory: Buffers, ArrayBuffers, native allocations.
+   *
+   * --max-old-space-size does NOT bound this, so it is invisible to every other
+   * memory number here while still counting against the container limit — the
+   * gap the deploy's memory budget explicitly worries about, given this server
+   * streams AI responses and handles uploads.
+   */
+  externalMb: number;
+  arrayBuffersMb: number;
+  /** Share of one core used over the last reporting interval. */
+  cpuPercent: number | null;
+  /**
+   * Contexts detached but not yet collected. Steadily rising is one of the few
+   * unambiguous leak signals V8 exposes.
+   */
+  detachedContexts: number;
   uptimeS: number;
   /**
    * The container's cgroup memory ceiling — the budget BOTH processes share, and

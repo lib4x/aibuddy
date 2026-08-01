@@ -754,6 +754,15 @@
     "allocatedOnly": "(仅堆分配 —— 无内存上限)",
     "noWorkerAnywhere": "没有任何 worker 进程在消费队列",
     "noWorkerHint": "排队的任务不会开始执行。开发环境下 worker 需单独启动:pnpm --filter @zapvol/server dev:worker",
-    "container": "容器"
+    "container": "容器",
+    "showDetail": "运行时详情",
+    "hideDetail": "收起",
+    "rss": "RSS",
+    "heapCommitted": "堆已提交",
+    "offHeap": "堆外内存",
+    "cpu": "CPU",
+    "handles": "活跃句柄",
+    "detachedContexts": "已分离上下文",
+    "handlesByType": "句柄类型分布"
   }
 }

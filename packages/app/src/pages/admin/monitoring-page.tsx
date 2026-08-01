@@ -11,7 +11,7 @@
  * count) while memory and event-loop lag are per-instance.
  */
 import { useMemo, useState } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { MonitoringInstance, MonitoringSnapshot, ProcessRole } from "@zapvol/common";
@@ -36,6 +36,7 @@ import {
   InstanceCardSkeleton,
   MemoryCeiling,
   MonitoringHeaderSkeleton,
+  ProcessDetail,
   ProcessRow,
   StatusPill,
   severityFor,
@@ -159,6 +160,9 @@ export function MonitoringPage() {
   // Instances and queues answer different questions — per-host resource pressure
   // vs cluster-wide backlog — so they are separate views rather than a long scroll.
   const [tab, setTab] = useState("instances");
+  // Deep metrics are diagnostic — they answer "why", once the summary has
+  // already said something is wrong. One card open at a time keeps that focus.
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   const trends = useMonitoringTrend(data);
 
@@ -554,6 +558,33 @@ export function MonitoringPage() {
                             lagMaxMs={worker?.metrics.eventLoopLagMaxMs ?? null}
                           />
                         </div>
+
+                        {(api || worker) && (
+                          <button
+                            type="button"
+                            onClick={() => setExpanded(expanded === instance.host ? null : instance.host)}
+                            className="text-muted-foreground hover:text-foreground mt-3 flex w-full items-center justify-center gap-1 text-xs"
+                          >
+                            {expanded === instance.host ? (
+                              <>
+                                {t("monitoring.hideDetail", "Hide detail")}
+                                <ChevronUp className="size-3.5" />
+                              </>
+                            ) : (
+                              <>
+                                {t("monitoring.showDetail", "Runtime detail")}
+                                <ChevronDown className="size-3.5" />
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        {expanded === instance.host && (
+                          <div>
+                            {api && <ProcessDetail label="API" metrics={api.metrics} />}
+                            {worker && <ProcessDetail label="Worker" metrics={worker.metrics} />}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

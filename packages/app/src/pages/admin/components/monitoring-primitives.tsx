@@ -9,6 +9,8 @@
  */
 import { useTranslation } from "react-i18next";
 
+import type { ProcessMetrics } from "@zapvol/common";
+
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Warn / crit thresholds as a fraction of the limit, shared by every gauge. */
@@ -63,6 +65,9 @@ export function StatusPill({ severity, label }: { severity: Severity; label: str
 const CELL_PX = 8;
 const CELL_GAP_PX = 2;
 
+/** Shared by the queue meter and the heap bars — one scale, one visual language. */
+const TICKS = `repeating-linear-gradient(90deg, transparent 0 ${CELL_PX}px, var(--background) ${CELL_PX}px ${CELL_PX + CELL_GAP_PX}px)`;
+
 export function CapacityLanes({
   active,
   capacity,
@@ -94,7 +99,7 @@ export function CapacityLanes({
         <div
           className="absolute inset-0"
           style={{
-            backgroundImage: `repeating-linear-gradient(90deg, transparent 0 ${CELL_PX}px, var(--background) ${CELL_PX}px ${CELL_PX + CELL_GAP_PX}px)`,
+            backgroundImage: TICKS,
           }}
         />
       </div>
@@ -230,8 +235,13 @@ export function ProcessRow({
           {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
         </span>
       </div>
-      <div className="bg-muted-foreground/15 h-2 overflow-hidden rounded-full">
-        <div className={`h-full rounded-full transition-[width] duration-500 ${fill}`} style={{ width: `${pct}%` }} />
+      {/* Same tick treatment as the queue meter, so a filled bar means the same
+          kind of thing everywhere on the page rather than two visual languages. */}
+      <div className="bg-background border-border h-3.5 overflow-hidden rounded border p-[2px]">
+        <div className="bg-muted-foreground/20 relative h-full w-full overflow-hidden rounded-[1px]">
+          <div className={`absolute inset-y-0 left-0 transition-[width] duration-500 ${fill}`} style={{ width: `${pct}%` }} />
+          <div className="absolute inset-0" style={{ backgroundImage: TICKS }} />
+        </div>
       </div>
     </div>
   );
@@ -454,5 +464,74 @@ export function TrendNote({ text, tone = "muted" }: { text: string; tone?: "mute
     <span className={`text-xs tabular-nums ${tone === "warn" ? "text-[var(--token-warning)]" : "text-muted-foreground"}`}>
       {text}
     </span>
+  );
+}
+
+/**
+ * Deep runtime detail for one process, shown on demand.
+ *
+ * Behind a click because these answer "why" once something already looks wrong;
+ * on the card they would bury the two figures that say whether anything IS
+ * wrong. Each catches something the summary cannot:
+ *
+ *  - off-heap: --max-old-space-size does not bound Buffers or ArrayBuffers, so
+ *    they count against the container limit while staying invisible to every
+ *    heap figure. This server streams AI responses and takes uploads.
+ *  - heapUsed vs heapTotal: GC pressure at low absolute usage.
+ *  - handle types: a count cannot separate load from a leak; the breakdown can.
+ *  - detached contexts: one of the few unambiguous leak signals V8 exposes.
+ */
+export function ProcessDetail({ label, metrics }: { label: string; metrics: ProcessMetrics }) {
+  const { t } = useTranslation("admin");
+
+  const handles = Object.entries(metrics.handleTypes)
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 6);
+
+  const rows: Array<{ k: string; v: string; hot?: boolean }> = [
+    { k: t("monitoring.rss", "RSS"), v: `${Math.round(metrics.rssMb)} MB` },
+    {
+      k: t("monitoring.heapCommitted", "Heap committed"),
+      v: `${Math.round(metrics.heapUsedMb)} / ${Math.round(metrics.heapTotalMb)} MB`,
+    },
+    {
+      k: t("monitoring.offHeap", "Off-heap"),
+      v: `${metrics.externalMb.toFixed(1)} MB (ArrayBuffer ${metrics.arrayBuffersMb.toFixed(1)})`,
+    },
+    { k: t("monitoring.cpu", "CPU"), v: metrics.cpuPercent != null ? `${metrics.cpuPercent}%` : "—" },
+    { k: t("monitoring.handles", "Active handles"), v: String(metrics.activeResources) },
+    {
+      k: t("monitoring.detachedContexts", "Detached contexts"),
+      v: String(metrics.detachedContexts),
+      hot: metrics.detachedContexts > 0,
+    },
+  ];
+
+  return (
+    <div className="bg-muted/40 mt-2 rounded-lg p-3">
+      <div className="text-muted-foreground mb-2 text-xs font-medium">{label}</div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+        {rows.map((r) => (
+          <div key={r.k} className="flex items-baseline justify-between gap-2">
+            <dt className="text-muted-foreground text-xs">{r.k}</dt>
+            <dd className={`font-mono text-xs tabular-nums ${r.hot ? "font-medium text-[var(--token-warning)]" : ""}`}>
+              {r.v}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {handles.length > 0 && (
+        <div className="mt-2.5 border-t pt-2">
+          <div className="text-muted-foreground mb-1 text-xs">{t("monitoring.handlesByType", "Handles by type")}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {handles.map(([kind, n]) => (
+              <span key={kind} className="bg-background rounded border px-1.5 py-0.5 font-mono text-2xs">
+                {kind} <span className="text-muted-foreground tabular-nums">{n}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -25,12 +25,12 @@ const NS_PER_MS = 1_000_000;
  * API contract and the log line can't drift apart.
  */
 export interface RuntimeMetrics extends ProcessMetrics {
-  heapTotalMb: number;
-  externalMb: number;
   eventLoopLagMeanMs: number;
 }
 
 let collector: (() => RuntimeMetrics) | null = null;
+let lastCpu: NodeJS.CpuUsage | null = null;
+let lastCpuAt: bigint | null = null;
 
 /**
  * Live metrics for the current process, or null before the heartbeat starts.
@@ -93,17 +93,42 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
 
   function collect(): RuntimeMetrics {
     const mem = process.memoryUsage();
+    const heap = getHeapStatistics();
+
+    // CPU over the interval since the last read, as a share of ONE core.
+    // process.cpuUsage(prev) returns the delta directly; wall time is what turns
+    // it into a rate. Null on the first call — there is no interval yet.
+    const now = process.hrtime.bigint();
+    const cpu = process.cpuUsage();
+    let cpuPercent: number | null = null;
+    if (lastCpu && lastCpuAt) {
+      const elapsedUs = Number(now - lastCpuAt) / 1000;
+      const usedUs = cpu.user - lastCpu.user + (cpu.system - lastCpu.system);
+      if (elapsedUs > 0) cpuPercent = Math.round((usedUs / elapsedUs) * 1000) / 10;
+    }
+    lastCpu = cpu;
+    lastCpuAt = now;
+
+    const handleTypes: Record<string, number> = {};
+    for (const kind of process.getActiveResourcesInfo()) {
+      handleTypes[kind] = (handleTypes[kind] ?? 0) + 1;
+    }
+
     return {
       rssMb: bytesToMb(mem.rss),
       heapUsedMb: bytesToMb(mem.heapUsed),
       heapTotalMb: bytesToMb(mem.heapTotal),
-      heapLimitMb: bytesToMb(getHeapStatistics().heap_size_limit),
+      heapLimitMb: bytesToMb(heap.heap_size_limit),
       externalMb: bytesToMb(mem.external),
       // Histogram values are in nanoseconds.
       eventLoopLagMeanMs: nsToMs(loopDelay.mean),
       eventLoopLagP99Ms: nsToMs(loopDelay.percentile(99)),
       eventLoopLagMaxMs: nsToMs(loopDelay.max),
-      activeResources: process.getActiveResourcesInfo().length,
+      activeResources: Object.values(handleTypes).reduce((n, c) => n + c, 0),
+      handleTypes,
+      arrayBuffersMb: bytesToMb(mem.arrayBuffers),
+      cpuPercent,
+      detachedContexts: heap.number_of_detached_contexts,
       uptimeS: Math.round(process.uptime()),
       containerLimitMb: CONTAINER_LIMIT_MB,
     };
