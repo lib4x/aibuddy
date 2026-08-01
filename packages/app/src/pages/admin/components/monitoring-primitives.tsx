@@ -31,69 +31,18 @@ const SEVERITY_TEXT: Record<Severity, string> = {
   crit: "text-[var(--token-error)]",
 };
 
-const SEVERITY_BAR: Record<Severity, string> = {
-  ok: "bg-[var(--token-success)]",
-  warn: "bg-[var(--token-warning)]",
-  crit: "bg-[var(--token-error)]",
-};
-
 export function StatusPill({ severity, label }: { severity: Severity; label: string }) {
   const tone =
     severity === "crit"
-      ? "bg-[var(--token-error-light)] text-[var(--token-error)]"
+      ? "bg-[var(--token-error)]/12 text-[var(--token-error-dark)] dark:text-[var(--token-error)]"
       : severity === "warn"
-        ? "bg-[var(--token-warning-light)] text-[var(--token-warning)]"
-        : "bg-[var(--token-success-light)] text-[var(--token-success)]";
+        ? "bg-[var(--token-warning)]/12 text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]"
+        : "bg-[var(--token-success)]/12 text-[var(--token-success-dark)] dark:text-[var(--token-success)]";
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs font-medium ${tone}`}>
       <span className="size-1.5 rounded-full bg-current" />
       {label}
     </span>
-  );
-}
-
-/**
- * A used/limit gauge. The limit is always rendered, because "941 MB" only means
- * something next to the 1024 it is about to hit.
- */
-export function Gauge({
-  label,
-  used,
-  limit,
-  unit = "MB",
-}: {
-  label: string;
-  used: number | null;
-  limit: number | null;
-  unit?: string;
-}) {
-  const { t } = useTranslation("admin");
-  const known = used != null && limit != null && limit > 0;
-  const severity = known ? severityFor(used, limit) : "ok";
-  const pct = known ? Math.min(100, (used / limit) * 100) : 0;
-
-  return (
-    <div>
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        <span className="text-muted-foreground text-2xs">{label}</span>
-        <span className="font-mono text-xs tabular-nums">
-          {known ? (
-            <>
-              <span className={severity === "ok" ? "" : SEVERITY_TEXT[severity]}>{Math.round(used)}</span>
-              <span className="text-muted-foreground">
-                {" / "}
-                {Math.round(limit)} {unit}
-              </span>
-            </>
-          ) : (
-            <span className="text-muted-foreground">{t("monitoring.noData", "—")}</span>
-          )}
-        </span>
-      </div>
-      <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-        <div className={`h-full rounded-full ${SEVERITY_BAR[severity]}`} style={{ width: `${pct}%` }} />
-      </div>
-    </div>
   );
 }
 
@@ -157,13 +106,13 @@ export function BacklogSpill({ waiting }: { waiting: number }) {
   const { t } = useTranslation("admin");
   if (waiting <= 0) {
     return (
-      <span className="border-border text-muted-foreground flex h-[22px] shrink-0 items-center rounded-md border px-2 text-2xs">
+      <span className="border-border text-muted-foreground flex h-[22px] shrink-0 items-center rounded-md border px-2 text-xs">
         {t("monitoring.noBacklog", "No backlog")}
       </span>
     );
   }
   return (
-    <span className="flex h-[22px] shrink-0 items-center gap-1 rounded-md border border-[var(--token-warning)]/35 bg-[var(--token-warning-light)] px-2 text-2xs font-semibold text-[var(--token-warning)]">
+    <span className="flex h-[22px] shrink-0 items-center gap-1 rounded-md border border-[var(--token-warning)]/30 bg-[var(--token-warning)]/12 px-2 text-xs font-semibold text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]">
       <span className="font-mono tabular-nums">{waiting}</span>
       {t("monitoring.queued", "queued")}
     </span>
@@ -197,7 +146,7 @@ export function MemoryBudget({
 
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline gap-1.5 text-2xs">
+      <div className="mb-1.5 flex items-baseline gap-1.5 text-xs">
         <span className="font-mono text-xs font-semibold tabular-nums">{(totalUsed / 1024).toFixed(2)}</span>
         <span className="text-muted-foreground">
           / {(total / 1024).toFixed(2)} GB
@@ -218,7 +167,7 @@ export function MemoryBudget({
                 }`}
                 style={{ width: `${Math.min(100, (seg.usedMb / seg.limitMb) * 100)}%` }}
               />
-              <span className="relative z-10 pl-1.5 text-[10px] leading-5 font-medium whitespace-nowrap text-white/90 drop-shadow-[0_0_2px_rgba(0,0,0,.45)]">
+              <span className="relative z-10 pl-1.5 text-2xs leading-5 font-medium whitespace-nowrap text-white/90 drop-shadow-[0_0_2px_rgba(0,0,0,.45)]">
                 {seg.label}
               </span>
             </div>
@@ -226,7 +175,7 @@ export function MemoryBudget({
         })}
         {headroom > 0 && (
           <div
-            className="text-muted-foreground bg-muted/60 flex items-center pl-1.5 text-[10px] whitespace-nowrap"
+            className="text-muted-foreground bg-muted/60 flex items-center pl-1.5 text-2xs whitespace-nowrap"
             style={{
               flex: headroom,
               backgroundImage:
@@ -269,20 +218,20 @@ export function FlowNode({
       onClick={onClick}
       className="hover:bg-muted/60 min-w-[130px] flex-1 rounded-lg px-3.5 py-1 text-left transition-colors"
     >
-      <div className="text-muted-foreground/70 mb-1 text-[10px] tracking-wider uppercase">{scope}</div>
-      <div className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
+      <div className="text-muted-foreground/70 mb-1 text-2xs tracking-wider uppercase">{scope}</div>
+      <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
         {title}
         {hot && (
-          <span className="rounded bg-[var(--token-error-light)] px-1 py-px text-[9px] font-bold tracking-wide text-[var(--token-error)] uppercase">
+          <span className="rounded bg-[var(--token-error)]/12 px-1 py-px text-2xs font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
             {t("monitoring.bottleneck", "Bottleneck")}
           </span>
         )}
       </div>
       <div className={`text-lg font-semibold tabular-nums ${hot ? "text-[var(--token-error)]" : ""}`}>
         {value}
-        {unit && <span className="text-muted-foreground ml-0.5 text-[11px] font-normal">{unit}</span>}
+        {unit && <span className="text-muted-foreground ml-0.5 text-xs font-normal">{unit}</span>}
       </div>
-      <div className="text-muted-foreground mt-0.5 text-[11px]">{note}</div>
+      <div className="text-muted-foreground mt-0.5 text-xs">{note}</div>
     </button>
   );
 }
@@ -393,18 +342,18 @@ export function ProcessStat({
 
   return (
     <div className="border-t pt-2.5">
-      <div className="text-muted-foreground mb-1 text-2xs">{label}</div>
-      <div className="font-mono text-[13px] font-medium tabular-nums">
+      <div className="text-muted-foreground mb-1 text-xs">{label}</div>
+      <div className="font-mono text-sm font-medium tabular-nums">
         {known ? (
           <>
             <span className={severity === "ok" ? "" : SEVERITY_TEXT[severity]}>{Math.round(usedMb)}</span>
-            <span className="text-muted-foreground text-[11px] font-normal"> / {Math.round(limitMb)}</span>
+            <span className="text-muted-foreground text-xs font-normal"> / {Math.round(limitMb)}</span>
           </>
         ) : (
           <span className="text-muted-foreground">—</span>
         )}
       </div>
-      <div className={`mt-0.5 font-mono text-2xs tabular-nums ${lagHot ? "font-medium text-[var(--token-warning)]" : "text-muted-foreground"}`}>
+      <div className={`mt-0.5 font-mono text-xs tabular-nums ${lagHot ? "font-medium text-[var(--token-warning)]" : "text-muted-foreground"}`}>
         {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
       </div>
     </div>
@@ -450,9 +399,9 @@ export function QueueAges({
   return (
     <div className="grid grid-cols-2 gap-x-4">
       <div>
-        <div className="text-muted-foreground text-2xs">{t("monitoring.oldestWaiting", "Oldest waiting")}</div>
+        <div className="text-muted-foreground text-xs">{t("monitoring.oldestWaiting", "Oldest waiting")}</div>
         <div
-          className={`font-mono text-[15px] font-medium tabular-nums ${
+          className={`font-mono text-lg font-medium tabular-nums ${
             waitHot ? "text-[var(--token-warning)]" : oldestWaitingMs == null ? "text-muted-foreground" : ""
           }`}
         >
@@ -460,15 +409,15 @@ export function QueueAges({
         </div>
       </div>
       <div>
-        <div className="text-muted-foreground text-2xs">{t("monitoring.oldestRunning", "Oldest running")}</div>
+        <div className="text-muted-foreground text-xs">{t("monitoring.oldestRunning", "Oldest running")}</div>
         <div
-          className={`font-mono text-[15px] font-medium tabular-nums ${
+          className={`font-mono text-lg font-medium tabular-nums ${
             stuckHot ? "text-[var(--token-error)]" : oldestActiveMs == null ? "text-muted-foreground" : ""
           }`}
         >
           {formatAge(oldestActiveMs)}
           {stuckHot && (
-            <span className="ml-1.5 rounded bg-[var(--token-error-light)] px-1 py-px text-[9px] font-bold tracking-wide text-[var(--token-error)] uppercase">
+            <span className="ml-1.5 rounded bg-[var(--token-error)]/12 px-1 py-px text-2xs font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
               {t("monitoring.possiblyStuck", "stuck?")}
             </span>
           )}
@@ -481,7 +430,7 @@ export function QueueAges({
 /** Direction of travel, shown only once enough samples exist to mean anything. */
 export function TrendNote({ text, tone = "muted" }: { text: string; tone?: "muted" | "warn" }) {
   return (
-    <span className={`text-2xs tabular-nums ${tone === "warn" ? "text-[var(--token-warning)]" : "text-muted-foreground"}`}>
+    <span className={`text-xs tabular-nums ${tone === "warn" ? "text-[var(--token-warning)]" : "text-muted-foreground"}`}>
       {text}
     </span>
   );

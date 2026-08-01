@@ -241,10 +241,10 @@ export function MonitoringPage() {
                   <span
                     className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${
                       verdict.severity === "crit"
-                        ? "bg-[var(--token-error-light)]"
+                        ? "bg-[var(--token-error)]/12"
                         : verdict.severity === "warn"
-                          ? "bg-[var(--token-warning-light)]"
-                          : "bg-[var(--token-success-light)]"
+                          ? "bg-[var(--token-warning)]/12"
+                          : "bg-[var(--token-success)]/12"
                     }`}
                   >
                     <span
@@ -258,7 +258,7 @@ export function MonitoringPage() {
                     />
                   </span>
                   <div>
-                    <div className="text-[17px] font-semibold tracking-tight">{verdict.text}</div>
+                    <div className="text-lg font-semibold tracking-tight">{verdict.text}</div>
                     <div className="text-muted-foreground text-xs">
                       {t("monitoring.instancesReporting", "{{count}} instance(s) reporting", {
                         count: data.instances.filter((i) => !i.stale).length,
@@ -378,7 +378,7 @@ export function MonitoringPage() {
                         </div>
                         {/* What the queue is for. Utilisation is only readable if you
                             know whether the work is latency-critical or deferrable. */}
-                        <div className="text-muted-foreground/70 mb-3 text-2xs">
+                        <div className="text-muted-foreground/70 mb-3 text-xs">
                           {t(`monitoring.queueDesc.${q.name}`, "")}
                         </div>
 
@@ -425,7 +425,7 @@ export function MonitoringPage() {
                           )}
                           <span className="flex-1" />
                           {q.failed > 0 ? (
-                            <span className="rounded-full bg-[var(--token-error-light)] px-2 py-0.5 font-semibold text-[var(--token-error)]">
+                            <span className="rounded-full bg-[var(--token-error)]/12 px-2 py-0.5 font-semibold text-[var(--token-error-dark)] dark:text-[var(--token-error)]">
                               {t("monitoring.failed", "failed")} {q.failed}
                             </span>
                           ) : (
@@ -472,7 +472,7 @@ export function MonitoringPage() {
                         <div className="mb-3 flex items-center gap-2">
                           <div className="min-w-0">
                             <div className="truncate font-mono text-sm font-semibold">{instance.host}</div>
-                            <div className="text-muted-foreground text-2xs">
+                            <div className="text-muted-foreground text-xs">
                               {instance.stale
                                 ? t("monitoring.stalledReporting", "Reporting stalled")
                                 : t("monitoring.uptime", "up {{h}}h", {
