@@ -83,7 +83,7 @@ export function CapacityLanes({
 
   return (
     <div
-      className="bg-background border-border h-[22px] flex-1 overflow-hidden rounded-md border p-[3px]"
+      className="bg-background border-border h-4 flex-1 overflow-hidden rounded border p-[2px]"
       role="img"
       aria-label={unserved ? "0 / 0 — no worker" : `${active} / ${capacity}`}
     >
@@ -111,7 +111,7 @@ export function BacklogSpill({ waiting }: { waiting: number }) {
   // weight, so the row's visual weight jumped as a queue filled and drained.
   return (
     <span
-      className={`flex h-[22px] shrink-0 items-center gap-1 rounded-md border px-2 text-xs ${
+      className={`flex h-4 shrink-0 items-center gap-1 rounded border px-1.5 text-xs ${
         backed
           ? "border-[var(--token-warning)]/30 bg-[var(--token-warning)]/12 font-semibold text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]"
           : "border-border text-muted-foreground/70"
@@ -130,71 +130,108 @@ export function BacklogSpill({ waiting }: { waiting: number }) {
 }
 
 /**
- * The container's memory budget as one bar: each process's heap allocation sized
- * proportionally, filled by what it actually uses, with the leftover drawn as a
- * hatched remainder.
+ * The container's shared ceiling, stated rather than drawn.
  *
- * This is the page's most load-bearing visual because it shows the constraint the
- * OOM killer actually enforces. Two separate heap gauges cannot: they hide that
- * the processes share one ceiling, and that the remainder is not free space — it
- * has to cover both processes' non-heap RSS plus anything the agent sandbox
- * spawns, none of which --max-old-space-size bounds.
+ * Both processes are bounded by one cgroup limit, and the leftover is not spare
+ * capacity — it has to cover non-heap RSS for both, supervisord, and whatever
+ * the agent sandbox spawns, none of which --max-old-space-size bounds. An
+ * earlier version drew this as a segmented bar, but sizing each segment by its
+ * own heap limit meant the two fills were on different scales and could not be
+ * compared; the per-process rows below do that job better.
  */
-export function MemoryBudget({
-  containerLimitMb,
-  segments,
+export function MemoryCeiling({
+  ceilingMb,
+  usedMb,
+  allocatedMb,
 }: {
-  containerLimitMb: number | null;
-  segments: Array<{ label: string; limitMb: number; usedMb: number }>;
+  ceilingMb: number | null;
+  usedMb: number;
+  allocatedMb: number;
 }) {
   const { t } = useTranslation("admin");
-  const allocated = segments.reduce((sum, s) => sum + s.limitMb, 0);
-  const totalUsed = segments.reduce((sum, s) => sum + s.usedMb, 0);
-  // Without a cgroup limit there is no headroom to draw — show the allocations alone.
-  const total = containerLimitMb ?? allocated;
-  const headroom = Math.max(0, total - allocated);
+  const headroom = ceilingMb != null ? Math.max(0, ceilingMb - allocatedMb) : null;
+
+  return (
+    <div className="text-muted-foreground flex items-baseline gap-2 text-xs">
+      <span>{t("monitoring.container", "Container")}</span>
+      <span className="text-foreground font-mono font-medium tabular-nums">
+        {(usedMb / 1024).toFixed(2)}
+        <span className="text-muted-foreground font-normal">
+          {" / "}
+          {ceilingMb != null ? `${(ceilingMb / 1024).toFixed(2)} GB` : "—"}
+        </span>
+      </span>
+      {headroom != null && (
+        <span className="text-muted-foreground ml-auto font-mono tabular-nums">
+          {t("monitoring.headroom", "Headroom")} {Math.round(headroom)} MB
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One process: its heap against its own limit, plus its loop lag.
+ *
+ * Each row is a full-width bar scaled to that process's own ceiling, so "is this
+ * one full" is answerable at a glance and the two are directly comparable —
+ * which segments of a shared bar, sized by differing limits, were not.
+ */
+export function ProcessRow({
+  label,
+  usedMb,
+  limitMb,
+  lagMaxMs,
+}: {
+  label: string;
+  usedMb: number | null;
+  limitMb: number | null;
+  lagMaxMs: number | null;
+}) {
+  const { t } = useTranslation("admin");
+  const known = usedMb != null && limitMb != null && limitMb > 0;
+  const severity = known ? severityFor(usedMb, limitMb) : "ok";
+  const pct = known ? Math.min(100, (usedMb / limitMb) * 100) : 0;
+  const lagHot = lagMaxMs != null && lagMaxMs >= 200;
+
+  const fill =
+    severity === "crit"
+      ? "bg-[var(--token-error)]"
+      : severity === "warn"
+        ? "bg-[var(--token-warning)]"
+        : "bg-primary";
 
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline gap-1.5 text-xs">
-        <span className="font-mono text-xs font-semibold tabular-nums">{(totalUsed / 1024).toFixed(2)}</span>
-        <span className="text-muted-foreground">
-          / {(total / 1024).toFixed(2)} GB
-          {containerLimitMb == null && ` ${t("monitoring.allocatedOnly", "(heap allocation — no container limit)")}`}
+      <div className="mb-1.5 flex items-baseline gap-2">
+        {/* The label is a caption; the figure is what the row is for, so it
+            carries the size and weight and the label steps back. */}
+        <span className="text-muted-foreground w-14 shrink-0 text-xs">{label}</span>
+        <span className="font-mono text-sm tabular-nums">
+          {known ? (
+            <>
+              <span className={`font-medium ${severity === "ok" ? "" : SEVERITY_TEXT[severity]}`}>
+                {Math.round(usedMb)}
+              </span>
+              <span className="text-muted-foreground text-xs">
+                {" / "}
+                {Math.round(limitMb)} MB
+              </span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          )}
+        </span>
+        <span
+          className={`ml-auto font-mono tabular-nums ${
+            lagHot ? "font-medium text-[var(--token-warning)]" : "text-muted-foreground"
+          }`}
+        >
+          {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
         </span>
       </div>
-      <div className="bg-muted flex h-5 gap-0.5 overflow-hidden rounded">
-        {segments.map((seg, i) => {
-          const over = severityFor(seg.usedMb, seg.limitMb) === "crit";
-          return (
-            <div key={seg.label} className="bg-muted relative overflow-hidden" style={{ flex: seg.limitMb }}>
-              {/* Two shades of one hue, not two hues: the segments are the same
-                  kind of thing and must stay distinguishable without competing
-                  with the semantic colours reserved for trouble. */}
-              <div
-                className={`absolute inset-y-0 left-0 ${
-                  over ? "bg-[var(--token-error)]" : i === 0 ? "bg-primary" : "bg-primary/55"
-                }`}
-                style={{ width: `${Math.min(100, (seg.usedMb / seg.limitMb) * 100)}%` }}
-              />
-              <span className="relative z-10 pl-1.5 text-2xs leading-5 font-medium whitespace-nowrap text-white/90 drop-shadow-[0_0_2px_rgba(0,0,0,.45)]">
-                {seg.label}
-              </span>
-            </div>
-          );
-        })}
-        {headroom > 0 && (
-          <div
-            className="text-muted-foreground bg-muted/60 flex items-center pl-1.5 text-2xs whitespace-nowrap"
-            style={{
-              flex: headroom,
-              backgroundImage:
-                "repeating-linear-gradient(135deg, transparent, transparent 4px, rgba(127,127,127,.18) 4px, rgba(127,127,127,.18) 8px)",
-            }}
-          >
-            {t("monitoring.headroom", "Headroom")}
-          </div>
-        )}
+      <div className="bg-muted-foreground/15 h-2 overflow-hidden rounded-full">
+        <div className={`h-full rounded-full transition-[width] duration-500 ${fill}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -266,18 +303,26 @@ export function FlowArrow() {
 export function QueueCardSkeleton() {
   return (
     <div className="card rounded-xl p-4">
-      <div className="mb-3 flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2">
         <Skeleton className="h-4 w-20" />
-        <Skeleton className="ml-auto h-3 w-12" />
+        <Skeleton className="ml-auto h-3 w-14" />
       </div>
-      <div className="mb-3 flex items-center gap-2">
-        <Skeleton className="h-[22px] flex-1" />
-        <Skeleton className="h-[22px] w-20" />
+      <Skeleton className="mt-1.5 h-3 w-44" />
+      <div className="mt-4 mb-3.5 flex gap-4">
+        <div className="flex-1">
+          <Skeleton className="mb-1.5 h-3 w-20" />
+          <Skeleton className="h-5 w-12" />
+        </div>
+        <div className="flex-1">
+          <Skeleton className="mb-1.5 h-3 w-20" />
+          <Skeleton className="h-5 w-12" />
+        </div>
       </div>
-      <div className="flex items-center gap-3">
-        <Skeleton className="h-3 w-16" />
-        <Skeleton className="ml-auto h-4 w-16" />
+      <div className="mb-2 flex items-center gap-2">
+        <Skeleton className="h-4 flex-1 rounded" />
+        <Skeleton className="h-4 w-20 rounded" />
       </div>
+      <Skeleton className="h-4 w-full" />
     </div>
   );
 }
@@ -287,20 +332,21 @@ export function InstanceCardSkeleton() {
     <div className="card rounded-xl p-4">
       <div className="mb-3 flex items-center gap-2">
         <div className="flex-1">
-          <Skeleton className="mb-1 h-4 w-32" />
-          <Skeleton className="h-3 w-20" />
+          <Skeleton className="mb-1.5 h-4 w-36" />
+          <Skeleton className="h-3 w-24" />
         </div>
         <Skeleton className="h-5 w-16 rounded-full" />
       </div>
-      <Skeleton className="mb-1.5 h-3 w-24" />
-      <Skeleton className="mb-3 h-5 w-full rounded" />
-      <div className="flex flex-col gap-2.5">
-        <Skeleton className="h-6 w-full" />
-        <Skeleton className="h-6 w-full" />
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-2.5">
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="h-3 w-24" />
+      <Skeleton className="mb-3 h-3.5 w-full" />
+      <div className="flex flex-col gap-3 border-t pt-3">
+        <div>
+          <Skeleton className="mb-1.5 h-3.5 w-40" />
+          <Skeleton className="h-2 w-full rounded-full" />
+        </div>
+        <div>
+          <Skeleton className="mb-1.5 h-3.5 w-40" />
+          <Skeleton className="h-2 w-full rounded-full" />
+        </div>
       </div>
     </div>
   );
@@ -325,50 +371,6 @@ export function MonitoringHeaderSkeleton() {
   );
 }
 
-
-/**
- * One process's numbers in the instance card's bottom row.
- *
- * Plain figures, no progress bar: the memory budget above already encodes the
- * proportion, and repeating it as a second bar reads as two different facts.
- */
-export function ProcessStat({
-  label,
-  usedMb,
-  limitMb,
-  lagMaxMs,
-}: {
-  label: string;
-  usedMb: number | null;
-  limitMb: number | null;
-  lagMaxMs: number | null;
-}) {
-  const { t } = useTranslation("admin");
-  const known = usedMb != null && limitMb != null;
-  const severity = known ? severityFor(usedMb, limitMb) : "ok";
-  // Only flag lag once it is unmistakably synchronous work rather than sampling
-  // noise — a healthy loop sits at the histogram's ~20ms resolution.
-  const lagHot = lagMaxMs != null && lagMaxMs >= 200;
-
-  return (
-    <div className="border-t pt-2.5">
-      <div className="text-muted-foreground mb-1 text-xs">{label}</div>
-      <div className="font-mono text-sm font-medium tabular-nums">
-        {known ? (
-          <>
-            <span className={severity === "ok" ? "" : SEVERITY_TEXT[severity]}>{Math.round(usedMb)}</span>
-            <span className="text-muted-foreground text-xs font-normal"> / {Math.round(limitMb)}</span>
-          </>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        )}
-      </div>
-      <div className={`mt-0.5 font-mono text-xs tabular-nums ${lagHot ? "font-medium text-[var(--token-warning)]" : "text-muted-foreground"}`}>
-        {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
-      </div>
-    </div>
-  );
-}
 
 /** Compact duration for ages that span seconds to hours. */
 export function formatAge(ms: number | null): string {
@@ -406,33 +408,42 @@ export function QueueAges({
   const waitHot = oldestWaitingMs != null && oldestWaitingMs >= waitWarnMs;
   const stuckHot = oldestActiveMs != null && oldestActiveMs >= stuckWarnMs;
 
+  const cell = (label: string, value: string, hot: boolean, hotClass: string, badge?: string) => (
+    <div className="flex-1">
+      <div className="text-muted-foreground mb-0.5 text-xs">{label}</div>
+      <div className="flex items-baseline gap-1.5">
+        {/* The card's focal point: everything else is context for these two. */}
+        <span
+          className={`font-mono text-lg leading-none font-semibold tabular-nums ${
+            hot ? hotClass : value === "—" ? "text-muted-foreground/50" : ""
+          }`}
+        >
+          {value}
+        </span>
+        {hot && badge && (
+          <span className="rounded bg-[var(--token-error)]/12 px-1 py-px text-2xs font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
+            {badge}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="grid grid-cols-2 gap-x-4">
-      <div>
-        <div className="text-muted-foreground text-xs">{t("monitoring.oldestWaiting", "Oldest waiting")}</div>
-        <div
-          className={`font-mono text-lg font-medium tabular-nums ${
-            waitHot ? "text-[var(--token-warning)]" : oldestWaitingMs == null ? "text-muted-foreground" : ""
-          }`}
-        >
-          {formatAge(oldestWaitingMs)}
-        </div>
-      </div>
-      <div>
-        <div className="text-muted-foreground text-xs">{t("monitoring.oldestRunning", "Oldest running")}</div>
-        <div
-          className={`font-mono text-lg font-medium tabular-nums ${
-            stuckHot ? "text-[var(--token-error)]" : oldestActiveMs == null ? "text-muted-foreground" : ""
-          }`}
-        >
-          {formatAge(oldestActiveMs)}
-          {stuckHot && (
-            <span className="ml-1.5 rounded bg-[var(--token-error)]/12 px-1 py-px text-2xs font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
-              {t("monitoring.possiblyStuck", "stuck?")}
-            </span>
-          )}
-        </div>
-      </div>
+    <div className="flex gap-4">
+      {cell(
+        t("monitoring.oldestWaiting", "Oldest waiting"),
+        formatAge(oldestWaitingMs),
+        waitHot,
+        "text-[var(--token-warning)]",
+      )}
+      {cell(
+        t("monitoring.oldestRunning", "Oldest running"),
+        formatAge(oldestActiveMs),
+        stuckHot,
+        "text-[var(--token-error)]",
+        t("monitoring.possiblyStuck", "stuck?"),
+      )}
     </div>
   );
 }

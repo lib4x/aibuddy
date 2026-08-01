@@ -34,9 +34,9 @@ import {
   FlowArrow,
   FlowNode,
   InstanceCardSkeleton,
-  MemoryBudget,
+  MemoryCeiling,
   MonitoringHeaderSkeleton,
-  ProcessStat,
+  ProcessRow,
   StatusPill,
   severityFor,
   type Severity,
@@ -388,7 +388,7 @@ export function MonitoringPage() {
                           q.failed > 0 ? "!border-[var(--token-error)]/40" : ""
                         }`}
                       >
-                        <div className="mb-0.5 flex items-baseline gap-2">
+                        <div className="flex items-baseline gap-2">
                           <span className="font-mono text-sm font-semibold">{q.name}</span>
                           <span className="text-muted-foreground ml-auto text-xs">
                             {t("monitoring.perWorker", "{{n}}/worker", { n: q.concurrencyPerWorker })}
@@ -396,11 +396,11 @@ export function MonitoringPage() {
                         </div>
                         {/* What the queue is for. Utilisation is only readable if you
                             know whether the work is latency-critical or deferrable. */}
-                        <div className="text-muted-foreground/70 mb-3 text-xs">
+                        <div className="text-muted-foreground/70 text-xs">
                           {t(`monitoring.queueDesc.${q.name}`, "")}
                         </div>
 
-                        <div className="mb-3">
+                        <div className="mt-4 mb-3.5">
                           <QueueAges
                             oldestWaitingMs={q.oldestWaitingMs}
                             oldestActiveMs={q.oldestActiveMs}
@@ -521,24 +521,10 @@ export function MonitoringPage() {
 
                         {(api || worker) && (
                           <div className="mb-3">
-                            <MemoryBudget
-                              containerLimitMb={
-                                api?.metrics.containerLimitMb ?? worker?.metrics.containerLimitMb ?? null
-                              }
-                              segments={[
-                                ...(api
-                                  ? [{ label: "API", limitMb: api.metrics.heapLimitMb, usedMb: api.metrics.heapUsedMb }]
-                                  : []),
-                                ...(worker
-                                  ? [
-                                      {
-                                        label: "Worker",
-                                        limitMb: worker.metrics.heapLimitMb,
-                                        usedMb: worker.metrics.heapUsedMb,
-                                      },
-                                    ]
-                                  : []),
-                              ]}
+                            <MemoryCeiling
+                              ceilingMb={api?.metrics.containerLimitMb ?? worker?.metrics.containerLimitMb ?? null}
+                              usedMb={(api?.metrics.heapUsedMb ?? 0) + (worker?.metrics.heapUsedMb ?? 0)}
+                              allocatedMb={(api?.metrics.heapLimitMb ?? 0) + (worker?.metrics.heapLimitMb ?? 0)}
                             />
                           </div>
                         )}
@@ -554,15 +540,15 @@ export function MonitoringPage() {
                           </div>
                         )}
 
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                          <ProcessStat
-                            label={t("monitoring.apiHeap", "API heap")}
+                        <div className="flex flex-col gap-2.5 border-t pt-3">
+                          <ProcessRow
+                            label="API"
                             usedMb={api?.metrics.heapUsedMb ?? null}
                             limitMb={api?.metrics.heapLimitMb ?? null}
                             lagMaxMs={api?.metrics.eventLoopLagMaxMs ?? null}
                           />
-                          <ProcessStat
-                            label={t("monitoring.workerHeap", "Worker heap")}
+                          <ProcessRow
+                            label="Worker"
                             usedMb={worker?.metrics.heapUsedMb ?? null}
                             limitMb={worker?.metrics.heapLimitMb ?? null}
                             lagMaxMs={worker?.metrics.eventLoopLagMaxMs ?? null}
