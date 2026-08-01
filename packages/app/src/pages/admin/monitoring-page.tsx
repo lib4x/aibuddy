@@ -357,6 +357,24 @@ export function MonitoringPage() {
                   {t("monitoring.queuesNote", "Every instance consumes the same Redis — these numbers are global")}
                 </p>
 
+                {/* Without this the reader has to infer from per-card small print
+                    why nothing is running anywhere — the common dev case, where
+                    it looks like a bug rather than an absent process. */}
+                {data.queuesAvailable && data.queues.every((q) => q.capacity === 0) && (
+                  <div className="mb-3 rounded-lg border border-[var(--token-warning)]/30 bg-[var(--token-warning)]/8 px-4 py-2.5 text-xs">
+                    <span className="font-medium text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]">
+                      {t("monitoring.noWorkerAnywhere", "No worker process is consuming any queue")}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {" — "}
+                      {t(
+                        "monitoring.noWorkerHint",
+                        "queued jobs will not start. In development the worker runs separately: pnpm --filter @zapvol/server dev:worker",
+                      )}
+                    </span>
+                  </div>
+                )}
+
                 {!data.queuesAvailable ? (
                   <div className="card text-muted-foreground rounded-xl px-4 py-6 text-sm">
                     {t("monitoring.noRedis", "Redis is not configured — queue metrics unavailable")}

@@ -683,11 +683,9 @@
     "agentUsage": "Agent Usage"
   },
   "monitoring": {
-    "loading": "Loading runtime metrics…",
     "error": "Could not load runtime metrics",
     "autoRefresh": "Auto-refresh · 5s",
     "resume": "Resume auto-refresh",
-    "noData": "—",
     "noDataLabel": "No data",
     "normal": "Normal",
     "heapHigh": "Heap high",
@@ -695,9 +693,6 @@
     "uptime": "up {{h}}h",
     "instancesReporting": "{{count}} instance(s) reporting",
     "updatedAt": "updated",
-    "focus": "Focus",
-    "filteredTo": "Filtered to",
-    "clearFilter": "Clear",
     "queues": "Queues",
     "instances": "Instances",
     "clusterWide": "Cluster-wide",
@@ -708,7 +703,6 @@
     "noBacklog": "No backlog",
     "queued": "queued",
     "perWorker": "{{n}}/worker",
-    "delayed": "delayed",
     "failed": "failed",
     "noFailures": "no failures",
     "apiHeap": "API heap",
@@ -744,6 +738,21 @@
     "oldestRunning": "Oldest running",
     "possiblyStuck": "stuck?",
     "backlogRising": "backlog",
-    "heapRising": "heap +{{n}} MB/h"
+    "heapRising": "heap +{{n}} MB/h",
+    "flow": "Request path",
+    "flowNote": "Where work piles up, before any per-resource number",
+    "apiTier": "API tier",
+    "workerTier": "Worker tier",
+    "outcome": "Outcome",
+    "failures": "Failures",
+    "reporting": "reporting",
+    "slotsInUse": "slots in use",
+    "retained": "retained",
+    "acrossQueues": "across {{n}} queues",
+    "bottleneck": "Bottleneck",
+    "headroom": "Headroom",
+    "allocatedOnly": "(heap allocation — no memory ceiling)",
+    "noWorkerAnywhere": "No worker process is consuming any queue",
+    "noWorkerHint": "queued jobs will not start. In development the worker runs separately: pnpm --filter @zapvol/server dev:worker"
   }
 }

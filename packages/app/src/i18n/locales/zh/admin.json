@@ -683,11 +683,9 @@
     "agentUsage": "智能体调用"
   },
   "monitoring": {
-    "loading": "正在加载运行时指标…",
     "error": "无法加载运行时指标",
     "autoRefresh": "自动刷新 · 5 秒",
     "resume": "恢复自动刷新",
-    "noData": "—",
     "noDataLabel": "无数据",
     "normal": "正常",
     "heapHigh": "堆偏高",
@@ -695,9 +693,6 @@
     "uptime": "运行 {{h}} 小时",
     "instancesReporting": "{{count}} 个实例正在上报",
     "updatedAt": "更新于",
-    "focus": "只看这台",
-    "filteredTo": "已筛选到",
-    "clearFilter": "清除筛选",
     "queues": "队列",
     "instances": "实例",
     "clusterWide": "集群共享",
@@ -708,7 +703,6 @@
     "noBacklog": "无排队",
     "queued": "排队",
     "perWorker": "单 worker {{n}}",
-    "delayed": "延迟",
     "failed": "失败",
     "noFailures": "无失败",
     "apiHeap": "API 堆内存",
@@ -744,6 +738,21 @@
     "oldestRunning": "最久运行",
     "possiblyStuck": "疑似卡死",
     "backlogRising": "积压上升",
-    "heapRising": "堆 +{{n}} MB/小时"
+    "heapRising": "堆 +{{n}} MB/小时",
+    "flow": "请求链路",
+    "flowNote": "先看工作堆在哪一环,再看各项数字",
+    "apiTier": "API 层",
+    "workerTier": "Worker 层",
+    "outcome": "结果",
+    "failures": "失败",
+    "reporting": "在上报",
+    "slotsInUse": "槽位占用",
+    "retained": "留存",
+    "acrossQueues": "共 {{n}} 个队列",
+    "bottleneck": "瓶颈",
+    "headroom": "余量",
+    "allocatedOnly": "(仅堆分配 —— 无内存上限)",
+    "noWorkerAnywhere": "没有任何 worker 进程在消费队列",
+    "noWorkerHint": "排队的任务不会开始执行。开发环境下 worker 需单独启动:pnpm --filter @zapvol/server dev:worker"
   }
 }
