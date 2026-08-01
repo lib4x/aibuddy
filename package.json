@@ -6,12 +6,12 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "turbo dev",
+    "dev": "turbo dev dev:worker",
     "dev:web": "pnpm --filter=web dev",
-    "dev:server": "pnpm --filter=@zapvol/server dev",
+    "dev:server": "turbo dev dev:worker --filter=@zapvol/server",
     "dev:desktop": "pnpm --filter=@zapvol/desktop dev",
     "dev:ext": "pnpm --filter=@zapvol/bua dev",
-    "dev:app": "turbo dev --filter=web --filter=@zapvol/server",
+    "dev:app": "turbo dev dev:worker --filter=web --filter=@zapvol/server",
     "build": "turbo build",
     "build:web": "turbo build --filter=web",
     "build:server": "turbo build --filter=@zapvol/server",

@@ -23,6 +23,10 @@
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true },
+    // Separate task rather than backgrounding the worker inside `dev`, so turbo
+    // owns both processes: one Ctrl-C stops them together and neither is left
+    // orphaned holding a Redis connection.
+    "dev:worker": { "dependsOn": ["^build"], "cache": false, "persistent": true },
     "lint": {},
     "typecheck": {}
   }
