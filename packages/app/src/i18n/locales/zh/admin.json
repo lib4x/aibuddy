@@ -724,6 +724,8 @@
       "staleDetail": "可能在滚动升级,也可能进程卡死 —— 监控侧无法区分。",
       "heapTitle": "堆内存接近上限",
       "backlogTitle": "积压超过处理容量"
-    }
+    },
+    "noInstances": "当前没有实例在上报",
+    "noInstancesHint": "进程只在生产环境、或设置了 RUNTIME_HEARTBEAT=true 时才上报指标;同时需要 Redis 可达,否则无处发布。"
   }
 }

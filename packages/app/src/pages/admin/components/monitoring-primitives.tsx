@@ -9,6 +9,8 @@
  */
 import { useTranslation } from "react-i18next";
 
+import { Skeleton } from "@/components/ui/skeleton";
+
 /** Warn / crit thresholds as a fraction of the limit, shared by every gauge. */
 const WARN_AT = 0.75;
 const CRIT_AT = 0.85;
@@ -140,5 +142,193 @@ export function BacklogSpill({ waiting }: { waiting: number }) {
       <span className="font-mono tabular-nums">{waiting}</span>
       {t("monitoring.queued", "queued")}
     </span>
+  );
+}
+
+/**
+ * The container's memory budget as one bar: each process's heap allocation sized
+ * proportionally, filled by what it actually uses, with the leftover drawn as a
+ * hatched remainder.
+ *
+ * This is the page's most load-bearing visual because it shows the constraint the
+ * OOM killer actually enforces. Two separate heap gauges cannot: they hide that
+ * the processes share one ceiling, and that the remainder is not free space — it
+ * has to cover both processes' non-heap RSS plus anything the agent sandbox
+ * spawns, none of which --max-old-space-size bounds.
+ */
+export function MemoryBudget({
+  containerLimitMb,
+  segments,
+}: {
+  containerLimitMb: number | null;
+  segments: Array<{ label: string; limitMb: number; usedMb: number }>;
+}) {
+  const { t } = useTranslation("admin");
+  const allocated = segments.reduce((sum, s) => sum + s.limitMb, 0);
+  const totalUsed = segments.reduce((sum, s) => sum + s.usedMb, 0);
+  // Without a cgroup limit there is no headroom to draw — show the allocations alone.
+  const total = containerLimitMb ?? allocated;
+  const headroom = Math.max(0, total - allocated);
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline gap-1.5 text-2xs">
+        <span className="font-mono text-xs font-semibold tabular-nums">{(totalUsed / 1024).toFixed(2)}</span>
+        <span className="text-muted-foreground">
+          / {(total / 1024).toFixed(2)} GB
+          {containerLimitMb == null && ` ${t("monitoring.allocatedOnly", "(heap allocation — no container limit)")}`}
+        </span>
+      </div>
+      <div className="bg-muted flex h-5 gap-0.5 overflow-hidden rounded">
+        {segments.map((s) => (
+          <div key={s.label} className="bg-muted relative overflow-hidden" style={{ flex: s.limitMb }}>
+            <div
+              className="bg-primary absolute inset-y-0 left-0"
+              style={{ width: `${Math.min(100, (s.usedMb / s.limitMb) * 100)}%` }}
+            />
+            <span className="text-primary-foreground relative z-10 pl-1.5 text-[10px] leading-5 whitespace-nowrap mix-blend-luminosity">
+              {s.label}
+            </span>
+          </div>
+        ))}
+        {headroom > 0 && (
+          <div
+            className="text-muted-foreground bg-muted/60 flex items-center pl-1.5 text-[10px] whitespace-nowrap"
+            style={{
+              flex: headroom,
+              backgroundImage:
+                "repeating-linear-gradient(135deg, transparent, transparent 4px, rgba(127,127,127,.18) 4px, rgba(127,127,127,.18) 8px)",
+            }}
+          >
+            {t("monitoring.headroom", "Headroom")}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One hop in the request path. Laid out before any metric grid so a reader sees
+ * WHERE the system is stuck before reading a single number.
+ */
+export function FlowNode({
+  scope,
+  title,
+  value,
+  unit,
+  note,
+  hot,
+  onClick,
+}: {
+  scope: string;
+  title: string;
+  value: string;
+  unit?: string;
+  note: string;
+  hot?: boolean;
+  onClick?: () => void;
+}) {
+  const { t } = useTranslation("admin");
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="hover:bg-muted/60 min-w-[130px] flex-1 rounded-lg px-3.5 py-1 text-left transition-colors"
+    >
+      <div className="text-muted-foreground/70 mb-1 text-[10px] tracking-wider uppercase">{scope}</div>
+      <div className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
+        {title}
+        {hot && (
+          <span className="rounded bg-[var(--token-error-light)] px-1 py-px text-[9px] font-bold tracking-wide text-[var(--token-error)] uppercase">
+            {t("monitoring.bottleneck", "Bottleneck")}
+          </span>
+        )}
+      </div>
+      <div className={`text-lg font-semibold tabular-nums ${hot ? "text-[var(--token-error)]" : ""}`}>
+        {value}
+        {unit && <span className="text-muted-foreground ml-0.5 text-[11px] font-normal">{unit}</span>}
+      </div>
+      <div className="text-muted-foreground mt-0.5 text-[11px]">{note}</div>
+    </button>
+  );
+}
+
+export function FlowArrow() {
+  return (
+    <span className="text-border-strong text-muted-foreground/40 grid w-8 shrink-0 place-items-center" aria-hidden="true">
+      <svg width="18" height="10" viewBox="0 0 18 10">
+        <path d="M0 5h14M11 1.5 14.5 5 11 8.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * Placeholders that occupy the SAME box as the real cards.
+ *
+ * Matching the height is the whole point — a skeleton of a different size still
+ * makes the page jump when data lands, which is the flicker it was meant to
+ * prevent. Keep these in step with the cards they stand in for.
+ */
+export function QueueCardSkeleton() {
+  return (
+    <div className="bg-muted/30 rounded-lg border p-4">
+      <div className="mb-3 flex items-baseline gap-2">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="ml-auto h-3 w-12" />
+      </div>
+      <div className="mb-3 flex items-center gap-2">
+        <Skeleton className="h-[22px] flex-1" />
+        <Skeleton className="h-[22px] w-20" />
+      </div>
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="ml-auto h-4 w-16" />
+      </div>
+    </div>
+  );
+}
+
+export function InstanceCardSkeleton() {
+  return (
+    <div className="bg-muted/30 rounded-lg border p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <div className="flex-1">
+          <Skeleton className="mb-1 h-4 w-32" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+        <Skeleton className="h-5 w-16 rounded-full" />
+      </div>
+      <Skeleton className="mb-1.5 h-3 w-24" />
+      <Skeleton className="mb-3 h-5 w-full rounded" />
+      <div className="flex flex-col gap-2.5">
+        <Skeleton className="h-6 w-full" />
+        <Skeleton className="h-6 w-full" />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-2.5">
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-3 w-24" />
+      </div>
+    </div>
+  );
+}
+
+/** The verdict + flow strip, so the page's top half does not pop in either. */
+export function MonitoringHeaderSkeleton() {
+  return (
+    <>
+      <div className="mb-7 flex items-start gap-3.5">
+        <Skeleton className="size-8 rounded-lg" />
+        <div>
+          <Skeleton className="mb-1.5 h-5 w-48" />
+          <Skeleton className="h-3 w-64" />
+        </div>
+      </div>
+      <div className="mb-8">
+        <Skeleton className="mb-3 h-4 w-28" />
+        <Skeleton className="h-[86px] w-full rounded-lg" />
+      </div>
+    </>
   );
 }

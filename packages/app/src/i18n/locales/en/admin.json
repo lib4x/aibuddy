@@ -724,6 +724,8 @@
       "staleDetail": "May be mid-deploy or may be wedged — monitoring cannot tell the two apart.",
       "heapTitle": "Heap near its limit",
       "backlogTitle": "Backlog exceeds capacity"
-    }
+    },
+    "noInstances": "No instance is reporting",
+    "noInstancesHint": "Processes publish metrics only in production, or when RUNTIME_HEARTBEAT=true. Redis must also be reachable — without it there is nowhere to publish."
   }
 }

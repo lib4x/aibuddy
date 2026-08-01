@@ -11,7 +11,7 @@
  * count) while memory and event-loop lag are per-instance.
  */
 import { useMemo, useState } from "react";
-import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { MonitoringInstance, MonitoringSnapshot, ProcessRole } from "@zapvol/common";
@@ -20,12 +20,19 @@ import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminMonitoring } from "@/hooks/queries/use-admin";
 
 import {
   BacklogSpill,
   CapacityLanes,
+  FlowArrow,
+  FlowNode,
   Gauge,
+  InstanceCardSkeleton,
+  MemoryBudget,
+  MonitoringHeaderSkeleton,
   StatusPill,
   severityFor,
   type Severity,
@@ -110,8 +117,22 @@ export function MonitoringPage() {
     refetchInterval: paused ? false : REFRESH_MS,
   });
   const [focusedHost, setFocusedHost] = useState<string | null>(null);
+  // Instances and queues answer different questions — per-host resource pressure
+  // vs cluster-wide backlog — so they are separate views rather than a long scroll.
+  const [tab, setTab] = useState("instances");
 
   const concerns = useMemo(() => (data ? collectConcerns(data, t) : []), [data, t]);
+
+  /** Cluster roll-up for the flow strip — queue numbers are global, so they sum directly. */
+  const totals = useMemo(() => {
+    const q = data?.queues ?? [];
+    return {
+      waiting: q.reduce((n, x) => n + x.waiting, 0),
+      active: q.reduce((n, x) => n + x.active, 0),
+      capacity: q.reduce((n, x) => n + x.capacity, 0),
+      failed: q.reduce((n, x) => n + x.failed, 0),
+    };
+  }, [data]);
 
   const verdict = useMemo(() => {
     if (!data) return null;
@@ -156,12 +177,16 @@ export function MonitoringPage() {
       />
 
       <ScrollAreaShadow className="flex-1">
-        <div className="mx-auto max-w-5xl px-6 py-6">
+        <div className="px-6 py-6">
           {isLoading && !data ? (
-            <div className="text-muted-foreground flex items-center gap-2 py-16 text-sm">
-              <Loader2 className="size-4 animate-spin" />
-              {t("monitoring.loading", "Loading runtime metrics…")}
-            </div>
+            <>
+              <MonitoringHeaderSkeleton />
+              <Skeleton className="mb-5 h-9 w-56 rounded-lg" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <InstanceCardSkeleton />
+                <InstanceCardSkeleton />
+              </div>
+            </>
           ) : error ? (
             <div className="text-[var(--token-error)] flex items-center gap-2 py-16 text-sm">
               <AlertCircle className="size-4" />
@@ -171,17 +196,82 @@ export function MonitoringPage() {
             <>
               {/* ── 结论 ── */}
               {verdict && (
-                <div className="mb-6 flex items-center gap-3">
-                  <StatusPill severity={verdict.severity} label={verdict.text} />
-                  <span className="text-muted-foreground text-xs">
-                    {t("monitoring.instancesReporting", "{{count}} instance(s) reporting", {
-                      count: data.instances.filter((i) => !i.stale).length,
-                    })}
-                    {" · "}
-                    {t("monitoring.updatedAt", "updated")} {new Date(data.generatedAt).toLocaleTimeString()}
+                <div className="mb-7 flex items-start gap-3.5">
+                  <span
+                    className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${
+                      verdict.severity === "crit"
+                        ? "bg-[var(--token-error-light)]"
+                        : verdict.severity === "warn"
+                          ? "bg-[var(--token-warning-light)]"
+                          : "bg-[var(--token-success-light)]"
+                    }`}
+                  >
+                    <span
+                      className={`size-2 rounded-full ${
+                        verdict.severity === "crit"
+                          ? "bg-[var(--token-error)]"
+                          : verdict.severity === "warn"
+                            ? "bg-[var(--token-warning)]"
+                            : "bg-[var(--token-success)]"
+                      }`}
+                    />
                   </span>
+                  <div>
+                    <div className="text-[17px] font-semibold tracking-tight">{verdict.text}</div>
+                    <div className="text-muted-foreground text-xs">
+                      {t("monitoring.instancesReporting", "{{count}} instance(s) reporting", {
+                        count: data.instances.filter((i) => !i.stale).length,
+                      })}
+                      {" · "}
+                      {t("monitoring.updatedAt", "updated")} {new Date(data.generatedAt).toLocaleTimeString()}
+                    </div>
+                  </div>
                 </div>
               )}
+
+              {/* Where work piles up, read before any per-resource number. */}
+              <section className="mb-8">
+                <div className="mb-3 flex items-baseline gap-2.5">
+                  <h2 className="text-sm font-semibold">{t("monitoring.flow", "Request path")}</h2>
+                  <span className="text-muted-foreground text-xs">
+                    {t("monitoring.flowNote", "Where work piles up, before any per-resource number")}
+                  </span>
+                </div>
+                <div className="bg-muted/30 flex items-stretch overflow-x-auto rounded-lg border py-3">
+                  <FlowNode
+                    scope={t("monitoring.perHost", "Per host")}
+                    title={t("monitoring.apiTier", "API tier")}
+                    value={`${data.instances.filter((i) => !i.stale).length}`}
+                    unit={`/ ${data.instances.length}`}
+                    note={t("monitoring.reporting", "reporting")}
+                  />
+                  <FlowArrow />
+                  <FlowNode
+                    scope={t("monitoring.clusterWide", "Cluster-wide")}
+                    title={t("monitoring.queues", "Queues")}
+                    value={`${totals.waiting}`}
+                    unit={t("monitoring.queued", "queued")}
+                    note={t("monitoring.acrossQueues", "across {{n}} queues", { n: data.queues.length })}
+                    hot={totals.capacity > 0 && totals.waiting > totals.capacity}
+                  />
+                  <FlowArrow />
+                  <FlowNode
+                    scope={t("monitoring.clusterWide", "Cluster-wide")}
+                    title={t("monitoring.workerTier", "Worker tier")}
+                    value={`${totals.active}`}
+                    unit={`/ ${totals.capacity}`}
+                    note={t("monitoring.slotsInUse", "slots in use")}
+                  />
+                  <FlowArrow />
+                  <FlowNode
+                    scope={t("monitoring.outcome", "Outcome")}
+                    title={t("monitoring.failures", "Failures")}
+                    value={`${totals.failed}`}
+                    note={t("monitoring.retained", "retained")}
+                    hot={totals.failed > 0}
+                  />
+                </div>
+              </section>
 
               {/* ── 需要注意 ── */}
               {concerns.length > 0 && (
@@ -199,7 +289,10 @@ export function MonitoringPage() {
                         </div>
                         <div className="text-muted-foreground text-xs">{c.detail}</div>
                       </div>
-                      <Button variant="outline" size="sm" onClick={() => setFocusedHost(c.host)}>
+                      <Button variant="outline" size="sm" onClick={() => {
+                          setFocusedHost(c.host);
+                          setTab("instances");
+                        }}>
                         {t("monitoring.focus", "Focus")}
                       </Button>
                     </div>
@@ -219,17 +312,26 @@ export function MonitoringPage() {
                 </div>
               )}
 
-              {/* ── 队列 ── */}
-              <section className="mb-8">
-                <div className="mb-3 flex items-baseline gap-2.5">
-                  <h2 className="text-sm font-semibold">{t("monitoring.queues", "Queues")}</h2>
-                  <span className="text-muted-foreground bg-muted rounded border px-1.5 py-0.5 text-2xs tracking-wide uppercase">
-                    {t("monitoring.clusterWide", "Cluster-wide")}
-                  </span>
-                  <span className="text-muted-foreground text-xs">
-                    {t("monitoring.queuesNote", "Every instance consumes the same Redis — these numbers are global")}
-                  </span>
-                </div>
+              <Tabs value={tab} onValueChange={setTab} className="gap-5">
+                <TabsList className="gap-1">
+                  <TabsTrigger value="instances" className="px-4">
+                    {t("monitoring.instances", "Instances")}
+                    <span className="text-muted-foreground ml-1.5 tabular-nums">{data.instances.length}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="queues" className="px-4">
+                    {t("monitoring.queues", "Queues")}
+                    {totals.failed > 0 && (
+                      <span className="ml-1.5 font-semibold text-[var(--token-error)] tabular-nums">
+                        {totals.failed}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                </TabsList>
+
+              <TabsContent value="queues" forceMount className="data-[state=inactive]:hidden">
+                <p className="text-muted-foreground mb-3 text-xs">
+                  {t("monitoring.queuesNote", "Every instance consumes the same Redis — these numbers are global")}
+                </p>
 
                 {!data.queuesAvailable ? (
                   <div className="text-muted-foreground bg-muted/30 rounded-lg border px-4 py-6 text-sm">
@@ -276,19 +378,26 @@ export function MonitoringPage() {
                     ))}
                   </div>
                 )}
-              </section>
+              </TabsContent>
 
-              {/* ── 实例 ── */}
-              <section>
-                <div className="mb-3 flex items-baseline gap-2.5">
-                  <h2 className="text-sm font-semibold">{t("monitoring.instances", "Instances")}</h2>
-                  <span className="text-muted-foreground bg-muted rounded border px-1.5 py-0.5 text-2xs tracking-wide uppercase">
-                    {t("monitoring.perHost", "Per host")}
-                  </span>
-                  <span className="text-muted-foreground text-xs">
-                    {t("monitoring.instancesNote", "Each container runs an API and a worker process")}
-                  </span>
-                </div>
+              <TabsContent value="instances" forceMount className="data-[state=inactive]:hidden">
+                <p className="text-muted-foreground mb-3 text-xs">
+                  {t("monitoring.instancesNote", "Each container runs an API and a worker process")}
+                </p>
+
+                {data.instances.length === 0 && (
+                  // An empty list here is almost always the dev gate rather than an
+                  // outage, and silence would read as a broken page. Say which.
+                  <div className="text-muted-foreground bg-muted/30 rounded-lg border px-4 py-6 text-sm">
+                    <div className="text-foreground mb-1 font-medium">
+                      {t("monitoring.noInstances", "No instance is reporting")}
+                    </div>
+                    {t(
+                      "monitoring.noInstancesHint",
+                      "Processes publish metrics only in production, or when RUNTIME_HEARTBEAT=true. Redis must also be reachable — without it there is nowhere to publish.",
+                    )}
+                  </div>
+                )}
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   {data.instances.map((instance) => {
@@ -332,6 +441,30 @@ export function MonitoringPage() {
                           </span>
                         </div>
 
+                        {(api || worker) && (
+                          <div className="mb-3">
+                            <MemoryBudget
+                              containerLimitMb={
+                                api?.metrics.containerLimitMb ?? worker?.metrics.containerLimitMb ?? null
+                              }
+                              segments={[
+                                ...(api
+                                  ? [{ label: "API", limitMb: api.metrics.heapLimitMb, usedMb: api.metrics.heapUsedMb }]
+                                  : []),
+                                ...(worker
+                                  ? [
+                                      {
+                                        label: "Worker",
+                                        limitMb: worker.metrics.heapLimitMb,
+                                        usedMb: worker.metrics.heapUsedMb,
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          </div>
+                        )}
+
                         <div className="flex flex-col gap-2.5">
                           <Gauge
                             label={t("monitoring.apiHeap", "API heap")}
@@ -363,7 +496,8 @@ export function MonitoringPage() {
                     );
                   })}
                 </div>
-              </section>
+              </TabsContent>
+              </Tabs>
             </>
           ) : null}
         </div>

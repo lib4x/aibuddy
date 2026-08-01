@@ -22,6 +22,12 @@ export interface ProcessMetrics {
   eventLoopLagMaxMs: number;
   activeResources: number;
   uptimeS: number;
+  /**
+   * The container's cgroup memory ceiling — the budget BOTH processes share, and
+   * the number the OOM killer actually enforces. Null outside a container (or on
+   * a host without cgroup v2), where there is no such ceiling to report.
+   */
+  containerLimitMb: number | null;
 }
 
 export interface InstanceProcess {

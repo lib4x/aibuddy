@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs";
+import { readFileSync, writeFile } from "node:fs";
 import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
 
@@ -104,16 +104,17 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
       eventLoopLagMaxMs: nsToMs(loopDelay.max),
       activeResources: process.getActiveResourcesInfo().length,
       uptimeS: Math.round(process.uptime()),
+      containerLimitMb: CONTAINER_LIMIT_MB,
     };
   }
 
   collector = collect;
 
-  function emit(): void {
+  function emit({ resetLagWindow = true } = {}): void {
     const metrics = collect();
     // Reset AFTER collecting so each heartbeat reports the lag distribution for
     // its own interval. On-demand reads via readRuntimeMetrics never reset.
-    loopDelay.reset();
+    if (resetLagWindow) loopDelay.reset();
 
     log.info("runtime.heartbeat", { ...metrics });
 
@@ -124,11 +125,18 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
     stampLiveness();
   }
 
-  // Stamp liveness immediately so the worker healthcheck has a fresh file before
-  // the first interval tick (30s), rather than failing for the whole start window.
-  stampLiveness();
+  // Report once at start rather than waiting out the first interval. Without
+  // this a restarted process is invisible to the monitoring page for a full
+  // 30s — during a deploy, exactly when someone is watching to see it come
+  // back. It also covers the worker's healthcheck file, which would otherwise
+  // be missing for that same window.
+  //
+  // The lag window is NOT reset here: at t=0 the histogram has barely sampled,
+  // so this report's lag figures are near-zero placeholders, and resetting
+  // would truncate the first real interval too.
+  emit({ resetLagWindow: false });
 
-  const timer = setInterval(emit, intervalMs);
+  const timer = setInterval(() => emit(), intervalMs);
   // Don't hold the process open during shutdown.
   if (typeof timer.unref === "function") timer.unref();
 
@@ -138,6 +146,29 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
     collector = null;
   };
 }
+
+/**
+ * The container's memory ceiling, read once from cgroup v2.
+ *
+ * This is the limit the OOM killer enforces on the WHOLE container — both Node
+ * processes and anything the agent sandbox spawns share it — which is the budget
+ * that matters, not either process's --max-old-space-size. Absent outside a
+ * container: cgroup v2 reports "max" for unlimited, and the file is missing
+ * entirely on hosts without it (e.g. WSL).
+ */
+function readContainerLimitMb(): number | null {
+  try {
+    const raw = readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim();
+    if (raw === "max") return null;
+    const bytes = Number(raw);
+    return Number.isFinite(bytes) && bytes > 0 ? bytesToMb(bytes) : null;
+  } catch {
+    return null; // not containerised, or cgroup v1 — nothing to report
+  }
+}
+
+// Read once: a cgroup limit does not change without recreating the container.
+const CONTAINER_LIMIT_MB = readContainerLimitMb();
 
 function bytesToMb(bytes: number): number {
   return Math.round((bytes / 1024 / 1024) * 10) / 10;
