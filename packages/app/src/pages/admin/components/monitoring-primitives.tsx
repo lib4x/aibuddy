@@ -65,8 +65,47 @@ export function StatusPill({ severity, label }: { severity: Severity; label: str
 const CELL_PX = 8;
 const CELL_GAP_PX = 2;
 
-/** Shared by the queue meter and the heap bars — one scale, one visual language. */
+/** Shared by every meter on the page — one scale, one visual language. */
 const TICKS = `repeating-linear-gradient(90deg, transparent 0 ${CELL_PX}px, var(--background) ${CELL_PX}px ${CELL_PX + CELL_GAP_PX}px)`;
+
+/**
+ * A segmented fill meter.
+ *
+ * The ticks are a fixed-pitch SCALE cut out of the bar, not data: tying segment
+ * count to the value made cell width depend on both the value and the viewport,
+ * so the same reading rendered differently on different screens. Fixing the
+ * pitch lets the count fall out of the available width and keeps the fill exact
+ * rather than rounded to a whole cell.
+ *
+ * One component for queue utilisation and process heap alike — the two were
+ * copies that had already drifted to different heights.
+ */
+export function TickBar({
+  pct,
+  fillClass = "bg-primary",
+  dashed = false,
+}: {
+  /** 0-100. Clamped, so a caller passing a ratio over capacity cannot overflow. */
+  pct: number;
+  fillClass?: string;
+  dashed?: boolean;
+}) {
+  return (
+    <div
+      className={`bg-background h-4 flex-1 overflow-hidden rounded border p-[2px] ${
+        dashed ? "border-dashed" : "border-border"
+      }`}
+    >
+      <div className="bg-muted-foreground/25 relative h-full w-full overflow-hidden rounded-[1px]">
+        <div
+          className={`absolute inset-y-0 left-0 transition-[width] duration-500 ${fillClass}`}
+          style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+        />
+        <div className="absolute inset-0" style={{ backgroundImage: TICKS }} />
+      </div>
+    </div>
+  );
+}
 
 export function CapacityLanes({
   active,
@@ -87,22 +126,8 @@ export function CapacityLanes({
   const pct = unserved ? 0 : Math.min(100, (active / capacity) * 100);
 
   return (
-    <div
-      className="bg-background border-border h-4 flex-1 overflow-hidden rounded border p-[2px]"
-      role="img"
-      aria-label={unserved ? "0 / 0 — no worker" : `${active} / ${capacity}`}
-    >
-      <div className="bg-muted-foreground/25 relative h-full w-full overflow-hidden rounded-[2px]">
-        <div className="bg-primary absolute inset-y-0 left-0" style={{ width: `${pct}%` }} />
-        {/* Ticks are cut out of the bar in the container's own colour, so the
-            gaps read as separations rather than as another value. */}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage: TICKS,
-          }}
-        />
-      </div>
+    <div className="flex flex-1" role="img" aria-label={unserved ? "0 / 0 — no worker" : `${active} / ${capacity}`}>
+      <TickBar pct={pct} />
     </div>
   );
 }
@@ -235,13 +260,8 @@ export function ProcessRow({
           {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
         </span>
       </div>
-      {/* Same tick treatment as the queue meter, so a filled bar means the same
-          kind of thing everywhere on the page rather than two visual languages. */}
-      <div className="bg-background border-border h-3.5 overflow-hidden rounded border p-[2px]">
-        <div className="bg-muted-foreground/20 relative h-full w-full overflow-hidden rounded-[1px]">
-          <div className={`absolute inset-y-0 left-0 transition-[width] duration-500 ${fill}`} style={{ width: `${pct}%` }} />
-          <div className="absolute inset-0" style={{ backgroundImage: TICKS }} />
-        </div>
+      <div className="flex">
+        <TickBar pct={pct} fillClass={fill} />
       </div>
     </div>
   );
@@ -273,7 +293,7 @@ export function FlowNode({
     <button
       type="button"
       onClick={onClick}
-      className="hover:bg-muted/60 min-w-[130px] flex-1 rounded-lg px-3.5 py-1 text-left transition-colors"
+      className="hover:bg-muted/60 min-w-[130px] flex-1 rounded-lg px-3 py-1.5 text-left transition-colors"
     >
       <div className="text-muted-foreground/70 mb-1 text-2xs tracking-wider uppercase">{scope}</div>
       <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
@@ -351,11 +371,11 @@ export function InstanceCardSkeleton() {
       <div className="flex flex-col gap-3 border-t pt-3">
         <div>
           <Skeleton className="mb-1.5 h-3.5 w-40" />
-          <Skeleton className="h-2 w-full rounded-full" />
+          <Skeleton className="h-4 w-full rounded" />
         </div>
         <div>
           <Skeleton className="mb-1.5 h-3.5 w-40" />
-          <Skeleton className="h-2 w-full rounded-full" />
+          <Skeleton className="h-4 w-full rounded" />
         </div>
       </div>
     </div>

@@ -282,7 +282,7 @@ export function MonitoringPage() {
                     {t("monitoring.flowNote", "Where work piles up, before any per-resource number")}
                   </span>
                 </div>
-                <div className="card flex items-stretch overflow-x-auto rounded-xl py-3">
+                <div className="card flex items-stretch overflow-x-auto rounded-xl px-2 py-3">
                   <FlowNode
                     scope={t("monitoring.perHost", "Per host")}
                     title={t("monitoring.apiTier", "API tier")}
