@@ -575,14 +575,18 @@ export function ThroughputSpark({
   failuresPerMin: number[];
 }) {
   const { t } = useTranslation("admin");
+  // BullMQ appends most-recent-first and never includes the running minute, so
+  // reverse for drawing and put the partial minute last.
   const series = [...perMin].reverse().concat(currentMinute);
   const failures = [...failuresPerMin].reverse();
+  const current = series[series.length - 1];
 
-  // One complete minute plus a partial one is not a trend yet; a two-point line
-  // implies more than the data supports.
-  if (series.length < 3) {
-    return <span className="text-muted-foreground/60 text-xs">{t("monitoring.awaitingHistory", "collecting…")}</span>;
-  }
+  // The VALUE is always shown. An idle queue legitimately has no history —
+  // BullMQ writes a bucket only when a job finishes — and hiding the number
+  // behind "collecting…" made idle indistinguishable from broken, which is
+  // exactly the confusion it caused. Only the line waits for enough points to
+  // mean something.
+  const enoughForLine = series.length >= 3;
 
   const W = 96;
   const H = 22;
@@ -594,19 +598,25 @@ export function ThroughputSpark({
 
   return (
     <span className="inline-flex items-center gap-1.5">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true" className="block">
-        <polygon points={`${line} ${W},${H} 0,${H}`} className="fill-muted-foreground/10" />
-        <polyline
-          points={line}
-          fill="none"
-          strokeWidth="1.4"
-          vectorEffect="non-scaling-stroke"
-          strokeLinejoin="round"
-          className={hadFailures ? "stroke-[var(--token-warning)]" : "stroke-muted-foreground"}
-        />
-      </svg>
+      {enoughForLine ? (
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true" className="block">
+          <polygon points={`${line} ${W},${H} 0,${H}`} className="fill-muted-foreground/10" />
+          <polyline
+            points={line}
+            fill="none"
+            strokeWidth="1.4"
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+            className={hadFailures ? "stroke-[var(--token-warning)]" : "stroke-muted-foreground"}
+          />
+        </svg>
+      ) : (
+        // Placeholder of the same width so the footer does not reflow once
+        // history arrives.
+        <span style={{ width: W, height: H }} aria-hidden="true" />
+      )}
       <span className="text-muted-foreground font-mono text-xs tabular-nums">
-        {series[series.length - 1]}
+        {current}
         {t("monitoring.perMinSuffix", "/min")}
       </span>
     </span>
