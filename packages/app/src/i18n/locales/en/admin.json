@@ -763,6 +763,8 @@
     "cpu": "CPU",
     "handles": "Active handles",
     "detachedContexts": "Detached contexts",
-    "handlesByType": "Handles by type"
+    "handlesByType": "Handles by type",
+    "awaitingHistory": "collecting…",
+    "perMinSuffix": "/min"
   }
 }

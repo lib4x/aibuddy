@@ -107,6 +107,24 @@ export interface QueueSnapshot {
    * wedged sandbox) that is the likely incident.
    */
   oldestActiveMs: number | null;
+  /**
+   * Completed jobs per minute, most recent COMPLETE minute first, from BullMQ's
+   * own counters.
+   *
+   * Recorded in Redis rather than derived from polling, so it survives a reload,
+   * is unaffected by retention trimming the completed set, and has true
+   * per-minute resolution.
+   *
+   * The minute in progress is NOT in here — BullMQ only flushes a bucket once a
+   * job finishes in a later minute (verified: 20 jobs showed data [] then [20]
+   * after the boundary). `completedThisMinute` carries the partial one, without
+   * which the most recent activity is invisible and a young queue looks idle.
+   */
+  throughputPerMin: number[];
+  /** Failures per minute over the same window, aligned index-for-index. */
+  failuresPerMin: number[];
+  /** Jobs finished so far in the minute still in progress. */
+  completedThisMinute: number;
 }
 
 export interface MonitoringSnapshot {

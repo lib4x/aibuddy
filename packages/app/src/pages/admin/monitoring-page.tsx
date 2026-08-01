@@ -29,6 +29,7 @@ import {
   BacklogSpill,
   CapacityLanes,
   QueueAges,
+  ThroughputSpark,
   TrendNote,
   formatAge,
   FlowArrow,
@@ -437,11 +438,11 @@ export function MonitoringPage() {
                               {t("monitoring.noWorker", "No worker consuming")}
                             </span>
                           )}
-                          {trends.samples >= 3 && trends.queues[q.name]?.throughputPerMin != null && (
-                            <TrendNote
-                              text={`${trends.queues[q.name].throughputPerMin}/min`}
-                            />
-                          )}
+                          <ThroughputSpark
+                            perMin={q.throughputPerMin}
+                            currentMinute={q.completedThisMinute}
+                            failuresPerMin={q.failuresPerMin}
+                          />
                           {trends.samples >= 3 && (trends.queues[q.name]?.backlogDelta ?? 0) > 0 && (
                             <TrendNote text={`+${trends.queues[q.name].backlogDelta} ${t("monitoring.backlogRising", "backlog")}`} tone="warn" />
                           )}

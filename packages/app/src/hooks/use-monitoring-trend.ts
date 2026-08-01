@@ -5,13 +5,14 @@
  * at 60% matters far less than whether it is climbing, and a backlog of 24 means
  * nothing until you know it was 3 a minute ago.
  *
- * Doing this in the browser is deliberate: the page already polls every few
- * seconds, so successive responses ARE a time series. Differencing them here
- * gives direction without a metrics store, a retention policy, or any new
- * server-side write path. The trade-off is that history starts at page load and
- * dies with it — fine for "is this getting worse right now", useless for "what
- * happened last night". When the latter is needed, that is the point to store
- * series properly rather than to grow this.
+ * Only what nothing server-side remembers: queue DEPTH and heap over time.
+ * Throughput moved to BullMQ's own per-minute counters once metrics were
+ * enabled — those count in Redis, survive a reload, and are unaffected by
+ * retention trimming the completed set, all of which differencing cannot claim.
+ *
+ * What remains starts at page load and dies with it. Fine for "is this getting
+ * worse right now"; the day "what happened last night" matters is the day to
+ * store series properly rather than grow this.
  */
 import { useEffect, useRef } from "react";
 
@@ -21,9 +22,13 @@ import type { MonitoringSnapshot } from "@zapvol/common";
 const MAX_POINTS = 30;
 
 export interface QueueTrend {
-  /** Completed jobs per minute, from the change in the retained count. */
-  throughputPerMin: number | null;
-  /** Backlog change over the window: positive is growing. */
+  /**
+   * Backlog change over the window: positive is growing.
+   *
+   * Still derived here because BullMQ records finished jobs, not queue depth —
+   * throughput now comes from its counters, but nothing server-side remembers
+   * what `waiting` was a minute ago.
+   */
   backlogDelta: number | null;
 }
 
@@ -41,7 +46,6 @@ export interface MonitoringTrends {
 
 interface Point {
   at: number;
-  completed: Record<string, number>;
   waiting: Record<string, number>;
   heapUsed: Record<string, number>;
 }
@@ -49,18 +53,14 @@ interface Point {
 const EMPTY: MonitoringTrends = { queues: {}, instances: {}, samples: 0 };
 
 function toPoint(s: MonitoringSnapshot): Point {
-  const completed: Record<string, number> = {};
   const waiting: Record<string, number> = {};
-  for (const q of s.queues) {
-    completed[q.name] = q.completed;
-    waiting[q.name] = q.waiting;
-  }
+  for (const q of s.queues) waiting[q.name] = q.waiting;
   const heapUsed: Record<string, number> = {};
   for (const i of s.instances) {
     // Sum the host's processes: per-host pressure is what the cgroup enforces.
     heapUsed[i.host] = i.processes.reduce((sum, p) => sum + p.metrics.heapUsedMb, 0);
   }
-  return { at: new Date(s.generatedAt).getTime(), completed, waiting, heapUsed };
+  return { at: new Date(s.generatedAt).getTime(), waiting, heapUsed };
 }
 
 export function useMonitoringTrend(snapshot: MonitoringSnapshot | undefined): MonitoringTrends {
@@ -85,15 +85,8 @@ export function useMonitoringTrend(snapshot: MonitoringSnapshot | undefined): Mo
   if (minutes <= 0) return EMPTY;
 
   const queues: Record<string, QueueTrend> = {};
-  for (const name of Object.keys(last.completed)) {
-    const completedDelta = last.completed[name] - (first.completed[name] ?? 0);
-    queues[name] = {
-      // Retention trims the completed set, so the count can fall. A negative
-      // delta means jobs were evicted, not that work un-happened — report null
-      // rather than a throughput that reads as negative.
-      throughputPerMin: completedDelta >= 0 ? Math.round(completedDelta / minutes) : null,
-      backlogDelta: last.waiting[name] - (first.waiting[name] ?? 0),
-    };
+  for (const name of Object.keys(last.waiting)) {
+    queues[name] = { backlogDelta: last.waiting[name] - (first.waiting[name] ?? 0) };
   }
 
   const instances: Record<string, InstanceTrend> = {};

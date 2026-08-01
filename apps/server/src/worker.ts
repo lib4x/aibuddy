@@ -20,7 +20,7 @@ import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
-import { QUEUE_CONCURRENCY } from "@/lib/queues";
+import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";
 import { RequestContext } from "@/lib/request-context";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
@@ -113,7 +113,7 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
         processor(job),
       );
     },
-    { connection, concurrency },
+    { connection, concurrency, metrics: { maxDataPoints: QUEUE_METRICS_POINTS } },
   );
 
   worker.on("active", (job) => {

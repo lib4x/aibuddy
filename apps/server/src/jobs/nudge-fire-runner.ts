@@ -13,7 +13,7 @@ import type Redis from "ioredis";
 import { describeError } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
-import { QUEUE_CONCURRENCY } from "@/lib/queues";
+import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";
 import { RequestContext } from "@/lib/request-context";
 import type { NudgeExecutionService } from "@/services/nudge-execution-service";
 
@@ -40,7 +40,7 @@ export function startNudgeFireRunner(connection: Redis, service: NudgeExecutionS
     // Concurrency lives in QUEUE_CONCURRENCY so this worker and the capacity
     // the monitoring page reports cannot disagree. This queue is started by
     // its own subsystem rather than worker.ts, which is how the two drifted.
-    { connection, concurrency: QUEUE_CONCURRENCY.nudge },
+    { connection, concurrency: QUEUE_CONCURRENCY.nudge, metrics: { maxDataPoints: QUEUE_METRICS_POINTS } },
   );
 
   worker.on("failed", (job, err) => {

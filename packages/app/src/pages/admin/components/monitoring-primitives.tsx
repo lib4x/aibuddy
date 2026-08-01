@@ -555,3 +555,60 @@ export function ProcessDetail({ label, metrics }: { label: string; metrics: Proc
     </div>
   );
 }
+
+
+/**
+ * Throughput sparkline from BullMQ's per-minute counters.
+ *
+ * Data arrives most-recent-first and excludes the minute in progress, so it is
+ * reversed for drawing and the partial minute is appended as the last point —
+ * otherwise the freshest activity, the part someone is usually watching, is the
+ * one thing missing.
+ */
+export function ThroughputSpark({
+  perMin,
+  currentMinute,
+  failuresPerMin,
+}: {
+  perMin: number[];
+  currentMinute: number;
+  failuresPerMin: number[];
+}) {
+  const { t } = useTranslation("admin");
+  const series = [...perMin].reverse().concat(currentMinute);
+  const failures = [...failuresPerMin].reverse();
+
+  // One complete minute plus a partial one is not a trend yet; a two-point line
+  // implies more than the data supports.
+  if (series.length < 3) {
+    return <span className="text-muted-foreground/60 text-xs">{t("monitoring.awaitingHistory", "collecting…")}</span>;
+  }
+
+  const W = 96;
+  const H = 22;
+  const max = Math.max(...series, 1);
+  const x = (i: number) => (i / (series.length - 1)) * W;
+  const y = (v: number) => H - 1 - (v / max) * (H - 2);
+  const line = series.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const hadFailures = failures.some((n) => n > 0);
+
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true" className="block">
+        <polygon points={`${line} ${W},${H} 0,${H}`} className="fill-muted-foreground/10" />
+        <polyline
+          points={line}
+          fill="none"
+          strokeWidth="1.4"
+          vectorEffect="non-scaling-stroke"
+          strokeLinejoin="round"
+          className={hadFailures ? "stroke-[var(--token-warning)]" : "stroke-muted-foreground"}
+        />
+      </svg>
+      <span className="text-muted-foreground font-mono text-xs tabular-nums">
+        {series[series.length - 1]}
+        {t("monitoring.perMinSuffix", "/min")}
+      </span>
+    </span>
+  );
+}

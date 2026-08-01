@@ -30,6 +30,20 @@ export const QUEUE_DISPLAY_ORDER: readonly QueueName[] = [
 ];
 
 /**
+ * Minutes of throughput history BullMQ keeps per queue.
+ *
+ * Recorded inside the existing moveToFinished Lua script, so enabling it adds no
+ * round trip: per finished job it is one HINCRBY, and the list is only written
+ * when a job crosses a minute boundary (LPUSH + LTRIM, once a minute). Each
+ * point is an integer and LTRIM caps the list, so 24h costs a few KB per queue.
+ *
+ * Worth having over differencing poll responses in the browser: this counts in
+ * Redis, so it survives a page reload, is not distorted when retention trims the
+ * completed set, and has real per-minute resolution.
+ */
+export const QUEUE_METRICS_POINTS = 24 * 60;
+
+/**
  * How many jobs of each queue ONE worker process runs at a time.
  *
  * Lives here rather than at the `new Worker()` call sites because the monitoring
