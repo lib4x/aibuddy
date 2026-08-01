@@ -105,23 +105,70 @@ export function Gauge({
  * number you have to compare by hand. Slots are capped at MAX_SLOTS and scaled
  * proportionally — 150 real slots would render as invisible hairlines.
  */
-const MAX_SLOTS = 48;
+/**
+ * Slots per cell.
+ *
+ * One cell per job slot does not survive the spread of capacities here (2 for
+ * `nudge`, 50 for `agent`): at 50 cells each is thinner than the gap beside it.
+ * Quantising to a fixed number of slots per cell keeps a cell meaning the SAME
+ * thing in every card, which one-cell-per-slot could not once `agent` had to be
+ * capped and the others did not.
+ */
+const SLOTS_PER_CELL = 4;
 
-export function CapacityLanes({ active, capacity }: { active: number; capacity: number }) {
-  if (capacity <= 0) return null;
-  const slots = Math.min(capacity, MAX_SLOTS);
-  const filled = Math.round((active / capacity) * slots);
+/**
+ * Floor and ceiling on the cell count.
+ *
+ * The floor is cosmetic and deliberate: `nudge` and friends run 2 at a time,
+ * which quantises to a single cell — a lone block reads as a filled bar, not as
+ * a meter. Below the floor a cell therefore represents FEWER than
+ * SLOTS_PER_CELL slots; the exact figure is printed underneath, so the meter can
+ * afford to be approximate for the small queues where proportion is all anyone
+ * reads anyway.
+ *
+ * The ceiling keeps cells wider than the gaps between them. Nothing reaches it
+ * today — `agent`, the largest, needs 13.
+ */
+const MIN_CELLS = 4;
+const MAX_CELLS = 24;
+
+
+export function CapacityLanes({
+  active,
+  capacity,
+  concurrencyPerWorker,
+}: {
+  active: number;
+  capacity: number;
+  concurrencyPerWorker: number;
+}) {
+  // capacity is perWorker x reporting workers, so it is 0 when nothing is
+  // consuming the queue. That is a real and serious state — work would just pile
+  // up — so draw the slots one worker WOULD provide, greyed out, rather than
+  // rendering nothing. An empty area reads as "no data"; ghosted slots read as
+  // "capacity exists in config, but nobody is serving it".
+  const unserved = capacity <= 0;
+  const total = unserved ? concurrencyPerWorker : capacity;
+  if (total <= 0) return null;
+
+  const cells = Math.min(Math.max(Math.ceil(total / SLOTS_PER_CELL), MIN_CELLS), MAX_CELLS);
+  const filled = unserved ? 0 : Math.round((active / capacity) * cells);
 
   return (
     <div
-      className="border-border bg-muted/40 flex h-[22px] flex-1 gap-[2px] rounded-md border p-[3px]"
+      className="bg-background border-border flex h-[22px] flex-1 gap-[2px] rounded-md border p-[3px]"
       role="img"
-      aria-label={`${active} / ${capacity}`}
+      aria-label={unserved ? "0 / 0 — no worker" : `${active} / ${capacity}`}
     >
-      {Array.from({ length: slots }, (_, i) => (
+      {Array.from({ length: cells }, (_, i) => (
+        // Cells stretch to fill: every lane is the same length so the cards line
+        // up. Capacity is read from the figure underneath, not the meter's width.
         <span
           key={i}
-          className={`min-w-[2px] flex-1 rounded-[2px] ${i < filled ? "bg-primary" : "bg-muted"}`}
+          // Empty cells keep ONE colour regardless of state. Dimming them for the
+          // no-worker case made the divisions vanish into the container, which
+          // defeats the meter — that state is carried by the label underneath.
+          className={`min-w-[2px] flex-1 rounded-[2px] ${i < filled ? "bg-primary" : "bg-muted-foreground/25"}`}
         />
       ))}
     </div>
@@ -180,17 +227,25 @@ export function MemoryBudget({
         </span>
       </div>
       <div className="bg-muted flex h-5 gap-0.5 overflow-hidden rounded">
-        {segments.map((s) => (
-          <div key={s.label} className="bg-muted relative overflow-hidden" style={{ flex: s.limitMb }}>
-            <div
-              className="bg-primary absolute inset-y-0 left-0"
-              style={{ width: `${Math.min(100, (s.usedMb / s.limitMb) * 100)}%` }}
-            />
-            <span className="text-primary-foreground relative z-10 pl-1.5 text-[10px] leading-5 whitespace-nowrap mix-blend-luminosity">
-              {s.label}
-            </span>
-          </div>
-        ))}
+        {segments.map((seg, i) => {
+          const over = severityFor(seg.usedMb, seg.limitMb) === "crit";
+          return (
+            <div key={seg.label} className="bg-muted relative overflow-hidden" style={{ flex: seg.limitMb }}>
+              {/* Two shades of one hue, not two hues: the segments are the same
+                  kind of thing and must stay distinguishable without competing
+                  with the semantic colours reserved for trouble. */}
+              <div
+                className={`absolute inset-y-0 left-0 ${
+                  over ? "bg-[var(--token-error)]" : i === 0 ? "bg-primary" : "bg-primary/55"
+                }`}
+                style={{ width: `${Math.min(100, (seg.usedMb / seg.limitMb) * 100)}%` }}
+              />
+              <span className="relative z-10 pl-1.5 text-[10px] leading-5 font-medium whitespace-nowrap text-white/90 drop-shadow-[0_0_2px_rgba(0,0,0,.45)]">
+                {seg.label}
+              </span>
+            </div>
+          );
+        })}
         {headroom > 0 && (
           <div
             className="text-muted-foreground bg-muted/60 flex items-center pl-1.5 text-[10px] whitespace-nowrap"
@@ -273,7 +328,7 @@ export function FlowArrow() {
  */
 export function QueueCardSkeleton() {
   return (
-    <div className="bg-muted/30 rounded-lg border p-4">
+    <div className="card rounded-xl p-4">
       <div className="mb-3 flex items-baseline gap-2">
         <Skeleton className="h-4 w-20" />
         <Skeleton className="ml-auto h-3 w-12" />
@@ -292,7 +347,7 @@ export function QueueCardSkeleton() {
 
 export function InstanceCardSkeleton() {
   return (
-    <div className="bg-muted/30 rounded-lg border p-4">
+    <div className="card rounded-xl p-4">
       <div className="mb-3 flex items-center gap-2">
         <div className="flex-1">
           <Skeleton className="mb-1 h-4 w-32" />
@@ -330,5 +385,50 @@ export function MonitoringHeaderSkeleton() {
         <Skeleton className="h-[86px] w-full rounded-lg" />
       </div>
     </>
+  );
+}
+
+
+/**
+ * One process's numbers in the instance card's bottom row.
+ *
+ * Plain figures, no progress bar: the memory budget above already encodes the
+ * proportion, and repeating it as a second bar reads as two different facts.
+ */
+export function ProcessStat({
+  label,
+  usedMb,
+  limitMb,
+  lagMaxMs,
+}: {
+  label: string;
+  usedMb: number | null;
+  limitMb: number | null;
+  lagMaxMs: number | null;
+}) {
+  const { t } = useTranslation("admin");
+  const known = usedMb != null && limitMb != null;
+  const severity = known ? severityFor(usedMb, limitMb) : "ok";
+  // Only flag lag once it is unmistakably synchronous work rather than sampling
+  // noise — a healthy loop sits at the histogram's ~20ms resolution.
+  const lagHot = lagMaxMs != null && lagMaxMs >= 200;
+
+  return (
+    <div className="border-t pt-2.5">
+      <div className="text-muted-foreground mb-1 text-2xs">{label}</div>
+      <div className="font-mono text-[13px] font-medium tabular-nums">
+        {known ? (
+          <>
+            <span className={severity === "ok" ? "" : SEVERITY_TEXT[severity]}>{Math.round(usedMb)}</span>
+            <span className="text-muted-foreground text-[11px] font-normal"> / {Math.round(limitMb)}</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </div>
+      <div className={`mt-0.5 font-mono text-2xs tabular-nums ${lagHot ? "font-medium text-[var(--token-warning)]" : "text-muted-foreground"}`}>
+        {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
+      </div>
+    </div>
   );
 }

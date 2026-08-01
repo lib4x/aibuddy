@@ -12,6 +12,24 @@ export const QUEUE_NAMES = ["critical", "llm", "indexing", "scheduling", "nudge"
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
 /**
+ * Display order for monitoring, most operationally important first.
+ *
+ * Not the same as QUEUE_NAMES, which is only the registry. Order matters because
+ * the first card is the one people actually read: `agent` carries the
+ * long-running user-visible work, `critical` must never lag (credits), and the
+ * rest are deferrable background jobs whose backlog is usually not worth
+ * reacting to.
+ */
+export const QUEUE_DISPLAY_ORDER: readonly QueueName[] = [
+  "agent",
+  "critical",
+  "llm",
+  "indexing",
+  "scheduling",
+  "nudge",
+];
+
+/**
  * How many jobs of each queue ONE worker process runs at a time.
  *
  * Lives here rather than at the `new Worker()` call sites because the monitoring

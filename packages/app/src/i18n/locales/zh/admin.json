@@ -726,6 +726,17 @@
       "backlogTitle": "积压超过处理容量"
     },
     "noInstances": "当前没有实例在上报",
-    "noInstancesHint": "进程只在生产环境、或设置了 RUNTIME_HEARTBEAT=true 时才上报指标;同时需要 Redis 可达,否则无处发布。"
+    "noInstancesHint": "进程只在生产环境、或设置了 RUNTIME_HEARTBEAT=true 时才上报指标;同时需要 Redis 可达,否则无处发布。",
+    "queueDesc": {
+      "agent": "task.run —— 长时、IO 密集",
+      "critical": "credit.consume —— 短小、不能积压",
+      "llm": "memory.extraction —— 低频后台",
+      "indexing": "resource.index —— 可延迟",
+      "scheduling": "定时任务触发",
+      "nudge": "会话闲置分析"
+    },
+    "running": "运行中",
+    "noReport": "未上报",
+    "noWorker": "无 worker 消费"
   }
 }

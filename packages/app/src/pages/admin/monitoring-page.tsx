@@ -29,10 +29,10 @@ import {
   CapacityLanes,
   FlowArrow,
   FlowNode,
-  Gauge,
   InstanceCardSkeleton,
   MemoryBudget,
   MonitoringHeaderSkeleton,
+  ProcessStat,
   StatusPill,
   severityFor,
   type Severity,
@@ -116,7 +116,6 @@ export function MonitoringPage() {
   const { data, isLoading, error, refetch, isFetching } = useAdminMonitoring({
     refetchInterval: paused ? false : REFRESH_MS,
   });
-  const [focusedHost, setFocusedHost] = useState<string | null>(null);
   // Instances and queues answer different questions — per-host resource pressure
   // vs cluster-wide backlog — so they are separate views rather than a long scroll.
   const [tab, setTab] = useState("instances");
@@ -237,7 +236,7 @@ export function MonitoringPage() {
                     {t("monitoring.flowNote", "Where work piles up, before any per-resource number")}
                   </span>
                 </div>
-                <div className="bg-muted/30 flex items-stretch overflow-x-auto rounded-lg border py-3">
+                <div className="card flex items-stretch overflow-x-auto rounded-xl py-3">
                   <FlowNode
                     scope={t("monitoring.perHost", "Per host")}
                     title={t("monitoring.apiTier", "API tier")}
@@ -275,9 +274,9 @@ export function MonitoringPage() {
 
               {/* ── 需要注意 ── */}
               {concerns.length > 0 && (
-                <div className="mb-7 divide-y divide-[var(--border)] overflow-hidden rounded-lg border border-[var(--token-error)]/25">
+                <div className="card mb-7 divide-y divide-[var(--border)] overflow-hidden rounded-xl !border-[var(--token-error)]/25">
                   {concerns.map((c, i) => (
-                    <div key={i} className="bg-muted/30 flex items-center gap-3 px-4 py-3">
+                    <div key={i} className="flex items-center gap-3 px-4 py-3">
                       <span
                         className={`size-1.5 shrink-0 rounded-full ${
                           c.severity === "crit" ? "bg-[var(--token-error)]" : "bg-[var(--token-warning)]"
@@ -289,28 +288,11 @@ export function MonitoringPage() {
                         </div>
                         <div className="text-muted-foreground text-xs">{c.detail}</div>
                       </div>
-                      <Button variant="outline" size="sm" onClick={() => {
-                          setFocusedHost(c.host);
-                          setTab("instances");
-                        }}>
-                        {t("monitoring.focus", "Focus")}
-                      </Button>
                     </div>
                   ))}
                 </div>
               )}
 
-              {focusedHost && (
-                <div className="bg-primary/5 border-primary/25 mb-6 flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm">
-                  <span>
-                    {t("monitoring.filteredTo", "Filtered to")} <b className="font-mono">{focusedHost}</b>
-                  </span>
-                  <span className="flex-1" />
-                  <Button variant="outline" size="sm" onClick={() => setFocusedHost(null)}>
-                    {t("monitoring.clearFilter", "Clear")}
-                  </Button>
-                </div>
-              )}
 
               <Tabs value={tab} onValueChange={setTab} className="gap-5">
                 <TabsList className="gap-1">
@@ -334,7 +316,7 @@ export function MonitoringPage() {
                 </p>
 
                 {!data.queuesAvailable ? (
-                  <div className="text-muted-foreground bg-muted/30 rounded-lg border px-4 py-6 text-sm">
+                  <div className="card text-muted-foreground rounded-xl px-4 py-6 text-sm">
                     {t("monitoring.noRedis", "Redis is not configured — queue metrics unavailable")}
                   </div>
                 ) : (
@@ -342,26 +324,47 @@ export function MonitoringPage() {
                     {data.queues.map((q) => (
                       <div
                         key={q.name}
-                        className={`bg-muted/30 rounded-lg border p-4 ${
-                          q.failed > 0 ? "border-[var(--token-error)]/40" : ""
+                        className={`card rounded-xl p-4 ${
+                          q.failed > 0 ? "!border-[var(--token-error)]/40" : ""
                         }`}
                       >
-                        <div className="mb-3 flex items-baseline gap-2">
+                        <div className="mb-0.5 flex items-baseline gap-2">
                           <span className="font-mono text-sm font-semibold">{q.name}</span>
-                          <span className="text-muted-foreground ml-auto font-mono text-xs tabular-nums">
-                            {q.active} / {q.capacity}
-                          </span>
-                        </div>
-                        <div className="mb-3 flex items-center gap-2">
-                          <CapacityLanes active={q.active} capacity={q.capacity} />
-                          <BacklogSpill waiting={q.waiting} />
-                        </div>
-                        <div className="text-muted-foreground flex items-center gap-3 text-xs">
-                          <span>
+                          <span className="text-muted-foreground ml-auto text-xs">
                             {t("monitoring.perWorker", "{{n}}/worker", { n: q.concurrencyPerWorker })}
                           </span>
-                          {q.delayed > 0 && (
+                        </div>
+                        {/* What the queue is for. Utilisation is only readable if you
+                            know whether the work is latency-critical or deferrable. */}
+                        <div className="text-muted-foreground/70 mb-3 text-2xs">
+                          {t(`monitoring.queueDesc.${q.name}`, "")}
+                        </div>
+
+                        <div className="mb-2.5 flex items-center gap-2">
+                          <CapacityLanes
+                            active={q.active}
+                            capacity={q.capacity}
+                            concurrencyPerWorker={q.concurrencyPerWorker}
+                          />
+                          <BacklogSpill waiting={q.waiting} />
+                        </div>
+
+                        <div className="text-muted-foreground flex items-center gap-3 text-xs">
+                          {q.capacity > 0 ? (
                             <span>
+                              <span className="text-foreground font-mono font-medium tabular-nums">{q.active}</span>
+                              <span className="font-mono tabular-nums"> / {q.capacity}</span>{" "}
+                              {t("monitoring.running", "running")}
+                            </span>
+                          ) : (
+                            // No capacity is not "idle" — nothing is consuming this
+                            // queue, so anything enqueued just accumulates.
+                            <span className="font-medium text-[var(--token-warning)]">
+                              {t("monitoring.noWorker", "No worker consuming")}
+                            </span>
+                          )}
+                          {q.delayed > 0 && (
+                            <span className="font-mono tabular-nums">
                               {t("monitoring.delayed", "delayed")} {q.delayed}
                             </span>
                           )}
@@ -388,7 +391,7 @@ export function MonitoringPage() {
                 {data.instances.length === 0 && (
                   // An empty list here is almost always the dev gate rather than an
                   // outage, and silence would read as a broken page. Say which.
-                  <div className="text-muted-foreground bg-muted/30 rounded-lg border px-4 py-6 text-sm">
+                  <div className="card text-muted-foreground rounded-xl px-4 py-6 text-sm">
                     <div className="text-foreground mb-1 font-medium">
                       {t("monitoring.noInstances", "No instance is reporting")}
                     </div>
@@ -401,19 +404,14 @@ export function MonitoringPage() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   {data.instances.map((instance) => {
-                    const dimmed = focusedHost != null && focusedHost !== instance.host;
                     const api = processOf(instance, "api");
                     const worker = processOf(instance, "worker");
                     const severity = instanceSeverity(instance);
                     return (
-                      <button
+                      <div
                         key={instance.host}
-                        type="button"
-                        onClick={() => setFocusedHost(focusedHost === instance.host ? null : instance.host)}
-                        className={`bg-muted/30 rounded-lg border p-4 text-left transition-opacity ${
-                          dimmed ? "opacity-40" : ""
-                        } ${focusedHost === instance.host ? "border-primary" : ""} ${
-                          severity === "crit" ? "border-[var(--token-error)]/40" : ""
+                        className={`card rounded-xl p-4 ${
+                          severity === "crit" ? "!border-[var(--token-error)]/40" : ""
                         }`}
                       >
                         <div className="mb-3 flex items-center gap-2">
@@ -465,34 +463,21 @@ export function MonitoringPage() {
                           </div>
                         )}
 
-                        <div className="flex flex-col gap-2.5">
-                          <Gauge
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                          <ProcessStat
                             label={t("monitoring.apiHeap", "API heap")}
-                            used={api?.metrics.heapUsedMb ?? null}
-                            limit={api?.metrics.heapLimitMb ?? null}
+                            usedMb={api?.metrics.heapUsedMb ?? null}
+                            limitMb={api?.metrics.heapLimitMb ?? null}
+                            lagMaxMs={api?.metrics.eventLoopLagMaxMs ?? null}
                           />
-                          <Gauge
+                          <ProcessStat
                             label={t("monitoring.workerHeap", "Worker heap")}
-                            used={worker?.metrics.heapUsedMb ?? null}
-                            limit={worker?.metrics.heapLimitMb ?? null}
+                            usedMb={worker?.metrics.heapUsedMb ?? null}
+                            limitMb={worker?.metrics.heapLimitMb ?? null}
+                            lagMaxMs={worker?.metrics.eventLoopLagMaxMs ?? null}
                           />
                         </div>
-
-                        <div className="text-muted-foreground mt-3 grid grid-cols-2 gap-2 border-t pt-2.5 text-2xs">
-                          <span>
-                            {t("monitoring.loopMax", "Loop max")}{" "}
-                            <span className="font-mono tabular-nums">
-                              {api ? `${api.metrics.eventLoopLagMaxMs}ms` : "—"}
-                            </span>
-                          </span>
-                          <span>
-                            {t("monitoring.loopMax", "Loop max")}{" "}
-                            <span className="font-mono tabular-nums">
-                              {worker ? `${worker.metrics.eventLoopLagMaxMs}ms` : "—"}
-                            </span>
-                          </span>
-                        </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

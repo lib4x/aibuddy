@@ -14,7 +14,7 @@
 import type { MonitoringSnapshot, QueueSnapshot } from "@zapvol/common";
 
 import { createLogger } from "@/lib/logger";
-import { QUEUE_CONCURRENCY, QUEUE_NAMES, getQueues } from "@/lib/queues";
+import { QUEUE_CONCURRENCY, QUEUE_DISPLAY_ORDER, getQueues } from "@/lib/queues";
 import { countWorkers, listRuntimeInstances } from "@/lib/runtime-registry";
 
 const log = createLogger("monitoring");
@@ -31,7 +31,7 @@ async function collectQueues(workerCount: number): Promise<{ queues: QueueSnapsh
   if (!queues) return { queues: [], available: false };
 
   const snapshots = await Promise.all(
-    QUEUE_NAMES.map(async (name): Promise<QueueSnapshot> => {
+    QUEUE_DISPLAY_ORDER.map(async (name): Promise<QueueSnapshot> => {
       const counts = await queues[name].getJobCounts("active", "waiting", "delayed", "failed", "completed");
       const perWorker = QUEUE_CONCURRENCY[name];
       return {
