@@ -104,17 +104,27 @@ export function CapacityLanes({
 
 export function BacklogSpill({ waiting }: { waiting: number }) {
   const { t } = useTranslation("admin");
-  if (waiting <= 0) {
-    return (
-      <span className="border-border text-muted-foreground flex h-[22px] shrink-0 items-center rounded-md border px-2 text-xs">
-        {t("monitoring.noBacklog", "No backlog")}
-      </span>
-    );
-  }
+  const backed = waiting > 0;
+
+  // One element, two states. Two separate returns drifted apart: the idle case
+  // was an outlined box and the backed-up case a tinted one with different font
+  // weight, so the row's visual weight jumped as a queue filled and drained.
   return (
-    <span className="flex h-[22px] shrink-0 items-center gap-1 rounded-md border border-[var(--token-warning)]/30 bg-[var(--token-warning)]/12 px-2 text-xs font-semibold text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]">
-      <span className="font-mono tabular-nums">{waiting}</span>
-      {t("monitoring.queued", "queued")}
+    <span
+      className={`flex h-[22px] shrink-0 items-center gap-1 rounded-md border px-2 text-xs ${
+        backed
+          ? "border-[var(--token-warning)]/30 bg-[var(--token-warning)]/12 font-semibold text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]"
+          : "border-border text-muted-foreground/70"
+      }`}
+    >
+      {backed ? (
+        <>
+          <span className="font-mono tabular-nums">{waiting}</span>
+          {t("monitoring.queued", "queued")}
+        </>
+      ) : (
+        t("monitoring.noBacklog", "No backlog")
+      )}
     </span>
   );
 }

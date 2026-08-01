@@ -1,4 +1,5 @@
 import { readFileSync, writeFile } from "node:fs";
+import { totalmem } from "node:os";
 import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
 
@@ -148,27 +149,34 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
 }
 
 /**
- * The container's memory ceiling, read once from cgroup v2.
+ * The memory ceiling both processes actually share, read once.
  *
- * This is the limit the OOM killer enforces on the WHOLE container — both Node
- * processes and anything the agent sandbox spawns share it — which is the budget
- * that matters, not either process's --max-old-space-size. Absent outside a
- * container: cgroup v2 reports "max" for unlimited, and the file is missing
- * entirely on hosts without it (e.g. WSL).
+ * cgroup FIRST, and os.totalmem() only as a fallback — never the reverse. Inside
+ * a container os.totalmem() reports the HOST's memory (measured: 16GB reported
+ * inside a 512MB container), so preferring it would draw a budget bar an order
+ * of magnitude too generous exactly where the limit is real and enforced.
+ *
+ * Falling back matters because the cgroup file is absent when nothing limits the
+ * process — WSL and bare metal both — and there the machine's RAM genuinely is
+ * the ceiling. Returning null there would leave the budget bar with no
+ * denominator at all.
  */
-function readContainerLimitMb(): number | null {
+function readMemoryCeilingMb(): number | null {
   try {
     const raw = readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim();
-    if (raw === "max") return null;
-    const bytes = Number(raw);
-    return Number.isFinite(bytes) && bytes > 0 ? bytesToMb(bytes) : null;
+    // "max" means the cgroup exists but imposes no limit — fall through.
+    if (raw !== "max") {
+      const bytes = Number(raw);
+      if (Number.isFinite(bytes) && bytes > 0) return bytesToMb(bytes);
+    }
   } catch {
-    return null; // not containerised, or cgroup v1 — nothing to report
+    // No cgroup v2 (WSL, macOS, cgroup v1) — fall through.
   }
+  return bytesToMb(totalmem());
 }
 
-// Read once: a cgroup limit does not change without recreating the container.
-const CONTAINER_LIMIT_MB = readContainerLimitMb();
+// Read once: neither a cgroup limit nor installed RAM changes under a process.
+const CONTAINER_LIMIT_MB = readMemoryCeilingMb();
 
 function bytesToMb(bytes: number): number {
   return Math.round((bytes / 1024 / 1024) * 10) / 10;

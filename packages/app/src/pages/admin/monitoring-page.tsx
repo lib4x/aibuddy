@@ -424,13 +424,20 @@ export function MonitoringPage() {
                             <TrendNote text={`+${trends.queues[q.name].backlogDelta} ${t("monitoring.backlogRising", "backlog")}`} tone="warn" />
                           )}
                           <span className="flex-1" />
-                          {q.failed > 0 ? (
-                            <span className="rounded-full bg-[var(--token-error)]/12 px-2 py-0.5 font-semibold text-[var(--token-error-dark)] dark:text-[var(--token-error)]">
-                              {t("monitoring.failed", "failed")} {q.failed}
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground/60">{t("monitoring.noFailures", "no failures")}</span>
-                          )}
+                          {/* Both states share one box: a padded pill next to bare
+                              text sits on a different baseline, so the footer
+                              shifted depending on whether a queue had failures. */}
+                          <span
+                            className={`rounded-full px-2 py-0.5 ${
+                              q.failed > 0
+                                ? "bg-[var(--token-error)]/12 font-semibold text-[var(--token-error-dark)] dark:text-[var(--token-error)]"
+                                : "text-muted-foreground/60"
+                            }`}
+                          >
+                            {q.failed > 0
+                              ? `${t("monitoring.failed", "failed")} ${q.failed}`
+                              : t("monitoring.noFailures", "no failures")}
+                          </span>
                         </div>
                       </div>
                     ))}
