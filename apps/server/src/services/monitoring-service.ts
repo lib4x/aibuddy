@@ -32,6 +32,21 @@ let cached: { at: number; snapshot: MonitoringSnapshot } | null = null;
 /** De-dupes concurrent misses: N simultaneous requests do one upstream read, not N. */
 let inFlight: Promise<MonitoringSnapshot> | null = null;
 
+/**
+ * Jobs finished in the minute currently in progress.
+ *
+ * `count - prevCount` alone is wrong once a queue goes quiet: BullMQ advances
+ * prevCount only when a job finishes in a LATER minute, so after the last
+ * completion the delta freezes at that minute's total and reports it forever
+ * (measured: 12 jobs, then still 12 more than a minute later). Guarding on
+ * prevTS makes an idle queue read 0 — which is the whole point of showing a
+ * running minute at all.
+ */
+function partialMinute(metrics: { meta: { count: number; prevCount: number; prevTS: number } }): number {
+  const sameMinute = Math.floor(metrics.meta.prevTS / 60_000) === Math.floor(Date.now() / 60_000);
+  return sameMinute ? Math.max(0, metrics.meta.count - metrics.meta.prevCount) : 0;
+}
+
 async function collectQueues(instances: MonitoringInstance[]): Promise<{ queues: QueueSnapshot[]; available: boolean }> {
   const queues = getQueues();
   if (!queues) return { queues: [], available: false };
@@ -66,16 +81,21 @@ async function collectQueues(instances: MonitoringInstance[]): Promise<{ queues:
         delayed: counts.delayed ?? 0,
         failed: counts.failed ?? 0,
         completed: counts.completed ?? 0,
-        // timestamp is when the job was enqueued; processedOn when a worker
-        // picked it up. Absent on a job mid-transition — report null, not 0,
-        // so the UI can distinguish "no data" from "just started".
-        oldestWaitingMs: oldestWaiting[0]?.timestamp ? now - oldestWaiting[0].timestamp : null,
+        // timestamp is when the job was ENQUEUED, which for a delayed job
+        // includes the delay it was supposed to wait — nudge arms a debounce of
+        // minutes, so counting that as queueing would raise a "waiting too long"
+        // concern the moment it legitimately becomes runnable. Subtract it, and
+        // report null rather than 0 for a job caught mid-transition so the UI can
+        // tell "no data" from "just started".
+        oldestWaitingMs: oldestWaiting[0]?.timestamp
+          ? Math.max(0, now - oldestWaiting[0].timestamp - (oldestWaiting[0].delay ?? 0))
+          : null,
         oldestActiveMs: oldestActive[0]?.processedOn ? now - oldestActive[0].processedOn : null,
         throughputPerMin: completedMetrics.data,
         failuresPerMin: failedMetrics.data,
         // BullMQ keeps the running minute in meta rather than the list; without
         // this the freshest data point is always missing.
-        completedThisMinute: Math.max(0, completedMetrics.meta.count - completedMetrics.meta.prevCount),
+        completedThisMinute: partialMinute(completedMetrics),
         schedulerCount,
       };
     }),

@@ -45,8 +45,13 @@ initAgentRuntime();
 
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) {
-  log.error("worker.no_redis", {}, "REDIS_URL is required for the worker process");
-  process.exit(1);
+  // Exit 0, not 1. `pnpm dev` now starts this alongside the API, and a non-zero
+  // exit makes turbo tear the whole dev run down — which would break the
+  // Redis-free flow that JOB_QUEUE_MODE=inline exists to support. Without Redis
+  // there is simply nothing for a worker to consume; that is a valid setup, not
+  // a failure.
+  log.warn("worker.no_redis", {}, "REDIS_URL is not set — nothing to consume, exiting. Jobs run inline in the API.");
+  process.exit(0);
 }
 
 const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });

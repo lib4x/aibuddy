@@ -64,7 +64,18 @@ export async function publishRuntimeMetrics(role: ProcessRole, metrics: ProcessM
 export async function listRuntimeInstances(): Promise<MonitoringInstance[]> {
   const redis = getRedisClient();
   if (!redis) return [];
+  try {
+    return await scanInstances(redis);
+  } catch (err) {
+    // A blip must not 500 the whole page: the snapshot separately reports
+    // whether queues are available, so degrading to "no instances" keeps the
+    // rest readable.
+    log.warn("runtime.scan_failed", { error: err instanceof Error ? err.message : String(err) });
+    return [];
+  }
+}
 
+async function scanInstances(redis: NonNullable<ReturnType<typeof getRedisClient>>): Promise<MonitoringInstance[]> {
   const keys: string[] = [];
   let cursor = "0";
   do {
@@ -114,5 +125,13 @@ export async function listRuntimeInstances(): Promise<MonitoringInstance[]> {
  * scheduling and nudge Workers run inside the API process.
  */
 export function countProcesses(instances: MonitoringInstance[], role: ProcessRole): number {
-  return instances.filter((i) => !i.stale && i.processes.some((p) => p.role === role)).length;
+  const cutoff = Date.now() - STALE_AFTER_MS;
+  // Each process's OWN freshness, not the host's. `stale` is false when ANY
+  // process on the host reported recently (deliberately, so one wedged process
+  // doesn't hide the other's data) — but reusing it here counted a worker that
+  // died 80s ago as live capacity, which inflates utilisation and suppresses the
+  // backlog-exceeds-capacity concern exactly during a worker crash.
+  return instances.filter((i) =>
+    i.processes.some((p) => p.role === role && new Date(p.reportedAt).getTime() >= cutoff),
+  ).length;
 }

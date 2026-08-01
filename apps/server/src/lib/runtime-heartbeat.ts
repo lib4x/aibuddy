@@ -28,20 +28,8 @@ export interface RuntimeMetrics extends ProcessMetrics {
   eventLoopLagMeanMs: number;
 }
 
-let collector: (() => RuntimeMetrics) | null = null;
 let lastCpu: NodeJS.CpuUsage | null = null;
 let lastCpuAt: bigint | null = null;
-
-/**
- * Live metrics for the current process, or null before the heartbeat starts.
- *
- * Reading does NOT reset the lag histogram — only the heartbeat emit does, so
- * polling this cannot blind the periodic log. The heartbeat only runs in
- * production (or with RUNTIME_HEARTBEAT=true), which is why this can be null.
- */
-export function readRuntimeMetrics(): RuntimeMetrics | null {
-  return collector?.() ?? null;
-}
 
 export interface RuntimeHeartbeatOptions {
   /** Emit interval in ms. Default 30s. */
@@ -134,12 +122,10 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
     };
   }
 
-  collector = collect;
-
   function emit({ resetLagWindow = true } = {}): void {
     const metrics = collect();
     // Reset AFTER collecting so each heartbeat reports the lag distribution for
-    // its own interval. On-demand reads via readRuntimeMetrics never reset.
+    // its own interval.
     if (resetLagWindow) loopDelay.reset();
 
     log.info("runtime.heartbeat", { ...metrics });
@@ -169,7 +155,6 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
   return () => {
     clearInterval(timer);
     loopDelay.disable();
-    collector = null;
   };
 }
 

@@ -162,6 +162,10 @@ export function BacklogSpill({ waiting }: { waiting: number }) {
 /**
  * The container's shared ceiling, stated rather than drawn.
  *
+ * `usedMb` must be RSS: the cgroup limit applies to resident memory, so summing
+ * heapUsed would omit off-heap buffers and native pages and read comfortably
+ * low right up to an OOM kill.
+ *
  * Both processes are bounded by one cgroup limit, and the leftover is not spare
  * capacity — it has to cover non-heap RSS for both, supervisord, and whatever
  * the agent sandbox spawns, none of which --max-old-space-size bounds. An

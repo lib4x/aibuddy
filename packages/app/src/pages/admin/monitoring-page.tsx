@@ -534,7 +534,10 @@ export function MonitoringPage() {
                           <div className="mb-3">
                             <MemoryCeiling
                               ceilingMb={api?.metrics.containerLimitMb ?? worker?.metrics.containerLimitMb ?? null}
-                              usedMb={(api?.metrics.heapUsedMb ?? 0) + (worker?.metrics.heapUsedMb ?? 0)}
+                              // RSS, not heap: the cgroup bounds resident memory,
+                              // and heapUsed excludes off-heap and native pages —
+                              // under-reporting the pressure this card exists to show.
+                              usedMb={(api?.metrics.rssMb ?? 0) + (worker?.metrics.rssMb ?? 0)}
                               allocatedMb={(api?.metrics.heapLimitMb ?? 0) + (worker?.metrics.heapLimitMb ?? 0)}
                             />
                           </div>

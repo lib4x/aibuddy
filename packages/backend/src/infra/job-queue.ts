@@ -88,7 +88,6 @@ export interface JobQueue {
   ): void;
 }
 
-/** Inline fire-and-forget — equivalent to the former `DeferTask` noop behavior. */
 /**
  * Runs each job in the caller's process, immediately.
  *

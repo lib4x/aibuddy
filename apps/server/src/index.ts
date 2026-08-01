@@ -14,7 +14,7 @@ import { flushLogger, logger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
 import { getQueues } from "@/lib/queues";
 import { RequestContext } from "@/lib/request-context";
-import { readRuntimeMetrics, startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
+import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { getUserRoles } from "@/lib/user-roles";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { db } from "@/db";
@@ -212,13 +212,14 @@ app.get("/ws/browser", browserBridgeHandler as any);
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
 //
-// `runtime` is reported but deliberately does NOT affect `ok`: a saturated loop
-// or a full heap still serves requests, and failing liveness on either would
-// restart the process exactly when it is busiest. It is here to be scraped.
-// Null outside production unless RUNTIME_HEARTBEAT=true (see runtime-heartbeat).
+// Deliberately just `ok`. The runtime detail this used to return — heap, RSS,
+// off-heap, CPU, the container's memory limit, active handles by type — is
+// infrastructure detail, and /api/admin/monitoring gates exactly that behind an
+// admin role. Serving it unauthenticated here contradicted that for no gain: a
+// liveness probe only needs to know the process answers.
 app.get(
   "/health",
-  h({}, async () => ({ ok: true, runtime: readRuntimeMetrics() })),
+  h({}, async () => ({ ok: true })),
 );
 
 // ── Server-specific routes (not in the shared @zapvol/http package) ──
