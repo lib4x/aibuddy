@@ -1,6 +1,4 @@
-import { generateText } from "ai";
-
-import { createModel } from "../agent/model";
+import { aiGenerateText } from "../agent/ai";
 import { TITLE_INSTRUCTIONS } from "../agent/prompts/title-instructions";
 import { getLogger } from "../logger";
 import type { TaskRepository } from "../repositories/task-repository";
@@ -15,12 +13,11 @@ export function createTitleService(repo: TaskRepository) {
      */
     async generateTitle(taskId: string, messageText: string): Promise<string | null> {
       try {
-        const model = createModel("google/gemini-2.5-flash");
-
-        const { text: title } = await generateText({
-          model: model as Parameters<typeof generateText>[0]["model"],
-          system: TITLE_INSTRUCTIONS,
+        const { text: title } = await aiGenerateText({
+          instructions: TITLE_INSTRUCTIONS,
           prompt: messageText.slice(0, 2000),
+          modelId: "google/gemini-2.5-flash",
+          functionId: "title",
         });
 
         if (!title?.trim()) {

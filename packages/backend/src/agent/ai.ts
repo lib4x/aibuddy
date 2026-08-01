@@ -3,6 +3,7 @@ import { generateText, Output, streamText } from "ai";
 import type { ZodType } from "zod";
 
 import { createModel, type ProviderKey } from "./model";
+import { aiTelemetry } from "./telemetry";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -21,6 +22,8 @@ interface AIBaseParams {
   providerKey?: ProviderKey;
   /** Cancels the underlying model call — e.g. background tool compaction on task abort. */
   abortSignal?: AbortSignal;
+  /** Groups the emitted OTel spans (operational tracing). Defaults per call kind. */
+  functionId?: string;
 }
 
 export type AIGenerateTextParams = AIBaseParams;
@@ -66,6 +69,7 @@ export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGe
     instructions: params.instructions,
     prompt: params.prompt,
     abortSignal: params.abortSignal,
+    telemetry: aiTelemetry(params.functionId ?? "ai.generate-text"),
   });
 
   return {
@@ -86,6 +90,7 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
     abortSignal: params.abortSignal,
+    telemetry: aiTelemetry(params.functionId ?? "ai.generate-structured"),
   });
 
   return {
@@ -106,6 +111,7 @@ export function aiStreamText(params: AIGenerateTextParams) {
     instructions: params.instructions,
     prompt: params.prompt,
     abortSignal: params.abortSignal,
+    telemetry: aiTelemetry(params.functionId ?? "ai.stream-text"),
   });
 }
 
@@ -122,5 +128,6 @@ export function aiStreamStructured<T>(params: AIStructuredParams<T>) {
     prompt: params.prompt,
     output: Output.object({ schema: params.schema }),
     abortSignal: params.abortSignal,
+    telemetry: aiTelemetry(params.functionId ?? "ai.stream-structured"),
   });
 }

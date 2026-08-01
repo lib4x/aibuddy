@@ -20,9 +20,10 @@ import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
+import { initOtel, shutdownOtel } from "@/lib/otel";
 import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";
-import { RequestContext } from "@/lib/request-context";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
+import { runWithTrace } from "@/lib/trace-context";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 
 import { consumeCredit } from "./jobs/credit-consumer";
@@ -36,6 +37,10 @@ const log = createLogger("worker");
 // process from the API server, so it must install its own — job processors
 // build backend modules that log via getLogger("module").
 setLogger(logger);
+
+// Operational tracing (server-only). No-op unless OTEL_TRACES_ENABLED=true. The
+// worker is where agent runs execute, so its spans are the interesting ones.
+initOtel("zapvol-worker");
 
 // Tool registry + skill subsystem are process-global singletons; the worker is a
 // separate process from the API, so it must init them itself — otherwise the
@@ -112,11 +117,9 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
         log.error("worker.unknown_job", { queue: queueName, jobName: job.name });
         return;
       }
-      // ALS context per job so every downstream service log carries a traceId +
-      // scope (the worker process runs outside any HTTP request).
-      await RequestContext.run({ traceId: RequestContext.newTraceId(), scope: `job:${job.name}` }, () =>
-        processor(job),
-      );
+      // One OTel span + ALS context per job: the job's logs and its AI SDK
+      // spans share one trace id (the worker runs outside any HTTP request).
+      await runWithTrace(`job:${job.name}`, { scope: `job:${job.name}` }, () => processor(job));
     },
     { connection, concurrency, metrics: { maxDataPoints: QUEUE_METRICS_POINTS } },
   );
@@ -229,6 +232,7 @@ async function shutdown(signal: string) {
     log.info("worker.agents_drained", { drainMs: Date.now() - drainStartedAt });
     await connection.quit();
     log.info("worker.stopped", { durationMs: Date.now() - startedAt });
+    await shutdownOtel();
     await flushLogger();
     process.exit(0);
   } catch (error) {

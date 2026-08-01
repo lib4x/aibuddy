@@ -34,6 +34,7 @@ import { type BudgetPolicy } from "./compaction/budget";
 import type { RuntimeContext, ToolContext } from "./context";
 import { instructionsBuilder } from "./instructions-builder";
 import { createCompactionModelFactory, createModel, markPrefixCacheBoundary, usesAnthropicProtocol } from "./model";
+import { aiTelemetry } from "./telemetry";
 import { toolRegistry } from "./tools";
 import type { ToolBuildDeps } from "./tools/types";
 import {
@@ -634,6 +635,9 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     model: inputs.model,
     instructions: inputs.instructions,
     tools: inputs.tools,
+    // 运维追踪:整个 agent run(root invoke_agent span + 每步 chat/execute_tool)
+    // 归到一个 functionId。prompt/输出全文默认不记(见 aiTelemetry)。
+    telemetry: aiTelemetry(`agent.${input.kind ?? "main"}`),
     stopWhen: config.stopConditions,
     prepareStep: createPrepareStep(stepCompactor, context.taskId, control?.beforeStep, budgetPolicy, carry),
     // runtimeContext 只流到 prepareStep / onStepEnd / onToolExecutionEnd(读 reminders / toolDiscovery)。
