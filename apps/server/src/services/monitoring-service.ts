@@ -32,8 +32,16 @@ async function collectQueues(workerCount: number): Promise<{ queues: QueueSnapsh
 
   const snapshots = await Promise.all(
     QUEUE_DISPLAY_ORDER.map(async (name): Promise<QueueSnapshot> => {
-      const counts = await queues[name].getJobCounts("active", "waiting", "delayed", "failed", "completed");
+      const queue = queues[name];
+      // getJobCounts is O(1) per state; the two range reads fetch a single job
+      // each. Both are cheap enough to sit behind the snapshot's 2s cache.
+      const [counts, oldestWaiting, oldestActive] = await Promise.all([
+        queue.getJobCounts("active", "waiting", "delayed", "failed", "completed"),
+        queue.getWaiting(0, 0),
+        queue.getActive(0, 0),
+      ]);
       const perWorker = QUEUE_CONCURRENCY[name];
+      const now = Date.now();
       return {
         name,
         concurrencyPerWorker: perWorker,
@@ -45,6 +53,11 @@ async function collectQueues(workerCount: number): Promise<{ queues: QueueSnapsh
         delayed: counts.delayed ?? 0,
         failed: counts.failed ?? 0,
         completed: counts.completed ?? 0,
+        // timestamp is when the job was enqueued; processedOn when a worker
+        // picked it up. Absent on a job mid-transition — report null, not 0,
+        // so the UI can distinguish "no data" from "just started".
+        oldestWaitingMs: oldestWaiting[0]?.timestamp ? now - oldestWaiting[0].timestamp : null,
+        oldestActiveMs: oldestActive[0]?.processedOn ? now - oldestActive[0].processedOn : null,
       };
     }),
   );

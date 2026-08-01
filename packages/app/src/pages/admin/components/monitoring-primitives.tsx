@@ -98,40 +98,21 @@ export function Gauge({
 }
 
 /**
- * A queue's capacity as discrete slots, with backlog drawn OUTSIDE them.
+ * A queue's utilisation, drawn as a segmented meter with the backlog beside it.
  *
- * The metaphor is the point: filled slots read as "how busy", and a queue that
- * has outgrown its capacity visibly spills past the end rather than being a
- * number you have to compare by hand. Slots are capped at MAX_SLOTS and scaled
- * proportionally — 150 real slots would render as invisible hairlines.
+ * The segments are a SCALE, not data. Earlier versions derived the cell count
+ * from capacity, which made cell width a function of capacity AND viewport — the
+ * same config rendered 137px blocks on a wide screen and 20px slivers on a
+ * narrow one, and "one cell = N slots" broke anyway the moment small queues
+ * needed a minimum cell count to stop looking like a solid bar.
+ *
+ * So the pitch is fixed and the count falls out of the available width. The bar
+ * reads as a proportion — which is all it is for — and the exact figures are
+ * printed underneath. Rendering as fill + tick overlay rather than per-cell divs
+ * also makes the fill exact instead of rounded to the nearest cell.
  */
-/**
- * Slots per cell.
- *
- * One cell per job slot does not survive the spread of capacities here (2 for
- * `nudge`, 50 for `agent`): at 50 cells each is thinner than the gap beside it.
- * Quantising to a fixed number of slots per cell keeps a cell meaning the SAME
- * thing in every card, which one-cell-per-slot could not once `agent` had to be
- * capped and the others did not.
- */
-const SLOTS_PER_CELL = 4;
-
-/**
- * Floor and ceiling on the cell count.
- *
- * The floor is cosmetic and deliberate: `nudge` and friends run 2 at a time,
- * which quantises to a single cell — a lone block reads as a filled bar, not as
- * a meter. Below the floor a cell therefore represents FEWER than
- * SLOTS_PER_CELL slots; the exact figure is printed underneath, so the meter can
- * afford to be approximate for the small queues where proportion is all anyone
- * reads anyway.
- *
- * The ceiling keeps cells wider than the gaps between them. Nothing reaches it
- * today — `agent`, the largest, needs 13.
- */
-const MIN_CELLS = 4;
-const MAX_CELLS = 24;
-
+const CELL_PX = 8;
+const CELL_GAP_PX = 2;
 
 export function CapacityLanes({
   active,
@@ -142,35 +123,32 @@ export function CapacityLanes({
   capacity: number;
   concurrencyPerWorker: number;
 }) {
-  // capacity is perWorker x reporting workers, so it is 0 when nothing is
-  // consuming the queue. That is a real and serious state — work would just pile
-  // up — so draw the slots one worker WOULD provide, greyed out, rather than
-  // rendering nothing. An empty area reads as "no data"; ghosted slots read as
-  // "capacity exists in config, but nobody is serving it".
+  // capacity is perWorker x reporting workers, so 0 means nothing is consuming
+  // the queue — a real state, and worse than idle. The meter still renders (an
+  // empty box reads as "no data"); the label underneath carries the distinction.
   const unserved = capacity <= 0;
-  const total = unserved ? concurrencyPerWorker : capacity;
-  if (total <= 0) return null;
+  // Nothing to draw only when there is no capacity anywhere — not even configured.
+  if (unserved && concurrencyPerWorker <= 0) return null;
 
-  const cells = Math.min(Math.max(Math.ceil(total / SLOTS_PER_CELL), MIN_CELLS), MAX_CELLS);
-  const filled = unserved ? 0 : Math.round((active / capacity) * cells);
+  const pct = unserved ? 0 : Math.min(100, (active / capacity) * 100);
 
   return (
     <div
-      className="bg-background border-border flex h-[22px] flex-1 gap-[2px] rounded-md border p-[3px]"
+      className="bg-background border-border h-[22px] flex-1 overflow-hidden rounded-md border p-[3px]"
       role="img"
       aria-label={unserved ? "0 / 0 — no worker" : `${active} / ${capacity}`}
     >
-      {Array.from({ length: cells }, (_, i) => (
-        // Cells stretch to fill: every lane is the same length so the cards line
-        // up. Capacity is read from the figure underneath, not the meter's width.
-        <span
-          key={i}
-          // Empty cells keep ONE colour regardless of state. Dimming them for the
-          // no-worker case made the divisions vanish into the container, which
-          // defeats the meter — that state is carried by the label underneath.
-          className={`min-w-[2px] flex-1 rounded-[2px] ${i < filled ? "bg-primary" : "bg-muted-foreground/25"}`}
+      <div className="bg-muted-foreground/25 relative h-full w-full overflow-hidden rounded-[2px]">
+        <div className="bg-primary absolute inset-y-0 left-0" style={{ width: `${pct}%` }} />
+        {/* Ticks are cut out of the bar in the container's own colour, so the
+            gaps read as separations rather than as another value. */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `repeating-linear-gradient(90deg, transparent 0 ${CELL_PX}px, var(--background) ${CELL_PX}px ${CELL_PX + CELL_GAP_PX}px)`,
+          }}
         />
-      ))}
+      </div>
     </div>
   );
 }
@@ -430,5 +408,81 @@ export function ProcessStat({
         {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
       </div>
     </div>
+  );
+}
+
+/** Compact duration for ages that span seconds to hours. */
+export function formatAge(ms: number | null): string {
+  if (ms == null) return "—";
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The two ages that decide whether a queue is healthy.
+ *
+ * Waiting age is what a user is actually experiencing. Active age is the only
+ * thing separating "slots full of work" from "slots full of stuck work" — a
+ * distinction utilisation cannot make, and the likely failure mode for
+ * long-running agent jobs.
+ *
+ * Thresholds are per-queue because the same age means different things: a
+ * minute of queueing is fine for indexing and bad for credits.
+ */
+export function QueueAges({
+  oldestWaitingMs,
+  oldestActiveMs,
+  waitWarnMs,
+  stuckWarnMs,
+}: {
+  oldestWaitingMs: number | null;
+  oldestActiveMs: number | null;
+  waitWarnMs: number;
+  stuckWarnMs: number;
+}) {
+  const { t } = useTranslation("admin");
+  const waitHot = oldestWaitingMs != null && oldestWaitingMs >= waitWarnMs;
+  const stuckHot = oldestActiveMs != null && oldestActiveMs >= stuckWarnMs;
+
+  return (
+    <div className="grid grid-cols-2 gap-x-4">
+      <div>
+        <div className="text-muted-foreground text-2xs">{t("monitoring.oldestWaiting", "Oldest waiting")}</div>
+        <div
+          className={`font-mono text-[15px] font-medium tabular-nums ${
+            waitHot ? "text-[var(--token-warning)]" : oldestWaitingMs == null ? "text-muted-foreground" : ""
+          }`}
+        >
+          {formatAge(oldestWaitingMs)}
+        </div>
+      </div>
+      <div>
+        <div className="text-muted-foreground text-2xs">{t("monitoring.oldestRunning", "Oldest running")}</div>
+        <div
+          className={`font-mono text-[15px] font-medium tabular-nums ${
+            stuckHot ? "text-[var(--token-error)]" : oldestActiveMs == null ? "text-muted-foreground" : ""
+          }`}
+        >
+          {formatAge(oldestActiveMs)}
+          {stuckHot && (
+            <span className="ml-1.5 rounded bg-[var(--token-error-light)] px-1 py-px text-[9px] font-bold tracking-wide text-[var(--token-error)] uppercase">
+              {t("monitoring.possiblyStuck", "stuck?")}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Direction of travel, shown only once enough samples exist to mean anything. */
+export function TrendNote({ text, tone = "muted" }: { text: string; tone?: "muted" | "warn" }) {
+  return (
+    <span className={`text-2xs tabular-nums ${tone === "warn" ? "text-[var(--token-warning)]" : "text-muted-foreground"}`}>
+      {text}
+    </span>
   );
 }

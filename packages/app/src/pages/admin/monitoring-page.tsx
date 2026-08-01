@@ -23,10 +23,14 @@ import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminMonitoring } from "@/hooks/queries/use-admin";
+import { useMonitoringTrend } from "@/hooks/use-monitoring-trend";
 
 import {
   BacklogSpill,
   CapacityLanes,
+  QueueAges,
+  TrendNote,
+  formatAge,
   FlowArrow,
   FlowNode,
   InstanceCardSkeleton,
@@ -39,6 +43,23 @@ import {
 } from "./components/monitoring-primitives";
 
 const REFRESH_MS = 5_000;
+
+/**
+ * Per-queue age thresholds, in ms.
+ *
+ * Deliberately not one global number: a minute of queueing is unremarkable for
+ * indexing and a problem for credits, and an agent run legitimately takes
+ * minutes while a credit deduction never should.
+ */
+const QUEUE_THRESHOLDS: Record<string, { waitWarnMs: number; stuckWarnMs: number }> = {
+  agent: { waitWarnMs: 60_000, stuckWarnMs: 20 * 60_000 },
+  critical: { waitWarnMs: 15_000, stuckWarnMs: 60_000 },
+  llm: { waitWarnMs: 120_000, stuckWarnMs: 10 * 60_000 },
+  indexing: { waitWarnMs: 300_000, stuckWarnMs: 10 * 60_000 },
+  scheduling: { waitWarnMs: 60_000, stuckWarnMs: 5 * 60_000 },
+  nudge: { waitWarnMs: 120_000, stuckWarnMs: 5 * 60_000 },
+};
+const DEFAULT_THRESHOLDS = { waitWarnMs: 60_000, stuckWarnMs: 10 * 60_000 };
 
 function processOf(instance: MonitoringInstance, role: ProcessRole) {
   return instance.processes.find((p) => p.role === role) ?? null;
@@ -97,6 +118,25 @@ function collectConcerns(snapshot: MonitoringSnapshot, t: (k: string, d: string)
   }
 
   for (const q of snapshot.queues) {
+    const thresholds = QUEUE_THRESHOLDS[q.name] ?? DEFAULT_THRESHOLDS;
+    // Ranked above backlog: a wedged slot never frees itself, whereas a backlog
+    // with healthy throughput drains on its own.
+    if (q.oldestActiveMs != null && q.oldestActiveMs >= thresholds.stuckWarnMs) {
+      out.push({
+        severity: "crit",
+        host: q.name,
+        title: t("monitoring.concern.stuckTitle", "A job may be stuck"),
+        detail: `${q.name} · ${t("monitoring.oldestRunning", "Oldest running")} ${formatAge(q.oldestActiveMs)}`,
+      });
+    }
+    if (q.oldestWaitingMs != null && q.oldestWaitingMs >= thresholds.waitWarnMs) {
+      out.push({
+        severity: "warn",
+        host: q.name,
+        title: t("monitoring.concern.waitTitle", "Jobs are waiting too long"),
+        detail: `${q.name} · ${t("monitoring.oldestWaiting", "Oldest waiting")} ${formatAge(q.oldestWaitingMs)}`,
+      });
+    }
     if (q.capacity > 0 && q.waiting > q.capacity) {
       out.push({
         severity: "warn",
@@ -119,6 +159,8 @@ export function MonitoringPage() {
   // Instances and queues answer different questions — per-host resource pressure
   // vs cluster-wide backlog — so they are separate views rather than a long scroll.
   const [tab, setTab] = useState("instances");
+
+  const trends = useMonitoringTrend(data);
 
   const concerns = useMemo(() => (data ? collectConcerns(data, t) : []), [data, t]);
 
@@ -340,7 +382,17 @@ export function MonitoringPage() {
                           {t(`monitoring.queueDesc.${q.name}`, "")}
                         </div>
 
-                        <div className="mb-2.5 flex items-center gap-2">
+                        <div className="mb-3">
+                          <QueueAges
+                            oldestWaitingMs={q.oldestWaitingMs}
+                            oldestActiveMs={q.oldestActiveMs}
+                            {...(QUEUE_THRESHOLDS[q.name] ?? DEFAULT_THRESHOLDS)}
+                          />
+                        </div>
+
+                        {/* Utilisation, demoted: it is a capacity signal, and on its
+                            own cannot tell busy from wedged — the ages above do. */}
+                        <div className="mb-2 flex items-center gap-2">
                           <CapacityLanes
                             active={q.active}
                             capacity={q.capacity}
@@ -363,10 +415,13 @@ export function MonitoringPage() {
                               {t("monitoring.noWorker", "No worker consuming")}
                             </span>
                           )}
-                          {q.delayed > 0 && (
-                            <span className="font-mono tabular-nums">
-                              {t("monitoring.delayed", "delayed")} {q.delayed}
-                            </span>
+                          {trends.samples >= 3 && trends.queues[q.name]?.throughputPerMin != null && (
+                            <TrendNote
+                              text={`${trends.queues[q.name].throughputPerMin}/min`}
+                            />
+                          )}
+                          {trends.samples >= 3 && (trends.queues[q.name]?.backlogDelta ?? 0) > 0 && (
+                            <TrendNote text={`+${trends.queues[q.name].backlogDelta} ${t("monitoring.backlogRising", "backlog")}`} tone="warn" />
                           )}
                           <span className="flex-1" />
                           {q.failed > 0 ? (
@@ -459,6 +514,17 @@ export function MonitoringPage() {
                                     ]
                                   : []),
                               ]}
+                            />
+                          </div>
+                        )}
+
+                        {trends.samples >= 3 && (trends.instances[instance.host]?.heapMbPerHour ?? 0) > 5 && (
+                          <div className="mb-2">
+                            <TrendNote
+                              text={t("monitoring.heapRising", "heap +{{n}} MB/h", {
+                                n: trends.instances[instance.host].heapMbPerHour,
+                              })}
+                              tone="warn"
                             />
                           </div>
                         )}

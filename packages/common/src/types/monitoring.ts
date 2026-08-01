@@ -65,6 +65,19 @@ export interface QueueSnapshot {
    * queue's removeOnComplete setting. Label it as such in any UI.
    */
   completed: number;
+  /**
+   * How long the oldest queued job has been waiting. The SLO-relevant number:
+   * a backlog of 24 says nothing on its own (it may drain in seconds), but "the
+   * oldest has waited 8 minutes" is someone actually kept waiting.
+   */
+  oldestWaitingMs: number | null;
+  /**
+   * How long the oldest in-flight job has been running. Detects the failure that
+   * utilisation alone cannot see: slots full of stuck work looks identical to
+   * slots full of healthy work, and for long-running agent jobs (hung LLM call,
+   * wedged sandbox) that is the likely incident.
+   */
+  oldestActiveMs: number | null;
 }
 
 export interface MonitoringSnapshot {
