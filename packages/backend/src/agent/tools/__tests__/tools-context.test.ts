@@ -18,13 +18,26 @@ import { filesystemServerConfig } from "../filesystem.tool";
  * → write_file.execute must reach `context.sandbox`.
  */
 
-const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+// ai@7's LanguageModelV3Usage restructured token counts into per-cache / per-kind
+// objects (and dropped the flat totalTokens) — the mock's finish chunk must match.
+// The provider-level stream-part type, derived from the mock itself (its `doStream`
+// is `LanguageModelV3['doStream']`). Deriving keeps this in lockstep with whatever
+// @ai-sdk/provider version `ai` resolves — no direct dep, no version pin to drift.
+// Passed as simulateReadableStream's generic so the produced ReadableStream matches
+// exactly (ReadableStream<T> is invariant, so inferred literal unions won't assign).
+type StreamPart =
+  Awaited<ReturnType<MockLanguageModelV3["doStream"]>> extends { stream: ReadableStream<infer P> } ? P : never;
+
+const usage = {
+  inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 1, text: 1, reasoning: undefined },
+};
 
 function mockWriteFileModel() {
   return new MockLanguageModelV3({
     doStream: [
       {
-        stream: simulateReadableStream({
+        stream: simulateReadableStream<StreamPart>({
           chunks: [
             { type: "stream-start", warnings: [] },
             {
@@ -33,18 +46,18 @@ function mockWriteFileModel() {
               toolName: "write_file",
               input: JSON.stringify({ path: "proof.txt", content: "hi" }),
             },
-            { type: "finish", finishReason: "tool-calls", usage },
+            { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
           ],
         }),
       },
       {
-        stream: simulateReadableStream({
+        stream: simulateReadableStream<StreamPart>({
           chunks: [
             { type: "stream-start", warnings: [] },
             { type: "text-start", id: "t1" },
             { type: "text-delta", id: "t1", delta: "done" },
             { type: "text-end", id: "t1" },
-            { type: "finish", finishReason: "stop", usage },
+            { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage },
           ],
         }),
       },
@@ -87,7 +100,12 @@ describe("toolsContext wiring", () => {
     for await (const part of result.fullStream) {
       if (part.type === "error") streamError = String((part as { error?: unknown }).error);
     }
-    await result.text.catch((e) => (streamError = String(e)));
+    // ai@7's result.text is a PromiseLike (no .catch) — await inside try/catch.
+    try {
+      await result.text;
+    } catch (e) {
+      streamError = String(e);
+    }
 
     expect(streamError).toBe("");
     expect(writeCalls).toEqual([{ path: "proof.txt", content: "hi" }]);
