@@ -4,7 +4,7 @@ import type { Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@zapv
 import type { DeliveryRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
-import { delivery, deliveryArtifact, task } from "../db/schemas";
+import { chatConversation, delivery, deliveryArtifact, task } from "../db/schemas";
 
 type ArtifactRow = typeof deliveryArtifact.$inferSelect;
 type DeliveryRow = typeof delivery.$inferSelect;
@@ -90,11 +90,20 @@ export function createDeliveryRepository(db: DesktopDatabase): DeliveryRepositor
 
     async listArtifacts(userId, hostId): Promise<DeliveryArtifactListItem[]> {
       const rows = db
-        .select({ artifact: deliveryArtifact, hostTitle: task.title, lastDeliverySummary: delivery.summary })
+        .select({
+          artifact: deliveryArtifact,
+          // host_id is polymorphic (task.id | chat_conversation.id); resolve title from whichever
+          // matched, and badge task vs. channel by which id is non-null. ids are text on all tables.
+          taskId: task.id,
+          taskTitle: task.title,
+          chatId: chatConversation.id,
+          chatName: chatConversation.name,
+          lastDeliverySummary: delivery.summary,
+        })
         .from(deliveryArtifact)
-        // ids are text on both tables — direct equality (host_id may be a task or chat id).
         .leftJoin(task, eq(task.id, deliveryArtifact.hostId))
-        // Summary of the delivery event that last shipped this file — powers the by-task cards.
+        .leftJoin(chatConversation, eq(chatConversation.id, deliveryArtifact.hostId))
+        // Summary of the delivery event that last shipped this file — powers the by-host cards.
         .leftJoin(delivery, eq(delivery.id, deliveryArtifact.lastDeliveryId))
         .where(
           hostId
@@ -105,7 +114,8 @@ export function createDeliveryRepository(db: DesktopDatabase): DeliveryRepositor
         .all();
       return rows.map((r) => ({
         ...toDeliveryArtifact(r.artifact),
-        hostTitle: r.hostTitle ?? null,
+        hostTitle: r.taskTitle ?? r.chatName ?? null,
+        hostKind: r.taskId != null ? "task" : r.chatId != null ? "chat" : null,
         lastDeliverySummary: r.lastDeliverySummary ?? null,
       }));
     },

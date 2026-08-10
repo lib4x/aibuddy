@@ -1,6 +1,10 @@
 {
   "sidebar": {
     "title": "设置",
+    "groups": {
+      "account": "账户",
+      "agent": "Agent 能力"
+    },
     "general": "通用",
     "preferences": "偏好",
     "appearance": "外观",
@@ -47,14 +51,14 @@
   },
   "browserExtension": {
     "title": "浏览器扩展",
-    "description": "配对 Miraptor 浏览器扩展，agent 即可在你已登录的浏览器中执行操作。每次授权按域名限定、有时效。",
+    "description": "配对 aibuddy 浏览器扩展，agent 即可在你已登录的浏览器中执行操作。每次授权按域名限定、有时效。",
     "loading": "加载中…",
     "serverUrl": "服务器地址",
     "serverUrlHint": "粘贴到扩展的 Options → Connection → Server URL。",
     "pairingToken": "配对令牌",
     "pairingTokenHint": "粘贴到扩展的 Options → Connection → Pairing token。不要分享——持有者可让 agent 进入你登录中的浏览器。",
     "howTo": "配对步骤",
-    "step1": "在 Chrome 中安装 Miraptor 浏览器扩展。",
+    "step1": "在 Chrome 中安装 aibuddy 浏览器扩展。",
     "step2": "打开扩展的 Options 页。",
     "step3": "把上方的 Server URL 与 Pairing token 粘贴到对应字段，点 Save。",
     "step4": "扩展 popup 应在一秒内变为 Connected 状态。"
@@ -66,6 +70,7 @@
   },
   "general": {
     "title": "通用",
+    "profile": "个人资料",
     "description": "更新您的账户设置。",
     "email": "邮箱",
     "emailHint": "邮箱不可更改",
@@ -179,6 +184,7 @@
   },
   "billing": {
     "title": "账单",
+    "plan": "套餐",
     "description": "在此管理您的账单和支付。",
     "noExpiration": "无到期时间",
     "period": "周期",

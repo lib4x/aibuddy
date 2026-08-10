@@ -19,7 +19,6 @@ import type {
   AppMessage,
   CompactionEval,
   LoadoutTool,
-  TaskApprovalMode,
   TaskBudgetSnapshot,
   TaskFinishReason,
   TaskLoadout,
@@ -75,7 +74,6 @@ export interface AdminTaskListItem {
   /** SUM of this task's per-step token usage. 0 when no usage recorded yet. */
   totalTokens: number;
   modelSlug: string | null;
-  approvalMode: TaskApprovalMode | null;
   scheduleId: string | null;
   createdAt: number;
   updatedAt: number;
@@ -183,7 +181,6 @@ export interface AdminTaskDetail {
   messageCount: number;
   modelSlug: string | null;
   modelProvider: string | null;
-  approvalMode: TaskApprovalMode | null;
   scheduleId: string | null;
   lastFinishReason: TaskFinishReason | null;
   createdAt: number;
@@ -483,7 +480,6 @@ export function createAdminTaskService(db: Database) {
         messageCount: t.messageCount,
         modelSlug: t.modelSlug ?? null,
         modelProvider: t.modelProvider ?? null,
-        approvalMode: (t.approvalMode as TaskApprovalMode | null) ?? null,
         scheduleId: t.scheduleId ?? null,
         lastFinishReason: (t.lastFinishReason as TaskFinishReason | null) ?? null,
         createdAt: t.createdAt.getTime(),
@@ -875,7 +871,6 @@ function toAdminTaskListItem(r: JoinedRow, totalTokens: number): AdminTaskListIt
     messageCount: t.messageCount,
     totalTokens,
     modelSlug: t.modelSlug ?? null,
-    approvalMode: (t.approvalMode as TaskApprovalMode | null) ?? null,
     scheduleId: t.scheduleId ?? null,
     createdAt: t.createdAt.getTime(),
     updatedAt: t.updatedAt.getTime(),

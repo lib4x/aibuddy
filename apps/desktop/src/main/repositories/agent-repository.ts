@@ -13,12 +13,18 @@ function parseJson<T>(v: string | null | undefined): T | null {
 }
 
 function toAgent(row: AgentRow): Agent {
+  const config = parseJson<AgentConfig>(row.config);
   return {
     id: row.id,
     slug: row.slug,
     name: row.name,
     description: row.description,
     avatar: row.avatar,
+    category: row.category,
+    tools: parseJson<string[]>(row.tools),
+    skillCount: config?.skills?.length ?? 0,
+    mcpCount: config?.mcpServerIds?.length ?? 0,
+    teamCount: 0, // channels are web-only; desktop agents have no team memberships
     modelId: row.modelId,
     isBuiltin: row.isBuiltin === 1,
     isActive: row.isActive === 1,
@@ -30,7 +36,6 @@ function toAgentDetail(row: AgentRow): AgentDetail {
   return {
     ...toAgent(row),
     instructions: row.instructions,
-    tools: parseJson<string[]>(row.tools),
     config: parseJson<AgentConfig>(row.config),
     activePromptId: null,
     updatedAt: new Date(row.updatedAt).toISOString(),
@@ -79,6 +84,7 @@ export function createAgentRepository(db: DesktopDatabase): AgentRepository {
           name: data.name,
           description: data.description ?? null,
           avatar: data.avatar ?? null,
+          category: data.category ?? null,
           modelId: data.modelId ?? null,
           instructions: data.instructions ?? null,
           tools: data.tools ? JSON.stringify(data.tools) : null,

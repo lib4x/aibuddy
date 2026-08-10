@@ -15,6 +15,7 @@ import type { KnowledgeClient } from "@/contracts/knowledge.contract";
 import type { McpClient } from "@/contracts/mcp.contract";
 import type { ModelClient } from "@/contracts/model.contract";
 import type { ProjectClient } from "@/contracts/project.contract";
+import type { RbacClient } from "@/contracts/rbac.contract";
 import type { ScheduleClient } from "@/contracts/schedule.contract";
 import type { SkillClient } from "@/contracts/skill.contract";
 import type { TaskClient } from "@/contracts/task.contract";
@@ -44,6 +45,7 @@ interface Clients {
   deliverables: DeliverablesClient;
   upload?: UploadClient; // web-only (admin pages); not wired on desktop
   admin?: AdminClient; // web-only, optional for desktop
+  rbac?: RbacClient; // web-only (admin 角色与权限); not wired on desktop
 }
 
 const ClientContext = createContext<Clients | null>(null);
@@ -110,4 +112,9 @@ export function useAdminClient() {
   const clients = useClients();
   if (!clients.admin) throw new Error("AdminClient is only available on web platform");
   return clients.admin;
+}
+export function useRbacClient() {
+  const clients = useClients();
+  if (!clients.rbac) throw new Error("RbacClient is only available on web platform");
+  return clients.rbac;
 }

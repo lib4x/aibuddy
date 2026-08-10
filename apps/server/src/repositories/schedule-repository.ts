@@ -59,9 +59,10 @@ export function createScheduleRepository(db: Database): ScheduleRepository {
           projectId: data.projectId,
           name: data.name,
           kind: data.kind,
-          agentId: data.agentId,
           prompt: data.prompt,
-          modelId: data.modelId,
+          modelSlug: data.modelSlug,
+          modelProvider: data.modelProvider,
+          planningMode: data.planningMode,
           parentTaskId: data.parentTaskId,
           runsRemaining: data.runsRemaining,
           cronExpr: data.cronExpr,
@@ -79,9 +80,10 @@ export function createScheduleRepository(db: Database): ScheduleRepository {
     async update(id, data: UpdateScheduleData) {
       const updates: Record<string, unknown> = { updatedAt: new Date() };
       if (data.name !== undefined) updates.name = data.name;
-      if (data.agentId !== undefined) updates.agentId = data.agentId;
       if (data.prompt !== undefined) updates.prompt = data.prompt;
-      if (data.modelId !== undefined) updates.modelId = data.modelId;
+      if (data.modelSlug !== undefined) updates.modelSlug = data.modelSlug;
+      if (data.modelProvider !== undefined) updates.modelProvider = data.modelProvider;
+      if (data.planningMode !== undefined) updates.planningMode = data.planningMode;
       if (data.projectId !== undefined) updates.projectId = data.projectId;
       if (data.parentTaskId !== undefined) updates.parentTaskId = data.parentTaskId;
       if (data.runsRemaining !== undefined) updates.runsRemaining = data.runsRemaining;

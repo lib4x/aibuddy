@@ -5,8 +5,7 @@ import { CheckCheck, ChevronDown, KeyRound, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { Model, ModelTier, PlanningMode, TaskApprovalMode, UserMetadata } from "@zapvol/common";
-import { providerMetaMap } from "@zapvol/common";
+import type { ModelTier, PlanningMode, UserMetadata } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import {
@@ -39,12 +38,9 @@ import {
   usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
-import { useApiKeyList } from "@/hooks/queries/use-api-key";
-import { useSubscription } from "@/hooks/queries/use-credit";
-import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
+import { isModelAccessible, modelDisplayName, useSelectableModels } from "@/hooks/use-selectable-models";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
-import { ApprovalModeSelector } from "./approval-mode-selector";
 import { CapabilityBar } from "./capability-bar";
 import { EditorCore } from "./editor/editor-core";
 import type { MentionItem } from "./editor/mention-suggestion-popup";
@@ -104,26 +100,9 @@ const UPLOAD_MAX_FILE_SIZE = 50 * 1024 * 1024;
 const PASTE_TO_FILE_THRESHOLD_CHARS = 2000;
 
 // ─────────────────────────────────────────────
-// Tier gating helpers
+// Tier gating + model-name display + catalog derivation live in the shared
+// `useSelectableModels` hook (isModelAccessible / modelDisplayName imported above).
 // ─────────────────────────────────────────────
-
-const TIER_ORDER: Record<ModelTier, number> = { lite: 0, pro: 1, ultra: 2 };
-
-function isTierAccessible(userTier: ModelTier, requiredTier: ModelTier): boolean {
-  return TIER_ORDER[userTier] >= TIER_ORDER[requiredTier];
-}
-
-function isModelAccessible(model: Model, userTier: ModelTier): boolean {
-  return isTierAccessible(userTier, model.minTier);
-}
-
-// Model names are stored as "Provider: Model" (e.g. "OpenAI: GPT-5.4"). The
-// provider is already conveyed by the group heading / logo / locked-chip logo,
-// so the visible label drops the redundant "Provider: " prefix.
-function modelDisplayName(name: string): string {
-  const idx = name.indexOf(": ");
-  return idx >= 0 ? name.slice(idx + 2) : name;
-}
 
 const TIER_BADGE_STYLES: Record<ModelTier, string> = {
   lite: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
@@ -169,13 +148,10 @@ export interface AgentInputProps {
     /** Selected model — used only by the new-task create path to seed the
      *  task's bound model. Ignored on existing tasks (model is fixed) and chat. */
     model?: { slug: string; provider: string };
-    /** Selected approval mode — like `model`, only the new-task create path uses
-     *  it to seed the task's bound mode. Ignored on existing tasks and chat. */
-    approvalMode?: TaskApprovalMode;
-    /** Selected planning mode — like `approvalMode`, only the new-task create path
+    /** Selected planning mode — like `model`, only the new-task create path
      *  uses it to seed the task's bound mode. Ignored on existing tasks and chat. */
     planningMode?: PlanningMode;
-    /** Selected knowledge-base document ids — task-bound like `model`/`approvalMode`
+    /** Selected knowledge-base document ids — task-bound like `model`/`planningMode`
      *  (the KB map is part of the cached prompt prefix, so it's fixed at create and
      *  immutable across turns). Only the new-task create path consumes it. */
     knowledgeIds?: string[];
@@ -202,27 +178,15 @@ export interface AgentInputProps {
    */
   lockedModelSlug?: string | null;
   /**
-   * Render the approval-mode selector (left group, next to attachments). Default
-   * `false` — only task surfaces expose it (chat has no per-task loadout). When
-   * the task is bound, pass `lockedApprovalMode` to render it as a static chip.
-   */
-  showApprovalMode?: boolean;
-  /**
-   * When set, the task is bound to this approval mode and the selector renders
-   * locked (static chip). Null/undefined → selectable (new task). Mirrors
-   * `lockedModelSlug`.
-   */
-  lockedApprovalMode?: TaskApprovalMode | null;
-  /**
-   * Render the planning-mode selector (left group, next to the approval selector).
-   * Default `false` — only task surfaces expose it. When the task is bound, pass
+   * Render the planning-mode selector (left group, next to attachments). Default
+   * `false` — only task surfaces expose it. When the task is bound, pass
    * `lockedPlanningMode` to render it as a static chip.
    */
   showPlanningMode?: boolean;
   /**
    * When set, the task is bound to this planning mode and the selector renders
    * locked (static chip). Null/undefined → selectable (new task). Mirrors
-   * `lockedApprovalMode`.
+   * `lockedModelSlug`.
    */
   lockedPlanningMode?: PlanningMode | null;
   /**
@@ -292,8 +256,6 @@ export function AgentInput({
   placeholder,
   showModelSelector = true,
   lockedModelSlug,
-  showApprovalMode = false,
-  lockedApprovalMode,
   showPlanningMode = false,
   lockedPlanningMode,
   showMcp = false,
@@ -321,35 +283,9 @@ export function AgentInput({
   const submitStatus: ChatStatus = midFlightSend ? "ready" : status;
 
   const selectedModelId = useSelectedModelId(taskId);
-  const { data: systemModels = [], isPending: systemPending } = useModelList();
-  const { data: userModels = [], isPending: userPending } = useUserModelList();
-  const modelsLoaded = !systemPending && !userPending;
-  const models = useMemo(() => {
-    const systemSlugs = new Set(systemModels.map((m) => m.slug));
-    const deduped = userModels.filter((m) => !systemSlugs.has(m.slug));
-    return [...systemModels, ...deduped];
-  }, [systemModels, userModels]);
-
-  // Only offer models the operator can actually run given their configured
-  // credentials — the selector stays consistent with API-key settings. A model
-  // is available when: it's platform-provided (web, keyless), OR the user holds
-  // a gateway key (routes to any model), OR a direct key for one of the model's
-  // providers. On desktop (BYOK-only, no platform models): no key → nothing; a
-  // direct provider key → that provider's models; a gateway key (e.g. AI
-  // Gateway) → the whole catalog it can serve. Lookups for the selected / locked
-  // model still use the full `models` so a bound model renders even if its key
-  // was removed.
-  const { data: apiKeys = [] } = useApiKeyList();
-  const availableModels = useMemo(() => {
-    const keyProviders = new Set(apiKeys.map((k) => k.provider));
-    const hasGatewayKey = [...keyProviders].some((p) => providerMetaMap[p]?.compatMode === "gateway");
-    return models.filter(
-      (m) => m.source === "platform" || hasGatewayKey || m.providers.some((p) => keyProviders.has(p)),
-    );
-  }, [models, apiKeys]);
-
-  const { data: subscription } = useSubscription();
-  const userTier: ModelTier = subscription?.tier ?? "pro";
+  // Catalog derivation (models / availability / grouping / tier) shared with the
+  // schedule model picker — see useSelectableModels.
+  const { models, availableModels, modelGroups, userTier, loaded: modelsLoaded } = useSelectableModels();
 
   const { setSelectedModelId, resetInput } = useTaskUIActions();
 
@@ -402,28 +338,6 @@ export function AgentInput({
       if (fallback) setSelectedModelId(fallback.id, taskId ?? null);
     }
   }, [isLocked, userTier, selectedModelData, availableModels, taskId, setSelectedModelId]);
-
-  // Group by provider so the provider identity (logo) is shown once per group
-  // heading instead of repeated on every row. Within a provider: BYOK last,
-  // then tier, then name. Provider groups themselves are alpha-ordered.
-  const modelGroups = useMemo(() => {
-    const cmp = (a: Model, b: Model) => {
-      const providerDiff = a.provider.localeCompare(b.provider);
-      if (providerDiff !== 0) return providerDiff;
-      const sourceDiff = (a.source === "byok" ? 1 : 0) - (b.source === "byok" ? 1 : 0);
-      if (sourceDiff !== 0) return sourceDiff;
-      const tierDiff = TIER_ORDER[a.minTier] - TIER_ORDER[b.minTier];
-      if (tierDiff !== 0) return tierDiff;
-      return a.name.localeCompare(b.name);
-    };
-    const groups: { provider: string; models: Model[] }[] = [];
-    for (const m of [...availableModels].sort(cmp)) {
-      const last = groups[groups.length - 1];
-      if (last && last.provider === m.provider) last.models.push(m);
-      else groups.push({ provider: m.provider, models: [m] });
-    }
-    return groups;
-  }, [availableModels]);
 
   const handleSubmit = useCallback(
     (message: PromptInputMessage) => {
@@ -482,15 +396,8 @@ export function AgentInput({
         }
       }
 
-      // Approval mode — task-bound like the model, so only the new-task create
-      // path consumes it (existing tasks read their locked mode server-side).
-      // Locked → reuse the bound mode; otherwise read the current store pick.
-      let approvalMode: TaskApprovalMode | undefined;
-      if (showApprovalMode) {
-        approvalMode = lockedApprovalMode ?? useTaskUIStore.getState().selectedApprovalMode;
-      }
-
-      // Planning mode — task-bound like approval mode; same create-path-only consumption.
+      // Planning mode — task-bound like the model; same create-path-only consumption
+      // (existing tasks read their locked mode server-side).
       let planningMode: PlanningMode | undefined;
       if (showPlanningMode) {
         planningMode = lockedPlanningMode ?? useTaskUIStore.getState().selectedPlanningMode;
@@ -510,7 +417,6 @@ export function AgentInput({
         files: message.files,
         metadata,
         model,
-        approvalMode,
         planningMode,
         knowledgeIds,
       });
@@ -531,8 +437,6 @@ export function AgentInput({
       isLocked,
       lockedModelSlug,
       lockedModel,
-      showApprovalMode,
-      lockedApprovalMode,
       showPlanningMode,
       lockedPlanningMode,
       showKnowledge,
@@ -627,7 +531,6 @@ export function AgentInput({
                 />
               )}
 
-              {showApprovalMode && <ApprovalModeSelector lockedMode={lockedApprovalMode} />}
               {showPlanningMode && <PlanningModeSelector lockedMode={lockedPlanningMode} />}
             </PromptInputTools>
 

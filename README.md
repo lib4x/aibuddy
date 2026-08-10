@@ -1,21 +1,21 @@
-# 🦅 Miraptor
+# ◐ aibuddy
 
 > **Perceive. Decide. Done.**
 
-Miraptor is a ready-to-use AI agent that takes on your tasks and sees them through — perceiving what needs to happen,
-deciding how to do it, and acting with precision. No setup, no wiring, no babysitting. Just tell Miraptor what you need.
-Like a raptor locking onto its target, it figures out the steps and gets it done.
+aibuddy is a ready-to-use AI agent that takes on your tasks and sees them through — perceiving what needs to happen,
+deciding how to do it, and acting with precision. No setup, no wiring, no babysitting. Just tell aibuddy what you need,
+and it figures out the steps and gets it done.
 
 Open-source, production-ready AI agent full-stack platform. One codebase ships to Web, Desktop, and a Chrome extension
 that drives the user's already-logged-in browser.
 
-## The name: Mira × Raptor — wonder × the hunter
+## The name: ai + buddy — a capable partner, always ready
 
-The name joins two words at their shared "ra":
+- **ai** — a remarkably capable agent that does what once felt out of reach.
+- **buddy** — a partner that works alongside you: it perceives, decides, and acts, then hands back the result —
+  ready the moment you are.
 
-- **mira** — wonder; a remarkably capable agent that does what once felt out of reach.
-- **raptor** — the sharp-eyed hunter; locks onto the target, then perceives, decides, and acts with a predator's
-  precision — ready the moment you are.
+The two overlapping circles in the mark — one solid, one outlined — are that pairing: you and your agent.
 
 |                  |                                            |
 | ---------------- | ------------------------------------------ |

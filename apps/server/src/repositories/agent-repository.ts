@@ -1,19 +1,33 @@
-import { eq } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 
 import type { AgentRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { agent } from "@/db/schemas";
+import { agent, chatMember } from "@/db/schemas";
 import { toAgent, toAgentDetail } from "@/mappers/agent-mapper";
 
 export function createAgentRepository(db: Database): AgentRepository {
+  // One GROUP BY over chat_member → { agentId: #teams } (no N+1). Powers the
+  // catalogue's "N teams using this expert" adoption signal.
+  async function teamCounts(): Promise<Map<string, number>> {
+    const rows = await db
+      .select({ agentId: chatMember.agentId, n: sql<number>`count(*)::int` })
+      .from(chatMember)
+      .where(isNotNull(chatMember.agentId))
+      .groupBy(chatMember.agentId);
+    return new Map(rows.filter((r) => r.agentId).map((r) => [r.agentId as string, r.n]));
+  }
+
   return {
     async list() {
-      const rows = await db.query.agent.findMany({
-        where: eq(agent.isActive, true),
-        orderBy: (a, { asc }) => asc(a.name),
-      });
-      return rows.map(toAgent);
+      const [rows, counts] = await Promise.all([
+        db.query.agent.findMany({
+          where: eq(agent.isActive, true),
+          orderBy: (a, { asc }) => asc(a.name),
+        }),
+        teamCounts(),
+      ]);
+      return rows.map((r) => toAgent(r, counts.get(r.id) ?? 0));
     },
 
     async listDetails() {
@@ -54,6 +68,7 @@ export function createAgentRepository(db: Database): AgentRepository {
           name: data.name,
           description: data.description ?? null,
           avatar: data.avatar ?? null,
+          category: data.category ?? null,
           modelId: data.modelId ?? null,
           instructions: data.instructions ?? null,
           tools: data.tools ?? null,

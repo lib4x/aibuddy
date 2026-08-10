@@ -1,0 +1,499 @@
+{
+  "nav": {
+    "radar": "商机雷达",
+    "board": "商机看板",
+    "company": "企业 360",
+    "job": "职位交付",
+    "talents": "人才库",
+    "dash": "数据大盘"
+  },
+  "group": {
+    "workbench": "工作台",
+    "watched": "我关注的企业"
+  },
+  "header": {
+    "searchPlaceholder": "搜索企业、信号、职位"
+  },
+  "common": {
+    "headerTitle": "商机 360",
+    "company360": "企业 360"
+  },
+  "radar": {
+    "title": "商机雷达",
+    "summary": "今日 24 条新信号 · {{count}} 条命中当前筛选 · 模型版本 v3.2（信号强度 40% / 时效 25% / 业务匹配 35%）",
+    "empty": "没有符合当前筛选条件的商机。放宽商机分或信号类型试试。",
+    "mode": { "feed": "信息流", "board": "优先级看板" },
+    "prio": {
+      "p0": { "title": "P0 · 立即跟进", "hint": "48 小时内" },
+      "p1": { "title": "P1 · 本周处理", "hint": "7 天内" },
+      "p2": { "title": "P2 · 观察", "hint": "持续监测" }
+    }
+  },
+  "board": {
+    "unassigned": "未分配",
+    "stages": {
+      "pending": "待认领",
+      "claimed": "已认领",
+      "contacting": "接触中",
+      "ordered": "已建单",
+      "won": "已成交"
+    },
+    "funnel": {
+      "captured": "信号捕获",
+      "generated": "生成商机",
+      "claimed": "认领",
+      "ordered": "建单",
+      "won": "成交"
+    }
+  },
+  "feed": {
+    "employerProfile": "雇主画像",
+    "decisionChain": "决策链",
+    "deliverableRoles": "可交付职位"
+  },
+  "bars": { "signal": "信号强度", "freshness": "时效", "fit": "业务匹配" },
+  "score": { "label": "商机分", "pending": "待评分" },
+  "claim": { "action": "认领", "claimed": "已认领" },
+  "density": { "compact": "紧凑", "comfy": "标准", "full": "详尽" },
+  "filter": {
+    "industry": "行业",
+    "signalType": "信号类型",
+    "score": "商机分",
+    "freshness": "时效",
+    "reset": "重置"
+  },
+  "industry": { "all": "全部", "ai": "AI Agent", "medical": "医疗健康", "pharma": "创新药" },
+  "fresh": { "all": "不限", "today": "今日", "week": "7 天内", "month": "30 天内" },
+  "sig": {
+    "fin": "融资",
+    "hire": "招聘激增",
+    "exec": "高管变动",
+    "biz": "新业务/新址",
+    "bid": "招投标/资质",
+    "risk": "裁员/舆情",
+    "brand": "雇主品牌"
+  },
+  "talent": {
+    "actions": { "recommend": "推荐至职位", "logTouch": "记录一次触达" },
+    "toast": { "touchLogged": "已记录一次触达" },
+    "tabs": { "profile": "人才画像", "resume": "简历详情", "intel": "情报贡献" },
+    "intent": { "high": "积极看机会", "mid": "观望", "low": "被动" },
+    "basics": {
+      "city": "现居城市",
+      "years": "工作年限",
+      "edu": "最高学历",
+      "expectedPay": "期望薪资",
+      "status": "当前状态",
+      "direction": "求职方向",
+      "pending": "待采集"
+    },
+    "profile": {
+      "skills": "能力画像",
+      "inferred": "推算",
+      "skillsInferredNote": "由职能、年限与职级推算 —— 深访后请回填真实评估",
+      "skillsAssessedNote": "已深访评估，来源为候选人自述 + 顾问交叉验证",
+      "highlights": "关键亮点",
+      "experience": "履历",
+      "experienceShallow": "更早的履历细节尚未补全，建议深访后回填。",
+      "education": "教育",
+      "educationEmpty": "教育背景尚未采集。",
+      "culture": "文化适配",
+      "cultureBenchmark": "对标 {{name}} 的雇主画像",
+      "pendingDeep": "待深访",
+      "cultureNote": "候选人诉求 × 企业文化画像逐维比对，「需确认」表示两边说法不完全一致",
+      "intent": "流动意向",
+      "pay": "薪酬",
+      "matches": "匹配职位"
+    },
+    "pay": { "expected": "期望", "current": "当前", "market": "市场中位", "marketValue": "同城同岗" },
+    "raise": {
+      "unknown": "期望涨幅需在深访时确认",
+      "high": "期望涨幅约 {{pct}}%，明显高于常规区间，需与用人方提前对齐",
+      "mid": "期望涨幅约 {{pct}}%，在可谈范围内",
+      "low": "期望涨幅约 {{pct}}%，谈判空间充足"
+    },
+    "notes": {
+      "title": "顾问批注",
+      "count": "{{count}} 条",
+      "add": "+ 添加批注",
+      "talentScope": "针对候选人整体的判断与策略；针对某段经历的事实与疑点写在「简历详情」里",
+      "emptyTalent": "还没有候选人级批注。",
+      "emptyEntry": "这段经历还没有批注，深访后补一条。",
+      "expandAll": "展开全部 {{count}} 条批注",
+      "addEntry": "+ 给这段经历添加批注"
+    },
+    "touches": { "title": "触达记录", "subtitle": "每次实际联系的动作与结果", "empty": "尚未触达过这位候选人。" },
+    "risks": { "title": "风险提示" },
+    "similar": { "title": "相似人才" },
+    "resume": {
+      "advantages": "个人优势",
+      "experience": "工作经历",
+      "education": "教育背景",
+      "certs": "证书",
+      "langs": "语言",
+      "annotated": "批注 {{count}}",
+      "noAnnotation": "无批注",
+      "selectedNotes": "顾问批注 · 当前选中的经历",
+      "attachments": "附件",
+      "contributionTitle": "这份简历贡献了什么",
+      "contributionNote": "简历里的每一段任职都会被拆成企业情报：汇报线、团队规模、真实薪酬、技术栈、离职原因、面试流程。",
+      "viewContribution": "查看情报贡献"
+    },
+    "view": { "advisor": "顾问视图", "client": "客户视图" },
+    "fact": {
+      "report": "汇报对象",
+      "team": "团队规模",
+      "comp": "当时薪酬",
+      "leave": "离开原因",
+      "interview": "面试流程",
+      "update": "更新核实事实"
+    },
+    "attr": {
+      "selfReported": "本人自述 · 刚刚更新",
+      "byMe": "我（徐顾问）",
+      "today": "今天",
+      "candidateReview": "候选人复盘"
+    },
+    "client": {
+      "enabled": "客户视图已开启",
+      "enabledNote": "已隐藏所有顾问批注与核实事实（汇报线、薪酬、离职原因、面试流程），当前版面可直接导出给客户。"
+    },
+    "intel": {
+      "title": "人才 → 企业的反向情报",
+      "subtitle": "候选人的过往任职是企业情报最可靠的来源之一。下面是这份简历为已入库企业反推出的内容，会自动出现在对应企业 360 的「简历反推」标签页。",
+      "org": "组织：",
+      "pay": "薪酬：",
+      "stack": "技术栈 / 方法：",
+      "leave": "离职原因：",
+      "interview": "面试流程：",
+      "openCompany": "打开企业 360",
+      "emptyTitle": "这份简历的任职企业都还不在商机库里",
+      "emptyNote": "只有当他待过的公司进入我们的商机库，简历里的汇报线、真实薪酬、面试流程才会被反推成企业情报。你可以先把它们加入监控。",
+      "notInPool": "不在商机库",
+      "evaluate": "评估是否入库",
+      "demoNote": "想看完整效果：王某某 曾在澜图智能任职，他的简历反推出了汇报线、P6 真实薪酬、四轮面试流程与离职原因。",
+      "demoLink": "看 王某某 的情报贡献",
+      "addWatch": "已把「{{name}}」加入观察名单"
+    }
+  },
+  "talents": {
+    "title": "人才库",
+    "summary": "{{people}} 位人才命中当前筛选 · {{companies}} 家商机企业已有内线 · 简历入库后自动反推企业情报",
+    "view": { "people": "按人才", "company": "按企业内线" },
+    "stats": { "total": "人才库总量", "active": "积极看机会", "withInsider": "有企业内线", "monthTouch": "本月触达" },
+    "companiesCount": "{{count}} 家",
+    "samples": "{{count}} 份简历",
+    "confidence": "置信 {{level}}",
+    "intelCount": "{{count}} 条情报",
+    "noInterview": "暂无面试流程情报",
+    "filter": { "func": "职能", "intent": "流动意向", "city": "城市" },
+    "func": {
+      "all": "全部",
+      "aiInfra": "AI 基础设施",
+      "multimodal": "多模态算法",
+      "medReg": "医疗注册",
+      "tobSales": "ToB 销售"
+    },
+    "intentFilter": { "all": "不限", "high": "积极看机会", "mid": "观望", "low": "被动" },
+    "city": { "all": "不限", "sh": "上海", "sz": "苏州", "bj": "北京", "gz": "广州" },
+    "expect": "期望",
+    "field": { "lastSignal": "最近信号", "touch": "触达", "insider": "内线", "caution": "注意" },
+    "lastTouch": "{{date}} · {{who}}（累计 {{count}} 次）",
+    "neverTouched": "从未触达",
+    "canInfer": "可反推情报",
+    "skillInferred": "能力推算",
+    "skillAssessed": "能力（已深访）",
+    "bestMatch": "最佳匹配职位",
+    "viewProfile": "查看人才画像",
+    "empty": "没有符合条件的人才。放宽职能或城市试试。",
+    "insiderIntro": "按候选人的过往任职企业聚合，看我们对哪些商机企业已经有「内线」—— 有人在里面干过，就能反推出汇报线、真实薪酬、面试流程与离职原因。",
+    "insiderLine": "内线：{{people}}",
+    "viewInferred": "查看反推情报",
+    "uncoveredTitle": "尚无内线的企业",
+    "uncoveredNote": "这些企业目前只能靠公开信息判断，建议优先补齐相关人才"
+  },
+  "person": {
+    "stats": { "submitted": "提交人选", "interviewed": "进入面试", "offers": "拿到 offer", "days": "决策周期" },
+    "prefs": {
+      "title": "用人偏好画像",
+      "subtitle": "由 JD 语料、内线简历与历次面试反馈交叉推导，权重越高越是硬门槛",
+      "basedOn": "依据 {{src}}",
+      "plus": "加分项",
+      "minus": "减分项"
+    },
+    "feedback": {
+      "title": "面试反馈与我们学到的口径",
+      "subtitle": "每一次面试结果都会回写成筛选规则，下一轮推荐自动生效",
+      "activeRule": "已生效规则"
+    },
+    "background": { "title": "履历与出身", "subtitle": "决策人的来源公司系，往往就是他招人的口味来源" },
+    "style": {
+      "title": "决策风格",
+      "rounds": "面试轮次",
+      "speed": "决策速度",
+      "mode": "面试方式",
+      "negotiation": "谈判风格"
+    },
+    "reject": { "title": "拒绝原因分布", "subtitle": "我们提交的人选被拒的真实理由", "times": "{{count}} 次" },
+    "tips": { "title": "交付提醒（给候选人）", "redlines": "硬性雷区" },
+    "pitch": { "title": "提案建议" },
+    "ownedJobs": "他负责的职位",
+    "agentCtx": {
+      "title": "Agent 可用上下文",
+      "count": "{{count}} 条结构化事实",
+      "note": "这些内容已结构化存储，未来可直接作为 Agent 的上下文，用于自动筛人、生成推荐信与面试准备材料。"
+    }
+  },
+  "company": {
+    "actions": { "claim": "认领企业", "watch": "加入关注" },
+    "toast": { "claimed": "已认领 {{name}}，加入我的跟进列表", "watched": "已加入关注列表" },
+    "view": { "timeline": "时间轴优先", "module": "模块优先" },
+    "tab": {
+      "overview": "概览与洞察",
+      "relations": "企业关系",
+      "signals": "信号时间轴",
+      "org": "组织与人才",
+      "hiring": "招聘与薪酬",
+      "insider": "简历反推",
+      "risk": "风险与口碑"
+    },
+    "relations": {
+      "structure": "集团结构",
+      "structureSub": "点击任一主体进入其企业 360",
+      "parent": "母公司",
+      "self": "当前企业",
+      "siblings": "兄弟主体",
+      "children": "子公司",
+      "current": "本页",
+      "scopeMap": "数据口径归属",
+      "scopeMapSub": "本页里哪些数字属集团、哪些属本主体",
+      "groupScope": "集团口径",
+      "entityScope": "本主体口径",
+      "scopeGroupItems": "融资 / 股权 / 上市 · 员工口碑 / 舆情 · 供应商框架",
+      "scopeEntityItems": "组织架构 / 人员规模 · 招聘节奏 / 薪酬 · 决策链 / 我方合作史"
+    },
+    "confidence": "置信 {{level}}",
+    "count": "{{count}} 条",
+    "needInput": "需人工补齐",
+    "signalsEmpty": "信号待采集 —— 接入官网 / 招聘平台 / 公告 / 舆情后自动填充",
+    "verdictEmpty": "商机结论需人工补齐 —— 采集到融资 / 招聘 / 高管等信号后自动生成",
+    "scopeTag": "{{scope}}口径",
+    "scopeNote": "融资 / 口碑 / 股权等信息属集团口径；组织 / 招聘 / 薪酬 / 决策链为本主体口径。",
+    "profileTitle": "企业画像",
+    "openJobs": "在招职位（自动抓取）",
+    "orgChain": "组织与决策链",
+    "history": "我们的合作历史",
+    "allSignals": "全部信号",
+    "sigMix": "信号构成",
+    "similar": "相似企业",
+    "culture": { "title": "雇主文化画像", "sub": "由官网、公众号、员工评价与 JD 语料提炼" },
+    "verdict": {
+      "label": "商机结论",
+      "action": "建议动作",
+      "opener": "BD 开场白（基于文化与信号生成）",
+      "attract": "候选人吸引点",
+      "warn": "需要提前打预防针"
+    },
+    "org": {
+      "headcount": "人员规模趋势",
+      "depts": "部门规模与近 90 天扩编",
+      "deptsSub": "由 JD 归属部门与公开组织信息推算",
+      "chain": "决策链与触达状态",
+      "chainSub": "谁能拍板、谁我们已经聊过",
+      "inflow": "人才流入（近 12 个月）",
+      "inflowSub": "从哪些公司挖人 — 也是我们的搜寻方向",
+      "outflow": "人才流出（近 12 个月）",
+      "outflowSub": "流出方向反映留人能力与文化真实度"
+    },
+    "hiring": {
+      "rhythm": "JD 发布节奏（近 8 周）",
+      "rhythmSub": "发布加速通常领先于预算落地 2-4 周",
+      "aging": "岗位在架天数",
+      "agingSub": "区分真实急招与常备挂岗",
+      "salary": "薪酬带宽对标",
+      "salarySub": "黑色为该企业，灰色为同城同岗市场中位（万元 / 年）",
+      "vendors": "招聘供应商格局",
+      "vendorsSub": "谁在服务这家客户，我们处在什么位置"
+    },
+    "risk": {
+      "title": "风险与合规事项",
+      "sub": "工商、监管、用工与经营层面的公开记录",
+      "empty": "近 12 个月未发现公开风险记录。"
+    },
+    "reviews": {
+      "title": "员工口碑",
+      "sub": "来自公开评价平台，用于校准雇主文化画像",
+      "pos": "正面高频词",
+      "neg": "负面高频词",
+      "noSample": "暂无足够样本"
+    },
+    "insider": {
+      "emptyTitle": "人才库中还没有在这家公司任职过的候选人。",
+      "emptyNote": "一旦有相关简历入库，这里会自动反推出汇报线、真实薪酬、面试流程与离职原因。",
+      "emptyHeadline": "暂无可反推的内部情报",
+      "emptyBody": "简历反推是企业 360 里唯一的「一手」情报 —— 组织架构、真实薪酬带、面试流程、离职原因，全部来自曾在这家公司任职过的候选人简历。",
+      "emptyGap": "当前人才库中还没有「{{name}}」的任职样本。",
+      "emptyCtaTalents": "去人才库找候选人",
+      "emptyFootnote": "一旦有 1 份带该公司经历的简历入库，这里会自动填出组织 / 薪酬 / 面试 / 离职等 6 张卡。",
+      "label": "简历反推情报",
+      "samples": "{{count}} 份在库简历来自该公司 · 置信 {{level}}",
+      "source": "情报来源",
+      "org": "真实汇报线与团队规模",
+      "orgSub": "来自候选人在该公司任职期间的自述，比公开信息更贴近实际",
+      "reportsTo": "汇报给 {{report}} · 团队规模 {{team}}",
+      "comp": "真实薪酬（在职 / 离职时）",
+      "compSub": "简历自述的实发包，用于校准招聘页写的薪资带宽",
+      "interview": "面试流程与决策速度",
+      "interviewSub": "直接决定我们提交人选后多久能出结果",
+      "from": "来自 {{who}}",
+      "noInterview": "在库简历中暂无该公司的面试流程记录。",
+      "leave": "离开原因",
+      "leaveSub": "最真实的雇主文化校验，也是给候选人打预防针的依据",
+      "stack": "技术栈与方法论",
+      "projects": "内部项目与产品线"
+    }
+  },
+  "overlay": {
+    "cancel": "取消",
+    "followNote": "跟进备注",
+    "field": {
+      "company": "企业",
+      "signal": "信号",
+      "owner": "负责人",
+      "me": "我（徐顾问）",
+      "role": "职位",
+      "hc": "HC",
+      "team": "交付团队",
+      "defaultTeam": "交付一组（默认）"
+    },
+    "claim": {
+      "title": "认领商机",
+      "desc": "认领后该商机将进入你的跟进列表，48 小时内无动作会自动回到公海。",
+      "cta": "确认认领",
+      "done": "已认领：{{name}} · 已加入商机看板",
+      "notePlaceholder": "例如：本周内约 CTO，先给推理引擎方向的 3 个人选画像"
+    },
+    "order": {
+      "title": "建单并分配交付",
+      "desc": "建单后系统会把该职位、企业 360 画像与已筛出的候选人一并同步给交付团队。",
+      "cta": "确认建单",
+      "done": "已建单：{{title}} · 已同步交付一组"
+    },
+    "note": {
+      "title": "添加顾问批注",
+      "desc": "批注按时间累积，每次沟通都可以追一条，不覆盖前人。「面试情报」类型会同步到对应企业的简历反推页。",
+      "type": "批注类型",
+      "content": "批注内容",
+      "placeholder": "候选人原话优先。例如：他说 41% 是团队口径，自己主导的是显存复用那一块。",
+      "save": "添加批注"
+    },
+    "fact": {
+      "desc": "这四项是结构化事实，每次更新会记录核实人与时间，并作为企业情报反推到对应企业的「简历反推」页。主观判断请用「添加批注」。",
+      "reportPh": "例如：沈某某（联合创始人 / CTO）",
+      "teamPh": "例如：当时 12 人，现约 142 人",
+      "compPh": "例如：离职时约 55 万 / 年（P6）",
+      "leavePh": "例如：希望进入更大规模的平台",
+      "notePh": "例如：4 轮（2 技术 + 架构 + CTO），9 天出 offer；CTO 会亲自面 P6 以上",
+      "hint": "主观判断、业绩存疑、沟通策略这类内容请用「添加批注」，它们会按时间累积、保留作者。",
+      "save": "保存并同步"
+    },
+    "match": {
+      "title": "人岗匹配画像",
+      "overall": "综合匹配",
+      "breakdown": "匹配拆解",
+      "reqs": "逐条要求比对",
+      "reqsSub": "「待核实」不等于不满足，只是档案里还没有证据",
+      "reasons": "推荐理由",
+      "pay": "薪酬比对",
+      "gaps": "差距与应对",
+      "mgr": "用人经理视角",
+      "prefMatch": "偏好匹配 {{score}}",
+      "interviewTips": "给候选人的面试建议",
+      "pitch": "一句话推荐语（可直接发给客户）",
+      "recommend": "推荐至该职位",
+      "recommended": "已推荐 {{name}} 至「{{title}}」",
+      "viewProfile": "查看完整人才画像"
+    }
+  },
+  "job": {
+    "tab": { "main": "职位与人选", "brief": "面试攻略" },
+    "field": { "salary": "薪资带宽", "hc": "招聘人数", "pool": "人才池", "fit": "匹配度" },
+    "duties": "岗位职责",
+    "reqs": "任职要求",
+    "trace": "信号溯源",
+    "talentMatch": "人才匹配",
+    "talentMatchMeta": "人才池 {{pool}} 人 · 已匹配 {{matched}} 人",
+    "clickMatch": "点击看匹配",
+    "matchScore": "匹配分",
+    "noTalentTitle": "人才库中还没有匹配这个职位的人选。",
+    "noTalentNote": "先用「面试攻略」里的检索式与搜寻方向建池，入库后会自动匹配。",
+    "deliverability": "可交付性评估",
+    "genBd": "生成 BD 话术",
+    "hiringMgr": "用人经理",
+    "viewPerson": "查看决策人 360",
+    "flows": "竞品与人才流向",
+    "siblings": "该企业其他在招",
+    "toast": { "bdGenerated": "已生成 BD 话术，可在企业 360 查看", "booleanCopied": "检索式已复制" },
+    "brief": {
+      "whatScreens": "这个岗位真正在筛什么",
+      "inferredNote": "由 JD 与决策人画像推算，首访后可回填",
+      "sourcedNote": "由决策人反馈与候选人复盘沉淀",
+      "competencies": "考察点拆解与我们的应对",
+      "competenciesSub": "每个考察点都配了初筛该怎么问、什么算好答案、什么是危险信号",
+      "decisive": "决胜项",
+      "key": "重点",
+      "plus": "加分",
+      "weight": "权重 {{w}}",
+      "probe": "初筛问法",
+      "good": "好答案",
+      "bad": "危险信号",
+      "rounds": "面试轮次与每轮的考点",
+      "roundsSub": "由决策人画像与候选人复盘反推",
+      "roundFocus": "考察重点：{{focus}}",
+      "passLine": "通过线",
+      "traps": "常见挂点与预防动作",
+      "trapsSub": "来自这个岗位 / 这位决策人手上真实发生过的失败",
+      "screen": "初筛口径",
+      "mustHave": "必须满足",
+      "eliminate": "直接淘汰",
+      "keywords": "简历关键词与检索式",
+      "copyBoolean": "复制检索式",
+      "personas": "人选画像分层",
+      "ideal": "优先推荐",
+      "ok": "可以试推",
+      "no": "不要投",
+      "sourcing": "搜寻方向",
+      "sourcingSub": "按该企业的人才流入方向排序"
+    }
+  },
+  "dash": {
+    "perspective": "视角",
+    "role": { "exec": "高管", "lead": "Leader", "bd": "顾问", "deliver": "交付" },
+    "rows": "{{count}} 条",
+    "industry": "行业分布",
+    "leaderboard": "顾问排行",
+    "sigCols": {
+      "type": "信号类型",
+      "count": "数量",
+      "claim": "认领率",
+      "win": "成单率",
+      "fee": "平均年费",
+      "rel": "相对价值"
+    },
+    "trend": { "title": "信号量与高分商机趋势", "sub": "每周捕获的信号总量，深色为本周" },
+    "sigValue": {
+      "title": "信号类型的实际价值",
+      "sub": "哪类信号真的能成单 —— 这张表直接决定商机分里各信号的权重该怎么调"
+    },
+    "speed": { "title": "响应速度与成单率", "sub": "从信号出现到顾问认领的时间，对结果的影响有多大" },
+    "calib": { "title": "商机分校准", "sub": "各分段的实际成单率 —— 用来验证评分模型是不是真的准" },
+    "insider": { "title": "内线覆盖的影响", "sub": "人才库里有没有该企业出来的人，决定了我们对它的理解深度" },
+    "funnel": { "title": "交付漏斗", "sub": "提交之后的每一环通过率，定位交付端真正的瓶颈" },
+    "funcPass": { "title": "分职能交付表现", "sub": "哪类岗位我们真的交付得动" },
+    "funcPassNote": "{{submit}} 份 · 面试 {{interview}} · {{cycle}}",
+    "assign": { "title": "分配建议", "sub": "结合顾问历史命中率、在手负荷与商机窗口期给出的派单建议" },
+    "convert": { "title": "我的转化", "sub": "从认领到成交，我卡在哪一环" },
+    "focus": { "title": "今天该做的事", "sub": "按商机窗口期与承诺时间自动排序" },
+    "aging": { "title": "高分商机老化预警", "sub": "80 分以上但迟迟没有推进的商机 —— 每多放一周，成单率掉一档" }
+  }
+}

@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
-  BarChart3,
   Bell,
   Box,
   Cable,
   CalendarDays,
   CreditCard,
+  GalleryVertical,
   Globe,
   LayoutDashboard,
   Library,
@@ -24,13 +24,14 @@ import { useParams } from "react-router-dom";
 
 import type { Platform } from "@zapvol/common";
 
+import { AccessPage } from "@/pages/admin/access/access-page";
 import { AgentEditPage } from "@/pages/admin/agent-edit-page";
 import { AgentsPage } from "@/pages/admin/agents-page";
+import { AnalyticsPage } from "@/pages/admin/analytics-page";
 import { KnowledgeAdminPage } from "@/pages/admin/knowledge-admin-page";
 import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
 import { ModelsPage } from "@/pages/admin/models-page";
 import { MonitoringPage } from "@/pages/admin/monitoring-page";
-import { ReportsPage } from "@/pages/admin/reports-page";
 import { AdminSchedulesPage } from "@/pages/admin/schedules-page";
 import { SkillsAdminPage } from "@/pages/admin/skills-admin-page";
 import { TableCoursesPage } from "@/pages/admin/table-courses-page";
@@ -40,17 +41,15 @@ import { AdminTasksPage } from "@/pages/admin/tasks-page";
 import { TiersPage } from "@/pages/admin/tiers-page";
 import { UserEditPage } from "@/pages/admin/user-edit-page";
 import { UsersPage } from "@/pages/admin/users-page";
-import { AnalyticsDashboard } from "@/pages/analytics/analytics-dashboard";
-import { RealtimePage } from "@/pages/analytics/realtime/realtime-page";
 import { CalendarPage } from "@/pages/calendar/calendar-page";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
+import { ExpertsPage } from "@/pages/experts/experts-page";
 import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
 import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
 import { KnowledgeDetailPage } from "@/pages/knowledge/knowledge-detail-page";
 import { KnowledgeListPage } from "@/pages/knowledge/knowledge-list-page";
-import { ScheduleCalendarPage } from "@/pages/schedule/schedule-calendar-page";
 import { ScheduleDetailPage } from "@/pages/schedule/schedule-detail-page";
 import { ScheduleEditPage } from "@/pages/schedule/schedule-edit-page";
 import { ScheduleListPage } from "@/pages/schedule/schedule-list-page";
@@ -66,12 +65,28 @@ import { TaskNewPage } from "@/pages/task/task-new-page";
 import { ApiKeysPage } from "@/pages/toolkit/api-keys-page";
 import { McpPage } from "@/pages/toolkit/mcp-page";
 import { SkillsPage } from "@/pages/toolkit/skills-page";
+import { BoardPage } from "@/pages/workbench/board-page";
+import { CompanyPage } from "@/pages/workbench/company-page";
+import { DashboardPage } from "@/pages/workbench/dashboard-page";
+import { JobPage } from "@/pages/workbench/job-page";
+import { PersonPage } from "@/pages/workbench/person-page";
+import { TalentPage } from "@/pages/workbench/talent-page";
+import { TalentsPage } from "@/pages/workbench/talents-page";
+import { WorkbenchPage } from "@/pages/workbench/workbench-page";
 
 // ============================================================================
 // Types
 // ============================================================================
 
-export type NavModule = "ai" | "chats" | "kanban" | "calendar" | "analytics" | "deliverables" | "admin" | "settings";
+export type NavModule =
+  | "ai"
+  | "chats"
+  | "kanban"
+  | "workbench"
+  | "calendar"
+  | "deliverables"
+  | "admin"
+  | "settings";
 
 export interface RouteEntry {
   path: string;
@@ -83,6 +98,13 @@ export interface RouteEntry {
     id: string;
     icon: LucideIcon;
     i18nKey: string;
+    /**
+     * Settings-sidebar grouping. "account" = personal / billing config (low-touch,
+     * set once); "agent" = capabilities you equip the agent with (skills, knowledge,
+     * connections). Splitting the two keeps low-frequency assets findable instead of
+     * buried among personal toggles. Defaults to "account" when omitted.
+     */
+    group?: "account" | "agent";
   };
 }
 
@@ -149,11 +171,56 @@ function AdminKnowledgeDetailRoute() {
   return <KnowledgeDetailPage id={id} variant="admin" />;
 }
 
+function WorkbenchCompanyRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <CompanyPage id={id} />;
+}
+
+function WorkbenchJobRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <JobPage id={id} />;
+}
+
+function WorkbenchTalentRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <TalentPage id={id} />;
+}
+
+function WorkbenchPersonRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <PersonPage id={id} />;
+}
+
 // ============================================================================
 // 模块配置 — 单一数据源
 // ============================================================================
 
 export const MODULE_CONFIG: ModuleConfig[] = [
+  // 核心业务 —— agent-native 主战场,主导航首位。从外部迁移的独立客户端特性(自带 store + mock 数据)。
+  {
+    id: "workbench",
+    label: "Workbench",
+    icon: GalleryVertical,
+    href: "/workbench",
+    pathPrefixes: ["/workbench"],
+    position: "top",
+    // 深链 ?tab 走 window.location.search,桌面端 HashRouter 取不到 —— 先 web-only。
+    platform: "web",
+    routes: [
+      { path: "/workbench", element: <WorkbenchPage /> },
+      { path: "/workbench/board", element: <BoardPage /> },
+      { path: "/workbench/dashboard", element: <DashboardPage /> },
+      { path: "/workbench/companies/:id", element: <WorkbenchCompanyRoute /> },
+      { path: "/workbench/jobs/:id", element: <WorkbenchJobRoute /> },
+      { path: "/workbench/talents", element: <TalentsPage /> },
+      { path: "/workbench/talents/:id", element: <WorkbenchTalentRoute /> },
+      { path: "/workbench/people/:id", element: <WorkbenchPersonRoute /> },
+    ],
+  },
   {
     id: "ai",
     label: "Tasks",
@@ -166,7 +233,6 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/tasks/all", element: <AllTasksPage /> },
       { path: "/tasks/:id", element: <TaskDetailRoute /> },
       { path: "/schedules", element: <ScheduleListPage /> },
-      { path: "/schedules/calendar", element: <ScheduleCalendarPage /> },
       { path: "/schedules/new", element: <ScheduleEditPage /> },
       { path: "/schedules/:id", element: <ScheduleDetailPage /> },
       { path: "/schedules/:id/edit", element: <ScheduleEditPage /> },
@@ -176,12 +242,16 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     id: "chats",
     label: "Chats",
     icon: Users,
-    href: "/chats",
-    pathPrefixes: ["/chats"],
+    // Route path is /teams (the product surface is "teams"); the module id, data,
+    // API (/api/chats), and ChatService all stay "chats" — a team is still a
+    // conversation between people and agents.
+    href: "/teams",
+    pathPrefixes: ["/teams"],
     position: "top",
     routes: [
-      { path: "/chats", element: <ChatLandingPage /> },
-      { path: "/chats/:id", element: <ChatDetailRoute /> },
+      { path: "/teams", element: <ChatLandingPage /> },
+      { path: "/teams/experts", element: <ExpertsPage /> },
+      { path: "/teams/:id", element: <ChatDetailRoute /> },
     ],
   },
   {
@@ -191,6 +261,8 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     href: "/kanban",
     pathPrefixes: ["/kanban"],
     position: "top",
+    // 路由保留,先从主导航隐藏(被「项目」取代)。
+    hideFromNav: true,
     routes: [{ path: "/kanban", element: <KanbanPage /> }],
   },
   {
@@ -212,22 +284,6 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     routes: [{ path: "/deliverables", element: <DeliverablesPage /> }],
   },
   {
-    id: "analytics",
-    label: "Analytics",
-    icon: BarChart3,
-    href: "/analytics",
-    pathPrefixes: ["/analytics"],
-    position: "top",
-    platform: "web",
-    // Relocated into the Admin section menu — an operator/ops view, not a
-    // day-to-day user nav item.
-    hideFromNav: true,
-    routes: [
-      { path: "/analytics", element: <AnalyticsDashboard /> },
-      { path: "/analytics/realtime", element: <RealtimePage /> },
-    ],
-  },
-  {
     id: "admin",
     label: "Admin",
     icon: ShieldCheck,
@@ -238,6 +294,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     routes: [
       { path: "/admin/users", element: <UsersPage /> },
       { path: "/admin/users/:id", element: <UserEditRoute /> },
+      { path: "/admin/access", element: <AccessPage /> },
       { path: "/admin/agents", element: <AgentsPage /> },
       { path: "/admin/agents/:id", element: <AgentEditRoute /> },
       { path: "/admin/models", element: <ModelsPage /> },
@@ -249,7 +306,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/admin/schedules", element: <AdminSchedulesPage /> },
       { path: "/admin/tasks", element: <AdminTasksPage /> },
       { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
-      { path: "/admin/reports", element: <ReportsPage /> },
+      { path: "/admin/analytics", element: <AnalyticsPage /> },
       { path: "/admin/monitoring", element: <MonitoringPage /> },
       { path: "/admin/table-users", element: <TableUsersPage /> },
       { path: "/admin/table-courses", element: <TableCoursesPage /> },
@@ -264,31 +321,38 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     pathPrefixes: ["/settings"],
     position: "bottom",
     hideFromNav: true,
+    // Two sidebar groups: "account" (personal / billing) then "agent" (capabilities
+    // you equip the agent with). Route order here drives the in-group render order.
     routes: [
       {
         path: "/settings",
         element: <GeneralPage />,
-        sidebar: { id: "general", icon: Settings, i18nKey: "sidebar.general" },
+        sidebar: { id: "general", icon: Settings, i18nKey: "sidebar.general", group: "account" },
       },
       {
         path: "/settings/preferences",
         element: <PreferencesPage />,
-        sidebar: { id: "preferences", icon: Sparkles, i18nKey: "sidebar.preferences" },
+        sidebar: { id: "preferences", icon: Sparkles, i18nKey: "sidebar.preferences", group: "account" },
       },
       {
         path: "/settings/appearance",
         element: <AppearancePage />,
-        sidebar: { id: "appearance", icon: Palette, i18nKey: "sidebar.appearance" },
+        sidebar: { id: "appearance", icon: Palette, i18nKey: "sidebar.appearance", group: "account" },
       },
       {
         path: "/settings/notifications",
         element: <NotificationsPage />,
-        sidebar: { id: "notifications", icon: Bell, i18nKey: "sidebar.notifications" },
+        sidebar: { id: "notifications", icon: Bell, i18nKey: "sidebar.notifications", group: "account" },
+      },
+      {
+        path: "/settings/billing",
+        element: <BillingPage />,
+        sidebar: { id: "billing", icon: CreditCard, i18nKey: "sidebar.billing", group: "account" },
       },
       {
         path: "/settings/skills",
         element: <SkillsPage />,
-        sidebar: { id: "skills", icon: Box, i18nKey: "sidebar.skills" },
+        sidebar: { id: "skills", icon: Box, i18nKey: "sidebar.skills", group: "agent" },
       },
       // Knowledge base — a reference asset you equip the agent with, sibling to Skills.
       // Web-only until the desktop SQLite knowledge repository lands.
@@ -296,28 +360,23 @@ export const MODULE_CONFIG: ModuleConfig[] = [
         path: "/settings/knowledge",
         element: <KnowledgeListPage />,
         platform: "web",
-        sidebar: { id: "knowledge", icon: Library, i18nKey: "sidebar.knowledge" },
+        sidebar: { id: "knowledge", icon: Library, i18nKey: "sidebar.knowledge", group: "agent" },
       },
       { path: "/settings/knowledge/:id", element: <KnowledgeDetailRoute />, platform: "web" },
       {
         path: "/settings/api-keys",
         element: <ApiKeysPage />,
-        sidebar: { id: "apiKeys", icon: UserKey, i18nKey: "sidebar.apiKeys" },
+        sidebar: { id: "apiKeys", icon: UserKey, i18nKey: "sidebar.apiKeys", group: "agent" },
       },
       {
         path: "/settings/mcp",
         element: <McpPage />,
-        sidebar: { id: "mcp", icon: Cable, i18nKey: "sidebar.mcp" },
+        sidebar: { id: "mcp", icon: Cable, i18nKey: "sidebar.mcp", group: "agent" },
       },
       {
         path: "/settings/browser-extension",
         element: <BrowserExtensionPage />,
-        sidebar: { id: "browserExtension", icon: Globe, i18nKey: "sidebar.browserExtension" },
-      },
-      {
-        path: "/settings/billing",
-        element: <BillingPage />,
-        sidebar: { id: "billing", icon: CreditCard, i18nKey: "sidebar.billing" },
+        sidebar: { id: "browserExtension", icon: Globe, i18nKey: "sidebar.browserExtension", group: "agent" },
       },
     ],
   },

@@ -110,7 +110,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
 
       reset();
       onOpenChange(false);
-      navigate(`/chats/${id}`);
+      navigate(`/teams/${id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("channel.errors.createFailed"));
     } finally {

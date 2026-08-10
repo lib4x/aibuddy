@@ -90,6 +90,8 @@ export const role = pgTable(
     displayName: varchar("display_name", { length: 100 }),
     description: text("description"),
     level: integer("level").default(0).notNull(),
+    // Built-in roles (admin / user) cannot be deleted via the RBAC admin UI.
+    isBuiltin: boolean("is_builtin").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

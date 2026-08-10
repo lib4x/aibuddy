@@ -108,7 +108,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
           <TaskHero task={task} />
 
           <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-6">
-            <TabsList className="gap-1">
+            <TabsList variant="pill" className="gap-2">
               <TabsTrigger value="overview" className="px-4">
                 {t("tasks.detail.tabs.overview")}
               </TabsTrigger>

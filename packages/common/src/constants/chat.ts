@@ -51,20 +51,20 @@ export interface SystemAgentIdentity {
 }
 
 /**
- * Official Miraptor logo mark (mirrors apps/web/public/favicon.svg). Encoded as a
+ * Official aibuddy logo mark (mirrors apps/web/public/favicon.svg). Encoded as a
  * portable base64 data-URI so the lead's avatar renders identically on web and
  * desktop without a served asset path. ASCII-only SVG → `btoa` is safe in both
  * the browser and Node (≥16).
  */
-const MIRAPTOR_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs><linearGradient id="mfill" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="442" y2="0"><stop offset="0" stop-color="#3db5e6"/><stop offset="1" stop-color="#d8292f"/></linearGradient></defs><rect width="256" height="256" rx="56" fill="#0a0a0b"/><g transform="translate(46 58.2) scale(0.3694) translate(-34 -86)"><path d="M70 428 V122 L256 320 L442 122 V428" fill="none" stroke="url(#mfill)" stroke-width="72" stroke-linejoin="miter" stroke-linecap="butt"/><path d="M208 320 L256 456 L304 320 Z" fill="url(#mfill)"/></g></svg>`;
-export const MIRAPTOR_AVATAR = `data:image/svg+xml;base64,${btoa(MIRAPTOR_LOGO_SVG)}`;
+const AIBUDDY_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" rx="56" fill="#0a0a0b"/><circle cx="95" cy="128" r="55" fill="#fafafa"/><circle cx="161" cy="128" r="55" fill="none" stroke="#fafafa" stroke-width="14"/></svg>`;
+export const AIBUDDY_AVATAR = `data:image/svg+xml;base64,${btoa(AIBUDDY_LOGO_SVG)}`;
 
-/** Built-in channel lead — every channel's default responder, branded "Miraptor". */
+/** Built-in channel lead — every channel's default responder, branded "aibuddy". */
 export const SYSTEM_LEAD_AGENT: SystemAgentIdentity = {
   id: "00000000-0000-4000-8000-000000000001",
   slug: BUILTIN_LEAD_SLUG,
-  name: "Miraptor",
-  avatar: MIRAPTOR_AVATAR,
+  name: "aibuddy",
+  avatar: AIBUDDY_AVATAR,
   modelId: null,
   instructions: null,
   tools: null,
@@ -88,7 +88,7 @@ const SYSTEM_AGENTS_BY_ID: ReadonlyMap<string, SystemAgentIdentity> = new Map([
 
 /**
  * Resolve a code-defined system agent by id. Used by display code (message
- * sender identity) to render Miraptor without the agent being a DB member.
+ * sender identity) to render aibuddy without the agent being a DB member.
  * Returns undefined for ordinary DB agents.
  */
 export function findSystemAgent(id: string | null | undefined): SystemAgentIdentity | undefined {

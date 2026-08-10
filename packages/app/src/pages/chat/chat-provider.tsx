@@ -44,6 +44,8 @@ function extractChatHitl(messages: ChatMessageItem[]): { messageId: string; part
 // ============================================================================
 
 export interface ChatContextValue {
+  /** True while conversation detail or message history is still fetching */
+  isLoading: boolean;
   /** Conversation ID */
   conversationId: string;
   /** Conversation name */
@@ -109,10 +111,10 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
   }, [chatId]);
 
   // 0. Load conversation detail (includes agent members)
-  const { data: conversation } = useChat(chatId);
+  const { data: conversation, isLoading: isConversationLoading } = useChat(chatId);
 
   // 1. Load history via React Query
-  const { data: historyMessages = [] } = useChatMessages(chatId);
+  const { data: historyMessages = [], isLoading: isHistoryLoading } = useChatMessages(chatId);
 
   // 2. Real-time messages via WS
   const {
@@ -173,6 +175,7 @@ export function ChatProvider({ chatId, children }: ChatProviderProps) {
   const hitl = useMemo(() => extractChatHitl(messages), [messages]);
 
   const value: ChatContextValue = {
+    isLoading: isConversationLoading || isHistoryLoading,
     conversationId: chatId,
     conversationName: conversation?.name ?? null,
     conversation: conversation ?? null,

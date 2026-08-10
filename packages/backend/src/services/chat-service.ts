@@ -207,7 +207,7 @@ export function createChatService(repo: ChatRepository, opts: ChatServiceOptions
       const existing = await repo.findChannelBySlug(data.slug);
       if (existing) throw AppError.conflict(`Channel #${data.slug} already exists`);
 
-      // The channel's responder (the built-in lead, "Miraptor") and its idle
+      // The channel's responder (the built-in lead, "aibuddy") and its idle
       // follow-up (nudge) are code-defined system agents (see SYSTEM_LEAD_AGENT
       // in @zapvol/common), NOT DB rows — nothing to resolve or attach here. An
       // un-@-mentioned message routes to the lead in chat-orchestrator; the

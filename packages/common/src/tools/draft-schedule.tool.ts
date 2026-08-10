@@ -53,10 +53,6 @@ export const draftScheduleInputSchema = z.object({
     .min(1)
     .max(64)
     .describe("IANA timezone, e.g. 'Asia/Shanghai', 'America/New_York', 'UTC'. Ask the user if unknown."),
-  agentId: z
-    .string()
-    .optional()
-    .describe("Which agent runs the scheduled task. Optional — if absent, the user picks in the confirmation card."),
   failureThreshold: z
     .number()
     .int()

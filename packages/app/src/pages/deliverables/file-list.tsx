@@ -44,7 +44,7 @@ export function FileList({ files, selectedFileId, onSelectFile }: FileListProps)
               onClick={() => onSelectFile(file)}
               className={cn(
                 "flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors",
-                isSelected ? "bg-primary/10" : "hover:bg-muted",
+                isSelected ? "bg-primary/10" : "hover:bg-accent/50",
               )}
             >
               <div className="flex min-w-0 flex-1 items-center gap-2.5">

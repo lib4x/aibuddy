@@ -1,3 +1,5 @@
+import type { PlanningMode } from "./task";
+
 /**
  * Schedule 类型定义 — 定时触发 agent task 的计划。
  *
@@ -38,9 +40,13 @@ export interface Schedule {
   name: string;
 
   kind: ScheduleKind;
-  agentId: string;
   prompt: string;
-  modelId?: string | null;
+  /** Model the fired task binds — the schedule's execution config (task is the carrier).
+   *  null on continuation kind (reuses the parent task's bound model). */
+  modelSlug?: string | null;
+  modelProvider?: string | null;
+  /** Planning mode the fired task binds. null ⇒ task default. */
+  planningMode?: PlanningMode | null;
   /** Required when kind=continuation: the existing task to continue. null for new_task. */
   parentTaskId?: string | null;
   /** null = fires forever (until disabled). Finite N = decrements on each success;
@@ -85,7 +91,6 @@ export interface ScheduleRun {
 export interface ScheduleSummary {
   id: string;
   name: string;
-  agentId: string;
   cronExpr: string;
   cronPreset: CronPreset;
   timezone: string;

@@ -47,7 +47,7 @@ export interface ScheduleAutoRunPayload {
   taskId: string;
   messageId: string;
   prompt: string;
-  modelId: string | null;
+  modelSlug: string | null;
 }
 
 export function buildDesktopScheduleSubsystem(
@@ -84,7 +84,7 @@ export function buildDesktopScheduleSubsystem(
           taskId: targetTaskId,
           messageId: message.id,
           prompt: input.prompt,
-          modelId: input.modelId,
+          modelSlug: input.modelSlug,
         };
         win.webContents.send("schedule:auto-run", payload);
         log.info("schedule.auto_run_dispatched", {

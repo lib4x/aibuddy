@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { AlertTriangle, Ban, Check, CheckCircle, Goal } from "lucide-react";
+import { isToolUIPart } from "ai";
+import { AlertTriangle, Ban, CheckCircle, Goal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@zapvol/common";
+import type { AppMessagePart, ToolComponentProps } from "@zapvol/common";
 import type { TeamCreateInput, TeamCreateOutput } from "@zapvol/common/tools/team.tool";
 
 import { cn, getToolStatus } from "@/lib/utils";
-import { AgentAvatar } from "@/components/agent-avatar";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import {
   ToolBarHeader,
@@ -21,15 +21,13 @@ import { useAgentList } from "@/hooks/queries/use-agent";
 import { seedTeamFromOutput, useTeamHydration } from "@/hooks/use-team-hydration";
 import { useSelectedMember, useTeamActions, useTeamState } from "@/stores/team-store";
 import { useToolActions } from "@/stores/tool-store";
-import { iconForAgentType, memberTint } from "@/tools/member-identity";
 
+import { TeamDag, TeamDagPlaceholder } from "./team-dag";
 import {
-  computeWaves,
   deriveMemberDisplay,
   HeartbeatDot,
   MemberFooterStats,
   MemberHeaderContent,
-  MemberStatusBadge,
   MemberStatusIcon,
   pickPanelMember,
   RelativeTime,
@@ -202,6 +200,33 @@ interface Assignment {
   title?: string;
   dependsOn?: string[];
   status: MemberDisplayStatus;
+  /** Live cumulative step count (live members only) — drives the DAG card's step meter. */
+  stepCount?: number;
+  /** 0-based indices of errored steps (derived from live parts) — red cells in the meter. */
+  errorStepIdx?: number[];
+}
+
+// Which steps errored — walk the member's live stream parts, tracking step boundaries
+// (`step-start`) and flagging any step that holds an `output-error` tool part. Indices
+// are clamped to the authoritative `stepCount` so the meter's red cells never point past
+// the cells it renders. Empty when no parts have streamed yet.
+function computeErrorStepIdx(parts: unknown[] | undefined, stepCount: number): number[] {
+  if (!parts || parts.length === 0 || stepCount <= 0) return [];
+  const errs: number[] = [];
+  let stepIdx = -1;
+  for (const p of parts) {
+    const part = p as AppMessagePart;
+    if (part.type === "step-start") {
+      stepIdx++;
+      continue;
+    }
+    if (isToolUIPart(part)) {
+      if (stepIdx < 0) stepIdx = 0; // a tool before any step-start belongs to step 0
+      const state = (part as { state?: string }).state;
+      if (state === "output-error" && stepIdx < stepCount && !errs.includes(stepIdx)) errs.push(stepIdx);
+    }
+  }
+  return errs;
 }
 
 // Join names for gate / plan-line labels — cap at 2 then "+N".
@@ -210,72 +235,8 @@ function joinNames(names: string[], max = 2): string {
   return `${names.slice(0, max).join(", ")} +${names.length - max}`;
 }
 
-// A wave folds its members' statuses: all done → done; any working → now; else queued.
-function waveStatusOf(members: Assignment[]): "done" | "now" | "queued" {
-  if (members.length > 0 && members.every((a) => a.status === "done")) return "done";
-  if (members.some((a) => a.status === "working")) return "now";
-  return "queued";
-}
-
-// One plan row inside a wave — [assignee glyph] task · assignee · status. Clickable
-// rows drill into that member's full stream in the workspace panel (the project's
-// documented arrow-on-nav exception); planning-phase rows are non-interactive.
-function PlanRow({
-  a,
-  index,
-  avatar,
-  onSelect,
-}: {
-  a: Assignment;
-  index: number;
-  avatar?: string | null;
-  onSelect?: () => void;
-}) {
-  const tint = memberTint(index);
-  const Icon = iconForAgentType(a.agentType);
-  const inner = (
-    <>
-      <span className="shrink-0">
-        {avatar ? (
-          <AgentAvatar avatar={avatar} name={a.name} size="default" shape="square" />
-        ) : (
-          <span className={cn("flex size-8 items-center justify-center rounded-sm", tint.bg)}>
-            <Icon className={cn("size-4", tint.icon)} />
-          </span>
-        )}
-      </span>
-      {/* Two-line identity: name on top (primary), task title below (supporting).
-          The avatar is sized (size-8 ≈ 32px) to span both lines, so member = one
-          block. items-center on the row keeps the avatar + status badge vertically
-          centered against the two-line text. */}
-      <div className="min-w-0 flex-1">
-        <div className="text-foreground truncate text-xs font-medium">{a.name}</div>
-        {a.title && <div className="text-muted-foreground/70 text-2xs truncate leading-snug">{a.title}</div>}
-      </div>
-      <MemberStatusBadge status={a.status} />
-    </>
-  );
-  const className = cn(
-    // Natural list rows — NO resting fill. The card is already an elevated surface;
-    // stacking filled bg-muted boxes on it reads as "boxes in a box". Members float
-    // on the card as a clean list; interaction (drill-in) surfaces via hover fill.
-    // w-full is load-bearing: a clickable PlanRow renders as <button>, and a form
-    // control shrinks to fit its content even as a block-level flex box — without
-    // this the rows collapse to ragged content-widths the moment the team goes live.
-    "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors",
-    // The working member gets a faint primary wash so the eye lands on what's
-    // happening now — the one meaningful emphasis in an otherwise monochrome list.
-    a.status === "working" && "bg-primary/5",
-    onSelect && "hover:bg-muted cursor-pointer",
-  );
-  return onSelect ? (
-    <button type="button" onClick={onSelect} className={className}>
-      {inner}
-    </button>
-  ) : (
-    <div className={className}>{inner}</div>
-  );
-}
+// The inline card renders the dependency DAG via `TeamDag` (see team-dag.tsx). The
+// panel (TeamCreateComponent, below) keeps the detailed per-member roster.
 
 // Best-effort pull one top-level string field out of a (possibly malformed) raw
 // input string. team_create fails hard when the model emits invalid JSON (an
@@ -311,7 +272,7 @@ function TeamCreateErrorCard({ part }: ToolComponentProps<TeamCreateOutput>) {
   const intent = input?.intent ?? salvageField(rawInput, "intent") ?? input?.name ?? salvageField(rawInput, "name");
   return (
     <div onClick={(e) => e.stopPropagation()}>
-      <div className="surface-elevated flex items-start gap-2.5 rounded-lg px-3 py-2.5">
+      <div className="flex items-start gap-2.5 py-1">
         <AlertTriangle className="text-muted-foreground mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="text-foreground text-sm font-medium">{t("createFailed")}</div>
@@ -391,6 +352,8 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
           title: task?.title ?? m.taskTitle,
           dependsOn: m.dependsOn,
           status: deriveMemberDisplay(m, liveState),
+          stepCount: m.stepCount,
+          errorStepIdx: computeErrorStepIdx(liveState.memberParts[m.id], m.stepCount ?? 0),
         };
       });
     }
@@ -405,16 +368,15 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
     }));
   }, [liveState, liveMembers, input, inputStreaming]);
 
-  // Topological waves (parallel batches in dependency order) + a stable per-member
-  // index (original order) so per-role tint colors don't shuffle on regroup.
-  const waves = useMemo(() => computeWaves(assignments), [assignments]);
-  const indexById = useMemo(() => new Map(assignments.map((a, i) => [a.id, i])), [assignments]);
-
   const total = assignments.length;
-  const planLine =
-    waves.length > 1
-      ? t("routingPlanDependent", { count: total, entry: joinNames(waves[0]?.members.map((m) => m.name) ?? []) })
-      : t("routingPlanParallel", { count: total });
+  // Entry members (no declared deps) headline the plan; any edge switches to the
+  // dependent phrasing. Derived straight from assignments — TeamDag owns the layout,
+  // this owns only the one-line summary.
+  const entryNames = assignments.filter((a) => !(a.dependsOn && a.dependsOn.length > 0)).map((a) => a.name);
+  const hasDeps = assignments.some((a) => a.dependsOn && a.dependsOn.length > 0);
+  const planLine = hasDeps
+    ? t("routingPlanDependent", { count: total, entry: joinNames(entryNames) })
+    : t("routingPlanParallel", { count: total });
 
   const canDrill = Boolean(teamId && liveMembers.length > 0);
   const handleSelect = (id: string) => {
@@ -430,104 +392,45 @@ export function TeamCreateInline({ part }: ToolComponentProps<TeamCreateOutput>)
     return <TeamCreateErrorCard part={part} />;
   }
 
-  // Nothing declared yet — Coordinator is still forming the plan.
+  // Nothing declared yet — Coordinator is still forming the plan / the tool input is
+  // still streaming. Show the DAG placeholder (skeleton graph) so the card holds its
+  // shape and doesn't jump when the real nodes resolve. Intent headlines it if the
+  // early fields already parsed.
   if (assignments.length === 0) {
     return (
       <div onClick={(e) => e.stopPropagation()}>
-        <div className="surface-elevated text-muted-foreground/70 flex items-center gap-2 rounded-lg px-3 py-2 text-xs">
-          <HeartbeatDot className="size-3" />
-          {t("coordinatorPlanning")}
+        <div className="py-1">
+          {intent && (
+            <div className="flex items-start gap-2">
+              <Goal className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+              <div className="text-foreground min-w-0 flex-1 text-sm leading-snug font-medium">{intent}</div>
+            </div>
+          )}
+          <TeamDagPlaceholder />
         </div>
       </div>
     );
   }
 
-  // Gate label per wave: entry = "starts now"; a dependent wave reads what unlocks
-  // it and shifts through queued → ready·running → done as its upstream completes.
-  const gateLabel = (wi: number, gate: string[], ws: "done" | "now" | "queued") => {
-    if (ws === "done") return t("gateDone");
-    if (wi === 0) return t("waveStart");
-    return ws === "now" ? t("gateReady", { names: joinNames(gate) }) : t("waveAfter", { names: joinNames(gate) });
-  };
-
   return (
     <div onClick={(e) => e.stopPropagation()}>
-      <div className="surface-elevated overflow-hidden rounded-lg px-3 py-3">
-        {/* Intent — the coordinator's one-line reading of the request. Everything
-            else the header used to restate (subtask count, dependency order, entry
-            members, N/M progress) is already carried by the wave DAG below: rows =
-            subtasks, waves + spine + gates = dependencies, wave 1 = entry, per-row
-            status badges = progress. The prose + aggregate were pure duplication.
-            planLine survives only as the headline fallback when intent is absent. */}
+      {/* Dispatch is a structured segment WITHIN an agent message, not a floating card —
+          the contrast with the human's bubble is exactly "agent side has no box". Left
+          padding keeps the process region's hairline-spine rhythm. */}
+      <div className="py-1">
+        {/* Intent — the coordinator's one-line reading of the request. The subtask
+            count + dependency shape + entry members are all carried by the graph below
+            (nodes = subtasks, edges = dependsOn, entry = top layer, node status glyphs =
+            progress); planLine is the headline fallback when intent is absent. */}
         <div className="flex items-start gap-2">
-          <Goal className="text-primary mt-0.5 size-4 shrink-0" />
+          <Goal className="text-muted-foreground mt-0.5 size-4 shrink-0" />
           <div className="text-foreground min-w-0 flex-1 text-sm leading-snug font-medium">{intent ?? planLine}</div>
         </div>
 
-        {/* Dependency DAG — waves down a spine; each gate names what unlocks it and
-            lights up (queued → running → done) as execution advances. No divider
-            rule: the card stays one continuous surface, separated only by spacing. */}
-        <div className="mt-3">
-          {waves.map((wave, wi) => {
-            const ws = waveStatusOf(wave.members);
-            const isLast = wi === waves.length - 1;
-            return (
-              <div key={wi} className={cn("relative pl-7", !isLast && "pb-2.5")}>
-                {!isLast && (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "absolute top-[22px] bottom-0 left-[9px] w-px",
-                      // Softened: a done path is a faint cue, not a heavy dark rule.
-                      ws === "done" ? "bg-foreground/15" : "bg-border",
-                    )}
-                  />
-                )}
-                {/* Wave marker — deliberately lighter than a member avatar (chrome <
-                    content). Only the ACTIVE wave is prominent (primary); done + queued
-                    recede so a finished DAG isn't a column of heavy dark dots (the
-                    top-heavy look). */}
-                <span
-                  className={cn(
-                    "text-2xs absolute top-0 left-0 grid size-5 place-items-center rounded-full font-mono font-bold",
-                    ws === "now"
-                      ? "bg-primary text-primary-foreground"
-                      : ws === "done"
-                        ? "bg-muted text-muted-foreground"
-                        : "border-border text-muted-foreground/70 bg-background border",
-                  )}
-                >
-                  {ws === "done" ? <Check className="size-3" /> : wi + 1}
-                </span>
-                {/* Gate — structural caption, not content. Smaller + lighter than a
-                    member name so the member rows read as the protagonists; the active
-                    gate picks up the primary hue to tie it to its lit marker. */}
-                <div
-                  className={cn(
-                    "text-2xs flex min-h-5 items-center",
-                    ws === "now"
-                      ? "text-primary font-medium"
-                      : ws === "done"
-                        ? "text-muted-foreground/60"
-                        : "text-muted-foreground",
-                  )}
-                >
-                  {gateLabel(wi, wave.gate, ws)}
-                </div>
-                <div className="mt-1.5 space-y-1">
-                  {wave.members.map((a) => (
-                    <PlanRow
-                      key={a.id}
-                      a={a}
-                      index={indexById.get(a.id) ?? 0}
-                      avatar={avatarBySlug.get(a.agentType) ?? null}
-                      onSelect={canDrill ? () => handleSelect(a.id) : undefined}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+        {/* Dependency graph — members as nodes, dependsOn as directed edges. Click a
+            node to drill into that member's stream in the workspace panel. */}
+        <div className="mt-1.5">
+          <TeamDag nodes={assignments} avatarBySlug={avatarBySlug} canDrill={canDrill} onSelect={handleSelect} />
         </div>
       </div>
     </div>

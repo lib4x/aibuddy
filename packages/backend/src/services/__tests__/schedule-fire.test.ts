@@ -26,9 +26,10 @@ function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
     projectId: null,
     name: "test",
     kind: "new_task",
-    agentId: "agent-1",
     prompt: "hello",
-    modelId: null,
+    modelSlug: null,
+    modelProvider: null,
+    planningMode: null,
     cronExpr: "0 9 * * *",
     cronPreset: "daily",
     cronPresetData: { time: "09:00" },
@@ -219,7 +220,6 @@ describe("createScheduleFireHandler", () => {
     const call = runAction.mock.calls[0][0];
     expect(call).toMatchObject({
       userId: "user-1",
-      agentId: "agent-1",
       prompt: "hello",
       scheduleId: "sched-1",
       scheduleName: "test",

@@ -36,6 +36,13 @@ export const planStageSchema = z.object({
   id: z.string().min(1).describe("Stable identifier, unique within the plan (e.g. '1', '2')"),
   content: z.string().min(1).describe("What this stage does — a clear, single goal"),
   deliverable: z.string().min(1).describe("The one verifiable output this stage will produce"),
+  gate: z
+    .boolean()
+    .optional()
+    .describe(
+      "True when this stage's deliverable needs a human decision before the plan moves on. " +
+        "Mark the stage here, then call `gate` once the deliverable exists — before `advance`.",
+    ),
 });
 
 export const planInputSchema = z.object({

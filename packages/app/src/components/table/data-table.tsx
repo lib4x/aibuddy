@@ -73,6 +73,8 @@ export interface DataTableProps<TData> {
   noPadding?: boolean;
   /** Row click handler. Ignored on interactive elements (buttons, checkboxes, links). */
   onRowClick?: (row: Row<TData>) => void;
+  /** Optional per-row className — use for state-based row decorations (e.g. status rail). */
+  getRowClassName?: (row: Row<TData>) => string | undefined;
   onDeleteRow?: (row: Row<TData>) => void;
   onDeleteRows?: (rows: Row<TData>[]) => void;
   onRefetch?: () => void;
@@ -126,6 +128,7 @@ export function DataTable<TData>({
   renderEmpty,
   noPadding = false,
   onRowClick,
+  getRowClassName,
   onDeleteRow,
   onDeleteRows,
   onRefetch,
@@ -316,7 +319,7 @@ export function DataTable<TData>({
                       <TableRow
                         key={row.id}
                         data-state={row.getIsSelected() ? "selected" : undefined}
-                        className={cn("group/row", onRowClick && "cursor-pointer")}
+                        className={cn("group/row", onRowClick && "cursor-pointer", getRowClassName?.(row))}
                         onClick={handleRowClick ? (e) => handleRowClick(e, row) : undefined}
                       >
                         {row.getVisibleCells().map((cell) => {

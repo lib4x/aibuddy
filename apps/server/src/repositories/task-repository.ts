@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 
-import type { CreateTaskInput, PlanningMode, TaskApprovalMode } from "@zapvol/common";
+import type { CreateTaskInput, PlanningMode } from "@zapvol/common";
 import type { TaskRepository } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
@@ -74,9 +74,7 @@ export function createTaskRepository(db: Database): TaskRepository {
             // content). Immutable after — see task-orchestrator.
             modelSlug: data.modelSlug ?? null,
             modelProvider: data.modelProvider ?? null,
-            // Approval mode bound at create, same immutability contract as model.
-            approvalMode: data.approvalMode ?? null,
-            // Planning mode bound at create, same immutability contract.
+            // Planning mode bound at create, same immutability contract as model.
             planningMode: data.planningMode ?? null,
             // Knowledge docs bound at create, same immutability contract.
             knowledgeIds: data.knowledgeIds ?? null,
@@ -219,7 +217,6 @@ export function createTaskRepository(db: Database): TaskRepository {
         metadata: row.metadata as Record<string, unknown> | null,
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
-        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
         knowledgeIds: (row.knowledgeIds as string[] | null) ?? null,
       };
@@ -235,7 +232,6 @@ export function createTaskRepository(db: Database): TaskRepository {
         metadata: row.metadata as Record<string, unknown> | null,
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
-        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
         knowledgeIds: (row.knowledgeIds as string[] | null) ?? null,
       };

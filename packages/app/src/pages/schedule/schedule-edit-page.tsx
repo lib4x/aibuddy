@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import {
-  Bot,
   CalendarClock,
   ChevronDown,
+  Cpu,
   Globe,
   Loader2,
   MessageSquare,
+  Milestone,
   Settings2,
   ShieldAlert,
   Tag,
@@ -13,12 +14,12 @@ import {
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { presetToCron, type CronPreset, type CronPresetData } from "@zapvol/common";
+import { presetToCron, type CronPreset, type CronPresetData, type PlanningMode } from "@zapvol/common";
 import type { DraftScheduleInput } from "@zapvol/common/tools/draft-schedule.tool";
 
 import { cn } from "@/lib/utils";
-import { AgentAvatar } from "@/components/agent-avatar";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { PLANNING_MODE_METAS } from "@/components/message/agent-input/planning-mode-selector";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
@@ -26,15 +27,17 @@ import { Label } from "@/components/ui/label";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useAgentList } from "@/hooks/queries/use-agent";
 import { useCreateSchedule, useScheduleDetail, useUpdateSchedule } from "@/hooks/queries/use-schedule";
+import { useSelectedPlanningMode } from "@/stores/task-ui-store";
 
 import { CronPicker, type CronPickerValue } from "./components/cron-picker";
+import { ScheduleModelSelect, type ScheduleModel } from "./components/model-select";
 import { TimezoneCombobox } from "./components/timezone-combobox";
 
 const DEFAULT_TZ = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" : "UTC";
 const DEFAULT_PRESET: CronPreset = "daily";
 const DEFAULT_PRESET_DATA: CronPresetData = { time: "09:00" };
+const DEFAULT_PLANNING: PlanningMode = "classic";
 
 export function ScheduleEditPage() {
   const { id } = useParams<{ id: string }>();
@@ -63,8 +66,13 @@ function CreateMode() {
   // Captured once on mount — router state is one-shot prefill, not reactive.
   const [draft] = useState(() => readDraftFromState(location.state));
 
+  // Inherit the composer's current planning choice as the default (model defaults
+  // similarly, inside ScheduleModelSelect).
+  const composerPlanning = useSelectedPlanningMode();
+
   const [name, setName] = useState(draft?.name ?? "");
-  const [agentId, setAgentId] = useState(draft?.agentId ?? "");
+  const [model, setModel] = useState<ScheduleModel | null>(null);
+  const [planningMode, setPlanningMode] = useState<PlanningMode>(composerPlanning);
   const [prompt, setPrompt] = useState(draft?.prompt ?? "");
   const [timezone, setTimezone] = useState(draft?.timezone ?? DEFAULT_TZ);
   const [failureThreshold, setFailureThreshold] = useState<string>(
@@ -89,10 +97,13 @@ function CreateMode() {
   });
 
   function submit() {
+    if (!model) return;
     create.mutate(
       {
         name,
-        agentId,
+        modelSlug: model.slug,
+        modelProvider: model.provider,
+        planningMode,
         prompt,
         timezone,
         cronExpr: cron.cronExpr,
@@ -105,7 +116,7 @@ function CreateMode() {
     );
   }
 
-  const canSubmit = !!(name.trim() && agentId && prompt.trim() && cron.cronExpr.trim());
+  const canSubmit = !!(name.trim() && model && prompt.trim() && cron.cronExpr.trim());
 
   return (
     <Form
@@ -117,8 +128,10 @@ function CreateMode() {
       onCancel={() => navigate("/schedules")}
       name={name}
       onNameChange={setName}
-      agentId={agentId}
-      onAgentIdChange={setAgentId}
+      model={model}
+      onModelChange={setModel}
+      planningMode={planningMode}
+      onPlanningModeChange={setPlanningMode}
       prompt={prompt}
       onPromptChange={setPrompt}
       timezone={timezone}
@@ -146,7 +159,8 @@ function EditMode({ id }: { id: string }) {
   const navigate = useNavigate();
 
   const [name, setName] = useState("");
-  const [agentId, setAgentId] = useState("");
+  const [model, setModel] = useState<ScheduleModel | null>(null);
+  const [planningMode, setPlanningMode] = useState<PlanningMode>(DEFAULT_PLANNING);
   const [prompt, setPrompt] = useState("");
   const [timezone, setTimezone] = useState(DEFAULT_TZ);
   const [failureThreshold, setFailureThreshold] = useState<string>("");
@@ -159,7 +173,10 @@ function EditMode({ id }: { id: string }) {
   useEffect(() => {
     if (!detail.data) return;
     setName(detail.data.name);
-    setAgentId(detail.data.agentId);
+    setModel(
+      detail.data.modelSlug ? { slug: detail.data.modelSlug, provider: detail.data.modelProvider ?? "platform" } : null,
+    );
+    setPlanningMode(detail.data.planningMode ?? DEFAULT_PLANNING);
     setPrompt(detail.data.prompt);
     setTimezone(detail.data.timezone);
     setFailureThreshold(detail.data.failureThreshold == null ? "" : String(detail.data.failureThreshold));
@@ -171,12 +188,15 @@ function EditMode({ id }: { id: string }) {
   }, [detail.data]);
 
   function submit() {
+    if (!model) return;
     update.mutate(
       {
         id,
         data: {
           name,
-          agentId,
+          modelSlug: model.slug,
+          modelProvider: model.provider,
+          planningMode,
           prompt,
           timezone,
           cronExpr: cron.cronExpr,
@@ -189,7 +209,7 @@ function EditMode({ id }: { id: string }) {
     );
   }
 
-  const canSubmit = !!(name.trim() && agentId && prompt.trim() && cron.cronExpr.trim());
+  const canSubmit = !!(name.trim() && model && prompt.trim() && cron.cronExpr.trim());
 
   if (detail.isLoading) {
     return (
@@ -209,8 +229,10 @@ function EditMode({ id }: { id: string }) {
       onCancel={() => navigate("/schedules")}
       name={name}
       onNameChange={setName}
-      agentId={agentId}
-      onAgentIdChange={setAgentId}
+      model={model}
+      onModelChange={setModel}
+      planningMode={planningMode}
+      onPlanningModeChange={setPlanningMode}
       prompt={prompt}
       onPromptChange={setPrompt}
       timezone={timezone}
@@ -232,8 +254,10 @@ interface FormProps {
   onCancel: () => void;
   name: string;
   onNameChange: (v: string) => void;
-  agentId: string;
-  onAgentIdChange: (v: string) => void;
+  model: ScheduleModel | null;
+  onModelChange: (v: ScheduleModel) => void;
+  planningMode: PlanningMode;
+  onPlanningModeChange: (v: PlanningMode) => void;
   prompt: string;
   onPromptChange: (v: string) => void;
   timezone: string;
@@ -246,7 +270,6 @@ interface FormProps {
 
 function Form(p: FormProps) {
   const { t } = useTranslation("schedule");
-  const agents = useAgentList();
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
@@ -296,9 +319,14 @@ function Form(p: FormProps) {
               />
             </Section>
 
-            <Section icon={Bot} title={t("form.agent")}>
-              <AgentSelect agents={agents.data ?? []} value={p.agentId} onChange={p.onAgentIdChange} />
-            </Section>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Section icon={Cpu} title={t("form.model")}>
+                <ScheduleModelSelect value={p.model} onChange={p.onModelChange} />
+              </Section>
+              <Section icon={Milestone} title={t("form.planning")}>
+                <PlanningSelect value={p.planningMode} onChange={p.onPlanningModeChange} />
+              </Section>
+            </div>
 
             <Section icon={MessageSquare} title={t("form.prompt")} htmlFor="schedule-prompt">
               <Textarea
@@ -379,46 +407,22 @@ function Section({ icon: Icon, title, htmlFor, hint, children }: SectionProps) {
   );
 }
 
-interface AgentSelectAgent {
-  id: string;
-  name: string;
-  avatar: string | null;
-}
-
-/**
- * Renders the selected agent in the trigger explicitly: Radix Select's
- * auto-mirror of SelectItem children only handles plain text reliably,
- * so Avatar + name in the trigger flickers post-save without this.
- */
-function AgentSelect({
-  agents,
-  value,
-  onChange,
-}: {
-  agents: AgentSelectAgent[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const { t } = useTranslation("schedule");
-  const selected = agents.find((a) => a.id === value);
-
+// Planning-mode picker — sources the mode list + icons from the shared
+// PLANNING_MODE_METAS (single source with the composer's PlanningModeSelector) and
+// the `task` i18n so labels stay in sync. Renders as a full-width form Select
+// (the composer renders the same modes as a toolbar chip — shared data, own chrome).
+function PlanningSelect({ value, onChange }: { value: PlanningMode; onChange: (v: PlanningMode) => void }) {
+  const { t: tTask } = useTranslation("task");
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select value={value} onValueChange={(v) => onChange(v as PlanningMode)}>
       <SelectTrigger className="w-full">
-        {selected ? (
-          <span className="flex min-w-0 items-center gap-2">
-            <AgentAvatar name={selected.name} avatar={selected.avatar} size="sm" />
-            <span className="truncate">{selected.name}</span>
-          </span>
-        ) : (
-          <SelectValue placeholder={t("form.agentPlaceholder")} />
-        )}
+        <SelectValue />
       </SelectTrigger>
       <SelectContent matchTriggerWidth>
-        {agents.map((a) => (
-          <SelectItem key={a.id} value={a.id}>
-            <AgentAvatar name={a.name} avatar={a.avatar} size="sm" />
-            <span>{a.name}</span>
+        {PLANNING_MODE_METAS.map(({ mode, icon: Icon }) => (
+          <SelectItem key={mode} value={mode}>
+            <Icon className="size-4 shrink-0" />
+            <span>{tTask(`planning.${mode}.title`)}</span>
           </SelectItem>
         ))}
       </SelectContent>

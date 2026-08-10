@@ -1,14 +1,6 @@
 import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
 
-import type {
-  CreateTaskInput,
-  MessageData,
-  PlanningMode,
-  Task,
-  TaskApprovalMode,
-  TaskDetail,
-  TaskFinishReason,
-} from "@zapvol/common";
+import type { CreateTaskInput, MessageData, PlanningMode, Task, TaskDetail, TaskFinishReason } from "@zapvol/common";
 import type { TaskExecutionData, TaskRepository } from "@zapvol/backend";
 
 import type { DesktopDatabase } from "../db";
@@ -40,7 +32,6 @@ function toTask(row: typeof task.$inferSelect): Task {
     scheduleId: row.scheduleId ?? null,
     awaitingUserInputAt: row.awaitingUserInputAt ?? null,
     modelSlug: row.modelSlug ?? null,
-    approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
     planningMode: (row.planningMode as PlanningMode | null) ?? null,
   };
 }
@@ -61,7 +52,6 @@ function toTaskDetail(row: typeof task.$inferSelect): TaskDetail {
     awaitingUserInputAt: row.awaitingUserInputAt ?? null,
     modelSlug: row.modelSlug ?? null,
     modelProvider: row.modelProvider ?? null,
-    approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
     planningMode: (row.planningMode as PlanningMode | null) ?? null,
     lastFinishReason: (row.lastFinishReason as TaskFinishReason | null) ?? null,
   };
@@ -136,9 +126,7 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
           // Model bound at create from the explicit create params (not message content).
           modelSlug: data.modelSlug ?? null,
           modelProvider: data.modelProvider ?? null,
-          // Approval mode bound at create, same immutability contract as model.
-          approvalMode: data.approvalMode ?? null,
-          // Planning mode bound at create, same immutability contract.
+          // Planning mode bound at create, same immutability contract as model.
           planningMode: data.planningMode ?? null,
         })
         .run();
@@ -291,7 +279,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         metadata: row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null,
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
-        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
         // Knowledge-base attachment is not offered on desktop yet — always null.
         knowledgeIds: null,
@@ -308,7 +295,6 @@ export function createTaskRepository(db: DesktopDatabase): TaskRepository {
         metadata: row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null,
         modelSlug: row.modelSlug ?? null,
         modelProvider: row.modelProvider ?? null,
-        approvalMode: (row.approvalMode as TaskApprovalMode | null) ?? null,
         planningMode: (row.planningMode as PlanningMode | null) ?? null,
         // Knowledge-base attachment is not offered on desktop yet — always null.
         knowledgeIds: null,

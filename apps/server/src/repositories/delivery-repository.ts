@@ -4,7 +4,7 @@ import type { Delivery, DeliveryArtifact } from "@zapvol/common";
 import type { DeliveryRepository } from "@zapvol/backend";
 
 import type { Database } from "@/db";
-import { delivery, deliveryArtifact, task } from "@/db/schemas";
+import { chatConversation, delivery, deliveryArtifact, task } from "@/db/schemas";
 import { toDelivery, toDeliveryArtifact, toDeliveryArtifactListItem } from "@/mappers/delivery-mapper";
 
 export function createDeliveryRepository(db: Database): DeliveryRepository {
@@ -58,11 +58,22 @@ export function createDeliveryRepository(db: Database): DeliveryRepository {
 
     async listArtifacts(userId, hostId) {
       const rows = await db
-        .select({ artifact: deliveryArtifact, hostTitle: task.title, lastDeliverySummary: delivery.summary })
+        .select({
+          artifact: deliveryArtifact,
+          // host_id is polymorphic (task.id | chat_conversation.id); resolve title from whichever
+          // matched. Selecting both ids (not just titles) lets us badge task vs. channel even when
+          // the matched host has no title/name set.
+          taskId: task.id,
+          taskTitle: task.title,
+          chatId: chatConversation.id,
+          chatName: chatConversation.name,
+          lastDeliverySummary: delivery.summary,
+        })
         .from(deliveryArtifact)
-        // host_id is text (polymorphic task|chat); cast task.id to text so a non-uuid host never errors.
+        // host_id is text; cast the uuid ids to text so a non-uuid host never errors.
         .leftJoin(task, sql`${task.id}::text = ${deliveryArtifact.hostId}`)
-        // Summary of the delivery event that last shipped this file — powers the by-task cards.
+        .leftJoin(chatConversation, sql`${chatConversation.id}::text = ${deliveryArtifact.hostId}`)
+        // Summary of the delivery event that last shipped this file — powers the by-host cards.
         .leftJoin(delivery, eq(delivery.id, deliveryArtifact.lastDeliveryId))
         .where(
           hostId
@@ -70,7 +81,13 @@ export function createDeliveryRepository(db: Database): DeliveryRepository {
             : eq(deliveryArtifact.userId, userId),
         )
         .orderBy(desc(deliveryArtifact.lastDeliveredAt));
-      return rows.map((r) => toDeliveryArtifactListItem(r.artifact, r.hostTitle, r.lastDeliverySummary));
+      return rows.map((r) =>
+        toDeliveryArtifactListItem(
+          r.artifact,
+          { taskId: r.taskId, taskTitle: r.taskTitle, chatId: r.chatId, chatName: r.chatName },
+          r.lastDeliverySummary,
+        ),
+      );
     },
 
     async getArtifact(id) {

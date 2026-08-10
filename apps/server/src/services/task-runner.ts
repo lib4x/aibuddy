@@ -28,7 +28,6 @@ import {
   type AppUIMessage,
   type PlanningMode,
   type ReceivedMessageInput,
-  type TaskApprovalMode,
 } from "@zapvol/common";
 import {
   addSetupReminders,
@@ -223,14 +222,13 @@ async function buildAgentSetup(
   sandbox: ISandbox,
   modelSlug?: string,
   modelProvider?: string,
-  approvalMode?: TaskApprovalMode | null,
   planningMode?: PlanningMode | null,
   hasKnowledge?: boolean,
 ) {
   const userTier = await deps.creditService.getUserTier(userId);
 
   const [agentConfig, subagentDefs] = await Promise.all([
-    deps.agentRuntimeService.buildRuntimeConfig(userId, userTier, modelSlug, modelProvider, approvalMode, planningMode),
+    deps.agentRuntimeService.buildRuntimeConfig(userId, userTier, modelSlug, modelProvider, planningMode),
     deps.agentRuntimeService.buildSubagentDefs(userId, userTier, { hasKnowledge }),
     sandbox.ensureReady(),
   ]);
@@ -515,12 +513,8 @@ export async function startTaskUiStream(
     // buildRuntimeConfig falls back to the tier default when null.
     const modelSlug = taskData.modelSlug ?? undefined;
     const modelProvider = taskData.modelProvider ?? undefined;
-    // Approval mode is task-bound too (captured at create, immutable) — same
-    // rationale as the model: the tool loadout is part of the cached prompt
-    // prefix, so it must not change across a task's turns.
-    const approvalMode = taskData.approvalMode ?? undefined;
     // Planning mode is task-bound too (captured at create, immutable) — same cache-prefix
-    // rationale as model / approval: which planning tool is injected can't change mid-task.
+    // rationale as the model: which planning tool is injected can't change mid-task.
     const planningMode = taskData.planningMode ?? undefined;
     // Knowledge docs are task-bound too (captured at create, immutable) — the KB
     // map is part of the cached prompt prefix. Scopes the knowledge subagent's
@@ -559,7 +553,6 @@ export async function startTaskUiStream(
           sandbox,
           modelSlug,
           modelProvider,
-          approvalMode,
           planningMode,
           knowledgeIds.length > 0,
         );
@@ -597,13 +590,9 @@ export async function startTaskUiStream(
           deliveryService: deps.deliveryService,
           waitAndResume: scheduleService
             ? async (input: { delaySeconds: number; prompt: string }) => {
-                const agents = await deps.agentService.list();
-                const fallbackAgent = agents[0];
-                if (!fallbackAgent) throw new Error("wait_and_resume requires at least one agent in the system");
                 const row = await scheduleService.createContinuation({
                   userId,
                   parentTaskId: taskId,
-                  agentId: fallbackAgent.id,
                   delaySeconds: input.delaySeconds,
                   prompt: input.prompt,
                   timezone: context.timezone,

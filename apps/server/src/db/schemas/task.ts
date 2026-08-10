@@ -27,10 +27,6 @@ export const task = pgTable(
      *  resolution at run time (the orchestrator ignores per-message modelId). */
     modelSlug: varchar("model_slug", { length: 255 }),
     modelProvider: varchar("model_provider", { length: 64 }),
-    /** Approval mode the task is bound to (`ask` / `auto` / `full`) — captured
-     *  at create, immutable. Drives the run-time loadout filter (which "ask the
-     *  human" tools get injected) + the locked composer selector. Null ⇒ `ask`. */
-    approvalMode: varchar("approval_mode", { length: 16 }),
     /** Planning mode the task is bound to (`classic` / `metronome`) — captured
      *  at create, immutable. Drives which planning tool is injected at run time
      *  + the locked composer selector. Null ⇒ `classic`. */

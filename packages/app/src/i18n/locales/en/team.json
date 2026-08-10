@@ -52,6 +52,9 @@
   "dependsBadge": "deps {{arrows}}",
   "gateReady": "{{names}} ready · running",
   "gateDone": "done",
+  "gateParallelNoDep": "Parallel · no deps",
+  "gateWaits": "{{child}} waits on {{parents}}",
+  "gateAwaiting": "Queued",
   "statusCompleted": "completed",
   "statusAborted": "aborted",
   "memberStatus": {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Clock, FileText, HardDrive, LayoutGrid, List, PackageCheck, Rows3, Search } from "lucide-react";
+import { LayoutGrid, List, Rows3, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { DeliveryArtifactListItem } from "@zapvol/common";
@@ -87,11 +87,11 @@ export function DeliverablesPage() {
             <TabsList className="gap-1">
               <TabsTrigger value="task" className="gap-1.5 px-2.5">
                 <Rows3 className="size-3.5" />
-                {t("page.viewTask")}
+                {t("page.viewSource")}
               </TabsTrigger>
               <TabsTrigger value="type" className="gap-1.5 px-2.5">
                 <LayoutGrid className="size-3.5" />
-                {t("page.viewType")}
+                {t("page.viewGallery")}
               </TabsTrigger>
               <TabsTrigger value="list" className="gap-1.5 px-2.5">
                 <List className="size-3.5" />
@@ -104,29 +104,27 @@ export function DeliverablesPage() {
 
       <ScrollArea className="h-full w-full">
         <div className="space-y-5 p-6">
-          {/* Overview KPIs */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <Kpi icon={PackageCheck} label={t("kpi.deliveries")} value={String(stats.deliveries)} />
-            <Kpi icon={HardDrive} label={t("kpi.size")} value={formatBytes(stats.size)} />
-            <Kpi icon={Clock} label={t("kpi.lastDelivery")} value={lastDeliveryLabel} />
-            <Kpi icon={FileText} label={t("kpi.files")} value={String(stats.files)} />
-          </div>
-
-          {/* Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <InputGroup className="h-8 w-auto max-w-64 min-w-48 flex-1">
-              <InputGroupAddon>
-                <Search className="size-4" />
-              </InputGroupAddon>
-              <InputGroupInput
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("page.filterPlaceholder")}
-                className="h-8 text-xs"
-              />
-            </InputGroup>
+          {/* Stat line + toolbar — one tight row; the visual budget goes to the content below */}
+          <div className="border-border/70 flex flex-wrap items-center justify-between gap-x-2 gap-y-3 border-b border-dashed pb-4">
+            <div className="flex items-center">
+              <Stat value={String(stats.deliveries)} label={t("kpi.deliveries")} first />
+              <Stat value={String(stats.files)} label={t("kpi.files")} />
+              <Stat value={formatBytes(stats.size)} label={t("kpi.size")} />
+              <Stat value={lastDeliveryLabel} label={t("kpi.lastDelivery")} />
+            </div>
 
             <div className="flex items-center gap-2">
+              <InputGroup className="h-8 w-auto max-w-56 min-w-40">
+                <InputGroupAddon>
+                  <Search className="size-4" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t("page.filterPlaceholder")}
+                  className="h-8 text-xs"
+                />
+              </InputGroup>
               {taskOptions.length > 1 && (
                 <Select value={taskFilter} onValueChange={setTaskFilter}>
                   <SelectTrigger size="sm" className="max-w-48 text-xs">
@@ -190,14 +188,13 @@ function basename(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
-function Kpi({ icon: Icon, label, value }: { icon: typeof Clock; label: string; value: string }) {
+/** One inline metric in the header stat line; a hairline divider precedes all but the first. */
+function Stat({ value, label, first = false }: { value: string; label: string; first?: boolean }) {
   return (
-    <div className="border-border/60 bg-card rounded-lg border px-3.5 py-2.5">
-      <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-        <Icon className="size-3.5 opacity-70" />
-        {label}
-      </div>
-      <div className="mt-1 truncate text-xl font-semibold tracking-tight tabular-nums">{value}</div>
+    <div className="flex items-baseline gap-1.5 px-3.5 first:pl-0.5">
+      {!first && <span className="bg-border mr-3 h-3 w-px self-center" />}
+      <span className="text-lg font-semibold tracking-tight tabular-nums">{value}</span>
+      <span className="text-muted-foreground text-xs">{label}</span>
     </div>
   );
 }

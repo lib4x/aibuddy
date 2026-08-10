@@ -235,7 +235,7 @@ function TestConnectionButton({
         {t("mcpForm.test")}
       </Button>
       {testResult?.success && (
-        <span className="text-xs text-green-600">
+        <span className="text-xs text-green-500">
           {t("mcpForm.toolsFound", { count: testResult.tools?.length ?? 0 })}
         </span>
       )}
@@ -258,7 +258,7 @@ export function McpAddServerForm({
 }: {
   editingServer?: McpServer;
   readOnly?: boolean;
-  onBack: () => void;
+  onBack?: () => void;
   onSave: (data: { name: string; displayName: string; transport: McpTransportConfig }) => void;
   onUpdate?: (data: { id: string; displayName: string; transport: McpTransportConfig }) => void;
   saving: boolean;
@@ -335,15 +335,17 @@ export function McpAddServerForm({
     <div>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onBack}
-            className="text-muted-foreground -ml-1"
-            aria-label={t("mcpForm.back")}
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
+          {onBack && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onBack}
+              className="text-muted-foreground -ml-1"
+              aria-label={t("mcpForm.back")}
+            >
+              <ArrowLeft className="size-4" />
+            </Button>
+          )}
           <h2 className="text-lg font-semibold">
             {readOnly ? t("mcpForm.serverDetails") : isEditing ? t("mcpForm.editServer") : t("mcpForm.connectCustom")}
           </h2>
@@ -447,7 +449,7 @@ export function McpAddServerForm({
               </Label>
               <textarea
                 id={`${id}-json-config`}
-                className="border-input bg-background mt-1.5 w-full rounded-lg border p-3 font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground mt-1.5 w-full rounded-lg border p-3 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 rows={10}
                 placeholder={`{\n  "command": "npx",\n  "args": ["chrome-devtools-mcp@latest", "--autoConnect"]\n}`}
                 value={jsonValue}

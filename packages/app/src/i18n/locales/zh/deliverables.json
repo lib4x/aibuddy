@@ -9,10 +9,10 @@
   "page": {
     "breadcrumbStorage": "交付物",
     "countSummary": "{{files}} 个文件 · {{deliveries}} 次交付",
-    "viewTask": "按任务",
-    "viewType": "按类型",
+    "viewSource": "按来源",
+    "viewGallery": "画廊",
     "viewList": "列表",
-    "allTasks": "全部任务",
+    "allTasks": "全部来源",
     "sortRecent": "最近",
     "sortName": "名称",
     "sortSize": "大小",
@@ -33,7 +33,10 @@
   },
   "group": {
     "meta": "{{count}} 个文件 · {{size}}",
-    "untitledHost": "未命名"
+    "badgeTask": "任务",
+    "badgeChat": "对话",
+    "badgeUnknown": "未知来源",
+    "datedFallback": "{{when}}的交付 · {{count}} 个文件"
   },
   "sheet": {
     "title": "预览",

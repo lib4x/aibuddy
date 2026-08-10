@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Calendar, CheckCircle2, XCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useAgentList } from "@/hooks/queries/use-agent";
 import { useCreateSchedule } from "@/hooks/queries/use-schedule";
+import { ScheduleModelSelect, type ScheduleModel } from "@/pages/schedule/components/model-select";
+import { useSelectedPlanningMode } from "@/stores/task-ui-store";
 
 // ---------------------------------------------------------------------------
 // Pure helpers — derive cronExpr and a friendly preview string from the draft
@@ -137,14 +137,14 @@ function DraftResultBadge({ kind }: { kind: ResultKind }) {
 // Draft summary — read-only fields with embedded agent picker
 // ---------------------------------------------------------------------------
 
-function DraftSummary({ input, agentSlot }: { input: DraftScheduleInput; agentSlot: React.ReactNode }) {
+function DraftSummary({ input, modelSlot }: { input: DraftScheduleInput; modelSlot: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
       <Field label="触发">
         <span className="text-foreground">{formatCronPreview(input)}</span>
         <span className="text-muted-foreground/70 text-2xs ml-2">{input.timezone}</span>
       </Field>
-      <Field label="Agent">{agentSlot}</Field>
+      <Field label="模型">{modelSlot}</Field>
       <Field label="提示">
         <div className="bg-muted/40 text-foreground/80 max-h-20 overflow-auto rounded-md px-2 py-1 text-xs leading-relaxed whitespace-pre-wrap">
           {input.prompt}
@@ -154,24 +154,12 @@ function DraftSummary({ input, agentSlot }: { input: DraftScheduleInput; agentSl
   );
 }
 
-function DraftCompactLine({
-  input,
-  agentName,
-}: {
-  input: DraftScheduleInput | undefined;
-  agentName: string | undefined;
-}) {
+function DraftCompactLine({ input }: { input: DraftScheduleInput | undefined }) {
   if (!input) return <span className="text-muted-foreground text-xs">草稿数据缺失</span>;
   return (
     <div className="space-y-0.5">
       <div className="text-muted-foreground flex min-w-0 items-center gap-2 truncate text-xs">
         <span className="text-foreground/90 truncate">{formatCronPreview(input)}</span>
-        {agentName && (
-          <>
-            <span className="text-muted-foreground/40">·</span>
-            <span className="truncate">{agentName}</span>
-          </>
-        )}
       </div>
       {input.prompt && <div className="text-muted-foreground/70 truncate text-xs leading-snug">{input.prompt}</div>}
     </div>
@@ -182,18 +170,11 @@ function DraftCompactLine({
  * Streaming progressive disclosure — each field appears as it arrives in the
  * partial input stream. Shimmer tail signals "still writing".
  */
-function DraftStreamingLine({
-  input,
-  agentName,
-}: {
-  input: Partial<DraftScheduleInput> | undefined;
-  agentName: string | undefined;
-}) {
+function DraftStreamingLine({ input }: { input: Partial<DraftScheduleInput> | undefined }) {
   const segments: React.ReactNode[] = [];
   if (input?.cronPreset) {
     segments.push(<span>{formatCronPreview(input as DraftScheduleInput)}</span>);
   }
-  if (agentName) segments.push(<span>{agentName}</span>);
 
   return (
     <div className="space-y-0.5">
@@ -211,33 +192,6 @@ function DraftStreamingLine({
       </div>
       {input?.prompt && <div className="text-muted-foreground/70 truncate text-xs leading-snug">{input.prompt}</div>}
     </div>
-  );
-}
-
-function AgentPicker({
-  agentId,
-  onAgentIdChange,
-  agents,
-  agentsLoading,
-}: {
-  agentId: string;
-  onAgentIdChange: (v: string) => void;
-  agents: Array<{ id: string; name: string }>;
-  agentsLoading: boolean;
-}) {
-  return (
-    <Select value={agentId} onValueChange={onAgentIdChange} disabled={agentsLoading || agents.length === 0}>
-      <SelectTrigger className="h-8 w-full max-w-xs">
-        <SelectValue placeholder={agentsLoading ? "加载中..." : "选择 agent"} />
-      </SelectTrigger>
-      <SelectContent>
-        {agents.map((a) => (
-          <SelectItem key={a.id} value={a.id}>
-            {a.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
 
@@ -259,15 +213,13 @@ export function DraftScheduleInlineComponent({ part, addToolOutput }: ToolInline
   const input = part.input as DraftScheduleInput | undefined;
 
   const navigate = useNavigate();
-  const agents = useAgentList();
   const create = useCreateSchedule();
 
-  // Agent picker state — pre-fill with agent's hint if any, otherwise force user choice.
-  // useEffect syncs once when the agent's hint arrives mid-stream.
-  const [agentId, setAgentId] = useState<string>(input?.agentId ?? "");
-  useEffect(() => {
-    if (input?.agentId && !agentId) setAgentId(input.agentId);
-  }, [input?.agentId, agentId]);
+  // Model + planning are the schedule's execution config (the task carries them).
+  // The agent's draft doesn't propose them — they default to the composer's current
+  // selection (model via ScheduleModelSelect, planning here).
+  const [model, setModel] = useState<ScheduleModel | null>(null);
+  const composerPlanning = useSelectedPlanningMode();
 
   function emitOutput(output: DraftScheduleOutput) {
     if (!addToolOutput) return;
@@ -284,17 +236,20 @@ export function DraftScheduleInlineComponent({ part, addToolOutput }: ToolInline
     // Hand off to the full schedule form. Tell the agent we're done with the
     // HITL card so the conversation can move on; the user creates manually.
     emitOutput({ created: false, reason: "deferred_to_manual_edit" });
-    navigate("/schedules/new", { state: { draft: { ...input, agentId: agentId || undefined } } });
+    navigate("/schedules/new", { state: { draft: input } });
   }
 
   function handleCreate() {
-    if (!input || !agentId) return;
+    if (!input || !model) return;
     const cronExpr = resolveCronExpr(input);
     if (!cronExpr) return;
     create.mutate(
       {
         name: input.name,
-        agentId,
+        modelSlug: model.slug,
+        modelProvider: model.provider,
+        // Inherit the composer's current planning mode; full editor lets the user change it.
+        planningMode: composerPlanning,
         prompt: input.prompt,
         cronExpr,
         cronPreset: input.cronPreset,
@@ -313,12 +268,11 @@ export function DraftScheduleInlineComponent({ part, addToolOutput }: ToolInline
   // ─ States ───────────────────────────────────────────────────────────────
 
   if (state === "input-streaming") {
-    const streamingAgentName = agents.data?.find((a) => a.id === input?.agentId)?.name;
     return (
       <DraftScheduleCard
         title={input?.name || "草拟定时任务"}
         tone="neutral"
-        message={<DraftStreamingLine input={input} agentName={streamingAgentName} />}
+        message={<DraftStreamingLine input={input} />}
       />
     );
   }
@@ -326,8 +280,6 @@ export function DraftScheduleInlineComponent({ part, addToolOutput }: ToolInline
   if (state === "output-available" || state === "output-error" || state === "output-denied") {
     const output = part.output as DraftScheduleOutput | undefined;
     const kind = resultKind(output);
-    const resolvedAgentId = agentId || input?.agentId || "";
-    const agentName = agents.data?.find((a) => a.id === resolvedAgentId)?.name;
     const trailingAction =
       kind === "created" && output && "scheduleId" in output ? (
         <Link
@@ -348,7 +300,7 @@ export function DraftScheduleInlineComponent({ part, addToolOutput }: ToolInline
       <DraftScheduleCard
         title={input?.name}
         tone="neutral"
-        message={<DraftCompactLine input={input} agentName={agentName} />}
+        message={<DraftCompactLine input={input} />}
         headerTrailing={<DraftResultBadge kind={kind} />}
         actions={trailingAction}
       />
@@ -362,7 +314,7 @@ export function DraftScheduleInlineComponent({ part, addToolOutput }: ToolInline
 
   const cronExpr = resolveCronExpr(input);
   const incomplete = !cronExpr;
-  const canCreate = !!agentId && !!cronExpr && !create.isPending;
+  const canCreate = !!model && !!cronExpr && !create.isPending;
 
   return (
     <DraftScheduleCard
@@ -371,14 +323,7 @@ export function DraftScheduleInlineComponent({ part, addToolOutput }: ToolInline
       message={
         <DraftSummary
           input={input}
-          agentSlot={
-            <AgentPicker
-              agentId={agentId}
-              onAgentIdChange={setAgentId}
-              agents={agents.data ?? []}
-              agentsLoading={agents.isLoading}
-            />
-          }
+          modelSlot={<ScheduleModelSelect value={model} onChange={setModel} className="h-8 max-w-xs" />}
         />
       }
       messageClassName="text-foreground"

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon as IconifyIcon } from "@iconify/react";
 import { AlertTriangle, ChevronDown, ChevronRight, Key, Loader2, Network, RefreshCw, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,7 @@ import {
   useUpdateMcpToolSettings,
 } from "@/hooks/queries/use-mcp";
 
-export function McpServerDetail({ serverId }: { serverId: string }) {
+export function McpServerDetail({ serverId, actions }: { serverId: string; actions?: ReactNode }) {
   const { t } = useTranslation("toolkit");
   const { data } = useMcpServerList();
   const allServers = [...(data?.system ?? []), ...(data?.user ?? [])];
@@ -42,7 +42,7 @@ export function McpServerDetail({ serverId }: { serverId: string }) {
     <ScrollArea className="h-full w-full">
       <div className="px-8 py-10">
         <div className="mx-auto w-full max-w-4xl">
-          <ServerHeader server={server} needsAuth={needsAuth} authExpired={authExpired} />
+          <ServerHeader server={server} needsAuth={needsAuth} authExpired={authExpired} actions={actions} />
           <ToolsSection
             serverId={serverId}
             tools={toolsData?.tools}
@@ -66,10 +66,12 @@ function ServerHeader({
   server,
   needsAuth,
   authExpired,
+  actions,
 }: {
   server: McpServer;
   needsAuth: boolean;
   authExpired: boolean;
+  actions?: ReactNode;
 }) {
   const { t } = useTranslation("toolkit");
   const isOnline = server.installed && server.enabled && !needsAuth;
@@ -100,6 +102,7 @@ function ServerHeader({
           </div>
           {server.description && <p className="text-muted-foreground mt-1 text-sm">{server.description}</p>}
         </div>
+        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
 
       {needsAuth && (

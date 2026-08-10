@@ -1,16 +1,16 @@
 import { useState, useTransition } from "react";
 import { Icon } from "@iconify/react";
-import { AlertCircle, Loader2, Network, Plus, SquarePen } from "lucide-react";
+import { AlertCircle, Network, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer, McpTransportConfig } from "@zapvol/common";
 
+import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   useAdminCreateSystemMcpServer,
@@ -31,49 +31,9 @@ export function McpAdminPage() {
   const showAddForm = () => startTransition(() => setFormState("add"));
   const showEditForm = (server: McpServer) => startTransition(() => setFormState(server));
 
-  // Add/Edit form view
-  if (formState !== null) {
-    const editingServer = formState === "add" ? undefined : formState;
-    return (
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <NavPanelHeader
-          left={
-            <PageBreadcrumb
-              items={[{ label: t("sidebar.title", "Admin"), href: "/admin/users" }, { label: t("sidebar.mcp", "MCP") }]}
-            />
-          }
-        />
-        <ScrollArea className="flex-1">
-          <div className="px-4 pt-3 pb-2">
-            <div className="mx-auto w-full max-w-3xl">
-              <McpAddServerForm
-                editingServer={editingServer}
-                onBack={() => setFormState(null)}
-                onSave={(d) =>
-                  createServer.mutate(d as Record<string, unknown>, {
-                    onSuccess: () => setFormState(null),
-                  })
-                }
-                onUpdate={(d) =>
-                  updateServer.mutate(
-                    {
-                      id: d.id,
-                      data: { displayName: d.displayName, transport: d.transport } as Record<string, unknown>,
-                    },
-                    { onSuccess: () => setFormState(null) },
-                  )
-                }
-                saving={createServer.isPending || updateServer.isPending}
-              />
-            </div>
-          </div>
-        </ScrollArea>
-      </div>
-    );
-  }
-
-  // Server list view
   const serverList = (servers ?? []) as McpServer[];
+  const activeId = formState !== null && formState !== "add" ? formState.id : null;
+  const liveActiveServer = activeId ? (serverList.find((s) => s.id === activeId) ?? null) : null;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -90,93 +50,151 @@ export function McpAdminPage() {
           </Button>
         }
       />
-      <ScrollAreaShadow className="flex-1">
-        <div className="px-4 pt-3 pb-2">
-          <p className="text-muted-foreground max-w-prose text-sm">{t("mcp.description")}</p>
+      <div className="min-h-0 flex-1 px-5 pb-4">
+        <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
+          {/* List */}
+          <div className="flex w-64 shrink-0 flex-col border-r">
+            <McpServerListPanel
+              servers={serverList}
+              isLoading={isLoading}
+              error={error}
+              activeId={activeId}
+              onSelect={showEditForm}
+              onShowAddForm={showAddForm}
+            />
+          </div>
 
-          <div className="mt-4">
-            {isLoading ? (
-              <div className="flex h-40 items-center justify-center">
-                <Loader2 className="text-muted-foreground size-6 animate-spin" />
-              </div>
-            ) : error ? (
-              <div className="flex h-40 flex-col items-center justify-center gap-2">
-                <AlertCircle className="text-destructive size-8" />
-                <p className="text-destructive text-sm">{error.message}</p>
-              </div>
-            ) : serverList.length === 0 ? (
-              <div className="text-muted-foreground flex h-40 flex-col items-center justify-center rounded-xl border text-sm">
-                <Network className="mb-2 size-8 opacity-40" />
-                <p>{t("mcp.noSystemServers")}</p>
-                <Button variant="outline" size="sm" className="mt-3" onClick={showAddForm}>
-                  <Plus className="size-4" />
-                  {t("mcp.addServer")}
-                </Button>
+          {/* Detail / Form */}
+          <div className="min-w-0 flex-1">
+            {formState !== null ? (
+              <div className="flex h-full flex-col">
+                {liveActiveServer && (
+                  <div className="flex h-11 shrink-0 items-center gap-3 border-b px-4">
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                      {liveActiveServer.displayName}
+                    </span>
+                    <Switch
+                      checked={liveActiveServer.enabled}
+                      onCheckedChange={(enabled) =>
+                        updateServer.mutate({ id: liveActiveServer.id, data: { enabled } })
+                      }
+                    />
+                  </div>
+                )}
+                <ScrollArea className="flex-1">
+                  <div className="px-6 py-5">
+                    <McpAddServerForm
+                      editingServer={formState === "add" ? undefined : formState}
+                      onSave={(d) =>
+                        createServer.mutate(d as Record<string, unknown>, {
+                          onSuccess: () => setFormState(null),
+                        })
+                      }
+                      onUpdate={(d) =>
+                        updateServer.mutate(
+                          {
+                            id: d.id,
+                            data: { displayName: d.displayName, transport: d.transport } as Record<string, unknown>,
+                          },
+                          { onSuccess: () => setFormState(null) },
+                        )
+                      }
+                      saving={createServer.isPending || updateServer.isPending}
+                    />
+                  </div>
+                </ScrollArea>
               </div>
             ) : (
-              <div className="border-border rounded-xl border">
-                <div className="divide-border divide-y px-5">
-                  {serverList.map((server) => (
-                    <AdminMcpServerRow
-                      key={server.id}
-                      server={server}
-                      onEdit={() => showEditForm(server)}
-                      onToggleEnabled={(enabled) => updateServer.mutate({ id: server.id, data: { enabled } })}
-                    />
-                  ))}
-                </div>
+              <div className="flex h-full items-center justify-center">
+                <p className="text-muted-foreground text-sm">{t("mcp.selectServer", "Select a server to edit")}</p>
               </div>
             )}
           </div>
         </div>
-      </ScrollAreaShadow>
+      </div>
     </div>
   );
 }
 
-function AdminMcpServerRow({
-  server,
-  onEdit,
-  onToggleEnabled,
+// ============================================================================
+// List panel
+// ============================================================================
+
+function McpServerListPanel({
+  servers,
+  isLoading,
+  error,
+  activeId,
+  onSelect,
+  onShowAddForm,
 }: {
-  server: McpServer;
-  onEdit: () => void;
-  onToggleEnabled: (enabled: boolean) => void;
+  servers: McpServer[];
+  isLoading: boolean;
+  error: unknown;
+  activeId: string | null;
+  onSelect: (server: McpServer) => void;
+  onShowAddForm: () => void;
 }) {
-  return (
-    <div className="flex items-center justify-between py-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3.5">
-        <div className="bg-muted flex size-10 items-center justify-center rounded-xl">
-          {server.icon ? (
-            <Icon icon={server.icon} className="size-5" />
-          ) : (
-            <Network className="text-muted-foreground size-5" />
-          )}
-        </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold">{server.displayName}</p>
-            <Badge variant="outline" className="text-2xs">
-              {server.transportType === "stdio" ? "Stdio" : server.transportType === "http" ? "HTTP" : "SSE"}
-            </Badge>
-            {server.minTier && (
-              <Badge variant="secondary" className="text-2xs">
-                {server.minTier}
-              </Badge>
-            )}
-          </div>
-          {server.description && (
-            <p className="text-muted-foreground mt-0.5 max-w-prose text-xs">{server.description}</p>
-          )}
-          {server.author && <p className="text-muted-foreground text-xs">by {server.author}</p>}
-        </div>
+  const { t } = useTranslation("admin");
+
+  if (isLoading) {
+    return (
+      <div className="space-y-1.5 p-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Skeleton key={i} className="h-7 w-full" />
+        ))}
       </div>
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={onEdit}>
-          <SquarePen className="size-4" />
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex h-40 flex-col items-center justify-center gap-2 p-3 text-center">
+        <AlertCircle className="text-destructive size-6" />
+        <p className="text-destructive text-xs">{error instanceof Error ? error.message : t("mcp.errorLoading", "Failed to load")}</p>
+      </div>
+    );
+  }
+
+  if (servers.length === 0) {
+    return (
+      <div className="flex h-40 flex-col items-center justify-center gap-2 px-3 text-center">
+        <p className="text-muted-foreground text-xs">{t("mcp.noSystemServers")}</p>
+        <Button variant="outline" size="sm" onClick={onShowAddForm}>
+          <Plus className="size-3.5" />
+          {t("mcp.addServer")}
         </Button>
-        <Switch checked={server.enabled} onCheckedChange={onToggleEnabled} />
       </div>
-    </div>
+    );
+  }
+
+  return (
+    <ScrollArea className="min-h-0 flex-1">
+      <div className="space-y-0.5 p-2">
+        {servers.map((server) => (
+          <button
+            key={server.id}
+            type="button"
+            onClick={() => onSelect(server)}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+              activeId === server.id ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
+            )}
+          >
+            <div className="flex size-5 shrink-0 items-center justify-center">
+              {server.icon ? (
+                <Icon icon={server.icon} className="size-4" />
+              ) : (
+                <Network className="text-muted-foreground size-4" />
+              )}
+            </div>
+            <span className="min-w-0 flex-1 truncate">{server.displayName}</span>
+            <span
+              className={cn("size-1.5 shrink-0 rounded-full", server.enabled ? "bg-green-500" : "bg-muted-foreground/40")}
+            />
+          </button>
+        ))}
+      </div>
+    </ScrollArea>
   );
 }

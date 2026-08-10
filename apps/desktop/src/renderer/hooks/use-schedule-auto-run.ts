@@ -21,7 +21,7 @@ interface ScheduleAutoRunPayload {
   taskId: string;
   messageId: string;
   prompt: string;
-  modelId: string | null;
+  modelSlug: string | null;
 }
 
 export function useScheduleAutoRun(): void {
@@ -41,7 +41,7 @@ export function useScheduleAutoRun(): void {
       void window.electron.invoke("agent:run", {
         message,
         chatId: payload.taskId,
-        modelId: payload.modelId ?? undefined,
+        modelId: payload.modelSlug ?? undefined,
       });
 
       void queryClient.invalidateQueries({ queryKey: ["task", "list"] });

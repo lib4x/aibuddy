@@ -665,7 +665,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
    * holding turn's finally) instead of throwing — a mid-flight user send must
    * never error out or interrupt the running stream. Resolution rules:
    *   - explicit targetAgentId → that member (404 if not a member).
-   *   - channel, no @-mention → the code-defined built-in lead (Miraptor). It is
+   *   - channel, no @-mention → the code-defined built-in lead (aibuddy). It is
    *     NOT a DB member; it answers directly and marshals the channel's specialist
    *     members as team lead (TEAM_LEAD_OVERLAY injection in runChatAgent).
    *   - direct/group with a bound agent → that agent.
@@ -880,7 +880,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       try {
         const conversation = await chatService.get(userId, convId);
         // Fall back to a code-defined system agent — the team coordinator/lead is
-        // the built-in Miraptor (SYSTEM_LEAD_AGENT), which is NOT a DB member, so
+        // the built-in aibuddy (SYSTEM_LEAD_AGENT), which is NOT a DB member, so
         // getAgentMembers won't list it. Without this, member-progress wakes for a
         // code-defined lead silently no-op and team coordination stalls.
         const agents = await chatService.getAgentMembers(convId);

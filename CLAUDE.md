@@ -319,6 +319,16 @@ used in diff/git visualizations, not for action buttons.
   reference `var(--token-*)`. Both layers must exist in `tokens.css`
 - **Sidebar** — uses `SidebarProvider asContext` + `Sidebar embedded` mode within the flex layout. Never use the default
   `SidebarProvider` wrapper (it has `w-full min-h-svh` that breaks nested flex layouts)
+- **Async action buttons never resize on state change** — any button tied to an in-flight API call MUST NOT change
+  width when it enters/leaves the busy state. Use the shared `SaveButton` (`components/ui/save-button.tsx`), which
+  offers two width-stable patterns; pick by intent:
+  1. **Label-swap** (`label` ≠ `savingLabel`, e.g. `Save`→`Saving…`) — both labels are stacked in one grid cell so the
+     button sizes to the wider (busy) state. Use when the changed text is the point.
+  2. **Icon-morph** (pass `icon`, keep the label constant) — the leading icon becomes the spinner while the text stays
+     put; width is trivially constant. Use when space is tight or the label alone carries the meaning.
+  Do NOT hand-roll `{pending ? "Saving…" : "Save"}` on a raw `<Button>`, and do NOT patch a jump with a magic `min-w-*`.
+  Same principle for any bespoke state-swapping control: reserve for the widest content (or hold the text and morph a
+  fixed-size icon), never let width follow the current text.
 
 ## Git Conventions
 

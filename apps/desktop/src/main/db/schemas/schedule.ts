@@ -9,9 +9,10 @@ export const schedule = sqliteTable(
     name: text("name").notNull(),
 
     kind: text("kind").notNull().default("new_task"),
-    agentId: text("agent_id").notNull(),
     prompt: text("prompt").notNull(),
-    modelId: text("model_id"),
+    modelSlug: text("model_slug"),
+    modelProvider: text("model_provider"),
+    planningMode: text("planning_mode"),
     parentTaskId: text("parent_task_id"),
     runsRemaining: integer("runs_remaining"),
 

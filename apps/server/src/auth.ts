@@ -1,9 +1,11 @@
+import { eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
 
 import { db } from "./db";
 import * as schema from "./db/schemas";
+import { user } from "./db/schemas";
 
 export const auth = betterAuth({
   baseURL: process.env.BASE_URL || "http://localhost:8001",
@@ -26,6 +28,19 @@ export const auth = betterAuth({
       },
     }),
   ],
+
+  databaseHooks: {
+    session: {
+      create: {
+        after: async (session) => {
+          await db
+            .update(user)
+            .set({ lastLoginAt: new Date() })
+            .where(eq(user.id, session.userId));
+        },
+      },
+    },
+  },
 
   emailAndPassword: {
     enabled: true,

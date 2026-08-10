@@ -88,7 +88,8 @@ function PhoneCell({ row }: { row: Row<DemoUser> }) {
 
 function RowActions({ row }: { row: Row<DemoUser> }) {
   return (
-    <div className="flex items-center justify-center gap-0.5">
+    <div className="flex items-center justify-end gap-1">
+      <StatusCell row={row} />
       <Button variant="ghost" size="icon-sm">
         <SquarePen className="size-4" />
       </Button>
@@ -104,14 +105,6 @@ function RowActions({ row }: { row: Row<DemoUser> }) {
 export function useDemoUserColumns(): ColumnDef<DemoUser>[] {
   return useMemo(
     () => [
-      {
-        id: "status",
-        accessorKey: "status",
-        header: "Stat",
-        cell: StatusCell,
-        size: 50,
-        enableSorting: false,
-      },
       {
         id: "name",
         accessorKey: "name",
@@ -149,9 +142,9 @@ export function useDemoUserColumns(): ColumnDef<DemoUser>[] {
       },
       {
         id: "actions",
-        header: "",
+        header: "Actions",
         cell: RowActions,
-        size: 60,
+        size: 140,
         enableSorting: false,
         enableHiding: false,
       },

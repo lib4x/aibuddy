@@ -1,11 +1,40 @@
 {
+  "experts": {
+    "navLabel": "AI 专家",
+    "title": "认识你的 AI 专家",
+    "teamsInUse": "{{count}} 团队在用",
+    "eyebrow": "AI 专家团",
+    "roster": "共 {{count}} 位专家随时待命",
+    "subtitle": "每一位都由一组能力构成 —— 指令、工具、技能与 MCP。点开看看它擅长什么，再挑几位组队。",
+    "search": "搜索专家…",
+    "join": "加入团队",
+    "empty": "没有匹配的专家。",
+    "joinTitle": "把 {{name}} 加入团队",
+    "joinEmptyTeams": "你还没有团队，先创建一个。",
+    "createTeam": "创建新团队",
+    "joined": "已加入",
+    "addToast": "已把 {{name}} 加入「{{team}}」",
+    "cap": {
+      "model": "模型",
+      "defaultModel": "默认模型",
+      "tools": "工具",
+      "allTools": "全部工具",
+      "skills": "技能",
+      "mcp": "MCP",
+      "noMcp": "未连接",
+      "none": "未配置",
+      "starters": "可以这样问它",
+      "instructions": "已配置专属指令，用于定义它的职责与边界（内部信息，不展示原文）。"
+    }
+  },
   "newChat": "新对话",
   "send": "发送",
   "placeholder": "输入消息...",
   "history": "聊天记录",
   "empty": "暂无消息",
+  "dateDivider": { "today": "今天", "yesterday": "昨天" },
   "sidebar": {
-    "title": "对话",
+    "title": "团队",
     "allChats": "所有聊天",
     "agents": "智能体",
     "muted": "已静音",
@@ -93,8 +122,7 @@
     "tabs": {
       "overview": "概览",
       "behavior": "行为",
-      "members": "成员",
-      "integrations": "集成"
+      "members": "成员"
     },
     "overviewTab": {
       "basicsTitle": "基本信息",
@@ -121,10 +149,15 @@
       "saving": "保存中…",
       "saved": "已保存"
     },
+    "brief": {
+      "label": "任务书"
+    },
     "member": {
-      "working": "工作中… · {{count}} 步",
-      "viewProcess": "{{count}} 步 · 查看过程",
-      "handoffFrom": "承接自 {{names}}"
+      "working": "工作中…",
+      "viewProcess": "查看过程",
+      "handoffFrom": "承接自 {{names}}",
+      "tokens": "{{value}} tokens",
+      "errorCount": "{{count}} 处报错"
     },
     "aboutCard": {
       "topic": "主题",
@@ -141,17 +174,18 @@
     "membersTab": {
       "empty": "还没有成员。",
       "addMember": "添加成员",
-      "pickerPlaceholder": "搜索智能体或用户…",
       "pickerEmpty": "无匹配结果。",
-      "pickerHint": "输入名称以查找用户。",
       "sectionAgents": "智能体",
-      "sectionPeople": "用户"
-    },
-    "integrationsTab": {
-      "appsTitle": "应用",
-      "appsDescription": "将应用接入此频道 —— 接收外部事件、触发自动化、与第三方系统打通。",
-      "appsButton": "浏览应用",
-      "comingSoon": "即将推出"
+      "sectionPeople": "用户",
+      "teamLabel": "本团队",
+      "agentsLabel": "AI 专家",
+      "toggleHint": "点头像加入 / 移除",
+      "searchAgents": "搜索 {{count}} 位专家…",
+      "moreHint": "共 {{count}} 位专家 · 搜索查看更多",
+      "noAgents": "暂无可用专家。",
+      "collaborators": "协作者（可选）",
+      "searchPeople": "搜索同事，邀请其加入…",
+      "inviting": "添加中…"
     },
     "settingsTab": {
       "editTitle": "编辑频道",
@@ -191,36 +225,43 @@
     "emptyHint": "直接描述一个任务或提出问题，就能开始。"
   },
   "landing": {
-    "greetingMorning": "早上好，{{name}}",
-    "greetingAfternoon": "下午好，{{name}}",
-    "greetingEvening": "晚上好，{{name}}",
-    "greetingHint": "你的 AI 团队随时待命 —— 交派新任务，或继续未完的对话。",
-    "specialists": "专家",
-    "teamCount": "{{n}} 位专家待命",
-    "jumpBack": "继续",
-    "statusOnline": "在线",
-    "crewStatus": "{{n}} 位专家在线",
-    "crew": "团队",
-    "ready": "待命",
-    "deploy": "派遣",
-    "directive": "下达任务 —— 选择一位专家即刻开始。",
-    "channels": "频道",
-    "available": "待命",
-    "autoAnswers": "自动应答",
-    "autoNudge": "主动提醒",
-    "moreInSidebar": "侧边栏还有 {{n}} 个",
     "createChannel": "创建频道",
-    "createChannelHint": "把团队和智能体聚到一起",
-    "recent": "最近",
-    "suggestedAgents": "推荐智能体",
-    "startConversation": "开始新对话",
-    "greetingFallbackName": "你",
-    "time": {
-      "justNow": "刚刚",
-      "minute": "{{n}} 分钟前",
-      "hour": "{{n}} 小时前",
-      "yesterday": "昨天",
-      "day": "{{n}} 天前"
+    "buildTeam": {
+      "title": "组建你的 AI 团队",
+      "subtitle": "全能 AI 工作台，一人指挥，全行业专家执行，从策略到交付一站搞定",
+      "add": "创建 AI 团队",
+      "learn": "浏览 AI 专家"
+    },
+    "recommended": {
+      "title": "推荐团队",
+      "hint": "按你的工作空间推荐",
+      "action": "组建并开始"
+    },
+    "privacyNote": "企业保护已开启 · 只会使用你有权限的数据",
+    "showcase": {
+      "t1name": "研究员",
+      "t1title": "调研市场资料",
+      "t2name": "分析员",
+      "t2title": "整理数据表格",
+      "t3name": "负责人",
+      "t3title": "汇总成稿交付"
+    },
+    "teams": {
+      "research": {
+        "name": "市场调研团队",
+        "meta": "3 位专家 · 可立即组建",
+        "desc": "检索资料、核查数据，汇总成一份可用的调研报告。"
+      },
+      "data": {
+        "name": "数据分析团队",
+        "meta": "3 位专家 · 可立即组建",
+        "desc": "清洗数据、分析建模、可视化，给出可执行结论。"
+      },
+      "content": {
+        "name": "内容创作团队",
+        "meta": "3 位专家 · 可立即组建",
+        "desc": "策划选题、撰写文案、校对润色，产出成稿。"
+      }
     }
   },
   "header": {

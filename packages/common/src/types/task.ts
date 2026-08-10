@@ -84,22 +84,7 @@ export interface TaskLoadout {
 export type TaskStatus = "submitted" | "streaming" | "ready" | "error";
 
 /**
- * 批准模式 —— 控制 agent loadout 里"问人"工具的注入,按任务绑定(创建时定,之后不可变,
- * 和 model 同理:工具集是 prompt cache 前缀的一部分,中途增删会让缓存失效)。
- *
- * - `ask`  请求批准 —— 注入 `confirm` + `ask_user_question`:动手前确认 + 不清楚就追问。
- * - `auto` 替我审批 —— 只注入 `confirm`:仅在动手前确认,不主动追问澄清。
- * - `full` 完全访问 —— 都不注入:agent 永不暂停。
- *
- * null / 缺省(legacy task)按 `ask` 处理 —— 保持本特性之前的行为(两个工具都在 CORE_TOOL_KEYS)。
- */
-export type TaskApprovalMode = "ask" | "auto" | "full";
-
-/** 默认批准模式 —— 新任务与 legacy(null)都落到这里。 */
-export const DEFAULT_APPROVAL_MODE: TaskApprovalMode = "ask";
-
-/**
- * 规划模式 —— 选择任务用哪一套规划工具,按任务绑定(创建时定,之后不可变;和 approvalMode / model
+ * 规划模式 —— 选择任务用哪一套规划工具,按任务绑定(创建时定,之后不可变;和 model
  * 同理,工具集是 prompt cache 前缀的一部分,中途切换会让缓存失效)。二选一:
  *
  * - `classic`   经典 `write_todos`:整表 todos + 服务端合并纠偏 + status 状态机。
@@ -149,10 +134,6 @@ export interface Task {
   /** Model (slug) the task is bound to — captured from the first message, then
    *  immutable. Drives the locked model selector in the composer. */
   modelSlug?: string | null;
-  /** Approval mode the task is bound to — captured at create, then immutable.
-   *  Drives the locked approval-mode selector in the composer. Null ⇒ default
-   *  (`ask`). See {@link TaskApprovalMode}. */
-  approvalMode?: TaskApprovalMode | null;
   /** Planning mode the task is bound to — captured at create, then immutable.
    *  Drives the locked planning-mode selector in the composer. Null ⇒ default
    *  (`classic`). See {@link PlanningMode}. */
@@ -254,10 +235,6 @@ export interface TaskDetail {
    *  resolution (desktop reads them here, server via TaskExecutionData). */
   modelSlug?: string | null;
   modelProvider?: string | null;
-  /** Approval mode the task is bound to — captured at create, then immutable.
-   *  Drives the loadout filter at run time (which "ask the human" tools get
-   *  injected) and the locked composer selector. Null ⇒ default (`ask`). */
-  approvalMode?: TaskApprovalMode | null;
   /** Planning mode the task is bound to — captured at create, then immutable.
    *  Drives which planning tool is injected at run time (classic write_todos vs
    *  metronome plan/advance) and the locked composer selector. Null ⇒ `classic`. */

@@ -9,8 +9,9 @@ import { usePreferenceDraft } from "@/components/preferences/use-preference-draf
 import { Button } from "@/components/ui/button";
 import { SaveButton } from "@/components/ui/save-button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
-import { Separator } from "@/components/ui/separator";
 import { useSaveUserPreferences, useUserPreferences } from "@/hooks/queries/use-user";
+
+import { SettingsSection } from "./settings-ui";
 
 export function PreferencesPage() {
   const { t } = useTranslation("settings");
@@ -42,31 +43,33 @@ export function PreferencesPage() {
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
           <div className="mx-auto max-w-3xl">
-            <p className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
-              <Sparkles className="text-primary size-4 shrink-0" />
-              {t("preferences.description")}
-            </p>
-            <Separator className="my-5" />
-
-            <p className="text-foreground mb-4 text-sm font-medium">{t("preferences.quickSetup")}</p>
-            <PreferencesControls value={draft.value} onChange={draft.onChange} />
-
-            <div className="mt-8 flex items-center justify-between gap-3">
-              <p className="text-muted-foreground text-xs">{t("preferences.appliesHint")}</p>
-              <div className="flex gap-3">
-                <Button type="button" variant="outline" disabled={!draft.dirty} onClick={draft.reset}>
-                  {t("preferences.cancel")}
-                </Button>
-                <SaveButton
-                  type="button"
-                  pending={savePrefs.isPending}
-                  disabled={!draft.dirty}
-                  onClick={handleSave}
-                  label={t("preferences.save")}
-                  savingLabel={t("preferences.saving")}
-                />
-              </div>
-            </div>
+            <SettingsSection
+              title={t("preferences.quickSetup")}
+              description={t("preferences.description")}
+              footer={
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                    <Sparkles className="text-primary size-3.5 shrink-0" />
+                    {t("preferences.appliesHint")}
+                  </p>
+                  <div className="flex gap-3">
+                    <Button type="button" variant="outline" disabled={!draft.dirty} onClick={draft.reset}>
+                      {t("preferences.cancel")}
+                    </Button>
+                    <SaveButton
+                      type="button"
+                      pending={savePrefs.isPending}
+                      disabled={!draft.dirty}
+                      onClick={handleSave}
+                      label={t("preferences.save")}
+                      savingLabel={t("preferences.saving")}
+                    />
+                  </div>
+                </div>
+              }
+            >
+              <PreferencesControls value={draft.value} onChange={draft.onChange} />
+            </SettingsSection>
           </div>
         </div>
       </ScrollAreaShadow>

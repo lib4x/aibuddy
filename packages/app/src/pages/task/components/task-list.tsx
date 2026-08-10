@@ -33,7 +33,7 @@ export function TaskList({ pinnedTasks, otherTasks, allTasks, hasMore, isLoading
     return (
       <SidebarGroup className="py-0">
         <SidebarGroupContent>
-          <div className="flex flex-col gap-1 px-2">
+          <div className="flex flex-col gap-0.5 px-2">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex h-8 items-center gap-2">
                 <Skeleton className="h-4 w-4 shrink-0 rounded-full" />
@@ -68,7 +68,7 @@ export function TaskList({ pinnedTasks, otherTasks, allTasks, hasMore, isLoading
             </div>
             <CollapsibleContent>
               <SidebarGroupContent>
-                <SidebarMenu>
+                <SidebarMenu className="gap-0.5">
                   {pinnedTasks.map((task) => (
                     <TaskItem key={task.id} task={task} />
                   ))}
@@ -88,7 +88,7 @@ export function TaskList({ pinnedTasks, otherTasks, allTasks, hasMore, isLoading
             </div>
           )}
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-0.5">
               {otherTasks.map((task) => (
                 <TaskItem key={task.id} task={task} />
               ))}

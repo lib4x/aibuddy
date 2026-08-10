@@ -1,15 +1,13 @@
 import {
   ArrowRight,
-  BadgeCheck,
-  Bell,
   Check,
   ChevronsUpDown,
-  CreditCard,
   Globe,
   LogOut,
   Monitor,
   Moon,
   Palette,
+  Settings,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -96,7 +94,7 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
             {/* Avatar stays size-6 (sm) in both states so toggling collapse never resizes it
                 (avoids flicker). Reuses AgentAvatar so it tracks the app-wide avatar treatment;
                 `flat` matches the sibling chat-sidebar avatars (subtle in the hover row). */}
-            <AgentAvatar name={name} avatar={user.avatar} size="sm" flat className="shrink-0" />
+            <AgentAvatar name={name} avatar={user.avatar} size="sm" shape="circle" flat className="shrink-0" />
             {!collapsed && (
               <>
                 <div className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left text-sm leading-tight">
@@ -127,11 +125,14 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
               <DropdownMenuSeparator />
             </>
           )}
+          {/* Slim account menu: quick toggles (theme / language) + a single entry
+              into the full Settings surface. Depth pages (account, notifications,
+              billing) live behind the Settings click, not as top-level menu rows. */}
           <DropdownMenuGroup>
             <DropdownMenuItem asChild>
               <Link to="/settings">
-                <BadgeCheck className="mr-2 size-4" />
-                {t("userMenu.account", "Account")}
+                <Settings className="mr-2 size-4" />
+                {t("settings", "Settings")}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSub>
@@ -175,18 +176,6 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
                 ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            <DropdownMenuItem asChild>
-              <Link to="/settings/notifications">
-                <Bell className="mr-2 size-4" />
-                {t("userMenu.notifications", "Notifications")}
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to="/settings/billing">
-                <CreditCard className="mr-2 size-4" />
-                {t("userMenu.billing", "Billing")}
-              </Link>
-            </DropdownMenuItem>
           </DropdownMenuGroup>
           {showAdmin && (
             <>

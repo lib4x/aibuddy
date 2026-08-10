@@ -14,7 +14,7 @@
       "description": "Ask the user a clarifying question during a task"
     },
     "write_todos": {
-      "label": "Planning",
+      "label": "planning",
       "description": "Todo checklist or metronome stage-gate, chosen per task"
     },
     "planning": {
@@ -28,6 +28,10 @@
     "confirm": {
       "label": "User Confirmation",
       "description": "Ask the user to approve a proposed action before executing"
+    },
+    "gate": {
+      "label": "Decision Gate",
+      "description": "Pause at a decision point and let the human choose how the run continues"
     },
     "filesystem": {
       "label": "File Access",
@@ -72,6 +76,10 @@
     "view_tool_call": {
       "label": "View Tool Call",
       "description": "Recover the raw input/output of a compacted or dropped tool call"
+    },
+    "inherit_context": {
+      "label": "Context Inheritance",
+      "description": "Judge which conclusions survive a change of question, and persist the ones that travel"
     },
     "memory": {
       "label": "Persistent Memory",

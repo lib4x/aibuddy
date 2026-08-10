@@ -2,6 +2,16 @@
  * Agent types — AI agent configuration and management.
  */
 
+/**
+ * Canonical expert categories — the browse axis for the member picker's category
+ * chips and the "AI colleagues" catalogue. `category` on an agent is stored as a
+ * free string (DB-flexible); this is the KNOWN set the UI renders chips + labels
+ * for. An unknown/absent value falls under "general". Labels live in i18n
+ * (`common:agentCategory.*`), not here.
+ */
+export const AGENT_CATEGORIES = ["research", "data", "writing", "design", "ops", "engineering", "general"] as const;
+export type AgentCategory = (typeof AGENT_CATEGORIES)[number];
+
 /** Agent summary for list views and chat member display */
 export interface Agent {
   id: string;
@@ -9,6 +19,17 @@ export interface Agent {
   name: string;
   description: string | null;
   avatar: string | null;
+  /** Expert category — the picker/catalogue browse axis. Null = uncategorized. */
+  category: string | null;
+  /** Tool config keys (or `["*"]` for all) — lets the catalogue show the capability
+   *  makeup at a glance without loading full detail. */
+  tools: string[] | null;
+  /** Enabled skill count (derived from config.skills) — catalogue capability signal. */
+  skillCount: number;
+  /** Connected MCP server count (derived from config.mcpServerIds) — capability signal. */
+  mcpCount: number;
+  /** How many teams (channels) this expert is a member of — adoption / "it's useful" signal. */
+  teamCount: number;
   modelId: string | null;
   isBuiltin: boolean;
   isActive: boolean;
@@ -18,7 +39,6 @@ export interface Agent {
 /** Full agent detail including configuration */
 export interface AgentDetail extends Agent {
   instructions: string | null;
-  tools: string[] | null;
   config: AgentConfig | null;
   activePromptId: string | null;
   updatedAt: string;

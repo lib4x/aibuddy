@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
-import { Separator } from "@/components/ui/separator";
 import { ThemeSettingsContent } from "@/components/ui/theme-settings";
 import { useTheme } from "@/theme/theme-provider";
 
@@ -25,13 +24,7 @@ export function AppearancePage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl space-y-6">
-            <div>
-              <p className="text-muted-foreground text-sm">
-                {t("appearance.description", "Customize the look and feel of the application.")}
-              </p>
-            </div>
-            <Separator />
+          <div className="mx-auto max-w-3xl">
             <ThemeSettingsContent
               themeMode={theme.themeMode}
               setThemeMode={theme.setThemeMode}

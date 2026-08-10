@@ -27,6 +27,7 @@ export const agent = pgTable(
     name: varchar("name", { length: 100 }).notNull(),
     description: text("description"),
     avatar: text("avatar"),
+    category: varchar("category", { length: 30 }),
     modelId: varchar("model_id", { length: 100 }),
     instructions: text("instructions"),
     tools: jsonb("tools"),

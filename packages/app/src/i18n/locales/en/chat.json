@@ -1,11 +1,40 @@
 {
+  "experts": {
+    "navLabel": "AI experts",
+    "title": "Meet your AI experts",
+    "teamsInUse": "In {{count}} teams",
+    "eyebrow": "AI expert team",
+    "roster": "{{count}} experts on standby",
+    "subtitle": "Each is built from a set of capabilities — instructions, tools, skills, and MCP. Open one to see what it's good at, then pick a few to form a team.",
+    "search": "Search experts…",
+    "join": "Add to a team",
+    "empty": "No matching experts.",
+    "joinTitle": "Add {{name}} to a team",
+    "joinEmptyTeams": "You don't have any teams yet — create one first.",
+    "createTeam": "Create a new team",
+    "joined": "Added",
+    "addToast": "Added {{name}} to \"{{team}}\"",
+    "cap": {
+      "model": "Model",
+      "defaultModel": "Default model",
+      "tools": "Tools",
+      "allTools": "All tools",
+      "skills": "Skills",
+      "mcp": "MCP",
+      "noMcp": "Not connected",
+      "none": "None configured",
+      "starters": "Try asking",
+      "instructions": "Has custom instructions defining its role and boundaries (internal — not shown)."
+    }
+  },
   "newChat": "New Chat",
   "send": "Send",
   "placeholder": "Type a message...",
   "history": "Chat History",
   "empty": "No messages yet",
+  "dateDivider": { "today": "Today", "yesterday": "Yesterday" },
   "sidebar": {
-    "title": "Chats",
+    "title": "Teams",
     "allChats": "All chats",
     "agents": "Agents",
     "muted": "Muted",
@@ -93,8 +122,7 @@
     "tabs": {
       "overview": "Overview",
       "behavior": "Behavior",
-      "members": "Members",
-      "integrations": "Integrations"
+      "members": "Members"
     },
     "overviewTab": {
       "basicsTitle": "Basics",
@@ -121,10 +149,16 @@
       "saving": "Saving…",
       "saved": "Saved"
     },
+    "brief": {
+      "label": "Brief"
+    },
     "member": {
-      "working": "Working… · {{count}} steps",
-      "viewProcess": "{{count}} steps · view work",
-      "handoffFrom": "Building on {{names}}"
+      "working": "Working…",
+      "viewProcess": "View process",
+      "handoffFrom": "Building on {{names}}",
+      "tokens": "{{value}} tokens",
+      "errorCount_one": "{{count}} error",
+      "errorCount_other": "{{count}} errors"
     },
     "aboutCard": {
       "topic": "Topic",
@@ -141,17 +175,18 @@
     "membersTab": {
       "empty": "No members yet.",
       "addMember": "Add member",
-      "pickerPlaceholder": "Search agents or people…",
       "pickerEmpty": "No matches.",
-      "pickerHint": "Type a name to find people.",
       "sectionAgents": "Agents",
-      "sectionPeople": "People"
-    },
-    "integrationsTab": {
-      "appsTitle": "Apps",
-      "appsDescription": "Connect apps to this channel to receive external events, trigger automations, or bridge third-party systems.",
-      "appsButton": "Browse apps",
-      "comingSoon": "Coming soon"
+      "sectionPeople": "People",
+      "teamLabel": "This team",
+      "agentsLabel": "AI experts",
+      "toggleHint": "Tap to add / remove",
+      "searchAgents": "Search {{count}} experts…",
+      "moreHint": "{{count}} experts total · search to see more",
+      "noAgents": "No experts available.",
+      "collaborators": "Collaborators (optional)",
+      "searchPeople": "Search teammates to invite…",
+      "inviting": "Adding…"
     },
     "settingsTab": {
       "editTitle": "Edit channel",
@@ -191,36 +226,43 @@
     "emptyHint": "Describe a task or ask a question to get started."
   },
   "landing": {
-    "greetingMorning": "Good morning, {{name}}",
-    "greetingAfternoon": "Good afternoon, {{name}}",
-    "greetingEvening": "Good evening, {{name}}",
-    "greetingHint": "Your AI team is standing by — hand off work or pick up where you left off.",
-    "specialists": "Specialists",
-    "teamCount": "{{n}} specialists ready",
-    "jumpBack": "Jump back in",
-    "statusOnline": "Online",
-    "crewStatus": "{{n}} specialists online",
-    "crew": "Crew",
-    "ready": "Ready",
-    "deploy": "Deploy",
-    "directive": "Assign a mission — pick a specialist to begin.",
-    "channels": "Channels",
-    "available": "Available",
-    "autoAnswers": "Auto-answers",
-    "autoNudge": "Proactive nudges",
-    "moreInSidebar": "+{{n}} more in the sidebar",
     "createChannel": "Create a channel",
-    "createChannelHint": "Bring a team and agents together",
-    "recent": "Recent",
-    "suggestedAgents": "Suggested agents",
-    "startConversation": "Start a conversation",
-    "greetingFallbackName": "there",
-    "time": {
-      "justNow": "just now",
-      "minute": "{{n}}m",
-      "hour": "{{n}}h",
-      "yesterday": "yesterday",
-      "day": "{{n}}d"
+    "buildTeam": {
+      "title": "Build your AI team",
+      "subtitle": "An all-in-one AI workspace — you direct, expert agents execute, strategy to delivery.",
+      "add": "Create an AI team",
+      "learn": "Browse AI experts"
+    },
+    "recommended": {
+      "title": "Recommended teams",
+      "hint": "Recommended for your workspace",
+      "action": "Build & start"
+    },
+    "privacyNote": "Enterprise protection on · Only data you have access to",
+    "showcase": {
+      "t1name": "Researcher",
+      "t1title": "Research the market",
+      "t2name": "Analyst",
+      "t2title": "Compile the data",
+      "t3name": "Lead",
+      "t3title": "Synthesize & deliver"
+    },
+    "teams": {
+      "research": {
+        "name": "Market Research",
+        "meta": "3 experts · ready to launch",
+        "desc": "Search sources, fact-check the data, and consolidate a usable research report."
+      },
+      "data": {
+        "name": "Data Analytics",
+        "meta": "3 experts · ready to launch",
+        "desc": "Clean, model, and visualize data — then hand you actionable conclusions."
+      },
+      "content": {
+        "name": "Content Studio",
+        "meta": "3 experts · ready to launch",
+        "desc": "Plan topics, write the copy, and polish it into finished content."
+      }
     }
   },
   "header": {

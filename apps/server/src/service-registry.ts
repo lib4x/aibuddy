@@ -35,6 +35,7 @@ import {
   createPlaintextKeyEncryption,
   createPreferenceService,
   createProjectService,
+  createRbacService,
   createSkillService,
   createTaskService,
   createUploadService,
@@ -59,6 +60,7 @@ import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { createProjectRepository } from "@/repositories/project-repository";
+import { createRbacRepository } from "@/repositories/rbac-repository";
 import { createSkillRepository } from "@/repositories/skill-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createUploadRepository } from "@/repositories/upload-repository";
@@ -89,6 +91,7 @@ const mcpRepo = memo(() => createMcpRepository(db));
 const modelRepo = memo(() => createModelRepository(db));
 const preferenceRepo = memo(() => createPreferenceRepository(db));
 const projectRepo = memo(() => createProjectRepository(db));
+const rbacRepo = memo(() => createRbacRepository(db));
 const skillRepo = memo(() => createSkillRepository(db));
 const taskRepo = memo(() => createTaskRepository(db));
 const uploadRepo = memo(() => createUploadRepository(db));
@@ -106,6 +109,7 @@ const mcpService = memo(() => createMcpService(mcpRepo(), createServerOAuthToken
 const modelService = memo(() => createModelService(modelRepo(), apiKeyService()));
 const preferenceService = memo(() => createPreferenceService(preferenceRepo()));
 const projectService = memo(() => createProjectService(projectRepo()));
+const rbacService = memo(() => createRbacService(rbacRepo()));
 const skillService = memo(() => createSkillService(skillRepo()));
 const uploadService = memo(() => createUploadService(uploadRepo(), createR2FileStorage(createR2Client())));
 const userService = memo(() => createUserService(userRepo()));
@@ -210,6 +214,9 @@ export const serverServices = {
   },
   get project() {
     return projectService();
+  },
+  get rbac() {
+    return rbacService();
   },
   get skill() {
     return skillService();

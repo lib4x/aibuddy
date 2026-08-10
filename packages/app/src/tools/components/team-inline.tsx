@@ -12,7 +12,7 @@ import type {
   TeamSendMessageOutput,
 } from "@zapvol/common/tools/team.tool";
 
-import { cn, truncate } from "@/lib/utils";
+import { truncate } from "@/lib/utils";
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 
 // ── team_send_message ──
@@ -28,24 +28,22 @@ export function TeamMessageInline({ part }: ToolInlineComponentProps) {
   const content = input?.content ?? "";
   const mention = to === "broadcast" ? "@all" : `@${to}`;
 
-  // Lane color = collaboration direction. member→member is horizontal peer
-  // collaboration (teal lane, "未经协调员"); anything touching the coordinator is
-  // vertical (primary). Roles arrive with the tool output — while still sending,
-  // fall back to the vertical/primary treatment.
+  // Direction is a semantic difference, not an alert — a member→member handoff
+  // (no coordinator in between) is called out with a trailing suffix word, not a
+  // color lane. Monochrome by grammar: shape/weight carry meaning, color is
+  // reserved for warning/failure only.
   const isPeer = output?.fromRole === "member" && output?.toRole === "member";
-  const accent = isPeer ? "text-teal-600 dark:text-teal-400" : "text-primary";
 
   return (
     <ToolCompactRow
       part={part}
       borderless
       icon={<AtSign className="size-3.5" />}
-      iconColor={isPeer ? "text-teal-600 dark:text-teal-400" : undefined}
       primary={
         <>
-          <span className={cn(accent, "font-medium")}>{mention}</span>
+          <span className="text-foreground font-medium">{mention}</span>
           {content && <span className="text-muted-foreground ml-1.5">{truncate(content, 80)}</span>}
-          {isPeer && <span className="ml-1.5 text-teal-600/70 dark:text-teal-400/70">· {t("peerDirect")}</span>}
+          {isPeer && <span className="text-muted-foreground/60 ml-1.5">· {t("peerDirect")}</span>}
         </>
       }
     />
@@ -114,13 +112,10 @@ export function TeamReplanInline({ part }: ToolInlineComponentProps) {
     primary = segments.join(" · ");
   }
 
+  // Replan is not an alert — it's the coordinator's normal corrective action. A real
+  // failure state is expressed by part.state-driven inline error styling, not by
+  // coloring this icon amber.
   return (
-    <ToolCompactRow
-      part={part}
-      borderless
-      icon={<ClipboardPlus className="size-3.5" />}
-      iconColor="text-amber-500"
-      primary={primary}
-    />
+    <ToolCompactRow part={part} borderless icon={<ClipboardPlus className="size-3.5" />} primary={primary} />
   );
 }

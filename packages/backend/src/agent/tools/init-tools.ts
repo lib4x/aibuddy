@@ -14,6 +14,8 @@ import { confirmServerConfig } from "./confirm.tool";
 import { draftScheduleServerConfig } from "./draft-schedule.tool";
 import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa-search.tool";
 import { filesystemServerConfig } from "./filesystem.tool";
+import { gateServerConfig } from "./gate.tool";
+import { inheritContextServerConfig } from "./inherit-context.tool";
 import { kanbanServerConfig } from "./kanban.tool";
 import { knowledgeServerConfig } from "./knowledge.tool";
 import { memoryServerConfig } from "./memory.tool";
@@ -41,6 +43,7 @@ export function initToolRegistry() {
   toolRegistry.register(askUserQuestionServerConfig);
   toolRegistry.register(completeServerConfig);
   toolRegistry.register(confirmServerConfig);
+  toolRegistry.register(gateServerConfig);
   toolRegistry.register(writeTodosServerConfig);
   toolRegistry.register(planServerConfig);
 
@@ -60,6 +63,7 @@ export function initToolRegistry() {
   toolRegistry.register(viewSkillServerConfig);
   toolRegistry.register(viewToolCallServerConfig);
   toolRegistry.register(memoryServerConfig);
+  toolRegistry.register(inheritContextServerConfig);
   toolRegistry.register(kanbanServerConfig);
   toolRegistry.register(teamServerConfig);
   toolRegistry.register(waitAndResumeServerConfig);
@@ -80,7 +84,7 @@ export function initToolRegistry() {
 }
 
 /** Core tool keys — agent flow control */
-export const CORE_TOOL_KEYS = ["ask_user_question", "complete", "confirm", "write_todos"] as const;
+export const CORE_TOOL_KEYS = ["ask_user_question", "complete", "confirm", "gate", "write_todos"] as const;
 
 /** All built-in tool keys (core + system + advanced, excluding experimental) */
 export const ALL_TOOL_KEYS = [
@@ -97,6 +101,7 @@ export const ALL_TOOL_KEYS = [
   "view_skill",
   "view_tool_call",
   "memory",
+  "inherit_context",
 ] as const;
 
 /**

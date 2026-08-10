@@ -23,8 +23,10 @@ export interface DeliveryRepository {
 
   /**
    * List a user's delivered artifacts, most-recent first. Omit `hostId` for the
-   * cross-task view; pass it for the per-task work panel. `hostTitle` is resolved
-   * best-effort via a LEFT JOIN on the task table.
+   * cross-task view; pass it for the per-task work panel. `hostTitle` / `hostKind`
+   * are resolved best-effort via LEFT JOINs on both the task and chat_conversation
+   * tables (host_id is polymorphic) — COALESCE(task.title, chat.name), badged by
+   * whichever matched.
    */
   listArtifacts(userId: string, hostId?: string): Promise<DeliveryArtifactListItem[]>;
 

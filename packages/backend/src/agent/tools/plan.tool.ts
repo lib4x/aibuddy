@@ -31,7 +31,10 @@ for a single self-contained action or a conversational reply.
 - **Stages are execution only.** Never add "deliver to the user" as a stage; delivery happens after the
   final \`advance\`, not before.
 - **Advance only after real work.** Tick forward only once the current stage's deliverable is actually
-  produced and verified — never advance an empty stage.`;
+  produced and verified — never advance an empty stage.
+- **Mark the stages where judgment is not yours.** Set \`gate: true\` on a stage whose deliverable the human
+  must sign off (a plan to dispatch, a commitment outside the brief, a conflict between members). Produce the
+  deliverable, call \`gate\`, then \`advance\` — never advance past a gate on your own initiative.`;
 
 const PLAN_DESCRIPTION = `Declare the execution plan: an ordered list of stages, each with a single verifiable \`deliverable\` (a file, a tool result, or a written answer). If a stage can't name one concrete output, split it; never add "deliver to the user" as a stage. Use whenever a task spans more than one distinct stage; skip a single self-contained action or a conversational reply.
 
@@ -100,9 +103,14 @@ function buildStageDirective(plan: PlanState): string {
   }
   const current = plan.stages[plan.pointer];
   const next = plan.stages[plan.pointer + 1];
+  // A gated stage closes on the human, not on the agent: produce the deliverable,
+  // open a `gate`, and only `advance` once it returns.
+  const closing = current.gate
+    ? "then call `gate` for the human decision, and only advance after it returns."
+    : "then call advance with evidence.";
   return [
     `[Stage ${done + 1}/${total}] Work on "${current.content}" until its deliverable`,
-    `(${current.deliverable}) is produced and verified, then call advance with evidence.`,
+    `(${current.deliverable}) is produced and verified, ${closing}`,
     next ? `Next: "${next.content}".` : "This is the final stage.",
   ].join(" ");
 }

@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 
 import { AppError } from "@zapvol/backend";
 
@@ -24,10 +24,13 @@ export interface AdminRecentTask {
 
 export interface AdminActivitySummary {
   counts: AdminActivityCounts;
-  recentTasks: AdminRecentTask[];
+  tasks: {
+    items: AdminRecentTask[];
+    total: number;
+    page: number;
+    pageSize: number;
+  };
 }
-
-const RECENT_TASK_LIMIT = 10;
 
 function toRecentTask(row: typeof task.$inferSelect): AdminRecentTask {
   return {
@@ -42,9 +45,11 @@ function toRecentTask(row: typeof task.$inferSelect): AdminRecentTask {
 
 export function createAdminActivityService(db: Database) {
   return {
-    async getUserActivitySummary(userId: string): Promise<AdminActivitySummary> {
+    async getUserActivitySummary(userId: string, params: { page: number; pageSize: number }): Promise<AdminActivitySummary> {
       const existing = await db.query.user.findFirst({ where: eq(user.id, userId) });
       if (!existing) throw AppError.notFound("User not found");
+
+      const { page, pageSize } = params;
 
       const [
         [{ count: taskTotal }],
@@ -52,7 +57,8 @@ export function createAdminActivityService(db: Database) {
         [{ count: scheduleTotal }],
         [{ count: scheduleEnabled }],
         [{ count: chatTotal }],
-        recentTaskRows,
+        [{ total: taskCount }],
+        taskRows,
       ] = await Promise.all([
         db
           .select({ count: sql<number>`count(*)::int` })
@@ -74,10 +80,12 @@ export function createAdminActivityService(db: Database) {
           .select({ count: sql<number>`count(*)::int` })
           .from(chatConversation)
           .where(eq(chatConversation.createdBy, userId)),
+        db.select({ total: count() }).from(task).where(eq(task.userId, userId)),
         db.query.task.findMany({
           where: eq(task.userId, userId),
           orderBy: desc(task.updatedAt),
-          limit: RECENT_TASK_LIMIT,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
         }),
       ]);
 
@@ -89,7 +97,12 @@ export function createAdminActivityService(db: Database) {
           enabledSchedules: scheduleEnabled,
           chatsCreated: chatTotal,
         },
-        recentTasks: recentTaskRows.map(toRecentTask),
+        tasks: {
+          items: taskRows.map(toRecentTask),
+          total: taskCount,
+          page,
+          pageSize,
+        },
       };
     },
   };

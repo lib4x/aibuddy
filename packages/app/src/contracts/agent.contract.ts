@@ -9,6 +9,7 @@ export interface AgentClient {
     name: string;
     description?: string;
     avatar?: string;
+    category?: string;
     modelId?: string;
     instructions?: string;
     tools?: string[];
@@ -20,6 +21,7 @@ export interface AgentClient {
       name?: string;
       description?: string | null;
       avatar?: string | null;
+      category?: string | null;
       modelId?: string | null;
       instructions?: string | null;
       tools?: string[] | null;

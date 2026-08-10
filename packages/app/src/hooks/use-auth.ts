@@ -19,6 +19,38 @@ export function useIsAdmin(): boolean {
   return user?.roles?.some((r) => r.name === "admin") ?? false;
 }
 
+/**
+ * True when the signed-in user holds `key` (or a wildcard covering it).
+ * Matches an exact key, its group wildcard (`users:*`), or superadmin (`*:*`).
+ * Falls back to "admin role → allowed" until the session carries effective
+ * `permissions` from the backend.
+ */
+export function usePermission(key: string): boolean {
+  const { data: user } = useSession();
+  if (!user) return false;
+  const perms = user.permissions;
+  if (perms && perms.length > 0) {
+    const group = key.split(":")[0];
+    return perms.includes(key) || perms.includes(`${group}:*`) || perms.includes("*:*");
+  }
+  return user.roles?.some((r) => r.name === "admin") ?? false;
+}
+
+/** True when the user holds any of the given permission keys. */
+export function useHasAnyPermission(keys: string[]): boolean {
+  const { data: user } = useSession();
+  if (!user) return false;
+  const perms = user.permissions;
+  if (perms && perms.length > 0) {
+    if (perms.includes("*:*")) return true;
+    return keys.some((key) => {
+      const group = key.split(":")[0];
+      return perms.includes(key) || perms.includes(`${group}:*`);
+    });
+  }
+  return user.roles?.some((r) => r.name === "admin") ?? false;
+}
+
 export function useLogin() {
   const auth = useAuthClient();
   const queryClient = useQueryClient();

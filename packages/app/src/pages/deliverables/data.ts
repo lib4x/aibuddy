@@ -3,7 +3,7 @@
 import { File, FileArchive, FileCode, FileImage, FileText, FileVideo } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import type { DeliveryArtifactListItem } from "@zapvol/common";
+import type { DeliveryArtifactListItem, DeliveryHostKind } from "@zapvol/common";
 
 import { fileBasename } from "@/lib/file-format";
 
@@ -20,18 +20,16 @@ export interface StorageFile {
   mimeType: string;
   size: number;
   updatedAt: number;
-  taskId: string;
-  taskName: string;
+  hostId: string;
+  hostKind: DeliveryHostKind | null;
+  /** Host display name — "" when the host is unnamed (gallery omits the source label). */
+  source: string;
   category: FileCategory;
   thumbnailUrl?: string;
 }
 
-export interface TaskGroup {
-  taskId: string;
-  taskName: string;
-  fileCount: number;
-}
-
+/** Per-type icon tint. The type tile's border + extension-mask are theme-driven (primary), not
+ * per-type — only the icon carries the type color. */
 export const FILE_TYPE_CONFIG: Record<FileType, { label: string; icon: LucideIcon; className: string }> = {
   image: { label: "Image", icon: FileImage, className: "text-blue-500" },
   video: { label: "Video", icon: FileVideo, className: "text-purple-500" },
@@ -75,19 +73,6 @@ export function detectFileType(name: string): FileType {
 
 export { formatBytes } from "@/lib/utils";
 
-export function getTaskGroups(files: StorageFile[]): TaskGroup[] {
-  const map = new Map<string, TaskGroup>();
-  for (const f of files) {
-    const existing = map.get(f.taskId);
-    if (existing) {
-      existing.fileCount++;
-    } else {
-      map.set(f.taskId, { taskId: f.taskId, taskName: f.taskName, fileCount: 1 });
-    }
-  }
-  return Array.from(map.values());
-}
-
 // -- Deliverable → StorageFile ------------------------------------------------
 // `complete` deliverables are outputs; inputs (user uploads) would map here later.
 
@@ -100,8 +85,9 @@ export function toStorageFile(a: DeliveryArtifactListItem): StorageFile {
     mimeType: a.mediaType ?? "",
     size: a.size,
     updatedAt: a.lastDeliveredAt,
-    taskId: a.hostId,
-    taskName: a.hostTitle ?? a.hostId,
+    hostId: a.hostId,
+    hostKind: a.hostKind,
+    source: a.hostTitle ?? "",
     category: "output",
   };
 }
@@ -114,6 +100,8 @@ export function toStorageFile(a: DeliveryArtifactListItem): StorageFile {
 export interface DeliveryTaskGroup {
   hostId: string;
   hostTitle: string | null;
+  /** Which table the host resolved to — drives the task/channel badge + link target. */
+  hostKind: DeliveryHostKind | null;
   /** Summary of the host's most recent delivery event. */
   summary: string | null;
   /** Epoch ms of the most recent file in this group. */
@@ -136,6 +124,7 @@ export function groupByTask(items: DeliveryArtifactListItem[]): DeliveryTaskGrou
     groups.push({
       hostId,
       hostTitle: latest.hostTitle,
+      hostKind: latest.hostKind,
       summary: latest.lastDeliverySummary,
       latestAt: latest.lastDeliveredAt,
       totalSize: sorted.reduce((s, a) => s + a.size, 0),
@@ -143,6 +132,19 @@ export function groupByTask(items: DeliveryArtifactListItem[]): DeliveryTaskGrou
     });
   }
   return groups.sort((a, b) => b.latestAt - a.latestAt);
+}
+
+/**
+ * First sentence / clause of a delivery summary, capped — used as a graceful title when the
+ * host has no real name (never render a bare "untitled"). Splits on sentence enders (CJK + ASCII)
+ * and trims trailing punctuation. Returns "" when there's nothing usable.
+ */
+export function firstSentence(summary: string, maxLen = 48): string {
+  const trimmed = summary.trim();
+  if (!trimmed) return "";
+  const clause = trimmed.split(/(?<=[。！？.!?；;])\s*/)[0] ?? trimmed;
+  const head = clause.length > maxLen ? clause.slice(0, maxLen).trimEnd() + "…" : clause;
+  return head.replace(/[。！？.!?；;、,，\s]+$/, "");
 }
 
 // -- Relative time (i18n key + count; component resolves via t()) --------------

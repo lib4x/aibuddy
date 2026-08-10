@@ -39,7 +39,9 @@ html.dark[data-card-skin="bordered"] {
 html[data-card-skin="shadow"] {
   --card-border-width: 0;
   --card-border-color: transparent;
-  --card-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  /* ring + drop：ring 给卡片四周定形（否则纯 drop 只显底边、上缘糊进背景），
+     drop 定锚向下浮起。几何对齐 `--elevated-shadow`（见下方 elevation 令牌注释）。 */
+  --card-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
 }
 
 html.dark[data-card-skin="shadow"] {

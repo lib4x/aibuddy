@@ -1,8 +1,8 @@
 {
   "triggeredBySchedule": "Triggered by schedule",
   "newTask": "New Task",
-  "welcome": "What should we get done today?",
-  "welcomeDescription": "Describe a task — your agents take it from there.",
+  "welcome": "Start with a single sentence",
+  "welcomeDescription": "Plans and executes on its own, checks in on key decisions, and delivers the complete result.",
   "send": "Send",
   "stop": "Stop",
   "placeholder": "Describe your task...",
@@ -59,6 +59,10 @@
     "explain": "Explain how this works..."
   },
   "guidance": {
+    "modeBadge": "Single agent · Autonomous planning",
+    "tryLabel": "Try",
+    "allSkills": "All skills",
+    "privacyNote": "Enterprise protection on · Only data you have access to",
     "research": "Company brief",
     "researchDesc": "Research a company into a sourced brief",
     "researchPrompt": "Research Anthropic — summarize their business, funding, headcount, and recent news into a short brief.",
@@ -112,22 +116,6 @@
     "searchMcp": "Search MCP…",
     "knowledgeEmpty": "No knowledge bases available",
     "locked": "Locked"
-  },
-  "approval": {
-    "locked": "Approval mode is fixed for this task",
-    "label": "Approval",
-    "ask": {
-      "title": "Ask to approve",
-      "desc": "Always ask before editing external files or using the internet"
-    },
-    "auto": {
-      "title": "Approve for me",
-      "desc": "Only ask for approval on risky operations"
-    },
-    "full": {
-      "title": "Full access",
-      "desc": "Unrestricted access to the internet and any file on your computer"
-    }
   },
   "planning": {
     "locked": "Planning mode is fixed for this task",

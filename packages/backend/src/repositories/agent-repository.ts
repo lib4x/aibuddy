@@ -11,6 +11,7 @@ export interface AgentRepository {
     name: string;
     description?: string | null;
     avatar?: string | null;
+    category?: string | null;
     modelId?: string | null;
     instructions?: string | null;
     tools?: string[] | null;

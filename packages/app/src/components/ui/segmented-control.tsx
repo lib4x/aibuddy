@@ -24,7 +24,7 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   return (
-    <div className={cn("bg-muted flex rounded-md", size === "sm" ? "gap-0.5 p-0.5 text-xs" : "p-1 text-xs", className)}>
+    <div className={cn("bg-muted flex rounded-md", size === "sm" ? "gap-0.5 p-0.5 text-xs" : "gap-1 p-1 text-xs", className)}>
       {options.map((opt) => (
         <button
           key={opt.value}
@@ -36,7 +36,7 @@ export function SegmentedControl<T extends string>({
             opt.icon && !opt.label && (size === "sm" ? "p-1" : "p-1.5"),
             "font-medium",
             value === opt.value
-              ? "bg-background text-foreground shadow-sm"
+              ? "bg-primary text-primary-foreground"
               : "text-muted-foreground hover:text-foreground",
           )}
         >

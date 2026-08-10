@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Download, Package } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Package } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -114,8 +114,11 @@ const ClampedSummary = ({ text }: { text: string }) => {
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="text-muted-foreground hover:text-foreground mt-1 w-fit cursor-pointer text-xs transition-colors"
+          className="text-muted-foreground hover:text-foreground mt-1 flex w-fit cursor-pointer items-center gap-1 text-xs transition-colors"
         >
+          {/* Chevron makes 展开/收起 read as a control (not body text) and matches the
+              brief band's expand affordance — right=collapsed, down=expanded. */}
+          {expanded ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
           {expanded ? t("workspace.deliverables.showLess") : t("workspace.deliverables.showMore")}
         </button>
       )}

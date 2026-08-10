@@ -20,10 +20,19 @@ import {
   adminUpdateModelSchema,
   adminUpdateTierConfigSchema,
   adminUpdateUserSchema,
+  adminUserActivityQuerySchema,
   adminUserCreditsAdjustSchema,
+  adminUserCreditsQuerySchema,
+  adminUserSessionsQuerySchema,
   adminUsersQuerySchema,
   err,
+  newPermissionGroupSchema,
+  newPermissionSchema,
+  newRoleSchema,
   ok,
+  permissionGroupUpdateSchema,
+  permissionUpdateSchema,
+  roleUpdateSchema,
 } from "@zapvol/common";
 import { UnzipError, unzipToSkillFiles } from "@zapvol/backend";
 
@@ -43,6 +52,7 @@ const MAX_SKILL_ZIP_BYTES = 1024 * 1024;
 const app = new Hono<AppEnv>();
 const adminService = serverServices.admin;
 const agentService = serverServices.agent;
+const rbacService = serverServices.rbac;
 
 // =========================================================================
 // Users
@@ -75,8 +85,8 @@ app.patch(
 // GET /api/admin/users/:id/sessions
 app.get(
   "/users/:id/sessions",
-  h({ auth: ["admin"] }, async ({ params }) => {
-    return adminService.listUserSessions(params.id);
+  h({ auth: ["admin"], query: adminUserSessionsQuerySchema }, async ({ params, validQuery }) => {
+    return adminService.listUserSessions(params.id, validQuery);
   }),
 );
 
@@ -97,11 +107,11 @@ app.delete(
   }),
 );
 
-// GET /api/admin/users/:id/credits — balance + recent ledger
+// GET /api/admin/users/:id/credits — balance + paginated ledger
 app.get(
   "/users/:id/credits",
-  h({ auth: ["admin"] }, async ({ params }) => {
-    return adminService.getUserCredits(params.id);
+  h({ auth: ["admin"], query: adminUserCreditsQuerySchema }, async ({ params, validQuery }) => {
+    return adminService.getUserCredits(params.id, validQuery);
   }),
 );
 
@@ -113,11 +123,11 @@ app.post(
   }),
 );
 
-// GET /api/admin/users/:id/activity-summary — counts + recent tasks
+// GET /api/admin/users/:id/activity-summary — counts + paginated tasks
 app.get(
   "/users/:id/activity-summary",
-  h({ auth: ["admin"] }, async ({ params }) => {
-    return adminService.getUserActivitySummary(params.id);
+  h({ auth: ["admin"], query: adminUserActivityQuerySchema }, async ({ params, validQuery }) => {
+    return adminService.getUserActivitySummary(params.id, validQuery);
   }),
 );
 
@@ -536,6 +546,106 @@ app.post(
       wsHub.sendToUser(ownerId, { type: "task:event", taskId: params.id, kind: "aborted", finishReason: "abort" });
     }
     return { ok: true };
+  }),
+);
+
+// =========================================================================
+// Roles & Permissions (RBAC)
+// =========================================================================
+
+// ── permission catalog (groups → permissions) ──
+// GET /api/admin/rbac/permission-groups
+app.get(
+  "/rbac/permission-groups",
+  h({ auth: ["admin"] }, async () => {
+    return rbacService.listPermissionGroups();
+  }),
+);
+
+// POST /api/admin/rbac/permission-groups
+app.post(
+  "/rbac/permission-groups",
+  h({ auth: ["admin"], body: newPermissionGroupSchema, status: 201 }, async ({ body }) => {
+    return rbacService.createPermissionGroup(body);
+  }),
+);
+
+// PATCH /api/admin/rbac/permission-groups/:id
+app.patch(
+  "/rbac/permission-groups/:id",
+  h({ auth: ["admin"], body: permissionGroupUpdateSchema }, async ({ params, body }) => {
+    await rbacService.updatePermissionGroup(params.id, body);
+    return null;
+  }),
+);
+
+// DELETE /api/admin/rbac/permission-groups/:id
+app.delete(
+  "/rbac/permission-groups/:id",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    await rbacService.deletePermissionGroup(params.id);
+    return null;
+  }),
+);
+
+// POST /api/admin/rbac/permissions
+app.post(
+  "/rbac/permissions",
+  h({ auth: ["admin"], body: newPermissionSchema, status: 201 }, async ({ body }) => {
+    return rbacService.createPermission(body);
+  }),
+);
+
+// PATCH /api/admin/rbac/permissions/:key — :key is the permission key, e.g. users:read
+app.patch(
+  "/rbac/permissions/:key",
+  h({ auth: ["admin"], body: permissionUpdateSchema }, async ({ params, body }) => {
+    await rbacService.updatePermission(params.key, body);
+    return null;
+  }),
+);
+
+// DELETE /api/admin/rbac/permissions/:key
+app.delete(
+  "/rbac/permissions/:key",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    await rbacService.deletePermission(params.key);
+    return null;
+  }),
+);
+
+// ── roles ──
+// GET /api/admin/rbac/roles
+app.get(
+  "/rbac/roles",
+  h({ auth: ["admin"] }, async () => {
+    return rbacService.listRoles();
+  }),
+);
+
+// POST /api/admin/rbac/roles
+app.post(
+  "/rbac/roles",
+  h({ auth: ["admin"], body: newRoleSchema, status: 201 }, async ({ body }) => {
+    return rbacService.createRole(body);
+  }),
+);
+
+// PATCH /api/admin/rbac/roles/:id
+app.patch(
+  "/rbac/roles/:id",
+  h({ auth: ["admin"], body: roleUpdateSchema }, async ({ params, body }) => {
+    await rbacService.updateRole(params.id, body);
+    return null;
+  }),
+);
+
+// DELETE /api/admin/rbac/roles/:id
+app.delete(
+  "/rbac/roles/:id",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    await rbacService.deleteRole(params.id);
+    return null;
   }),
 );
 

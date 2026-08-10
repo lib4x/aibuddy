@@ -12,12 +12,11 @@ import { useSession } from "@/hooks/use-auth";
 
 import { useChatContext } from "../chat-context";
 import { BehaviorTab } from "./channel-detail/behavior-tab";
-import { IntegrationsTab } from "./channel-detail/integrations-tab";
 import { MembersTab } from "./channel-detail/members-tab";
 import { OverviewTab } from "./channel-detail/overview-tab";
 import { ChatDetailOverlay } from "./chat-detail-overlay";
 
-type TabValue = "overview" | "behavior" | "members" | "integrations";
+type TabValue = "overview" | "behavior" | "members";
 
 /**
  * Channel detail — a right-side overlay (`ChatDetailOverlay`) that floats over
@@ -98,9 +97,6 @@ export function ChannelDetailPanel() {
               {t("channel.tabs.members")}
               <span className="text-muted-foreground ml-1 text-xs tabular-nums">{members.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="integrations" className="cursor-pointer">
-              {t("channel.tabs.integrations")}
-            </TabsTrigger>
           </TabsList>
         </div>
 
@@ -128,9 +124,6 @@ export function ChannelDetailPanel() {
                 onRemove={handleRemove}
                 isRemoving={removeMember.isPending}
               />
-            </TabsContent>
-            <TabsContent value="integrations" className="m-0">
-              <IntegrationsTab />
             </TabsContent>
           </div>
         </ScrollArea>

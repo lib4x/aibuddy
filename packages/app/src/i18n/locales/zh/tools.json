@@ -14,7 +14,7 @@
       "description": "在任务执行过程中向用户询问澄清问题"
     },
     "write_todos": {
-      "label": "Planning",
+      "label": "planning",
       "description": "待办清单或节拍器阶段推进，按任务二选一"
     },
     "planning": {
@@ -28,6 +28,10 @@
     "confirm": {
       "label": "User Confirmation",
       "description": "在执行前请求用户批准建议的操作"
+    },
+    "gate": {
+      "label": "Decision Gate",
+      "description": "在需要人拍板的节点停下，由人选择后续走向"
     },
     "filesystem": {
       "label": "File Access",
@@ -72,6 +76,10 @@
     "view_tool_call": {
       "label": "View Tool Call",
       "description": "回取被压缩/丢弃的工具调用的原始输入输出"
+    },
+    "inherit_context": {
+      "label": "Context Inheritance",
+      "description": "问题漂移时判定哪些结论仍然成立，并沉淀走得出本频道的那些"
     },
     "memory": {
       "label": "Persistent Memory",

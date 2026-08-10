@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Loader2, Save } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRouter } from "@/context/router-context";
@@ -109,21 +108,10 @@ export function UserEditPage({ id }: { id: string }) {
           />
         }
         right={
-          <div className="flex items-center gap-2">
-            {dirty && (
-              <Badge variant="secondary" className="text-2xs">
-                {t("userDetail.unsaved")}
-              </Badge>
-            )}
-            <Button variant="ghost" size="sm" className="h-8" onClick={() => navigate("/admin/users")}>
-              <ArrowLeft className="size-4" />
-              {t("userDetail.back")}
-            </Button>
-            <Button size="sm" className="h-8" onClick={handleSave} disabled={!dirty || updateUser.isPending}>
-              {updateUser.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-              {updateUser.isPending ? t("userDetail.saving") : t("userDetail.save")}
-            </Button>
-          </div>
+          <Button variant="ghost" size="sm" className="h-8" onClick={() => navigate("/admin/users")}>
+            <ArrowLeft className="size-4" />
+            {t("userDetail.back")}
+          </Button>
         }
       />
 
@@ -132,28 +120,30 @@ export function UserEditPage({ id }: { id: string }) {
           <IdentityHero user={user} />
 
           <Tabs value={tab} onValueChange={setTab} className="gap-6">
-            <TabsList className="gap-1">
-              <TabsTrigger value="overview" className="px-4">
-                {t("userDetail.tabs.overview")}
-              </TabsTrigger>
-              <TabsTrigger value="sessions" className="px-4">
-                {t("userDetail.tabs.sessions")}
-              </TabsTrigger>
-              <TabsTrigger value="credits" className="px-4">
-                {t("userDetail.tabs.credits")}
-              </TabsTrigger>
-              <TabsTrigger value="activity" className="px-4">
-                {t("userDetail.tabs.activity")}
-              </TabsTrigger>
+            <TabsList variant="pill" className="gap-2">
+              {(["overview", "sessions", "credits", "activity"] as const).map((key) => (
+                <TabsTrigger key={key} value={key} className="px-4">
+                  {t(`userDetail.tabs.${key}`)}
+                </TabsTrigger>
+              ))}
             </TabsList>
 
             <TabsContent value="overview" forceMount className="data-[state=inactive]:hidden">
-              <OverviewPanel user={user} form={form} onChange={handleFormChange} />
-              {updateUser.error && (
-                <p className="text-destructive mt-3 text-xs">
-                  {updateUser.error instanceof Error ? updateUser.error.message : t("userDetail.failedToUpdate")}
-                </p>
-              )}
+              <OverviewPanel
+                user={user}
+                form={form}
+                onChange={handleFormChange}
+                onSave={handleSave}
+                isSaving={updateUser.isPending}
+                dirty={dirty}
+                error={
+                  updateUser.error instanceof Error
+                    ? updateUser.error.message
+                    : updateUser.error
+                      ? t("userDetail.failedToUpdate")
+                      : undefined
+                }
+              />
             </TabsContent>
 
             <TabsContent value="sessions" forceMount className="data-[state=inactive]:hidden">

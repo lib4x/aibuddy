@@ -2,7 +2,6 @@ import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 
 import enAdmin from "./locales/en/admin.json";
-import enAnalytics from "./locales/en/analytics.json";
 import enAuth from "./locales/en/auth.json";
 import enCalendar from "./locales/en/calendar.json";
 import enChat from "./locales/en/chat.json";
@@ -12,6 +11,7 @@ import enKanban from "./locales/en/kanban.json";
 import enKnowledge from "./locales/en/knowledge.json";
 import enMenu from "./locales/en/menu.json";
 import enModel from "./locales/en/model.json";
+import enRbac from "./locales/en/rbac.json";
 import enSchedule from "./locales/en/schedule.json";
 import enSettings from "./locales/en/settings.json";
 import enTask from "./locales/en/task.json";
@@ -19,8 +19,8 @@ import enTeam from "./locales/en/team.json";
 import enTheme from "./locales/en/theme.json";
 import enToolkit from "./locales/en/toolkit.json";
 import enTools from "./locales/en/tools.json";
+import enWorkbench from "./locales/en/workbench.json";
 import zhAdmin from "./locales/zh/admin.json";
-import zhAnalytics from "./locales/zh/analytics.json";
 import zhAuth from "./locales/zh/auth.json";
 import zhCalendar from "./locales/zh/calendar.json";
 import zhChat from "./locales/zh/chat.json";
@@ -30,6 +30,7 @@ import zhKanban from "./locales/zh/kanban.json";
 import zhKnowledge from "./locales/zh/knowledge.json";
 import zhMenu from "./locales/zh/menu.json";
 import zhModel from "./locales/zh/model.json";
+import zhRbac from "./locales/zh/rbac.json";
 import zhSchedule from "./locales/zh/schedule.json";
 import zhSettings from "./locales/zh/settings.json";
 import zhTask from "./locales/zh/task.json";
@@ -37,6 +38,7 @@ import zhTeam from "./locales/zh/team.json";
 import zhTheme from "./locales/zh/theme.json";
 import zhToolkit from "./locales/zh/toolkit.json";
 import zhTools from "./locales/zh/tools.json";
+import zhWorkbench from "./locales/zh/workbench.json";
 
 export const namespaces = [
   "common",
@@ -53,10 +55,11 @@ export const namespaces = [
   "kanban",
   "knowledge",
   "deliverables",
-  "analytics",
   "model",
   "schedule",
   "calendar",
+  "workbench",
+  "rbac",
 ] as const;
 
 export type Namespace = (typeof namespaces)[number];
@@ -77,10 +80,11 @@ const resources = {
     kanban: enKanban,
     knowledge: enKnowledge,
     deliverables: enDeliverables,
-    analytics: enAnalytics,
     model: enModel,
     schedule: enSchedule,
     calendar: enCalendar,
+    workbench: enWorkbench,
+    rbac: enRbac,
   },
   zh: {
     common: zhCommon,
@@ -97,10 +101,11 @@ const resources = {
     kanban: zhKanban,
     knowledge: zhKnowledge,
     deliverables: zhDeliverables,
-    analytics: zhAnalytics,
     model: zhModel,
     schedule: zhSchedule,
     calendar: zhCalendar,
+    workbench: zhWorkbench,
+    rbac: zhRbac,
   },
 } as const;
 

@@ -1,11 +1,15 @@
 import { Row } from "@tanstack/react-table";
 import dayjs from "dayjs";
-import { Check } from "lucide-react";
+import { Check, SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import type { AdminUserItem } from "@/contracts/admin.contract";
+import { useAdminUpdateUser } from "@/hooks/queries/use-admin";
 
 const ROLE_COLORS: Record<string, string> = {
   admin: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
@@ -56,7 +60,7 @@ export function VerifiedBadge({ isVerified }: { isVerified: boolean }) {
 // ── Cell Components ─────────────────────────────────────────────
 
 export function UserCell({ row }: { row: Row<AdminUserItem> }) {
-  const { name, email, avatar, username } = row.original;
+  const { name, avatar, username, email } = row.original;
   const displayName = name || username || email.split("@")[0];
   const isSelected = row.getIsSelected();
 
@@ -68,21 +72,19 @@ export function UserCell({ row }: { row: Row<AdminUserItem> }) {
             <Check className="text-primary-foreground size-3" />
           </div>
         ) : (
-          <Avatar
-            size="sm"
-            className="border-muted-foreground/30 hover:border-foreground/50 border-2 border-dashed transition-colors"
-          >
+          <Avatar size="sm">
             {avatar && <AvatarImage src={avatar} alt={displayName} />}
             <AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
           </Avatar>
         )}
       </button>
-      <div className="min-w-0">
-        <p className="truncate font-medium">{displayName}</p>
-        <p className="text-muted-foreground truncate text-xs">{email}</p>
-      </div>
+      <p className="min-w-0 truncate font-medium">{displayName}</p>
     </div>
   );
+}
+
+export function EmailCell({ row }: { row: Row<AdminUserItem> }) {
+  return <p className="text-muted-foreground min-w-0 truncate text-sm">{row.original.email}</p>;
 }
 
 export function RolesCell({ row }: { row: Row<AdminUserItem> }) {
@@ -95,21 +97,28 @@ export function RolesCell({ row }: { row: Row<AdminUserItem> }) {
   );
 }
 
-export function StatusCell({ row }: { row: Row<AdminUserItem> }) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      <VerifiedBadge isVerified={row.original.isVerified} />
-    </div>
-  );
-}
-
 export function TierCell({ row }: { row: Row<AdminUserItem> }) {
   return <TierBadge tier={row.original.tier} />;
 }
 
+export function AuthProviderCell({ row }: { row: Row<AdminUserItem> }) {
+  const provider = row.original.authProvider;
+  if (!provider) return <span className="text-muted-foreground text-sm">—</span>;
+  return <span className="text-sm">{prettyEnum(provider)}</span>;
+}
+
+export function TaskCountCell({ row }: { row: Row<AdminUserItem> }) {
+  const count = row.original.taskCount;
+  return (
+    <span className="font-variant-numeric tabular-nums text-sm">
+      {count > 0 ? count : <span className="text-muted-foreground">0</span>}
+    </span>
+  );
+}
+
 export function CreatedAtCell({ row }: { row: Row<AdminUserItem> }) {
   const val = row.original.createdAt;
-  return <span className="text-sm">{dayjs(val).format("YYYY-MM-DD HH:mm")}</span>;
+  return <span className="text-sm">{dayjs(val).format("YYYY-MM-DD")}</span>;
 }
 
 export function LastLoginCell({ row }: { row: Row<AdminUserItem> }) {
@@ -117,4 +126,32 @@ export function LastLoginCell({ row }: { row: Row<AdminUserItem> }) {
   const val = row.original.lastLoginAt;
   if (!val) return <span className="text-muted-foreground text-sm">{t("users.never")}</span>;
   return <span className="text-sm">{dayjs(val).format("YYYY-MM-DD HH:mm")}</span>;
+}
+
+export function ActionsCell({ row }: { row: Row<AdminUserItem> }) {
+  const navigate = useNavigate();
+  const updateUser = useAdminUpdateUser();
+  const { id, isVerified } = row.original;
+
+  return (
+    <div className="flex items-center gap-2">
+      <Switch
+        checked={isVerified}
+        onCheckedChange={(checked) => updateUser.mutate({ id, data: { isVerified: checked } })}
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Verified"
+      />
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-7"
+        onClick={(e) => {
+          e.stopPropagation();
+          void navigate(`/admin/users/${id}`);
+        }}
+      >
+        <SquarePen className="size-4" />
+      </Button>
+    </div>
+  );
 }

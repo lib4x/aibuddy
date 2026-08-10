@@ -8,7 +8,6 @@ import { ConnectedTaskSidebar } from "@/pages/task/components/connected-task-sid
 import { getModuleByPathname, isPlatformVisible, type NavModule } from "@/route-config";
 
 import { AdminSidebar } from "./admin-sidebar";
-import { AnalyticsSidebar } from "./analytics-sidebar";
 import { ChatSidebar } from "./chat-sidebar";
 import { SettingSidebar } from "./setting-sidebar";
 
@@ -32,7 +31,6 @@ export function NavSecondary() {
           {moduleId === "ai" && <ConnectedTaskSidebar />}
           {moduleId === "chats" && <ChatSidebar />}
           {moduleId === "kanban" && <KanbanSidebar />}
-          {moduleId === "analytics" && <AnalyticsSidebar />}
           {moduleId === "admin" && <AdminSidebar />}
           {moduleId === "settings" && <SettingSidebar />}
         </Sidebar>

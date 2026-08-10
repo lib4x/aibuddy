@@ -16,6 +16,7 @@ export * from "./knowledge";
 export * from "./mcp";
 export * from "./memory";
 export * from "./project";
+export * from "./rbac";
 export * from "./skill";
 export * from "./schedule";
 export * from "./task";

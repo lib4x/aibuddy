@@ -1,16 +1,12 @@
 import { isStepCount, type ToolSet } from "ai";
 
 import {
-  DEFAULT_APPROVAL_MODE,
   DEFAULT_PLANNING_MODE,
   selectPlanningTool,
   SUBAGENT_EXCLUDED_TOOLS,
-  TOOL_NAME_ASK_USER_QUESTION,
-  TOOL_NAME_CONFIRM,
   type ModelRef,
   type ModelTier,
   type PlanningMode,
-  type TaskApprovalMode,
 } from "@zapvol/common";
 
 import { loadoutStopConditions, stopOnComplete } from "../../agent";
@@ -24,19 +20,6 @@ import type { AgentService } from "./agent-service";
 
 /** Default compaction (cheap) model when the tier config doesn't pin one. */
 export const DEFAULT_COMPACTION_MODEL_ID = "anthropic/claude-haiku-4.5";
-
-/**
- * Approval mode → which "ask the human" tools to STRIP from the loadout.
- *
- * The codebase has no runtime risk gate (`riskLevel` is display-only), so the
- * only lever an approval mode has is which approval/clarification tools the
- * agent is even given. See {@link TaskApprovalMode}.
- */
-const APPROVAL_GATED_TOOLS: Record<TaskApprovalMode, readonly string[]> = {
-  ask: [],
-  auto: [TOOL_NAME_ASK_USER_QUESTION],
-  full: [TOOL_NAME_ASK_USER_QUESTION, TOOL_NAME_CONFIRM],
-};
 
 /** Resolve the compaction model for a tier — gateway-id wins, then slug, then platform default. */
 function pickCompactionModelId(tierCfg: {
@@ -79,7 +62,6 @@ export function createAgentRuntimeService(
       tier: ModelTier,
       modelSlug?: string,
       modelProvider?: string,
-      approvalMode?: TaskApprovalMode | null,
       planningMode?: PlanningMode | null,
     ): Promise<RuntimeConfig> {
       const tierCfg = await modelService.getTierConfig(tier);
@@ -113,19 +95,10 @@ export function createAgentRuntimeService(
         ? tierCfg.allowedTools.filter((t) => !internalOnly.has(t))
         : tierCfg.allowedTools;
 
-      // Approval-mode loadout filter — strip the "ask the human" tools the mode
-      // doesn't want. Null/legacy tasks fall back to the default (strips nothing).
-      const resolvedApprovalMode = approvalMode ?? DEFAULT_APPROVAL_MODE;
-      const gated = APPROVAL_GATED_TOOLS[resolvedApprovalMode];
-      if (gated.length > 0) {
-        const gatedSet = new Set(gated);
-        mainToolKeys = mainToolKeys.filter((t) => !gatedSet.has(t));
-      }
-
       // Planning-mode loadout resolve — a task uses exactly ONE planning system: collapse the
       // planning capability to the chosen tool so the model never sees both write_todos and
       // plan/advance at once. Both keys are CORE_TOOL_NAMES (always granted together), so the chosen
-      // one is present. Bound at create, immutable across turns (like model / approvalMode — cache prefix).
+      // one is present. Bound at create, immutable across turns (like model — cache prefix).
       const resolvedPlanningMode = planningMode ?? DEFAULT_PLANNING_MODE;
       mainToolKeys = selectPlanningTool(mainToolKeys, resolvedPlanningMode);
 
@@ -138,7 +111,6 @@ export function createAgentRuntimeService(
         maxSteps: tierCfg.maxSteps,
         toolCount: mainToolKeys.length,
         internalOnlyCount: tierCfg.allowedTools.length - mainToolKeys.length,
-        approvalMode: resolvedApprovalMode,
         planningMode: resolvedPlanningMode,
       });
 

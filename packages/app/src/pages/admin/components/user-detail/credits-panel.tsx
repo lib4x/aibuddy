@@ -1,21 +1,26 @@
 import { useState } from "react";
 import dayjs from "dayjs";
-import { Loader2, Wallet } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAdminAdjustUserCredits, useAdminUserCredits } from "@/hooks/queries/use-admin";
+import { ServerPagination } from "../server-pagination";
 
 import { PanelLoadingCard } from "./panel-loading-card";
 
+const DEFAULT_PAGE_SIZE = 20;
+
 export function CreditsPanel({ userId }: { userId: string }) {
   const { t } = useTranslation("admin");
-  const { data, isLoading } = useAdminUserCredits(userId);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [ledgerPageSize, setLedgerPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const { data, isLoading } = useAdminUserCredits(userId, ledgerPage, ledgerPageSize);
   const adjust = useAdminAdjustUserCredits();
 
   const [amount, setAmount] = useState("");
@@ -33,52 +38,51 @@ export function CreditsPanel({ userId }: { userId: string }) {
     if (!canSubmit) return;
     adjust.mutate(
       { id: userId, amount: amountNum, description: reason.trim() },
-      {
-        onSuccess: () => {
-          setAmount("");
-          setReason("");
-        },
-      },
+      { onSuccess: () => { setAmount(""); setReason(""); setLedgerPage(1); } },
     );
+  };
+
+  const handleLedgerPageSizeChange = (s: number) => {
+    setLedgerPageSize(s);
+    setLedgerPage(1);
   };
 
   if (isLoading) return <PanelLoadingCard />;
 
   const balance = data?.balance ?? 0;
-  const recentLedger = data?.recentLedger ?? [];
+  const ledger = data?.ledger;
+  const ledgerItems = ledger?.items ?? [];
+  const ledgerTotal = ledger?.total ?? 0;
 
   return (
-    <div className="space-y-6">
+    <div className="grid grid-cols-2 items-start gap-4">
+      {/* ── Left: Balance + adjust ── */}
       <Card>
-        <CardHeader>
-          <CardTitle>{t("userDetail.credits.title")}</CardTitle>
-          <CardDescription>{t("userDetail.credits.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="bg-muted/40 flex items-center gap-4 rounded-lg p-4">
-            <div className="bg-background flex size-12 shrink-0 items-center justify-center rounded-full">
-              <Wallet className="text-primary size-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-muted-foreground text-xs">{t("userDetail.credits.balance")}</p>
-              <p className="text-2xl font-semibold tabular-nums">{balance.toLocaleString()}</p>
-              {data?.periodEnd && (
-                <p className="text-muted-foreground text-xs">
-                  {t("userDetail.credits.period")}: {dayjs(data.periodStart).format("YYYY-MM-DD")} –{" "}
-                  {dayjs(data.periodEnd).format("YYYY-MM-DD")}
-                </p>
-              )}
-            </div>
+        <CardContent className="pt-6">
+          {/* Balance */}
+          <div className="border-border mb-5 border-b pb-5">
+            <p className="text-muted-foreground text-xs uppercase tracking-wide">
+              {t("userDetail.credits.balance")}
+            </p>
+            <p className="mt-1 text-4xl font-bold tabular-nums leading-none">
+              {balance.toLocaleString()}
+            </p>
+            {data?.periodEnd && (
+              <p className="text-muted-foreground mt-2 text-xs">
+                {dayjs(data.periodStart).format("MMM D")} – {dayjs(data.periodEnd).format("MMM D, YYYY")}
+              </p>
+            )}
           </div>
 
-          <div className="space-y-3 border-t pt-4">
-            <div>
-              <p className="text-sm font-medium">{t("userDetail.credits.adjustTitle")}</p>
-              <p className="text-muted-foreground text-xs">{t("userDetail.credits.adjustHint")}</p>
-            </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[160px_1fr_auto]">
+          {/* Adjust form */}
+          <div className="space-y-3">
+            <p className="text-sm font-medium">{t("userDetail.credits.adjustTitle")}</p>
+            <p className="text-muted-foreground text-xs">{t("userDetail.credits.adjustHint")}</p>
+            <div className="space-y-2">
               <div className="space-y-1.5">
-                <Label className="text-xs">{t("userDetail.credits.amount")}</Label>
+                <Label className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+                  {t("userDetail.credits.amount")}
+                </Label>
                 <Input
                   type="number"
                   value={amount}
@@ -88,75 +92,99 @@ export function CreditsPanel({ userId }: { userId: string }) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">{t("userDetail.credits.reason")}</Label>
+                <Label className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+                  {t("userDetail.credits.reason")}
+                </Label>
                 <Input
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder={t("userDetail.credits.reasonPlaceholder")}
                 />
               </div>
-              <div className="flex items-end">
-                <Button onClick={handleSubmit} disabled={!canSubmit || adjust.isPending} className="w-full md:w-auto">
-                  {adjust.isPending && <Loader2 className="size-3.5 animate-spin" />}
-                  {adjust.isPending ? t("userDetail.credits.submitting") : t("userDetail.credits.submit")}
-                </Button>
-              </div>
+              <Button
+                onClick={handleSubmit}
+                disabled={!canSubmit || adjust.isPending}
+                size="sm"
+                className="w-full"
+              >
+                {adjust.isPending && <Loader2 className="size-3.5 animate-spin" />}
+                {adjust.isPending ? t("userDetail.credits.submitting") : t("userDetail.credits.submit")}
+              </Button>
             </div>
           </div>
         </CardContent>
       </Card>
 
+      {/* ── Right: Ledger ── */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t("userDetail.credits.ledgerTitle")}</CardTitle>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold">{t("userDetail.credits.ledgerTitle")}</CardTitle>
         </CardHeader>
-        <CardContent>
-          {recentLedger.length === 0 ? (
-            <p className="text-muted-foreground py-6 text-center text-sm">{t("userDetail.credits.ledgerEmpty")}</p>
+        <CardContent className="p-0">
+          {ledgerItems.length === 0 ? (
+            <p className="text-muted-foreground px-6 py-8 text-center text-sm">
+              {t("userDetail.credits.ledgerEmpty")}
+            </p>
           ) : (
-            <div className="border-border overflow-hidden rounded-md border">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/40 text-muted-foreground text-xs">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-medium">{t("userDetail.credits.colType")}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t("userDetail.credits.colAmount")}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t("userDetail.credits.colBalance")}</th>
-                    <th className="px-3 py-2 text-left font-medium">{t("userDetail.credits.colDescription")}</th>
-                    <th className="px-3 py-2 text-left font-medium">{t("userDetail.credits.colWhen")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-border divide-y">
-                  {recentLedger.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="px-3 py-2">
-                        <Badge variant="secondary" className="text-2xs">
-                          {entry.type}
-                        </Badge>
-                      </td>
-                      <td
-                        className={cn(
-                          "px-3 py-2 text-right font-mono tabular-nums",
-                          entry.amount > 0
-                            ? "text-green-700 dark:text-green-400"
-                            : entry.amount < 0
-                              ? "text-red-700 dark:text-red-400"
-                              : "",
-                        )}
-                      >
-                        {entry.amount > 0 ? `+${entry.amount}` : entry.amount}
-                      </td>
-                      <td className="text-muted-foreground px-3 py-2 text-right font-mono tabular-nums">
-                        {entry.balanceAfter}
-                      </td>
-                      <td className="text-muted-foreground max-w-xs truncate px-3 py-2">{entry.description ?? "—"}</td>
-                      <td className="text-muted-foreground px-3 py-2 text-xs whitespace-nowrap">
-                        {dayjs(entry.createdAt).format("YYYY-MM-DD HH:mm")}
-                      </td>
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-border border-b">
+                      <th className="text-muted-foreground px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide">
+                        {t("userDetail.credits.colType")}
+                      </th>
+                      <th className="text-muted-foreground px-4 py-2 text-right text-[11px] font-medium uppercase tracking-wide">
+                        {t("userDetail.credits.colAmount")}
+                      </th>
+                      <th className="text-muted-foreground px-4 py-2 text-right text-[11px] font-medium uppercase tracking-wide">
+                        {t("userDetail.credits.colBalance")}
+                      </th>
+                      <th className="text-muted-foreground px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide">
+                        {t("userDetail.credits.colDescription")}
+                      </th>
+                      <th className="text-muted-foreground px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide">
+                        {t("userDetail.credits.colWhen")}
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {ledgerItems.map((entry) => (
+                      <tr key={entry.id} className="border-border hover:bg-muted/30 border-b last:border-0">
+                        <td className="px-4 py-2.5">
+                          <Badge variant="secondary" className="text-2xs">{entry.type}</Badge>
+                        </td>
+                        <td className={cn(
+                          "px-4 py-2.5 text-right font-mono tabular-nums",
+                          entry.amount > 0 ? "text-green-700 dark:text-green-400" : entry.amount < 0 ? "text-red-700 dark:text-red-400" : "",
+                        )}>
+                          {entry.amount > 0 ? `+${entry.amount}` : entry.amount}
+                        </td>
+                        <td className="text-muted-foreground px-4 py-2.5 text-right font-mono tabular-nums">
+                          {entry.balanceAfter}
+                        </td>
+                        <td className="text-muted-foreground max-w-[140px] truncate px-4 py-2.5">
+                          {entry.description ?? "—"}
+                        </td>
+                        <td className="text-muted-foreground px-4 py-2.5 text-xs whitespace-nowrap">
+                          {dayjs(entry.createdAt).format("MM-DD HH:mm")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="border-border border-t px-4 py-3">
+                <ServerPagination
+                  page={ledgerPage}
+                  pageSize={ledgerPageSize}
+                  total={ledgerTotal}
+                  onPageChange={setLedgerPage}
+                  onPageSizeChange={handleLedgerPageSizeChange}
+                />
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

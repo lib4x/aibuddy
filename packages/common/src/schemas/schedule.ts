@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { planningModeSchema } from "./task";
+
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const cronPresetSchema = z.enum(["hourly", "daily", "weekly", "monthly", "interval", "custom"]);
@@ -14,9 +16,12 @@ export const cronPresetDataSchema = z.object({
 
 export const createScheduleSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  agentId: z.string().min(1),
   prompt: z.string().trim().min(1).max(8000),
-  modelId: z.string().optional(),
+  /** Model the fired task runs on — required (the task is the execution carrier). */
+  modelSlug: z.string().trim().min(1).max(255),
+  /** "platform" for gateway-served models, else the BYOK provider id. */
+  modelProvider: z.string().trim().min(1).max(64).default("platform"),
+  planningMode: planningModeSchema.optional(),
   projectId: z.uuid().optional(),
   cronExpr: z.string().trim().min(9).max(120),
   cronPreset: cronPresetSchema,

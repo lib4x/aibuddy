@@ -1,9 +1,11 @@
-import { useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useStickToBottom } from "use-stick-to-bottom";
 
 import type { ChatMessageItem } from "@zapvol/common";
 
 import { ReleaseAutoScrollProvider } from "@/components/message/auto-scroll-control";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { useChatContext } from "../chat-context";
 import { ChannelEmptyState } from "./channel-empty-state";
@@ -22,20 +24,113 @@ function sameGroup(a: ChatMessageItem, b: ChatMessageItem): boolean {
   return a.senderType === b.senderType && a.senderId === b.senderId;
 }
 
+function sameDay(a: string, b: string): boolean {
+  const da = new Date(a);
+  const db = new Date(b);
+  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+}
+
 /**
  * Pre-compute groupings into stable booleans so MessageRow's memo (which
  * compares by `===`) works — passing functions as props would force re-render
  * every chunk because closures recreate.
  */
-function computeGroupings(messages: ChatMessageItem[]): { isFirst: boolean; isLast: boolean }[] {
-  return messages.map((message, i) => ({
-    isFirst: i === 0 || !sameGroup(messages[i - 1], message),
-    isLast: i === messages.length - 1 || !sameGroup(messages[i + 1], message),
-  }));
+function computeGroupings(messages: ChatMessageItem[]): { isFirst: boolean; isLast: boolean; showDate: boolean }[] {
+  return messages.map((message, i) => {
+    // A crossed day is a hard break: it both draws a divider AND reopens the group
+    // so the first message under the divider re-shows its avatar + name (otherwise a
+    // divider would slice a same-sender group in half, leaving the lower half unlabeled).
+    // `i === 0` short-circuits before messages[i - 1] is read — the original safety holds.
+    const newDay = i === 0 || !sameDay(messages[i - 1].createdAt, message.createdAt);
+    return {
+      isFirst: newDay || !sameGroup(messages[i - 1], message),
+      isLast:
+        i === messages.length - 1 ||
+        !sameGroup(messages[i + 1], message) ||
+        !sameDay(message.createdAt, messages[i + 1].createdAt),
+      showDate: newDay,
+    };
+  });
+}
+
+/**
+ * Cross-day hard break. Centered date + hairline rules on both sides: the divider is
+ * STRUCTURE, not CONTENT — no background block, no bold, muted down to just a rhythm cue.
+ */
+function DateDivider({ iso }: { iso: string }) {
+  const { i18n, t } = useTranslation("chat");
+  const date = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+
+  const label = sameDay(iso, today.toISOString())
+    ? t("dateDivider.today")
+    : sameDay(iso, yesterday.toISOString())
+      ? t("dateDivider.yesterday")
+      : date.toLocaleDateString(i18n.language, {
+          month: "long",
+          day: "numeric",
+          year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+        });
+
+  return (
+    <div className="flex items-center gap-3 px-4 py-4">
+      <span aria-hidden className="border-border/60 h-0 flex-1 border-t" />
+      <span className="text-muted-foreground shrink-0 text-xs">{label}</span>
+      <span aria-hidden className="border-border/60 h-0 flex-1 border-t" />
+    </div>
+  );
+}
+
+function UserMessageSkeleton() {
+  return (
+    <div className="mt-4 flex justify-end gap-3 px-4 py-0.5">
+      <div className="flex max-w-[75%] flex-col items-end">
+        <div className="mb-1 flex items-baseline gap-2">
+          <Skeleton className="h-3 w-10" />
+          <Skeleton className="h-3 w-16" />
+        </div>
+        <div className="bg-primary/8 rounded-2xl rounded-tr-sm px-3.5 py-2">
+          <Skeleton className="h-4 w-52" />
+        </div>
+      </div>
+      <Skeleton className="mt-0.5 h-9 w-9 shrink-0 rounded-full" />
+    </div>
+  );
+}
+
+function AgentMessageSkeleton({ lines }: { lines: string[] }) {
+  return (
+    <div className="mt-4 flex gap-3 px-4 py-0.5">
+      <Skeleton className="mt-0.5 h-9 w-9 shrink-0 rounded-md" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex items-baseline gap-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-3 w-10" />
+        </div>
+        {lines.map((w, i) => (
+          <Skeleton key={i} className="h-4" style={{ width: w }} />
+        ))}
+      </div>
+      <div className="w-9 shrink-0" />
+    </div>
+  );
+}
+
+function MessageListSkeleton() {
+  return (
+    <div className="py-3">
+      <UserMessageSkeleton />
+      <AgentMessageSkeleton lines={["85%", "70%"]} />
+      <AgentMessageSkeleton lines={["60%"]} />
+      <AgentMessageSkeleton lines={["75%", "55%", "40%"]} />
+    </div>
+  );
 }
 
 export function MessageList({ footer }: { footer?: ReactNode }) {
-  const { messages, conversationId, conversation } = useChatContext();
+  const { messages, conversationId, conversation, isLoading } = useChatContext();
 
   // Library auto-scrolls when content height changes AND user is at bottom.
   // No manual scroll triggers — the library's ResizeObserver handles streaming
@@ -64,18 +159,18 @@ export function MessageList({ footer }: { footer?: ReactNode }) {
       >
         <div ref={contentRef} className="font-prose mx-auto flex min-h-full max-w-4xl flex-col">
           <div className="grow py-3">
-            {messages.length === 0 && conversation?.type === "channel" ? (
+            {isLoading ? (
+              <MessageListSkeleton />
+            ) : messages.length === 0 && conversation?.type === "channel" ? (
               <ChannelEmptyState />
             ) : messages.length === 0 && conversation?.type === "direct" ? (
               <DirectEmptyState />
             ) : (
               messages.map((message, i) => (
-                <MessageRow
-                  key={message.id}
-                  message={message}
-                  isFirst={groupings[i].isFirst}
-                  isLast={groupings[i].isLast}
-                />
+                <Fragment key={message.id}>
+                  {groupings[i].showDate && <DateDivider iso={message.createdAt} />}
+                  <MessageRow message={message} isFirst={groupings[i].isFirst} isLast={groupings[i].isLast} />
+                </Fragment>
               ))
             )}
           </div>

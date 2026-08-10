@@ -1,0 +1,736 @@
+import { FileSearch } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { cn } from "@/lib/utils";
+import { useRouter } from "@/context/router-context";
+import { TBD } from "@/pages/workbench/data";
+import type { CompanyVM } from "@/pages/workbench/lib/company-vm";
+import { insiderFor } from "@/pages/workbench/resumes-data";
+
+import {
+  Card,
+  CardTitle,
+  CultureCard,
+  HistoryCard,
+  JobsCard,
+  NeedInput,
+  PeopleCard,
+  TimelineCard,
+  TrackBar,
+} from "./shared";
+
+/** 概览与洞察 —— 商机结论 + BD 开场白 */
+export function VerdictCard({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  if (co.why.length === 0) {
+    return (
+      <Card className="mb-4 px-5.5 py-5">
+        <div className="mb-3 flex items-center gap-2">
+          <span className="text-primary text-xs font-semibold">{t("company.verdict.label")}</span>
+          <span className="text-muted-foreground text-xs">{co.confidence}</span>
+        </div>
+        <NeedInput label={t("company.verdictEmpty")} />
+      </Card>
+    );
+  }
+  return (
+    <Card className="mb-4 px-5.5 py-5">
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <div className="min-w-0 flex-1">
+          <div className="mb-2.5 flex items-center gap-2">
+            <span className="text-primary text-xs font-semibold">{t("company.verdict.label")}</span>
+            <span className="text-muted-foreground text-xs">{co.confidence}</span>
+          </div>
+          <div className="mb-3.5 text-[17px] leading-normal font-semibold tracking-tight text-pretty">{co.verdict}</div>
+          <div className="mb-3.5 flex flex-col gap-2">
+            {co.why.map((w) => (
+              <div key={w.n} className="flex items-start gap-2.5">
+                <span className="bg-muted text-muted-foreground text-2xs mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-semibold">
+                  {w.n}
+                </span>
+                <span className="text-muted-foreground text-sm leading-[1.65] text-pretty">{w.text}</span>
+              </div>
+            ))}
+          </div>
+          <div className="bg-background border-muted flex items-start gap-2.5 rounded-md border px-3.5 py-3">
+            <span className="text-muted-foreground shrink-0 pt-px text-xs">{t("company.verdict.action")}</span>
+            <span className="text-foreground text-sm leading-relaxed text-pretty">{co.action}</span>
+          </div>
+        </div>
+
+        <div className="border-muted w-full shrink-0 border-t pt-5 xl:w-[400px] xl:border-t-0 xl:border-l xl:pt-0 xl:pl-6">
+          <div className="mb-2 text-xs font-semibold">{t("company.verdict.opener")}</div>
+          <div className="text-muted-foreground bg-background border-muted mb-3.5 rounded-md border px-3.5 py-3 text-sm leading-relaxed text-pretty">
+            {co.opener}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <div className="text-muted-foreground mb-1.5 text-xs">{t("company.verdict.attract")}</div>
+              <div className="flex flex-col gap-[5px]">
+                {co.attract.map((a) => (
+                  <div key={a} className="text-foreground text-xs leading-snug">
+                    {a}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="text-muted-foreground mb-1.5 text-xs">{t("company.verdict.warn")}</div>
+              <div className="flex flex-col gap-[5px]">
+                {co.pitchRisk.map((a) => (
+                  <div key={a} className="text-warning text-xs leading-snug">
+                    {a}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** 概览 · 时间轴优先 */
+export function OverviewTimeline({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.7fr_1fr] 2xl:grid-cols-[2.3fr_1fr]">
+      <TimelineCard co={co} title={t("company.tab.signals")} />
+      <div className="flex flex-col gap-4">
+        <CultureCard co={co} />
+        <JobsCard co={co} />
+        <PeopleCard co={co} />
+      </div>
+    </div>
+  );
+}
+
+/** 概览 · 模块优先 */
+export function OverviewModules({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Card>
+        <CardTitle title={t("company.profileTitle")} />
+        <div className="grid grid-cols-2 gap-3.5">
+          {co.profile.map((p) => (
+            <div key={p.label}>
+              <div className="text-muted-foreground mb-1 text-xs">{p.label}</div>
+              <div className="text-sm leading-snug font-medium">{p.value}</div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <CultureCard co={co} />
+      <JobsCard co={co} />
+      <Card>
+        <CardTitle title={t("company.tab.signals")} />
+        <div className="flex flex-col gap-3">
+          {co.timeline.map((tl) => (
+            <div key={tl.date + tl.title} className="flex items-start gap-2.5">
+              <span className="text-muted-foreground w-15 shrink-0 pt-0.5 text-xs">{tl.date}</span>
+              <div className="min-w-0 flex-1">
+                <div className="mb-0.5 flex items-center gap-1.5">
+                  <span className={tl.badgeClass}>{tl.type}</span>
+                  <span
+                    className={cn(
+                      "text-2xs rounded-full border px-1.5 py-px",
+                      tl.impactReverse
+                        ? "text-destructive border-destructive/30"
+                        : "text-muted-foreground border-border",
+                    )}
+                  >
+                    {tl.impact}
+                  </span>
+                </div>
+                <div className="text-sm leading-snug text-pretty">{tl.title}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <PeopleCard co={co} />
+      <HistoryCard co={co} />
+    </div>
+  );
+}
+
+/** 信号时间轴标签页 */
+export function SignalsTab({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  const { navigate } = useRouter();
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.7fr_1fr] 2xl:grid-cols-[2.3fr_1fr]">
+      <TimelineCard co={co} title={t("company.allSignals")} />
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardTitle title={t("company.sigMix")} />
+          {co.sigMix.length === 0 && <NeedInput />}
+          <div className="flex flex-col gap-2.5">
+            {co.sigMix.map((s) => (
+              <div key={s.label}>
+                <div className="mb-[5px] flex items-center gap-2">
+                  <span className="text-foreground flex-1 text-xs">{s.label}</span>
+                  <span className="text-muted-foreground text-xs">{t("company.count", { count: s.count })}</span>
+                </div>
+                <TrackBar pct={s.pct} fillClass={s.fillClass} />
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card>
+          <div className="mb-3 text-sm font-semibold">{t("company.similar")}</div>
+          {co.similar.length === 0 && <NeedInput />}
+          <div className="flex flex-col gap-2">
+            {co.similar.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => navigate(`/workbench/companies/${s.id}`)}
+                className="flex w-full cursor-pointer items-center gap-2 border-none bg-transparent py-1.5 text-left"
+              >
+                <span className="text-foreground flex-1 text-xs">{s.name}</span>
+                <span className="text-muted-foreground text-xs">{s.meta}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/** 组织与人才 */
+export function OrgTab({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Card className="col-span-full p-5">
+        <div className="mb-4.5 flex items-baseline gap-3">
+          <span className="text-sm font-semibold">{t("company.org.headcount")}</span>
+          <span className="text-muted-foreground text-xs">{co.hcSummary}</span>
+        </div>
+        {co.headcount.length === 0 ? (
+          <NeedInput />
+        ) : (
+          <div className="flex h-40 items-end gap-3.5">
+            {co.headcount.map((h) => (
+              <div key={h.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                <span className="text-muted-foreground text-xs tabular-nums">{h.value}</span>
+                <span
+                  className={cn("block w-full rounded-[4px]", h.isLast ? "bg-foreground" : "bg-muted-foreground/40")}
+                  style={{ height: h.heightPx + "px" }}
+                />
+                <span className="text-muted-foreground text-xs">{h.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.org.depts")} sub={t("company.org.deptsSub")} />
+        {co.depts.length === 0 && <NeedInput />}
+        <div className="flex flex-col gap-3">
+          {co.depts.map((d) => (
+            <div key={d.name}>
+              <div className="mb-[5px] flex items-center gap-2">
+                <span className="text-foreground flex-1 text-xs">{d.name}</span>
+                <span className="text-muted-foreground text-xs">{d.count}</span>
+                <span className={cn("rounded-full px-[7px] py-px text-xs font-medium", d.deltaClass)}>{d.delta}</span>
+              </div>
+              <TrackBar pct={d.pct} />
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.org.chain")} sub={t("company.org.chainSub")} />
+        <div className="flex flex-col gap-3">
+          {co.peopleTouch.map((p) => (
+            <div key={p.name} className="flex items-center gap-2.5">
+              <span className="bg-muted text-muted-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                {p.initial}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium">{p.name}</span>
+                  <span className={p.tagClass}>{p.tag}</span>
+                </div>
+                <div className="text-muted-foreground text-xs">{p.role}</div>
+              </div>
+              <span className={cn("text-xs", p.touchClass)}>{p.touch}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.org.inflow")} sub={t("company.org.inflowSub")} />
+        <FlowList rows={co.inflow} fillClass="bg-foreground" />
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.org.outflow")} sub={t("company.org.outflowSub")} />
+        <FlowList rows={co.outflow} fillClass="bg-muted-foreground" />
+      </Card>
+    </div>
+  );
+}
+
+function FlowList({ rows, fillClass }: { rows: { name: string; value: string; pct: number }[]; fillClass: string }) {
+  if (rows.length === 0) return <NeedInput />;
+  return (
+    <div className="flex flex-col gap-2.5">
+      {rows.map((f) => (
+        <div key={f.name} className="flex items-center gap-2.5">
+          <span className="text-foreground w-30 shrink-0 truncate text-xs">{f.name}</span>
+          <span className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
+            <span className={cn("block h-full rounded-full", fillClass)} style={{ width: f.pct + "%" }} />
+          </span>
+          <span className="text-muted-foreground w-10 text-right text-xs">{f.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 招聘与薪酬 */
+export function HiringTab({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Card className="col-span-full p-5">
+        <div className="mb-4.5 flex items-baseline gap-3">
+          <span className="text-sm font-semibold">{t("company.hiring.rhythm")}</span>
+          <span className="text-muted-foreground text-xs">{t("company.hiring.rhythmSub")}</span>
+        </div>
+        {co.rhythm.length === 0 ? (
+          <NeedInput />
+        ) : (
+          <div className="flex h-35 items-end gap-3.5">
+            {co.rhythm.map((r) => (
+              <div key={r.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                <span className="text-muted-foreground text-xs tabular-nums">{r.value}</span>
+                <span
+                  className={cn("block w-full rounded-[4px]", r.isLast ? "bg-foreground" : "bg-muted-foreground/40")}
+                  style={{ height: r.heightPx + "px" }}
+                />
+                <span className="text-muted-foreground text-xs">{r.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.hiring.aging")} sub={t("company.hiring.agingSub")} />
+        {co.aging.length === 0 && <NeedInput />}
+        <div className="flex flex-col gap-3">
+          {co.aging.map((a) => (
+            <div key={a.title}>
+              <div className="mb-[5px] flex items-center gap-2">
+                <span className="text-foreground flex-1 truncate text-xs">{a.title}</span>
+                <span className="text-muted-foreground text-xs">{a.days}</span>
+                <span className={cn("text-2xs rounded-full px-2 py-0.5 font-medium", a.statusClass)}>{a.status}</span>
+              </div>
+              {!a.unknownDays && <TrackBar pct={a.pct} fillClass={a.fillClass} />}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.hiring.salary")} sub={t("company.hiring.salarySub")} />
+        {co.salary.length === 0 && <NeedInput />}
+        <div className="flex flex-col gap-3.5">
+          {co.salary.map((s) => (
+            <div key={s.level}>
+              <div className="mb-1.5 flex items-center gap-2">
+                <span className="text-foreground flex-1 text-xs">{s.level}</span>
+                <span className="text-muted-foreground text-xs">{s.theirs}</span>
+                <span className={cn("text-xs font-medium", s.gapClass)}>{s.gap}</span>
+              </div>
+              <span className="bg-muted mb-[3px] block h-1.5 overflow-hidden rounded-full">
+                <span className="bg-foreground block h-full rounded-full" style={{ width: s.theirsPct + "%" }} />
+              </span>
+              <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
+                <span
+                  className="bg-muted-foreground/40 block h-full rounded-full"
+                  style={{ width: s.marketPct + "%" }}
+                />
+              </span>
+              <div className="text-muted-foreground text-2xs mt-1">{s.market}</div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <JobsCard co={co} />
+
+      <Card>
+        <CardTitle title={t("company.hiring.vendors")} sub={t("company.hiring.vendorsSub")} />
+        {co.vendors.length === 0 && <NeedInput />}
+        <div className="flex flex-col gap-2.5">
+          {co.vendors.map((v) => (
+            <div key={v.name} className="flex items-center gap-2.5">
+              <span className={v.vendorClass}>{v.name}</span>
+              <span className="text-muted-foreground flex-1 text-xs">{v.status}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/** 风险与口碑 */
+export function RiskTab({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Card>
+        <CardTitle title={t("company.risk.title")} sub={t("company.risk.sub")} />
+        <div className="flex flex-col gap-3">
+          {co.risks.map((r) => (
+            <div key={r.type + r.date} className="border-muted rounded-md border px-3.5 py-3">
+              <div className="mb-1.5 flex items-center gap-2">
+                <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-xs">{r.type}</span>
+                <span className="text-muted-foreground text-xs">{r.date}</span>
+                <div className="flex-1" />
+                <span className={r.levelClass}>{r.level}</span>
+              </div>
+              <div className="text-foreground text-sm leading-relaxed text-pretty">{r.text}</div>
+            </div>
+          ))}
+          {co.noRisk && <div className="text-muted-foreground py-5 text-center text-sm">{t("company.risk.empty")}</div>}
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.reviews.title")} sub={t("company.reviews.sub")} />
+        {co.reviewScore === TBD ? (
+          <NeedInput />
+        ) : (
+          <>
+            <div className="mb-4.5 flex items-baseline gap-2.5">
+              <span className="text-[32px] font-semibold tracking-tight">{co.reviewScore}</span>
+              <span className="text-muted-foreground text-xs">{co.reviewTrend}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <div className="text-muted-foreground mb-2 text-xs">{t("company.reviews.pos")}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {co.reviewPos.map((w) => (
+                    <span key={w} className="text-success bg-success/10 rounded-full px-[9px] py-[3px] text-xs">
+                      {w}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted-foreground mb-2 text-xs">{t("company.reviews.neg")}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {co.reviewNeg.map((w) => (
+                    <span key={w} className="text-warning bg-warning/10 rounded-full px-[9px] py-[3px] text-xs">
+                      {w}
+                    </span>
+                  ))}
+                  {co.noNeg && <span className="text-muted-foreground text-xs">{t("company.reviews.noSample")}</span>}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </Card>
+
+      <HistoryCard co={co} className="col-span-full" />
+    </div>
+  );
+}
+
+/** 企业关系 —— 自上而下的集团结构图 + 数据口径归属，仅集团型企业（有母/子公司）出现 */
+type RelNode = { id?: string; name: string; initial: string; scope: string | null; status?: string; current?: boolean };
+
+export function RelationsTab({ co }: { co: CompanyVM }) {
+  const { t } = useTranslation("workbench");
+  const { navigate } = useRouter();
+  const r = co.relations;
+
+  // 当前节点 + 兄弟主体同处一层（都挂在母公司下）
+  const peers: RelNode[] = [{ ...r.self, current: true }, ...r.siblings];
+
+  const NodeCard = ({ n }: { n: RelNode }) => {
+    const inner = (
+      <>
+        <span
+          className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] text-sm font-semibold",
+            n.current ? "bg-foreground text-background" : "bg-muted text-foreground",
+          )}
+        >
+          {n.initial}
+        </span>
+        <div className="min-w-0 flex-1 text-left">
+          <div className="text-foreground mb-0.5 flex items-center gap-1.5">
+            <span className="truncate text-sm font-medium">{n.name}</span>
+            {n.current && (
+              <span className="text-muted-foreground bg-muted text-2xs shrink-0 rounded-full px-[6px] py-px">
+                {t("company.relations.current")}
+              </span>
+            )}
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            {n.scope && (
+              <span className="text-primary border-primary/30 bg-primary/5 text-2xs shrink-0 rounded-full border px-[6px] py-px whitespace-nowrap">
+                {t("company.scopeTag", { scope: n.scope })}
+              </span>
+            )}
+            {!n.current && n.status && <span className="text-muted-foreground text-2xs truncate">{n.status}</span>}
+          </div>
+        </div>
+      </>
+    );
+    const base = "flex w-64 max-w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 transition";
+    return n.id && !n.current ? (
+      <button
+        type="button"
+        onClick={() => navigate(`/workbench/companies/${n.id}`)}
+        className={cn(base, "border-border bg-card hover:border-foreground/30 cursor-pointer shadow-sm hover:shadow")}
+      >
+        {inner}
+      </button>
+    ) : (
+      <div
+        className={cn(
+          base,
+          n.current ? "border-foreground/25 bg-muted/40 ring-foreground/10 ring-1" : "border-border bg-card",
+        )}
+      >
+        {inner}
+      </div>
+    );
+  };
+
+  // 一层节点：单个直连，多个走「横向母线 + 各自竖直落线」
+  const Tier = ({ nodes }: { nodes: RelNode[] }) =>
+    nodes.length === 1 ? (
+      <NodeCard n={nodes[0]} />
+    ) : (
+      <div className="flex flex-col items-center">
+        <span className="bg-border h-px" style={{ width: `${(nodes.length - 1) * 17.5}rem` }} />
+        <div className="flex items-start gap-6">
+          {nodes.map((n) => (
+            <div key={n.id ?? n.name} className="flex flex-col items-center">
+              <span className="bg-border h-4 w-px" />
+              <NodeCard n={n} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+
+  const spine = <span className="bg-border h-6 w-px" />;
+
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <Card className="overflow-x-auto p-6">
+        <CardTitle title={t("company.relations.structure")} sub={t("company.relations.structureSub")} />
+        <div className="flex min-w-max flex-col items-center pt-1 pb-1">
+          {r.parent && (
+            <>
+              <NodeCard
+                n={{
+                  id: r.parent.id,
+                  name: r.parent.name,
+                  initial: r.parent.name.slice(0, 1),
+                  scope: "集团",
+                  status: r.parent.meta,
+                }}
+              />
+              {spine}
+            </>
+          )}
+          <Tier nodes={peers} />
+          {r.children.length > 0 && (
+            <>
+              {spine}
+              <Tier nodes={r.children} />
+            </>
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle title={t("company.relations.scopeMap")} sub={t("company.relations.scopeMapSub")} />
+        <div className="flex flex-col gap-3.5">
+          <div>
+            <span className="text-primary border-primary/30 bg-primary/5 text-2xs rounded-full border px-[7px] py-px">
+              {t("company.relations.groupScope")}
+            </span>
+            <div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">
+              {t("company.relations.scopeGroupItems")}
+            </div>
+          </div>
+          <div>
+            <span className="text-primary border-primary/30 bg-primary/5 text-2xs rounded-full border px-[7px] py-px">
+              {t("company.relations.entityScope")}
+            </span>
+            <div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">
+              {t("company.relations.scopeEntityItems")}
+            </div>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * 简历反推 —— 把人才库里在该企业任职过的候选人经历汇成企业内部情报。
+ * 没有相关简历时保持设计稿的空态。
+ */
+export function InsiderTab({ coId, coName }: { coId: string; coName: string }) {
+  const { t } = useTranslation("workbench");
+  const { navigate } = useRouter();
+  const ins = insiderFor(coId);
+
+  if (!ins) {
+    return (
+      <div className="flex w-full flex-col items-center px-6 pt-14 pb-10 text-center">
+        <span className="bg-muted text-muted-foreground/70 mb-4 flex h-12 w-12 items-center justify-center rounded-full">
+          <FileSearch className="h-5.5 w-5.5" />
+        </span>
+        <div className="text-foreground mb-1.5 text-base font-semibold">{t("company.insider.emptyHeadline")}</div>
+        <div className="text-muted-foreground mb-5 max-w-sm text-sm text-pretty">
+          {t("company.insider.emptyGap", { name: coName })}
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate("/workbench/talents")}
+          className="bg-foreground text-background h-9 cursor-pointer rounded-md border-none px-4 text-sm font-medium"
+        >
+          {t("company.insider.emptyCtaTalents")}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <Card className="mb-4 flex flex-wrap items-center gap-3.5 px-5 py-4.5">
+        <span className="text-primary text-xs font-semibold">{t("company.insider.label")}</span>
+        <span className="text-foreground text-sm">
+          {t("company.insider.samples", { count: ins.samples, level: ins.confidence })}
+        </span>
+        <div className="flex-1" />
+        <span className="text-muted-foreground text-xs">{t("company.insider.source")}</span>
+        {ins.contributors.map((c) => (
+          <button
+            key={c.id + c.period}
+            type="button"
+            onClick={() => navigate(`/workbench/talents/${c.id}`)}
+            className="text-foreground bg-background border-border cursor-pointer rounded-full border px-2.5 py-[3px] text-xs"
+          >
+            {c.name} · {c.period}
+          </button>
+        ))}
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardTitle title={t("company.insider.org")} sub={t("company.insider.orgSub")} />
+          <div className="flex flex-col gap-3">
+            {ins.org.map((o, i) => (
+              <div key={o.role + i} className="border-muted rounded-md border px-3.5 py-3">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-xs">
+                    {o.dept || "—"}
+                  </span>
+                  <span className="text-sm font-medium">{o.role}</span>
+                </div>
+                <div className="text-muted-foreground text-xs leading-relaxed">
+                  {t("company.insider.reportsTo", { report: o.report || "—", team: o.team || "—" })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle title={t("company.insider.comp")} sub={t("company.insider.compSub")} />
+          <div className="flex flex-col gap-2.5">
+            {ins.comp.map((c, i) => (
+              <div key={c.role + i} className="border-muted flex items-center gap-2.5 border-b pb-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">{c.role}</div>
+                  <div className="text-muted-foreground text-xs">{c.period}</div>
+                </div>
+                <span className="text-sm font-semibold">{c.comp || "—"}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle title={t("company.insider.interview")} sub={t("company.insider.interviewSub")} />
+          <div className="flex flex-col gap-3">
+            {ins.interviews.map((i) => (
+              <div key={i.who}>
+                <div className="mb-1.5 flex items-center gap-2.5">
+                  <span className="text-sm font-semibold">{i.rounds}</span>
+                  <span className="text-primary bg-primary/10 rounded-full px-2 py-0.5 text-xs">{i.days}</span>
+                  <div className="flex-1" />
+                  <span className="text-muted-foreground text-xs">{t("company.insider.from", { who: i.who })}</span>
+                </div>
+                <div className="text-muted-foreground text-xs leading-relaxed text-pretty">{i.note}</div>
+              </div>
+            ))}
+            {ins.interviews.length === 0 && (
+              <div className="text-muted-foreground text-xs">{t("company.insider.noInterview")}</div>
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle title={t("company.insider.leave")} sub={t("company.insider.leaveSub")} />
+          <div className="flex flex-col gap-3">
+            {ins.leaves.map((l) => (
+              <div key={l.who} className="flex items-start gap-2.5">
+                <span className="text-muted-foreground w-13 shrink-0 pt-0.5 text-xs">{l.who}</span>
+                <span className="text-foreground flex-1 text-xs leading-relaxed text-pretty">{l.reason || "—"}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle title={t("company.insider.stack")} />
+          <div className="flex flex-wrap gap-1.5">
+            {ins.stack.map((s) => (
+              <span
+                key={s}
+                className="text-foreground border-border bg-background rounded-full border px-2.5 py-[3px] text-xs"
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle title={t("company.insider.projects")} />
+          <div className="flex flex-col gap-2">
+            {ins.projects.map((p) => (
+              <div key={p} className="text-foreground text-xs leading-relaxed text-pretty">
+                {p}
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}

@@ -5,7 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AgentConfig, McpServer, Skill } from "@zapvol/common";
-import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
+import { AGENT_CATEGORIES, TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
 
 import { cn } from "@/lib/utils";
 import { getAgentInitials } from "@/components/agent-avatar";
@@ -359,6 +359,7 @@ export function AgentEditPage({ id }: { id: string }) {
   const [mcpServerIds, setMcpServerIds] = useState<string[]>([]);
   const [enabledSkills, setEnabledSkills] = useState<string[]>([]);
   const [isActive, setIsActive] = useState(true);
+  const [category, setCategory] = useState<string | null>(null);
 
   useEffect(() => {
     if (!agent) return;
@@ -376,6 +377,7 @@ export function AgentEditPage({ id }: { id: string }) {
     setMcpServerIds(agent.config?.mcpServerIds ?? []);
     setEnabledSkills(agent.config?.skills ?? []);
     setIsActive(agent.isActive);
+    setCategory(agent.category ?? null);
     setDirty(false);
   }, [agent]);
 
@@ -398,6 +400,7 @@ export function AgentEditPage({ id }: { id: string }) {
           name,
           description: description || null,
           avatar,
+          category: category || null,
           modelId: modelId || null,
           tools: allToolsEnabled ? ["*"] : tools.length > 0 ? tools : null,
           config,
@@ -485,6 +488,29 @@ export function AgentEditPage({ id }: { id: string }) {
                 placeholder="Agent name"
               />
             </div>
+          </div>
+
+          {/* Category — the expert catalogue / member-picker browse axis */}
+          <div className="border-border flex items-center gap-3 border-b px-4 py-2.5">
+            <Label className="text-2xs text-muted-foreground shrink-0">{t("agents.fieldCategory")}</Label>
+            <Select
+              value={category ?? "general"}
+              onValueChange={(v) => {
+                setCategory(v);
+                d();
+              }}
+            >
+              <SelectTrigger className="h-7 w-40 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {AGENT_CATEGORIES.map((c) => (
+                  <SelectItem key={c} value={c} className="text-xs">
+                    {t(`agentCategory.${c}`, { ns: "common" })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Content — scrollable sections */}

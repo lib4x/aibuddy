@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-import { DEFAULT_APPROVAL_MODE, DEFAULT_PLANNING_MODE, type PlanningMode, type TaskApprovalMode } from "@zapvol/common";
+import { DEFAULT_PLANNING_MODE, type PlanningMode } from "@zapvol/common";
 
 // ============================================================================
 // Types
@@ -26,10 +26,6 @@ interface TaskUIState {
    *  MCP, a per-send loadout selection — empty means the knowledge subagent
    *  stays inactive for that task. */
   enabledKnowledgeIds: Set<string>;
-  /** Default approval mode for a brand-new task (= most recently picked). Bound
-   *  to the task at create, then immutable — existing tasks read their locked
-   *  mode from the server, not from here. */
-  selectedApprovalMode: TaskApprovalMode;
   /** Default planning mode for a brand-new task (= most recently picked). Bound
    *  to the task at create, then immutable — existing tasks read their locked
    *  mode from the server, not from here. */
@@ -53,7 +49,6 @@ interface TaskUIActions {
   setMcpServerEnabled: (serverId: string, enabled: boolean) => void;
   syncMcpServers: (authorizedServerIds: string[]) => void;
   toggleKnowledge: (documentId: string) => void;
-  setSelectedApprovalMode: (mode: TaskApprovalMode) => void;
   setSelectedPlanningMode: (mode: PlanningMode) => void;
 }
 
@@ -66,7 +61,6 @@ type TaskUIStore = TaskUIState & TaskUIActions;
 const STORAGE_KEY = "zapvol:selectedModelId";
 const PER_TASK_STORAGE_KEY = "zapvol:selectedModelByTaskId";
 const MCP_STORAGE_KEY = "zapvol:enabledMcpServerIds";
-const APPROVAL_MODE_STORAGE_KEY = "zapvol:selectedApprovalMode";
 const PLANNING_MODE_STORAGE_KEY = "zapvol:selectedPlanningMode";
 
 /** Read a persisted enum-valued setting, falling back to `fallback` when unset,
@@ -77,7 +71,6 @@ function loadEnumSetting<T extends string>(key: string, allowed: readonly T[], f
   return raw && (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
 }
 
-const APPROVAL_MODES: readonly TaskApprovalMode[] = ["ask", "auto", "full"];
 const PLANNING_MODES: readonly PlanningMode[] = ["classic", "metronome"];
 
 function loadSelectedModelId(): string {
@@ -132,7 +125,6 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
   // localStorage; reset when the task context changes (see setCurrentTaskId) so it
   // can't leak from one task into the next / into a new task.
   enabledKnowledgeIds: new Set(),
-  selectedApprovalMode: loadEnumSetting(APPROVAL_MODE_STORAGE_KEY, APPROVAL_MODES, DEFAULT_APPROVAL_MODE),
   selectedPlanningMode: loadEnumSetting(PLANNING_MODE_STORAGE_KEY, PLANNING_MODES, DEFAULT_PLANNING_MODE),
 
   // Switching the task identity discards any in-flight `inputText` draft —
@@ -202,11 +194,6 @@ export const useTaskUIStore = create<TaskUIStore>((set) => ({
       return { enabledKnowledgeIds: next };
     }),
 
-  setSelectedApprovalMode: (mode) => {
-    localStorage.setItem(APPROVAL_MODE_STORAGE_KEY, mode);
-    set({ selectedApprovalMode: mode });
-  },
-
   setSelectedPlanningMode: (mode) => {
     localStorage.setItem(PLANNING_MODE_STORAGE_KEY, mode);
     set({ selectedPlanningMode: mode });
@@ -235,8 +222,6 @@ export const useEnabledMcpServerIds = () => useTaskUIStore((s) => s.enabledMcpSe
 
 export const useEnabledKnowledgeIds = () => useTaskUIStore((s) => s.enabledKnowledgeIds);
 
-export const useSelectedApprovalMode = () => useTaskUIStore((s) => s.selectedApprovalMode);
-
 export const useSelectedPlanningMode = () => useTaskUIStore((s) => s.selectedPlanningMode);
 
 export const useTaskUIActions = () =>
@@ -252,7 +237,6 @@ export const useTaskUIActions = () =>
       setMcpServerEnabled: s.setMcpServerEnabled,
       syncMcpServers: s.syncMcpServers,
       toggleKnowledge: s.toggleKnowledge,
-      setSelectedApprovalMode: s.setSelectedApprovalMode,
       setSelectedPlanningMode: s.setSelectedPlanningMode,
     })),
   );

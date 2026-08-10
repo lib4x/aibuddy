@@ -16,10 +16,23 @@
 import "dotenv/config";
 
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { db } from "../src/db";
-import { account, agent, invitationCode, mcpServer, model, role, tierConfig, user, userRole } from "../src/db/schemas";
+import {
+  account,
+  agent,
+  invitationCode,
+  mcpServer,
+  model,
+  rbacPermission,
+  rbacPermissionGroup,
+  rbacRolePermission,
+  role,
+  tierConfig,
+  user,
+  userRole,
+} from "../src/db/schemas";
 
 // ============================================================================
 // Helpers
@@ -260,6 +273,7 @@ async function seedTierConfigs() {
         "planning",
         "complete",
         "confirm",
+        "gate",
         "tavily_search",
         "filesystem",
         "execute",
@@ -284,6 +298,7 @@ async function seedTierConfigs() {
         "planning",
         "complete",
         "confirm",
+        "gate",
         "tavily_search",
         "filesystem",
         "execute",
@@ -291,6 +306,7 @@ async function seedTierConfigs() {
         "exa_company_search",
         "view_skill",
         "memory",
+        "inherit_context",
         "browser",
         "kanban",
         "knowledge",
@@ -317,6 +333,7 @@ async function seedTierConfigs() {
         "planning",
         "complete",
         "confirm",
+        "gate",
         "tavily_search",
         "filesystem",
         "execute",
@@ -324,6 +341,7 @@ async function seedTierConfigs() {
         "exa_people_search",
         "view_skill",
         "memory",
+        "inherit_context",
         "task",
         "tool_search",
         "team",
@@ -364,9 +382,9 @@ async function seedRoles() {
   console.log("\n--- Roles ---");
 
   const roles = [
-    { name: "admin", displayName: "Admin", description: "Full system access", level: 100 },
-    { name: "user", displayName: "User", description: "Standard user", level: 10 },
-    { name: "guest", displayName: "Guest", description: "Read-only access", level: 1 },
+    { name: "admin", displayName: "Admin", description: "Full system access", level: 100, isBuiltin: true },
+    { name: "user", displayName: "User", description: "Standard user", level: 10, isBuiltin: true },
+    { name: "guest", displayName: "Guest", description: "Read-only access", level: 1, isBuiltin: true },
   ];
 
   for (const r of roles) {
@@ -388,10 +406,10 @@ async function seedUsers() {
   console.log("\n--- Users ---");
 
   const users = [
-    { email: "admin@zapvol.com", username: "admin", name: "Admin", password: "admin@123", roleName: "admin" },
-    { email: "user1@zapvol.com", username: "user1", name: "Test User 1", password: "zapvol@123", roleName: "user" },
-    { email: "user2@zapvol.com", username: "user2", name: "Test User 2", password: "zapvol@123", roleName: "user" },
-    { email: "guest@zapvol.com", username: "guest", name: "Guest User", password: "zapvol@123", roleName: "guest" },
+    { email: "admin@aibuddy.day", username: "admin", name: "Admin", password: "admin@123", roleName: "admin" },
+    { email: "user1@aibuddy.day", username: "user1", name: "Test User 1", password: "aibuddy@123", roleName: "user" },
+    { email: "user2@aibuddy.day", username: "user2", name: "Test User 2", password: "aibuddy@123", roleName: "user" },
+    { email: "guest@aibuddy.day", username: "guest", name: "Guest User", password: "aibuddy@123", roleName: "guest" },
   ];
 
   for (const u of users) {
@@ -431,10 +449,10 @@ async function seedUsers() {
   }
 
   console.log("\n  Accounts:");
-  console.log("    admin@zapvol.com / admin@123");
-  console.log("    user1@zapvol.com / zapvol@123");
-  console.log("    user2@zapvol.com / zapvol@123");
-  console.log("    guest@zapvol.com / zapvol@123");
+  console.log("    admin@aibuddy.day / admin@123");
+  console.log("    user1@aibuddy.day / aibuddy@123");
+  console.log("    user2@aibuddy.day / aibuddy@123");
+  console.log("    guest@aibuddy.day / aibuddy@123");
 }
 
 // ============================================================================
@@ -469,7 +487,7 @@ async function seedInvitationCodes() {
 async function seedAgents() {
   console.log("\n--- Agents ---");
 
-  // The built-in channel lead ("Miraptor") and idle-follow-up ("nudge") are
+  // The built-in channel lead ("aibuddy") and idle-follow-up ("nudge") are
   // code-defined system agents (SYSTEM_LEAD_AGENT / SYSTEM_NUDGE_AGENT in
   // @zapvol/common), injected at routing/display time — NOT seeded here.
   const agents = [
@@ -477,6 +495,7 @@ async function seedAgents() {
       slug: "general",
       name: "General Assistant",
       description: "General-purpose AI assistant",
+      category: "general",
       isBuiltin: true,
       tools: "*" as const,
     },
@@ -484,6 +503,7 @@ async function seedAgents() {
       slug: "writing",
       name: "Writing Assistant",
       description: "Focused on writing, editing, and translation",
+      category: "writing",
       isBuiltin: true,
       tools: ["view_skill", "tavily_search"] as string[],
     },
@@ -536,6 +556,120 @@ async function seedMcpServers() {
 // Main
 // ============================================================================
 
+// ============================================================================
+// 8. RBAC — permission catalog + admin grants
+// ============================================================================
+
+async function seedRbac() {
+  console.log("\n--- RBAC (permissions) ---");
+
+  const catalog: Array<{
+    id: string;
+    name: string;
+    route: string;
+    category: string;
+    warn?: string;
+    perms: Array<{ action: string; name: string; description: string }>;
+  }> = [
+    {
+      id: "users",
+      name: "用户管理",
+      route: "/admin/users",
+      category: "access",
+      perms: [
+        { action: "read", name: "查看用户", description: "查看用户与会话列表" },
+        { action: "write", name: "编辑用户", description: "改角色 / 踢会话 / 发额度" },
+      ],
+    },
+    {
+      id: "rbac",
+      name: "角色与权限",
+      route: "/admin/access",
+      category: "access",
+      warn: "等同超管",
+      perms: [
+        { action: "read", name: "查看", description: "查看角色与权限" },
+        { action: "manage", name: "管理", description: "增删改角色、分配权限" },
+      ],
+    },
+    { id: "models", name: "模型", route: "/admin/models", category: "ai", perms: [{ action: "manage", name: "管理", description: "模型增删改" }] },
+    { id: "agents", name: "系统智能体", route: "/admin/agents", category: "ai", perms: [{ action: "manage", name: "管理", description: "系统 agent 增删改" }] },
+    { id: "mcp", name: "MCP 服务器", route: "/admin/mcp", category: "ai", perms: [{ action: "manage", name: "管理", description: "MCP 服务器增删改" }] },
+    { id: "skills", name: "系统技能", route: "/admin/skills", category: "ai", perms: [{ action: "manage", name: "管理", description: "技能上传 / 删除" }] },
+    {
+      id: "schedules",
+      name: "调度",
+      route: "/admin/schedules",
+      category: "ops",
+      perms: [
+        { action: "read", name: "查看", description: "查看调度" },
+        { action: "manage", name: "强制停用", description: "强制停用调度" },
+      ],
+    },
+    {
+      id: "tasks",
+      name: "任务",
+      route: "/admin/tasks",
+      category: "ops",
+      perms: [
+        { action: "read", name: "查看", description: "查看任务与步骤" },
+        { action: "manage", name: "中止", description: "强制中止任务" },
+      ],
+    },
+    { id: "monitoring", name: "监控", route: "/admin/monitoring", category: "ops", perms: [{ action: "read", name: "查看", description: "查看监控与队列" }] },
+    { id: "knowledge", name: "知识库审核", route: "/admin/knowledge", category: "content", perms: [{ action: "review", name: "审核", description: "审核系统知识文档" }] },
+    { id: "billing", name: "计费", route: "/admin/billing", category: "content", perms: [{ action: "manage", name: "管理", description: "订阅 / 额度 / tier / 邀请码" }] },
+  ];
+
+  const allKeys: string[] = [];
+  for (let gi = 0; gi < catalog.length; gi++) {
+    const g = catalog[gi];
+    await upsert(
+      `group ${g.id}`,
+      () => db.query.rbacPermissionGroup.findFirst({ where: eq(rbacPermissionGroup.id, g.id) }),
+      async () => {
+        await db.insert(rbacPermissionGroup).values({
+          id: g.id,
+          name: g.name,
+          route: g.route,
+          category: g.category,
+          warn: g.warn ?? null,
+          sort: gi,
+        });
+      },
+    );
+    for (let pi = 0; pi < g.perms.length; pi++) {
+      const p = g.perms[pi];
+      const key = `${g.id}:${p.action}`;
+      allKeys.push(key);
+      await upsert(
+        `perm ${key}`,
+        () => db.query.rbacPermission.findFirst({ where: eq(rbacPermission.key, key) }),
+        async () => {
+          await db.insert(rbacPermission).values({ groupId: g.id, key, name: p.name, description: p.description, sort: pi });
+        },
+      );
+    }
+  }
+
+  // admin role holds every permission.
+  const admin = await db.query.role.findFirst({ where: eq(role.name, "admin") });
+  if (admin) {
+    for (const key of allKeys) {
+      await upsert(
+        `grant admin ${key}`,
+        () =>
+          db.query.rbacRolePermission.findFirst({
+            where: and(eq(rbacRolePermission.roleId, admin.id), eq(rbacRolePermission.permissionKey, key)),
+          }),
+        async () => {
+          await db.insert(rbacRolePermission).values({ roleId: admin.id, permissionKey: key });
+        },
+      );
+    }
+  }
+}
+
 async function main() {
   console.log("Seeding Zapvol database...");
 
@@ -549,6 +683,7 @@ async function main() {
     await seedTierConfigs();
     await seedRoles();
     await seedUsers();
+    await seedRbac();
     await seedInvitationCodes();
     await seedAgents();
     await seedMcpServers();

@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { PanelLeftClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { MiraptorWordmark } from "@/components/miraptor-wordmark";
+import { AibuddyWordmark } from "@/components/aibuddy-wordmark";
 import { Button } from "@/components/ui/button";
 import { Sidebar, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -13,11 +13,12 @@ import { KanbanSidebar } from "@/pages/kanban/components/kanban-sidebar";
 import { AdminSidebar } from "./admin-sidebar";
 import { ChatSidebar } from "./chat-sidebar";
 import { NavRail } from "./nav-rail";
+import { WorkbenchSidebar } from "./workbench-sidebar";
 import { NavRoot } from "./nav-root";
 import { NavUserMenu } from "./nav-user-menu";
 import { SettingSidebar } from "./setting-sidebar";
 
-export type DrillModule = "chats" | "kanban";
+export type DrillModule = "chats" | "kanban" | "workbench";
 
 type NavPanel =
   | { kind: "root" }
@@ -27,15 +28,15 @@ type NavPanel =
 /**
  * Maps the current route to the panel that should be showing.
  *
- * Cross-prefix hosting: `/analytics` maps into the admin section, so its route
- * shows the admin panel rather than a panel of its own. `/deliverables` is a
- * plain top-level page (reached from the root nav) and keeps the root panel.
+ * `/deliverables` is a plain top-level page (reached from the root nav) and
+ * keeps the root panel.
  */
 function derivePanel(pathname: string): NavPanel {
-  if (pathname.startsWith("/admin") || pathname.startsWith("/analytics")) return { kind: "section", section: "admin" };
+  if (pathname.startsWith("/admin")) return { kind: "section", section: "admin" };
   if (pathname.startsWith("/settings")) return { kind: "section", section: "settings" };
-  if (pathname.startsWith("/chats")) return { kind: "drill", module: "chats" };
+  if (pathname.startsWith("/teams")) return { kind: "drill", module: "chats" };
   if (pathname.startsWith("/kanban")) return { kind: "drill", module: "kanban" };
+  if (pathname.startsWith("/workbench")) return { kind: "drill", module: "workbench" };
   return { kind: "root" };
 }
 
@@ -86,7 +87,7 @@ export function NavSidebar() {
                 never flickers when drilling in/out (mirrors the fixed footer). */}
             <div className="flex h-[var(--layout-header-height)] shrink-0 items-center gap-2 px-4">
               <ZapvolLogo className="h-6 w-auto" />
-              <MiraptorWordmark />
+              <AibuddyWordmark />
               {!isMobile && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -113,6 +114,7 @@ export function NavSidebar() {
               {panel.kind === "root" && <NavRoot onDrill={drillTo} />}
               {panel.kind === "drill" && panel.module === "chats" && <ChatSidebar onBack={goHome} />}
               {panel.kind === "drill" && panel.module === "kanban" && <KanbanSidebar onBack={goHome} />}
+              {panel.kind === "drill" && panel.module === "workbench" && <WorkbenchSidebar onBack={goHome} />}
               {panel.kind === "section" && panel.section === "admin" && <AdminSidebar onBack={goHome} />}
               {panel.kind === "section" && panel.section === "settings" && <SettingSidebar onBack={goHome} />}
             </div>

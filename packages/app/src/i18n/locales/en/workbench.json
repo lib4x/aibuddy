@@ -1,0 +1,541 @@
+{
+  "nav": {
+    "radar": "Opportunity Radar",
+    "board": "Opportunity Board",
+    "company": "Company 360",
+    "job": "Role Delivery",
+    "talents": "Talent Pool",
+    "dash": "Dashboard"
+  },
+  "group": {
+    "workbench": "Workbench",
+    "watched": "Watched Companies"
+  },
+  "header": {
+    "searchPlaceholder": "Search companies, signals, roles"
+  },
+  "common": {
+    "headerTitle": "Opportunity 360",
+    "company360": "Company 360"
+  },
+  "radar": {
+    "title": "Opportunity Radar",
+    "summary": "24 new signals today · {{count}} match current filters · model v3.2 (signal 40% / freshness 25% / fit 35%)",
+    "empty": "No opportunities match the current filters. Try loosening the score or signal types.",
+    "mode": { "feed": "Feed", "board": "Priority board" },
+    "prio": {
+      "p0": { "title": "P0 · Act now", "hint": "Within 48h" },
+      "p1": { "title": "P1 · This week", "hint": "Within 7 days" },
+      "p2": { "title": "P2 · Watch", "hint": "Monitoring" }
+    }
+  },
+  "board": {
+    "unassigned": "Unassigned",
+    "stages": {
+      "pending": "To claim",
+      "claimed": "Claimed",
+      "contacting": "Contacting",
+      "ordered": "Order created",
+      "won": "Won"
+    },
+    "funnel": {
+      "captured": "Signals captured",
+      "generated": "Opportunities",
+      "claimed": "Claimed",
+      "ordered": "Orders",
+      "won": "Won"
+    }
+  },
+  "feed": {
+    "employerProfile": "Employer profile",
+    "decisionChain": "Decision chain",
+    "deliverableRoles": "Deliverable roles"
+  },
+  "bars": { "signal": "Signal", "freshness": "Freshness", "fit": "Fit" },
+  "score": { "label": "Score", "pending": "Unscored" },
+  "claim": { "action": "Claim", "claimed": "Claimed" },
+  "density": { "compact": "Compact", "comfy": "Standard", "full": "Detailed" },
+  "filter": {
+    "industry": "Industry",
+    "signalType": "Signal type",
+    "score": "Score",
+    "freshness": "Freshness",
+    "reset": "Reset"
+  },
+  "industry": { "all": "All", "ai": "AI Agent", "medical": "Healthcare", "pharma": "Biotech" },
+  "fresh": { "all": "Any", "today": "Today", "week": "7 days", "month": "30 days" },
+  "sig": {
+    "fin": "Funding",
+    "hire": "Hiring surge",
+    "exec": "Exec change",
+    "biz": "New biz/site",
+    "bid": "Tender/license",
+    "risk": "Layoff/PR",
+    "brand": "Employer brand"
+  },
+  "talent": {
+    "actions": { "recommend": "Recommend to role", "logTouch": "Log a touch" },
+    "toast": { "touchLogged": "Touch logged" },
+    "tabs": { "profile": "Profile", "resume": "Resume", "intel": "Intel" },
+    "intent": { "high": "Actively looking", "mid": "Open", "low": "Passive" },
+    "basics": {
+      "city": "City",
+      "years": "Experience",
+      "edu": "Education",
+      "expectedPay": "Expected pay",
+      "status": "Status",
+      "direction": "Target",
+      "pending": "To collect"
+    },
+    "profile": {
+      "skills": "Skill profile",
+      "inferred": "Inferred",
+      "skillsInferredNote": "Inferred from function, tenure and level — backfill with a real assessment after a deep interview",
+      "skillsAssessedNote": "Deep-interview assessed, from candidate self-report + consultant cross-check",
+      "highlights": "Key highlights",
+      "experience": "Career",
+      "experienceShallow": "Earlier career details not yet filled in; backfill after a deep interview.",
+      "education": "Education",
+      "educationEmpty": "Education not yet collected.",
+      "culture": "Culture fit",
+      "cultureBenchmark": "Benchmarked against {{name}}'s employer profile",
+      "pendingDeep": "Pending interview",
+      "cultureNote": "Candidate preferences × company culture, dimension by dimension. \"Verify\" means the two sides don't fully agree.",
+      "intent": "Mobility intent",
+      "pay": "Compensation",
+      "matches": "Matching roles"
+    },
+    "pay": {
+      "expected": "Expected",
+      "current": "Current",
+      "market": "Market median",
+      "marketValue": "Same city & role"
+    },
+    "raise": {
+      "unknown": "Expected raise to be confirmed during a deep interview",
+      "high": "Expected raise ~{{pct}}%, well above the usual range — align with the hiring side early",
+      "mid": "Expected raise ~{{pct}}%, within a negotiable range",
+      "low": "Expected raise ~{{pct}}%, plenty of negotiation room"
+    },
+    "notes": {
+      "title": "Consultant notes",
+      "count": "{{count}}",
+      "add": "+ Add note",
+      "talentScope": "Judgment and strategy about the candidate overall; facts and doubts about a specific role go in \"Resume\".",
+      "emptyTalent": "No candidate-level notes yet.",
+      "emptyEntry": "No notes on this role yet — add one after a deep interview.",
+      "expandAll": "Show all {{count}} notes",
+      "addEntry": "+ Add a note to this role"
+    },
+    "touches": {
+      "title": "Outreach log",
+      "subtitle": "Every actual contact action and result",
+      "empty": "No outreach to this candidate yet."
+    },
+    "risks": { "title": "Risk flags" },
+    "similar": { "title": "Similar talent" },
+    "resume": {
+      "advantages": "Strengths",
+      "experience": "Work experience",
+      "education": "Education",
+      "certs": "Certificates",
+      "langs": "Languages",
+      "annotated": "Notes {{count}}",
+      "noAnnotation": "No notes",
+      "selectedNotes": "Consultant notes · selected role",
+      "attachments": "Attachments",
+      "contributionTitle": "What this resume contributed",
+      "contributionNote": "Every role in the resume is broken into company intel: reporting line, team size, real pay, tech stack, reason for leaving, interview process.",
+      "viewContribution": "View intel contribution"
+    },
+    "view": { "advisor": "Advisor view", "client": "Client view" },
+    "fact": {
+      "report": "Reports to",
+      "team": "Team size",
+      "comp": "Comp then",
+      "leave": "Reason for leaving",
+      "interview": "Interview process",
+      "update": "Update verified facts"
+    },
+    "attr": {
+      "selfReported": "Self-reported · just updated",
+      "byMe": "Me (consultant Xu)",
+      "today": "Today",
+      "candidateReview": "Candidate recap"
+    },
+    "client": {
+      "enabled": "Client view enabled",
+      "enabledNote": "All consultant notes and verified facts (reporting line, pay, reason for leaving, interview process) are hidden; this layout can be exported to the client directly."
+    },
+    "intel": {
+      "title": "Talent → company reverse intel",
+      "subtitle": "A candidate's past roles are one of the most reliable sources of company intel. Below is what this resume inferred for companies already in our pool; it appears automatically on the \"Resume-sourced\" tab of each Company 360.",
+      "org": "Org: ",
+      "pay": "Comp: ",
+      "stack": "Stack / methods: ",
+      "leave": "Reason for leaving: ",
+      "interview": "Interview process: ",
+      "openCompany": "Open Company 360",
+      "emptyTitle": "None of this resume's employers are in the opportunity pool yet",
+      "emptyNote": "Only when a company he worked at enters our pool will the reporting line, real pay and interview process from the resume be reverse-inferred into company intel. You can add them to monitoring first.",
+      "notInPool": "Not in pool",
+      "evaluate": "Evaluate for pool",
+      "demoNote": "To see the full effect: Wang worked at Lantu Intelligence, and his resume inferred the reporting line, real P6 pay, a four-round interview process and reason for leaving.",
+      "demoLink": "See Wang's intel contribution",
+      "addWatch": "Added \"{{name}}\" to the watchlist"
+    }
+  },
+  "talents": {
+    "title": "Talent Pool",
+    "summary": "{{people}} talents match current filters · {{companies}} opportunity companies have insiders · resumes auto-infer company intel on intake",
+    "view": { "people": "By talent", "company": "By company insider" },
+    "stats": {
+      "total": "Pool size",
+      "active": "Actively looking",
+      "withInsider": "With insider",
+      "monthTouch": "Touches this month"
+    },
+    "companiesCount": "{{count}}",
+    "samples": "{{count}} resumes",
+    "confidence": "Confidence {{level}}",
+    "intelCount": "{{count}} intel items",
+    "noInterview": "No interview-process intel yet",
+    "filter": { "func": "Function", "intent": "Intent", "city": "City" },
+    "func": {
+      "all": "All",
+      "aiInfra": "AI Infra",
+      "multimodal": "Multimodal",
+      "medReg": "Medical Reg",
+      "tobSales": "B2B Sales"
+    },
+    "intentFilter": { "all": "Any", "high": "Actively looking", "mid": "Open", "low": "Passive" },
+    "city": { "all": "Any", "sh": "Shanghai", "sz": "Suzhou", "bj": "Beijing", "gz": "Guangzhou" },
+    "expect": "Expects",
+    "field": { "lastSignal": "Last signal", "touch": "Touch", "insider": "Insider", "caution": "Note" },
+    "lastTouch": "{{date}} · {{who}} ({{count}} total)",
+    "neverTouched": "Never touched",
+    "canInfer": "can infer intel",
+    "skillInferred": "Skills inferred",
+    "skillAssessed": "Skills (interviewed)",
+    "bestMatch": "Best-matching role",
+    "viewProfile": "View profile",
+    "empty": "No matching talent. Try loosening function or city.",
+    "insiderIntro": "Aggregated by candidates' past employers — see which opportunity companies we already have an \"insider\" in. Someone who worked there lets us infer reporting lines, real pay, interview process and reasons for leaving.",
+    "insiderLine": "Insiders: {{people}}",
+    "viewInferred": "View inferred intel",
+    "uncoveredTitle": "Companies without insiders",
+    "uncoveredNote": "These can only be judged from public info for now; prioritize adding related talent"
+  },
+  "person": {
+    "stats": { "submitted": "Submitted", "interviewed": "Interviewed", "offers": "Offers", "days": "Decision cycle" },
+    "prefs": {
+      "title": "Hiring preference profile",
+      "subtitle": "Cross-inferred from JD corpus, insider resumes and past interview feedback; higher weight = harder gate",
+      "basedOn": "Based on {{src}}",
+      "plus": "Pluses",
+      "minus": "Minuses"
+    },
+    "feedback": {
+      "title": "Interview feedback & what we learned",
+      "subtitle": "Every interview result is written back as a screening rule, effective on the next round",
+      "activeRule": "Active rule"
+    },
+    "background": {
+      "title": "Career & lineage",
+      "subtitle": "A decision-maker's source companies are often where their taste comes from"
+    },
+    "style": {
+      "title": "Decision style",
+      "rounds": "Interview rounds",
+      "speed": "Decision speed",
+      "mode": "Interview mode",
+      "negotiation": "Negotiation style"
+    },
+    "reject": {
+      "title": "Rejection reasons",
+      "subtitle": "The real reasons our candidates were rejected",
+      "times": "{{count}}x"
+    },
+    "tips": { "title": "Delivery tips (for candidates)", "redlines": "Hard redlines" },
+    "pitch": { "title": "Pitch suggestion" },
+    "ownedJobs": "Roles he owns",
+    "agentCtx": {
+      "title": "Agent-available context",
+      "count": "{{count}} structured facts",
+      "note": "This content is stored structured and can serve directly as Agent context for auto-screening, generating recommendation letters and interview prep."
+    }
+  },
+  "company": {
+    "actions": { "claim": "Claim company", "watch": "Watch" },
+    "toast": { "claimed": "Claimed {{name}}, added to my follow-up list", "watched": "Added to watchlist" },
+    "view": { "timeline": "Timeline first", "module": "Modules first" },
+    "tab": {
+      "overview": "Overview & insight",
+      "relations": "Relationships",
+      "signals": "Signal timeline",
+      "org": "Org & talent",
+      "hiring": "Hiring & pay",
+      "insider": "Resume-sourced",
+      "risk": "Risk & reputation"
+    },
+    "relations": {
+      "structure": "Group structure",
+      "structureSub": "Click any entity to open its Company 360",
+      "parent": "Parent",
+      "self": "Current entity",
+      "siblings": "Sibling entities",
+      "children": "Subsidiaries",
+      "current": "This page",
+      "scopeMap": "Data scope attribution",
+      "scopeMapSub": "Which figures here are group-scope vs this entity",
+      "groupScope": "Group scope",
+      "entityScope": "Entity scope",
+      "scopeGroupItems": "Funding / equity / listing · Reviews / news · Vendor frameworks",
+      "scopeEntityItems": "Org structure / headcount · Hiring rhythm / pay · Decision chain / our history"
+    },
+    "confidence": "Confidence {{level}}",
+    "count": "{{count}}",
+    "needInput": "Needs manual input",
+    "signalsEmpty": "Signals not collected yet — auto-filled once site / job boards / filings / news are wired in",
+    "verdictEmpty": "Opportunity verdict needs manual input — generated once funding / hiring / exec signals are collected",
+    "scopeTag": "{{scope}} scope",
+    "scopeNote": "Funding / reputation / equity are group-scope; org / hiring / pay / decision chain are this entity's scope.",
+    "profileTitle": "Company profile",
+    "openJobs": "Open roles (auto-scraped)",
+    "orgChain": "Org & decision chain",
+    "history": "Our collaboration history",
+    "allSignals": "All signals",
+    "sigMix": "Signal mix",
+    "similar": "Similar companies",
+    "culture": {
+      "title": "Employer culture profile",
+      "sub": "Distilled from site, WeChat, employee reviews and JD corpus"
+    },
+    "verdict": {
+      "label": "Opportunity verdict",
+      "action": "Suggested action",
+      "opener": "BD opener (generated from culture & signals)",
+      "attract": "Candidate draws",
+      "warn": "Prep candidates for"
+    },
+    "org": {
+      "headcount": "Headcount trend",
+      "depts": "Department size & 90-day growth",
+      "deptsSub": "Inferred from JD departments and public org info",
+      "chain": "Decision chain & touch status",
+      "chainSub": "Who decides, who we've talked to",
+      "inflow": "Talent inflow (last 12 months)",
+      "inflowSub": "Which companies they poach from — also our search direction",
+      "outflow": "Talent outflow (last 12 months)",
+      "outflowSub": "Outflow direction reflects retention and how real the culture is"
+    },
+    "hiring": {
+      "rhythm": "JD posting rhythm (last 8 weeks)",
+      "rhythmSub": "Posting acceleration usually leads budget landing by 2-4 weeks",
+      "aging": "Role time-on-market",
+      "agingSub": "Distinguish real urgent hires from standing posts",
+      "salary": "Salary band benchmark",
+      "salarySub": "Black = this company, gray = same-city same-role market median (10k CNY / yr)",
+      "vendors": "Recruiting vendor landscape",
+      "vendorsSub": "Who serves this client and where we stand"
+    },
+    "risk": {
+      "title": "Risk & compliance",
+      "sub": "Public records across registration, regulatory, labor and operations",
+      "empty": "No public risk records found in the last 12 months."
+    },
+    "reviews": {
+      "title": "Employee reviews",
+      "sub": "From public review platforms, used to calibrate the employer culture profile",
+      "pos": "Positive keywords",
+      "neg": "Negative keywords",
+      "noSample": "Not enough samples yet"
+    },
+    "insider": {
+      "emptyTitle": "No candidates in the pool have worked at this company yet.",
+      "emptyNote": "Once a related resume enters the pool, reporting lines, real pay, interview process and reasons for leaving are inferred here automatically.",
+      "emptyHeadline": "No internal intel to reverse-infer yet",
+      "emptyBody": "Resume-sourced intel is the only first-hand source in Company 360 — org structure, real pay bands, interview process and reasons for leaving all come from candidates who have worked here.",
+      "emptyGap": "No tenure sample for {{name}} in the talent pool yet.",
+      "emptyCtaTalents": "Find candidates in the pool",
+      "emptyFootnote": "Once a single resume with experience here enters the pool, the 6 cards (org / pay / interview / leaving / …) fill in automatically.",
+      "label": "Resume-sourced intel",
+      "samples": "{{count}} pooled resumes are from this company · confidence {{level}}",
+      "source": "Sources",
+      "org": "Real reporting lines & team size",
+      "orgSub": "From candidates' self-report while employed — closer to reality than public info",
+      "reportsTo": "Reports to {{report}} · team size {{team}}",
+      "comp": "Real pay (while employed / on leaving)",
+      "compSub": "Self-reported take-home, used to calibrate the posted salary band",
+      "interview": "Interview process & decision speed",
+      "interviewSub": "Directly determines how fast we get a result after submitting",
+      "from": "From {{who}}",
+      "noInterview": "No interview-process records for this company in the pool yet.",
+      "leave": "Reasons for leaving",
+      "leaveSub": "The truest employer-culture check, and the basis for prepping candidates",
+      "stack": "Tech stack & methodology",
+      "projects": "Internal projects & product lines"
+    }
+  },
+  "overlay": {
+    "cancel": "Cancel",
+    "followNote": "Follow-up note",
+    "field": {
+      "company": "Company",
+      "signal": "Signal",
+      "owner": "Owner",
+      "me": "Me (consultant Xu)",
+      "role": "Role",
+      "hc": "HC",
+      "team": "Delivery team",
+      "defaultTeam": "Delivery Team 1 (default)"
+    },
+    "claim": {
+      "title": "Claim opportunity",
+      "desc": "Once claimed it enters your follow-up list; with no action in 48h it returns to the open pool.",
+      "cta": "Confirm claim",
+      "done": "Claimed: {{name}} · added to the opportunity board",
+      "notePlaceholder": "e.g. Meet the CTO this week; prep 3 candidate profiles for inference-engine roles first"
+    },
+    "order": {
+      "title": "Create order & assign delivery",
+      "desc": "Creating an order syncs the role, the Company 360 profile and the shortlisted candidates to the delivery team.",
+      "cta": "Confirm order",
+      "done": "Order created: {{title}} · synced to Delivery Team 1"
+    },
+    "note": {
+      "title": "Add consultant note",
+      "desc": "Notes accumulate over time — add one per conversation, never overwriting others. \"Interview intel\" syncs to the company's resume-sourced page.",
+      "type": "Note type",
+      "content": "Note content",
+      "placeholder": "Prefer the candidate's own words. e.g. He said 41% was the team figure; he led the VRAM-reuse part.",
+      "save": "Add note"
+    },
+    "fact": {
+      "desc": "These four are structured facts; each update records the verifier and time and is inferred back to the company's resume-sourced page. Use \"Add note\" for subjective judgment.",
+      "reportPh": "e.g. Shen (co-founder / CTO)",
+      "teamPh": "e.g. 12 then, ~142 now",
+      "compPh": "e.g. ~550k/yr on leaving (P6)",
+      "leavePh": "e.g. Wanted a larger-scale platform",
+      "notePh": "e.g. 4 rounds (2 tech + architecture + CTO), offer in 9 days; CTO personally interviews P6+",
+      "hint": "Subjective judgment, doubts about achievements and communication strategy belong in \"Add note\" — those accumulate over time and keep their author.",
+      "save": "Save & sync"
+    },
+    "match": {
+      "title": "Person-role match profile",
+      "overall": "Overall match",
+      "breakdown": "Match breakdown",
+      "reqs": "Requirement-by-requirement",
+      "reqsSub": "\"To verify\" doesn't mean unmet — there's just no evidence in the file yet",
+      "reasons": "Why recommend",
+      "pay": "Pay comparison",
+      "gaps": "Gaps & how to handle",
+      "mgr": "Hiring manager's view",
+      "prefMatch": "Preference match {{score}}",
+      "interviewTips": "Interview tips for the candidate",
+      "pitch": "One-line pitch (send to client directly)",
+      "recommend": "Recommend to this role",
+      "recommended": "Recommended {{name}} to \"{{title}}\"",
+      "viewProfile": "View full talent profile"
+    }
+  },
+  "job": {
+    "tab": { "main": "Role & candidates", "brief": "Interview playbook" },
+    "field": { "salary": "Salary band", "hc": "Headcount", "pool": "Talent pool", "fit": "Fit" },
+    "duties": "Responsibilities",
+    "reqs": "Requirements",
+    "trace": "Signal trace",
+    "talentMatch": "Talent match",
+    "talentMatchMeta": "{{pool}} in pool · {{matched}} matched",
+    "clickMatch": "Click for match",
+    "matchScore": "Match score",
+    "noTalentTitle": "No candidates in the pool match this role yet.",
+    "noTalentNote": "Build the pool first with the boolean and sourcing directions in the playbook; matches appear automatically on intake.",
+    "deliverability": "Deliverability",
+    "genBd": "Generate BD pitch",
+    "hiringMgr": "Hiring manager",
+    "viewPerson": "View decision-maker 360",
+    "flows": "Competitors & talent flow",
+    "siblings": "Other open roles here",
+    "toast": { "bdGenerated": "BD pitch generated, view it in Company 360", "booleanCopied": "Boolean copied" },
+    "brief": {
+      "whatScreens": "What this role really screens for",
+      "inferredNote": "Inferred from JD & decision-maker profile; backfill after first contact",
+      "sourcedNote": "Distilled from decision-maker feedback & candidate recaps",
+      "competencies": "Competency breakdown & our approach",
+      "competenciesSub": "Each competency comes with how to probe in screening, what a good answer is, and what's a red flag",
+      "decisive": "Decisive",
+      "key": "Key",
+      "plus": "Plus",
+      "weight": "Weight {{w}}",
+      "probe": "Probe",
+      "good": "Good answer",
+      "bad": "Red flag",
+      "rounds": "Rounds & focus per round",
+      "roundsSub": "Inferred from decision-maker profile & candidate recaps",
+      "roundFocus": "Focus: {{focus}}",
+      "passLine": "Pass line",
+      "traps": "Common failures & prevention",
+      "trapsSub": "From real failures on this role / with this decision-maker",
+      "screen": "Screening criteria",
+      "mustHave": "Must have",
+      "eliminate": "Eliminate",
+      "keywords": "Resume keywords & boolean",
+      "copyBoolean": "Copy boolean",
+      "personas": "Candidate personas",
+      "ideal": "Recommend first",
+      "ok": "Worth a try",
+      "no": "Don't submit",
+      "sourcing": "Sourcing directions",
+      "sourcingSub": "Ordered by this company's talent inflow"
+    }
+  },
+  "dash": {
+    "perspective": "View",
+    "role": { "exec": "Exec", "lead": "Leader", "bd": "Consultant", "deliver": "Delivery" },
+    "rows": "{{count}}",
+    "industry": "Industry split",
+    "leaderboard": "Consultant leaderboard",
+    "sigCols": {
+      "type": "Signal type",
+      "count": "Count",
+      "claim": "Claim rate",
+      "win": "Win rate",
+      "fee": "Avg fee",
+      "rel": "Relative value"
+    },
+    "trend": {
+      "title": "Signal volume & high-score trend",
+      "sub": "Total signals captured per week; dark = this week"
+    },
+    "sigValue": {
+      "title": "Actual value by signal type",
+      "sub": "Which signals actually convert — this table directly decides how to weight each signal in the score"
+    },
+    "speed": { "title": "Response speed & win rate", "sub": "How much time from signal to claim affects the outcome" },
+    "calib": {
+      "title": "Score calibration",
+      "sub": "Actual win rate per band — used to verify the scoring model is accurate"
+    },
+    "insider": {
+      "title": "Impact of insider coverage",
+      "sub": "Whether the pool has someone from that company decides how deeply we understand it"
+    },
+    "funnel": {
+      "title": "Delivery funnel",
+      "sub": "Pass rate at each step after submission, to locate the real delivery bottleneck"
+    },
+    "funcPass": { "title": "Delivery by function", "sub": "Which kinds of roles we can actually deliver" },
+    "funcPassNote": "{{submit}} submitted · interview {{interview}} · {{cycle}}",
+    "assign": {
+      "title": "Assignment suggestions",
+      "sub": "Dispatch suggestions from consultant hit rate, current load and opportunity window"
+    },
+    "convert": { "title": "My conversion", "sub": "From claim to close, where I get stuck" },
+    "focus": { "title": "What to do today", "sub": "Auto-sorted by opportunity window and committed time" },
+    "aging": {
+      "title": "High-score aging alert",
+      "sub": "80+ opportunities stalled without progress — each extra week drops the win rate a tier"
+    }
+  }
+}

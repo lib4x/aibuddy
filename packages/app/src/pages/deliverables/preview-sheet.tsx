@@ -138,7 +138,7 @@ function SheetIconBtn({
         "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors",
         variant === "primary"
           ? "bg-primary text-primary-foreground hover:bg-primary/90"
-          : "text-muted-foreground hover:text-foreground hover:bg-muted",
+          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
       )}
     >
       {children}

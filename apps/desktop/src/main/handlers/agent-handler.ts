@@ -174,9 +174,6 @@ export function registerAgentHandlers(
         // Null (legacy task) falls back to the tier default in buildRuntimeConfig.
         const modelSlug = taskDetail.modelSlug ?? undefined;
         const modelProvider = taskDetail.modelProvider ?? undefined;
-        // Approval mode is task-bound too (captured at create, immutable) — the
-        // loadout filter resolves from the task, not per-message metadata.
-        const approvalMode = taskDetail.approvalMode ?? undefined;
         // Planning mode is task-bound too (captured at create, immutable) — which planning
         // tool is injected resolves from the task, not per-message metadata.
         const planningMode = taskDetail.planningMode ?? undefined;
@@ -189,14 +186,7 @@ export function registerAgentHandlers(
         // Memory service: per-user persistent (fs-backed) store owned internally.
         const memoryService = createUserMemoryService({ userId: LOCAL_USER, log });
         const [agentConfig] = await Promise.all([
-          agentRuntimeService.buildRuntimeConfig(
-            LOCAL_USER,
-            desktopTier,
-            modelSlug,
-            modelProvider,
-            approvalMode,
-            planningMode,
-          ),
+          agentRuntimeService.buildRuntimeConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider, planningMode),
           sandbox.ensureReady(),
         ]);
 

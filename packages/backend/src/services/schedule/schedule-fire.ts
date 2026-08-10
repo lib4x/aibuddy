@@ -22,6 +22,8 @@
  *   Each transport then runs the agent its own way.
  */
 
+import type { PlanningMode } from "@zapvol/common";
+
 import type { Scheduler } from "../../infra/scheduler";
 import type { Logger } from "../../logger";
 import { noopLogger } from "../../logger";
@@ -31,9 +33,11 @@ import type { TaskService } from "../task-service";
 
 export interface ScheduleRunActionInput {
   userId: string;
-  agentId: string;
   prompt: string;
-  modelId: string | null;
+  /** Model + planning the new task binds. null on continuation (parent's binding is reused). */
+  modelSlug: string | null;
+  modelProvider: string | null;
+  planningMode: PlanningMode | null;
   projectId: string | null;
   /** For audit / linkage on the persisted task */
   scheduleId: string;
@@ -121,9 +125,10 @@ export function createScheduleFireHandler(deps: ScheduleFireDeps): ScheduleFireH
     try {
       const { taskId, drainPromise } = await deps.runAction({
         userId: row.userId,
-        agentId: row.agentId,
         prompt: row.prompt,
-        modelId: row.modelId ?? null,
+        modelSlug: row.modelSlug ?? null,
+        modelProvider: row.modelProvider ?? null,
+        planningMode: row.planningMode ?? null,
         projectId: row.projectId ?? null,
         scheduleId,
         scheduleName: row.name,
@@ -255,7 +260,15 @@ export async function pickScheduleFireTarget(
 
   const { task } = await taskService.create(
     input.userId,
-    { message, projectId: input.projectId ?? undefined },
+    {
+      message,
+      projectId: input.projectId ?? undefined,
+      // Bind the task to the schedule's model + planning — this is what makes a
+      // scheduled run actually honor the configured model (task is the carrier).
+      modelSlug: input.modelSlug ?? undefined,
+      modelProvider: input.modelProvider ?? undefined,
+      planningMode: input.planningMode ?? undefined,
+    },
     { scheduleId: input.scheduleId },
   );
   return { targetTaskId: task.id, message };

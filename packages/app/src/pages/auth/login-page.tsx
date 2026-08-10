@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { MiraptorWordmark } from "@/components/miraptor-wordmark";
+import { AibuddyWordmark } from "@/components/aibuddy-wordmark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,7 +56,7 @@ export function LoginPage() {
         <div className="space-y-1.5 text-center">
           <div className="flex items-center justify-center gap-2">
             <ZapvolLogo className="h-7 w-auto" />
-            <MiraptorWordmark className="text-3xl" />
+            <AibuddyWordmark className="text-3xl" />
           </div>
           <p className="text-muted-foreground text-sm">{t("brand.tagline")}</p>
         </div>

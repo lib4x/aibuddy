@@ -343,7 +343,7 @@ export function AdminSchedulesPage() {
                 <TableRow>
                   <TableHead>{t("schedules.col.name")}</TableHead>
                   <TableHead>{t("schedules.col.user")}</TableHead>
-                  <TableHead>{t("schedules.col.agent")}</TableHead>
+                  <TableHead>{t("schedules.col.model")}</TableHead>
                   <TableHead>{t("schedules.col.trigger")}</TableHead>
                   <TableHead>{t("schedules.col.lastStatus")}</TableHead>
                   <TableHead>{t("schedules.col.failures")}</TableHead>
@@ -394,7 +394,7 @@ export function AdminSchedulesPage() {
                           <span className="text-muted-foreground text-xs">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-xs">{s.agent?.name ?? "—"}</TableCell>
+                      <TableCell className="font-mono text-xs">{s.modelSlug ?? "—"}</TableCell>
                       <TableCell className="text-xs">
                         <div className="flex flex-col">
                           <span>{formatCron(s, t)}</span>

@@ -3,22 +3,17 @@
   "description": "Trigger agents on a recurring schedule.",
   "newSchedule": "New schedule",
   "triggeredBy": "Triggered by schedule: {{name}}",
-  "view": {
-    "list": "List",
-    "calendar": "Calendar"
-  },
-  "calendar": {
-    "empty": "No upcoming runs. Enable a schedule to see it on the calendar.",
-    "eventTitle": "{{name}}",
-    "noteSpike": "Plotting only each schedule's next fire — fuller cron expansion requires a backend extension."
-  },
   "detail": {
     "title": "Schedule details",
     "history": "Run history",
     "noRuns": "No runs yet.",
     "agent": "Agent",
     "trigger": "Trigger",
-    "prompt": "Prompt",
+    "prompt": "Instruction",
+    "defaultModel": "Default model",
+    "paused": "Paused",
+    "lastRanAt": "last ran {{time}}",
+    "successRate7d": "7-day success",
     "viewTask": "View task",
     "loadMore": "Load more",
     "last7Days": {
@@ -27,11 +22,22 @@
       "success": "Success",
       "failed": "Failed",
       "successRate": "Success rate",
-      "skippedNote": "{{count}} skipped (quota or disabled)"
+      "skippedNote": "{{count}} skipped (quota or disabled)",
+      "empty": "No runs in the last 7 days yet. Stats appear here after the first fire."
     }
   },
   "list": {
     "empty": "No schedules yet. Create your first one to run agents on a cron.",
+    "nextUp": "Next up",
+    "groups": {
+      "attention": "Needs attention",
+      "active": "Active",
+      "paused": "Paused",
+      "continuations": "Continuations"
+    },
+    "lastOk": "Last run OK",
+    "lastFailed": "Last run failed",
+    "lastNever": "Not run yet",
     "allContinuations": "Only one-shot continuation schedules exist (created by agents via wait_and_resume).",
     "showContinuations": "Show {{count}} continuation schedules",
     "hideContinuations": "Hide {{count}} continuation schedules",
@@ -59,8 +65,11 @@
   "form": {
     "name": "Name",
     "namePlaceholder": "e.g. Weekly digest",
-    "agent": "Agent",
-    "agentPlaceholder": "Select an agent",
+    "model": "Model",
+    "modelPlaceholder": "Select a model",
+    "modelSearch": "Search models…",
+    "modelEmpty": "No models available",
+    "planning": "Planning",
     "prompt": "Prompt",
     "promptPlaceholder": "What should the agent do every run?",
     "timezone": "Timezone",

@@ -4,32 +4,20 @@
  * Replaces Google Fonts CDN links to avoid network dependency
  * and accessibility issues in regions where Google is blocked.
  *
- * Stack (IBM Plex family — three roles, three faces; matches the marketing site):
- * - IBM Plex Sans Variable — UI chrome / menus / nav / controls (Latin); --font-sans
- * - IBM Plex Serif         — long-form reading content (chat + doc prose); --font-prose
- * - IBM Plex Mono          — code, kbd, pre; --font-mono
+ * Stack (three roles, two faces — Latin on Outfit, code on Geist Mono):
+ * - Outfit Variable        — UI + content + wordmark (Latin); --font-sans / --font-heading / --font-prose / --font-logo
+ * - Geist Mono Variable    — code, kbd, pre; --font-mono (geometric mono, pairs with Outfit)
  * - Noto Sans SC           — Simplified Chinese fallback (system PingFang / YaHei
  *                            wins via the fallback chain when present)
  */
 
-/* IBM Plex Sans Variable — full wght axis */
-@import "@fontsource-variable/ibm-plex-sans";
-
-/* IBM Plex Serif — 400 / 600 / 700 */
-@import "@fontsource/ibm-plex-serif/400.css";
-@import "@fontsource/ibm-plex-serif/600.css";
-@import "@fontsource/ibm-plex-serif/700.css";
-
-/* IBM Plex Mono — 400 / 500 / 600 / 700 */
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
-@import "@fontsource/ibm-plex-mono/600.css";
-@import "@fontsource/ibm-plex-mono/700.css";
+/* Geist Mono Variable — full wght axis */
+@import "@fontsource-variable/geist-mono";
 
 /* Noto Sans SC — Simplified Chinese (400, 500, 700) */
 @import "@fontsource/noto-sans-sc/400.css";
 @import "@fontsource/noto-sans-sc/500.css";
 @import "@fontsource/noto-sans-sc/700.css";
 
-/* Aubrey — display face for the Miraptor wordmark only (single weight 400); --font-logo */
-@import "@fontsource/aubrey/400.css";
+/* Outfit Variable — UI sans + aibuddy wordmark (full wght axis); --font-sans / --font-logo */
+@import "@fontsource-variable/outfit";

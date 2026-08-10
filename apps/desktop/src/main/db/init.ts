@@ -21,6 +21,7 @@ export function initDatabase() {
  name TEXT NOT NULL,
  description TEXT,
  avatar TEXT,
+ category TEXT,
  model_id TEXT,
  instructions TEXT,
  tools TEXT,
@@ -162,9 +163,10 @@ export function initDatabase() {
  project_id TEXT,
  name TEXT NOT NULL,
  kind TEXT NOT NULL DEFAULT 'new_task',
- agent_id TEXT NOT NULL,
  prompt TEXT NOT NULL,
- model_id TEXT,
+ model_slug TEXT,
+ model_provider TEXT,
+ planning_mode TEXT,
  cron_expr TEXT NOT NULL,
  cron_preset TEXT NOT NULL,
  cron_preset_data TEXT,
@@ -345,12 +347,6 @@ export function initDatabase() {
   }
 
   try {
-    sqlite.exec(`ALTER TABLE task ADD COLUMN approval_mode TEXT`);
-  } catch {
-    // Column already exists
-  }
-
-  try {
     sqlite.exec(`ALTER TABLE task ADD COLUMN planning_mode TEXT`);
   } catch {
     // Column already exists
@@ -393,6 +389,35 @@ export function initDatabase() {
     // Column already exists
   }
 
+  // Schedule execution config — the task is the carrier, so a schedule binds the
+  // model + planning mode the fired task runs on (agent selection was removed).
+  // Drop the dead agent_id / model_id (SQLite ≥3.35 DROP COLUMN); add the new cols.
+  try {
+    sqlite.exec(`ALTER TABLE schedule DROP COLUMN agent_id`);
+  } catch {
+    // Column already dropped / never existed
+  }
+  try {
+    sqlite.exec(`ALTER TABLE schedule DROP COLUMN model_id`);
+  } catch {
+    // Column already dropped / never existed
+  }
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN model_slug TEXT`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN model_provider TEXT`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqlite.exec(`ALTER TABLE schedule ADD COLUMN planning_mode TEXT`);
+  } catch {
+    // Column already exists
+  }
+
   // Add 👍/👎 feedback column to the message table (parity with PG task_message.feedback).
   // Cover both historical table names — the drizzle schema targets `task_message`,
   // while older DBs may still hold the legacy `message` table.
@@ -412,6 +437,13 @@ export function initDatabase() {
     sqlite.exec(`ALTER TABLE agent DROP COLUMN emoji`);
   } catch {
     // Column already absent
+  }
+
+  // Add agent.category (expert catalogue / picker browse axis) to pre-existing DBs.
+  try {
+    sqlite.exec(`ALTER TABLE agent ADD COLUMN category TEXT`);
+  } catch {
+    // Column already exists
   }
 
   // Rename legacy user_skill → user_skill_setting (idempotent)

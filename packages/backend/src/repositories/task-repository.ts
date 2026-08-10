@@ -8,7 +8,6 @@ import type {
   MessageData,
   MessageFeedback,
   PlanningMode,
-  TaskApprovalMode,
   TaskDetail,
   TaskFinishReason,
   TaskListPage,
@@ -28,11 +27,6 @@ export interface TaskExecutionData {
    *  — so the model can't change across a task's turns. Null for legacy tasks. */
   modelSlug: string | null;
   modelProvider: string | null;
-  /** Approval mode the task is bound to, captured at create. The orchestrator
-   *  resolves the tool-loadout filter from this — NOT per-message metadata — so
-   *  the injected "ask the human" tools can't change across turns. Null ⇒
-   *  default (`ask`) in buildRuntimeConfig. */
-  approvalMode: TaskApprovalMode | null;
   /** Planning mode the task is bound to, captured at create. The orchestrator
    *  resolves which planning tool is injected from this — NOT per-message metadata.
    *  Null ⇒ default (`classic`) in buildRuntimeConfig. */

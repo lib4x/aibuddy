@@ -1,8 +1,8 @@
 {
   "triggeredBySchedule": "由定时任务触发",
   "newTask": "新任务",
-  "welcome": "今天要完成些什么？",
-  "welcomeDescription": "描述一个任务，交给你的 agent 团队去完成。",
+  "welcome": "从一句话开始",
+  "welcomeDescription": "自主规划并执行，需要决策时找你确认，最终交付完整结果。",
   "send": "发送",
   "stop": "停止",
   "placeholder": "描述你的任务...",
@@ -58,6 +58,10 @@
     "explain": "解释一下这是怎么工作的..."
   },
   "guidance": {
+    "modeBadge": "单智能体 · 自主规划",
+    "tryLabel": "试试",
+    "allSkills": "全部技能",
+    "privacyNote": "企业保护已开启 · 只会使用你有权限的数据",
     "research": "公司简报",
     "researchDesc": "调研一家公司并整理成简报",
     "researchPrompt": "调研 Anthropic —— 把它的业务、融资、团队规模和近期动态整理成一份简报。",
@@ -111,22 +115,6 @@
     "searchMcp": "搜索 MCP…",
     "knowledgeEmpty": "暂无可用知识库",
     "locked": "已锁定"
-  },
-  "approval": {
-    "locked": "本任务审批方式已锁定",
-    "label": "审批",
-    "ask": {
-      "title": "请求批准",
-      "desc": "编辑外部文件和使用互联网时始终询问"
-    },
-    "auto": {
-      "title": "替我审批",
-      "desc": "仅对风险操作请求批准"
-    },
-    "full": {
-      "title": "完全访问权限",
-      "desc": "可不受限制地访问互联网和您电脑上的任何文件"
-    }
   },
   "planning": {
     "locked": "本任务规划方式已锁定",

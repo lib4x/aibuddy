@@ -42,6 +42,7 @@ const clients = {
   deliverables: api.deliverables,
   upload: api.upload,
   admin: api.admin,
+  rbac: api.rbac,
 };
 
 function Root() {

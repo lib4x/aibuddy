@@ -3,22 +3,17 @@
   "description": "按计划周期触发 agent。",
   "newSchedule": "新建定时",
   "triggeredBy": "由定时触发：{{name}}",
-  "view": {
-    "list": "列表",
-    "calendar": "日历"
-  },
-  "calendar": {
-    "empty": "暂无即将触发的运行。启用一条定时任务即可在日历上看到。",
-    "eventTitle": "{{name}}",
-    "noteSpike": "目前仅展示每条定时任务的下一次触发；完整 cron 展开需要后端扩展。"
-  },
   "detail": {
     "title": "定时详情",
     "history": "运行历史",
     "noRuns": "还没有运行记录。",
     "agent": "Agent",
     "trigger": "触发",
-    "prompt": "提示词",
+    "prompt": "指令",
+    "defaultModel": "默认模型",
+    "paused": "已暂停",
+    "lastRanAt": "上次 {{time}}",
+    "successRate7d": "近 7 天成功率",
     "viewTask": "查看任务",
     "loadMore": "加载更多",
     "last7Days": {
@@ -27,11 +22,22 @@
       "success": "成功",
       "failed": "失败",
       "successRate": "成功率",
-      "skippedNote": "其中 {{count}} 次被跳过（配额或已停用）"
+      "skippedNote": "其中 {{count}} 次被跳过（配额或已停用）",
+      "empty": "近 7 天还没有运行记录。首次触发后这里会显示统计。"
     }
   },
   "list": {
     "empty": "还没有定时任务。新建一条让 agent 按周期运行。",
+    "nextUp": "接下来",
+    "groups": {
+      "attention": "需要关注",
+      "active": "活跃",
+      "paused": "已暂停",
+      "continuations": "续跑任务"
+    },
+    "lastOk": "上次成功",
+    "lastFailed": "上次失败",
+    "lastNever": "尚未运行",
     "allContinuations": "目前只有一次性续跑任务（由 agent 通过 wait_and_resume 创建）。",
     "showContinuations": "显示 {{count}} 条续跑任务",
     "hideContinuations": "隐藏 {{count}} 条续跑任务",
@@ -59,8 +65,11 @@
   "form": {
     "name": "名称",
     "namePlaceholder": "例:每周简报",
-    "agent": "Agent",
-    "agentPlaceholder": "选择一个 agent",
+    "model": "模型",
+    "modelPlaceholder": "选择一个模型",
+    "modelSearch": "搜索模型…",
+    "modelEmpty": "没有可用模型",
+    "planning": "规划",
     "prompt": "提示词",
     "promptPlaceholder": "每次运行让 agent 做什么?",
     "timezone": "时区",

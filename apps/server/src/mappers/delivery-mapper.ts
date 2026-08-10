@@ -31,10 +31,24 @@ export function toDeliveryArtifact(row: DeliveryArtifactRow): DeliveryArtifact {
   };
 }
 
+/**
+ * The polymorphic host resolved from the two LEFT JOINs. `taskId` / `chatId` are non-null
+ * when that table matched `hostId` (independent of whether a title is set) — they decide
+ * `hostKind`. Title is COALESCE(task.title, chat.name).
+ */
+export interface DeliveryHostJoin {
+  taskId: string | null;
+  taskTitle: string | null;
+  chatId: string | null;
+  chatName: string | null;
+}
+
 export function toDeliveryArtifactListItem(
   row: DeliveryArtifactRow,
-  hostTitle: string | null,
+  host: DeliveryHostJoin,
   lastDeliverySummary: string | null,
 ): DeliveryArtifactListItem {
-  return { ...toDeliveryArtifact(row), hostTitle, lastDeliverySummary };
+  const hostKind = host.taskId != null ? "task" : host.chatId != null ? "chat" : null;
+  const hostTitle = host.taskTitle ?? host.chatName ?? null;
+  return { ...toDeliveryArtifact(row), hostTitle, hostKind, lastDeliverySummary };
 }

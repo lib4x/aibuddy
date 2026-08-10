@@ -7,8 +7,8 @@
 /* 共享主题系统 (DM Sans Variable + DM Mono + Noto Sans SC CJK，与 marketing 一致) */
 @import "../../../packages/app/src/styles/tailwind-theme.css";
 
-/* 扫描外部包中的 Tailwind class */
-@source "../../../packages/app/src/**/*.tsx";
+/* 扫描外部包中的 Tailwind class（含 .ts —— class 常量也放在 config .ts 里，如 FILE_TYPE_CONFIG） */
+@source "../../../packages/app/src/**/*.{ts,tsx}";
 
 /* ── Web 专用工具类 ── */
 @layer utilities {

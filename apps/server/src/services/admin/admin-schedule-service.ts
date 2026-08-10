@@ -19,7 +19,7 @@ import { AppError } from "@zapvol/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
-import { agent, schedule, scheduleRun, user } from "@/db/schemas";
+import { schedule, scheduleRun, user } from "@/db/schemas";
 
 const log = createLogger("admin-schedule");
 
@@ -53,8 +53,8 @@ export interface AdminScheduleListItem {
   createdAt: number;
   /** Joined user (owner) summary — null if user row was deleted. */
   user: { id: string; email: string; name: string | null } | null;
-  /** Joined agent — null if agent row was deleted (cascade should prevent this). */
-  agent: { id: string; name: string } | null;
+  /** Model the fired task binds — the schedule's execution config. Null on continuation. */
+  modelSlug: string | null;
 }
 
 export interface AdminScheduleStats {
@@ -112,12 +112,9 @@ export function createAdminScheduleService(db: Database) {
             userId: user.id,
             userEmail: user.email,
             userName: user.name,
-            agentId: agent.id,
-            agentName: agent.name,
           })
           .from(schedule)
           .leftJoin(user, eq(schedule.userId, user.id))
-          .leftJoin(agent, eq(schedule.agentId, agent.id))
           .where(where)
           .orderBy(desc(schedule.createdAt))
           .limit(pageSize)
@@ -242,8 +239,6 @@ interface JoinedRow {
   userId: string | null;
   userEmail: string | null;
   userName: string | null;
-  agentId: string | null;
-  agentName: string | null;
 }
 
 function toAdminScheduleListItem(r: JoinedRow): AdminScheduleListItem {
@@ -265,6 +260,6 @@ function toAdminScheduleListItem(r: JoinedRow): AdminScheduleListItem {
     runsRemaining: s.runsRemaining ?? null,
     createdAt: s.createdAt.getTime(),
     user: r.userId ? { id: r.userId, email: r.userEmail ?? "", name: r.userName ?? null } : null,
-    agent: r.agentId ? { id: r.agentId, name: r.agentName ?? "" } : null,
+    modelSlug: s.modelSlug ?? null,
   };
 }

@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { CircleCheck, Square, XCircle } from "lucide-react";
+import { CircleCheck, Flag, Square, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AppMessagePart, ToolComponentProps } from "@zapvol/common";
@@ -32,6 +32,8 @@ export interface StagePartInput {
   total: number;
   content: string;
   deliverable: string;
+  /** This stage's deliverable needs a human decision at close — declared in the plan, visible before execution. */
+  gate?: boolean;
   status: StageRenderStatus;
   /** Completion receipt supplied at `advance` time (done stages only). */
   evidence?: string;
@@ -111,7 +113,17 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
           label={
             <QueueItemContent className={isMuted && !expandable ? "text-muted-foreground" : "text-foreground"}>
               {input.content ? (
-                input.content
+                <span className="inline-flex items-center gap-1.5">
+                  {input.content}
+                  {/* Only unfinished gated stages are badged — once done, the human has already
+                      signed off, so the badge becomes noise. */}
+                  {input.gate && !isDone && (
+                    <span className="text-muted-foreground border-border/60 inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-px text-xs">
+                      <Flag className="size-3" />
+                      {t("tools.plan.gate")}
+                    </span>
+                  )}
+                </span>
               ) : (
                 <Shimmer as="span" className="text-muted-foreground">
                   {t("tools.plan.planning")}

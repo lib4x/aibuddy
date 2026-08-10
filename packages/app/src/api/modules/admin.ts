@@ -48,18 +48,21 @@ export function createAdminModule(request: RequestFn) {
     getUser: (id: string) => request<AdminUserItem>(`/api/admin/users/${id}`),
 
     // User detail — sessions / credits / activity
-    listUserSessions: (id: string) => request<AdminSessionItem[]>(`/api/admin/users/${id}/sessions`),
+    listUserSessions: (id: string, page = 1, pageSize = 20) =>
+      request<PaginatedResult<AdminSessionItem>>(`/api/admin/users/${id}/sessions?page=${page}&pageSize=${pageSize}`),
     revokeUserSession: (id: string, sessionId: string) =>
       request<void>(`/api/admin/users/${id}/sessions/${sessionId}`, { method: "DELETE" }),
     revokeAllUserSessions: (id: string) =>
       request<{ revoked: number }>(`/api/admin/users/${id}/sessions`, { method: "DELETE" }),
-    getUserCredits: (id: string) => request<AdminUserCredits>(`/api/admin/users/${id}/credits`),
+    getUserCredits: (id: string, page = 1, pageSize = 20) =>
+      request<AdminUserCredits>(`/api/admin/users/${id}/credits?page=${page}&pageSize=${pageSize}`),
     adjustUserCredits: (id: string, data: { amount: number; description: string }) =>
       request<{ credits: number }>(`/api/admin/users/${id}/credits`, {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    getUserActivitySummary: (id: string) => request<AdminActivitySummary>(`/api/admin/users/${id}/activity-summary`),
+    getUserActivitySummary: (id: string, page = 1, pageSize = 10) =>
+      request<AdminActivitySummary>(`/api/admin/users/${id}/activity-summary?page=${page}&pageSize=${pageSize}`),
 
     // Models
     listModels: () => request<unknown[]>("/api/admin/models"),

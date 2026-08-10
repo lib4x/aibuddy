@@ -1,12 +1,15 @@
-import { ArrowLeft, Calendar, CheckCircle2, Loader2, Pencil, Play, XCircle } from "lucide-react";
+import { useMemo } from "react";
+import { ArrowLeft, Check, Loader2, Pause, Pencil, Play, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import type { ScheduleLastStatus, ScheduleRun } from "@zapvol/common";
 
+import { formatRelativeTime } from "@/lib/relative-time";
+import { cn } from "@/lib/utils";
+import { ModelSelectorLogo } from "@/components/ai-elements/model-selector";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,14 +17,25 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRunScheduleNow, useScheduleDetail, useScheduleRuns, useToggleSchedule } from "@/hooks/queries/use-schedule";
 
+import { getCronSummary } from "./components/cron-summary";
+import { formatScheduleTime, ScheduleRing } from "./components/schedule-visuals";
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const RUNS_CAP = 50;
+const SPARKLINE_COUNT = 20;
+
 export function ScheduleDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t, i18n } = useTranslation("schedule");
+  const { t: tTask } = useTranslation("task");
+  const lang = i18n.language;
   const navigate = useNavigate();
   const detail = useScheduleDetail(id);
-  const runs = useScheduleRuns(id, { limit: 50 });
+  const runs = useScheduleRuns(id, { limit: RUNS_CAP });
   const toggle = useToggleSchedule();
   const runNow = useRunScheduleNow();
+
+  const s = detail.data;
 
   if (detail.isLoading || !id) {
     return (
@@ -31,7 +45,6 @@ export function ScheduleDetailPage() {
     );
   }
 
-  const s = detail.data;
   if (!s) {
     return (
       <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{t("list.empty")}</div>
@@ -48,9 +61,10 @@ export function ScheduleDetailPage() {
             </Button>
             <h1 className="truncate text-sm font-semibold">{s.name}</h1>
             {!s.enabled && (
-              <Badge variant="secondary" className="text-xs">
-                disabled
-              </Badge>
+              <span className="text-muted-foreground bg-muted inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs">
+                <Pause className="size-3" />
+                {t("detail.paused")}
+              </span>
             )}
           </div>
         }
@@ -86,55 +100,94 @@ export function ScheduleDetailPage() {
 
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl space-y-6">
-            {/* Meta */}
-            <section className="border-border bg-card grid grid-cols-2 gap-4 rounded-lg border p-4 text-sm">
-              <Field label={t("detail.trigger")}>
-                <code className="font-mono text-xs">{s.cronExpr}</code>
-                <span className="text-muted-foreground ml-2 text-xs">{s.timezone}</span>
-              </Field>
-              <Field label={t("list.nextRun")}>{formatTime(s.nextRunAt, s.timezone, i18n.language)}</Field>
-              <Field label={t("list.lastRun")}>
-                {s.lastRunAt ? formatTime(s.lastRunAt, s.timezone, i18n.language) : t("list.neverRun")}
-              </Field>
-              <Field label="Kind">
-                <Badge variant="outline" className="text-xs">
-                  {s.kind}
-                </Badge>
-                {s.runsRemaining != null && (
-                  <span className="text-muted-foreground ml-2 text-xs">runs left: {s.runsRemaining}</span>
-                )}
-              </Field>
-              <Field label={t("detail.prompt")} className="col-span-2">
-                <pre className="bg-muted text-foreground/80 mt-1 max-h-32 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">
-                  {s.prompt}
-                </pre>
-              </Field>
+          <div className="mx-auto flex max-w-3xl flex-col gap-6">
+            {/* Focal band — next fire + health at a glance */}
+            <div className="from-muted/40 to-muted/10 flex items-center gap-4 rounded-2xl border bg-gradient-to-b px-5 py-4">
+              <ScheduleRing
+                preset={s.cronPreset}
+                data={s.cronPresetData ?? {}}
+                nextRunAt={s.nextRunAt}
+                lastRunAt={s.lastRunAt}
+                size={48}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+                  {t("list.nextUp")}
+                </div>
+                <div className="mt-0.5 text-lg font-semibold tabular-nums">
+                  {s.enabled ? (
+                    <>
+                      {formatRelativeTime(s.nextRunAt, lang)}
+                      <span className="text-muted-foreground font-normal">
+                        {" · "}
+                        {formatScheduleTime(s.nextRunAt, s.timezone, lang)}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">{t("detail.paused")}</span>
+                  )}
+                </div>
+                <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                  {s.modelSlug ? (
+                    <>
+                      <span className="flex items-center gap-1.5">
+                        <ModelSelectorLogo className="size-3.5 shrink-0" provider={s.modelProvider ?? "platform"} />
+                        {s.modelSlug}
+                      </span>
+                      <Sep />
+                    </>
+                  ) : null}
+                  <span>{getCronSummary(s.cronPreset, s.cronPresetData ?? {}, t)}</span>
+                  <Sep />
+                  <span>{s.timezone}</span>
+                  {s.lastRunAt ? (
+                    <>
+                      <Sep />
+                      <span>{t("detail.lastRanAt", { time: formatScheduleTime(s.lastRunAt, s.timezone, lang) })}</span>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+              <HealthReadout runs={runs.data} />
+            </div>
+
+            {/* Instruction */}
+            <section>
+              <SectionLabel>{t("detail.prompt")}</SectionLabel>
+              <div className="bg-card rounded-xl border p-4">
+                <div className="text-muted-foreground mb-3 flex items-center gap-2 border-b pb-3 text-xs font-medium">
+                  {s.modelSlug ? (
+                    <span className="text-foreground flex items-center gap-1.5">
+                      <ModelSelectorLogo className="size-4 shrink-0" provider={s.modelProvider ?? "platform"} />
+                      {s.modelSlug}
+                    </span>
+                  ) : (
+                    <span>{t("detail.defaultModel")}</span>
+                  )}
+                  <Sep />
+                  <span>{tTask(`planning.${s.planningMode ?? "classic"}.title`)}</span>
+                </div>
+                <p className="text-foreground/80 text-sm leading-relaxed whitespace-pre-wrap">{s.prompt}</p>
+              </div>
             </section>
 
-            {/* Last 7 days summary */}
-            {runs.data && runs.data.length > 0 && <Last7DaysSummary runs={runs.data} runsCap={50} />}
+            {/* Last 7 days — always shown once runs settle; empty state when no data. */}
+            {runs.data && <Last7Days runs={runs.data} />}
 
             {/* Run history */}
             <section>
-              <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                <Calendar className="size-4" />
-                {t("detail.history")}
-                {runs.data && runs.data.length > 0 && (
-                  <span className="text-muted-foreground text-xs font-normal">({runs.data.length})</span>
-                )}
-              </h2>
+              <SectionLabel count={runs.data?.length}>{t("detail.history")}</SectionLabel>
               {runs.isLoading ? (
                 <div className="space-y-2">
-                  <Skeleton className="h-12 w-full" />
-                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
                 </div>
               ) : runs.data && runs.data.length > 0 ? (
-                <ol className="space-y-1.5">
-                  {runs.data.map((r) => (
-                    <RunRow key={r.id} run={r} timezone={s.timezone} lang={i18n.language} />
+                <ul className="rounded-xl border">
+                  {runs.data.map((r, i) => (
+                    <RunRow key={r.id} run={r} timezone={s.timezone} lang={lang} last={i === runs.data.length - 1} />
                   ))}
-                </ol>
+                </ul>
               ) : (
                 <p className="text-muted-foreground text-sm italic">{t("detail.noRuns")}</p>
               )}
@@ -147,82 +200,137 @@ export function ScheduleDetailPage() {
 }
 
 // ---------------------------------------------------------------------------
-// Last 7 days summary — computed client-side from already-loaded runs
-// ---------------------------------------------------------------------------
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+function SectionLabel({ children, count }: { children: React.ReactNode; count?: number }) {
+  return (
+    <h2 className="text-muted-foreground mb-2.5 flex items-center gap-2 text-xs font-semibold tracking-wider uppercase">
+      {children}
+      {count != null && count > 0 && (
+        <span className="bg-muted rounded-full px-1.5 text-xs font-semibold tabular-nums">{count}</span>
+      )}
+    </h2>
+  );
+}
 
-function Last7DaysSummary({ runs, runsCap }: { runs: ScheduleRun[]; runsCap: number }) {
+function Sep() {
+  return <span className="text-muted-foreground/40 select-none">·</span>;
+}
+
+// Health rate + a pass/fail sparkline of the most recent runs.
+function HealthReadout({ runs }: { runs: ScheduleRun[] | undefined }) {
   const { t } = useTranslation("schedule");
-  const since = Date.now() - SEVEN_DAYS_MS;
-  const recent = runs.filter((r) => r.ranAt >= since);
+  const stats = useMemo(() => computeSevenDayStats(runs ?? []), [runs]);
+  if (!runs || runs.length === 0 || !stats) return null;
 
-  // Heuristic: if we hit the runs limit AND oldest loaded run is still inside 7d,
-  // there are likely older fires we couldn't load — flag as "≥" to be honest.
-  const oldestRun = runs[runs.length - 1];
-  const hitCap = runs.length >= runsCap && oldestRun && oldestRun.ranAt >= since;
-
-  const total = recent.length;
-  if (total === 0) return null;
-
-  const success = recent.filter((r) => r.status === "success").length;
-  const failed = recent.filter((r) => r.status === "failed").length;
-  const skipped = total - success - failed;
-  const successRate = total > 0 ? Math.round((success / total) * 100) : 0;
+  const recent = runs.slice(0, SPARKLINE_COUNT).reverse(); // oldest → newest, left → right
 
   return (
-    <section className="border-border bg-card rounded-lg border p-4">
-      <h2 className="text-muted-foreground mb-3 text-xs font-medium tracking-wide uppercase">
-        {t("detail.last7Days.title")}
-      </h2>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label={t("detail.last7Days.fires")} value={`${hitCap ? "≥" : ""}${total}`} color="text-foreground" />
-        <Stat label={t("detail.last7Days.success")} value={String(success)} color="text-emerald-600" />
-        <Stat
-          label={t("detail.last7Days.failed")}
-          value={String(failed)}
-          color={failed > 0 ? "text-destructive" : "text-muted-foreground"}
-        />
-        <Stat
-          label={t("detail.last7Days.successRate")}
-          value={`${successRate}%`}
-          color={successRate >= 90 ? "text-emerald-600" : successRate >= 50 ? "text-amber-600" : "text-destructive"}
-        />
+    <div className="shrink-0 text-right">
+      <div
+        className={cn(
+          "text-xl font-bold tabular-nums",
+          stats.successRate >= 90
+            ? "text-emerald-600"
+            : stats.successRate >= 50
+              ? "text-amber-600"
+              : "text-destructive",
+        )}
+      >
+        {stats.successRate}%
       </div>
-      {skipped > 0 && (
-        <p className="text-muted-foreground mt-2 text-xs">{t("detail.last7Days.skippedNote", { count: skipped })}</p>
+      <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+        {t("detail.successRate7d")}
+      </div>
+      <div className="mt-2 flex h-6 items-end justify-end gap-[3px]">
+        {recent.map((r) => (
+          <span
+            key={r.id}
+            className={cn(
+              "h-full w-1.5 rounded-sm",
+              r.status === "success"
+                ? "bg-emerald-500/70"
+                : r.status === "failed"
+                  ? "bg-destructive"
+                  : "bg-muted-foreground/25",
+            )}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Last7Days({ runs }: { runs: ScheduleRun[] }) {
+  const { t } = useTranslation("schedule");
+  const stats = computeSevenDayStats(runs);
+
+  return (
+    <section>
+      <SectionLabel>{t("detail.last7Days.title")}</SectionLabel>
+      {stats ? (
+        <>
+          <div className="grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border sm:grid-cols-4 sm:divide-y-0">
+            <Stat label={t("detail.last7Days.fires")} value={`${stats.hitCap ? "≥" : ""}${stats.total}`} />
+            <Stat label={t("detail.last7Days.success")} value={String(stats.success)} tone="ok" />
+            <Stat
+              label={t("detail.last7Days.failed")}
+              value={String(stats.failed)}
+              tone={stats.failed > 0 ? "bad" : "muted"}
+            />
+            <Stat
+              label={t("detail.last7Days.successRate")}
+              value={`${stats.successRate}%`}
+              tone={stats.successRate >= 90 ? "ok" : stats.successRate >= 50 ? "warn" : "bad"}
+            />
+          </div>
+          {stats.skipped > 0 && (
+            <p className="text-muted-foreground mt-2 text-xs">
+              {t("detail.last7Days.skippedNote", { count: stats.skipped })}
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="text-muted-foreground rounded-xl border border-dashed px-4 py-6 text-center text-sm">
+          {t("detail.last7Days.empty")}
+        </div>
       )}
     </section>
   );
 }
 
-function Stat({ label, value, color }: { label: string; value: string; color: string }) {
+function Stat({ label, value, tone = "default" }: { label: string; value: string; tone?: StatTone }) {
+  const color =
+    tone === "ok"
+      ? "text-emerald-600"
+      : tone === "bad"
+        ? "text-destructive"
+        : tone === "warn"
+          ? "text-amber-600"
+          : tone === "muted"
+            ? "text-muted-foreground"
+            : "text-foreground";
   return (
-    <div>
-      <p className={`text-lg leading-tight font-semibold tabular-nums ${color}`}>{value}</p>
-      <p className="text-muted-foreground text-xs">{label}</p>
+    <div className="p-4">
+      <p className={cn("text-xl leading-tight font-bold tabular-nums", color)}>{value}</p>
+      <p className="text-muted-foreground mt-0.5 text-xs">{label}</p>
     </div>
   );
 }
 
-function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={className}>
-      <div className="text-muted-foreground mb-1 text-xs font-medium">{label}</div>
-      <div>{children}</div>
-    </div>
-  );
-}
+type StatTone = "default" | "ok" | "bad" | "warn" | "muted";
 
-function RunRow({ run, timezone, lang }: { run: ScheduleRun; timezone: string; lang: string }) {
+function RunRow({ run, timezone, lang, last }: { run: ScheduleRun; timezone: string; lang: string; last: boolean }) {
   const { t } = useTranslation("schedule");
   return (
-    <li className="border-border bg-card flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
-      <StatusIcon status={run.status} />
-      <span className="font-mono text-xs">{formatTime(run.ranAt, timezone, lang)}</span>
-      <Badge variant={statusVariant(run.status)} className="text-xs">
-        {t(`list.status.${run.status}`)}
-      </Badge>
+    <li
+      className={cn(
+        "hover:bg-muted/40 flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors",
+        !last && "border-b",
+      )}
+    >
+      <RunStatusIcon status={run.status} />
+      <span className="tabular-nums">{formatScheduleTime(run.ranAt, timezone, lang)}</span>
+      <span className="text-muted-foreground">{t(`list.status.${run.status}`)}</span>
       {run.errorMessage && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -232,8 +340,12 @@ function RunRow({ run, timezone, lang }: { run: ScheduleRun; timezone: string; l
         </Tooltip>
       )}
       <div className="flex-1" />
+      <span className="text-muted-foreground text-xs tabular-nums">{formatRelativeTime(run.ranAt, lang)}</span>
       {run.taskId && (
-        <Link to={`/tasks/${run.taskId}`} className="text-primary text-xs hover:underline">
+        <Link
+          to={`/tasks/${run.taskId}`}
+          className="text-foreground/70 hover:text-foreground text-xs whitespace-nowrap"
+        >
           {t("detail.viewTask")} →
         </Link>
       )}
@@ -241,22 +353,43 @@ function RunRow({ run, timezone, lang }: { run: ScheduleRun; timezone: string; l
   );
 }
 
-function StatusIcon({ status }: { status: ScheduleLastStatus }) {
+function RunStatusIcon({ status }: { status: ScheduleLastStatus }) {
+  const base = "flex size-5 shrink-0 items-center justify-center rounded-full";
   if (status === "running") return <Loader2 className="size-4 shrink-0 animate-spin text-sky-500" />;
-  if (status === "success") return <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />;
-  if (status === "failed") return <XCircle className="text-destructive size-4 shrink-0" />;
-  return <Calendar className="text-muted-foreground size-4 shrink-0" />;
+  if (status === "success")
+    return (
+      <span className={cn(base, "bg-emerald-500/10 text-emerald-600")}>
+        <Check className="size-3" strokeWidth={3} />
+      </span>
+    );
+  if (status === "failed")
+    return (
+      <span className={cn(base, "bg-destructive/10 text-destructive")}>
+        <X className="size-3" strokeWidth={3} />
+      </span>
+    );
+  return <span className={cn(base, "bg-muted text-muted-foreground")} />;
 }
 
-function statusVariant(status: ScheduleLastStatus): "default" | "destructive" | "secondary" | "outline" {
-  if (status === "success") return "default";
-  if (status === "failed") return "destructive";
-  if (status === "running") return "outline";
-  return "secondary";
-}
+// Client-side 7-day rollup over already-loaded runs. `hitCap` flags that older
+// fires likely exist beyond the loaded window (honest "≥" in the count).
+function computeSevenDayStats(runs: ScheduleRun[]) {
+  const since = Date.now() - SEVEN_DAYS_MS;
+  const recent = runs.filter((r) => r.ranAt >= since);
+  const total = recent.length;
+  if (total === 0) return null;
 
-function formatTime(ms: number, timezone: string, lang: string): string {
-  return new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short", timeZone: timezone }).format(
-    new Date(ms),
-  );
+  const oldest = runs[runs.length - 1];
+  const hitCap = runs.length >= RUNS_CAP && oldest && oldest.ranAt >= since;
+  const success = recent.filter((r) => r.status === "success").length;
+  const failed = recent.filter((r) => r.status === "failed").length;
+
+  return {
+    total,
+    success,
+    failed,
+    skipped: total - success - failed,
+    successRate: Math.round((success / total) * 100),
+    hitCap,
+  };
 }

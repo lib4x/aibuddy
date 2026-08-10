@@ -53,9 +53,6 @@ export const toolInvocationsSchema = messageBaseSchema.extend({
  */
 export const receivedMessageSchema = z.union([userMessageSchema, toolInvocationsSchema]);
 
-/** Approval mode — see {@link TaskApprovalMode} in types/task.ts. */
-export const taskApprovalModeSchema = z.enum(["ask", "auto", "full"]);
-
 /** Planning mode — see {@link PlanningMode} in types/task.ts. */
 export const planningModeSchema = z.enum(["classic", "metronome"]);
 
@@ -67,15 +64,11 @@ export const createTaskSchema = z.object({
    *  from task.model_slug and never reads per-message metadata. */
   modelSlug: z.string().optional(),
   modelProvider: z.string().optional(),
-  /** Approval mode the task binds to, captured once at create. Like the model,
-   *  it's a task property the orchestrator resolves from the task row — never
-   *  per-message metadata — so the tool loadout stays stable across turns. */
-  approvalMode: taskApprovalModeSchema.optional(),
-  /** Planning mode the task binds to, captured once at create. Same posture as
-   *  approvalMode: a task-level property, resolved from the task row, immutable. */
+  /** Planning mode the task binds to, captured once at create. Like the model,
+   *  it's a task-level property resolved from the task row, immutable across turns. */
   planningMode: planningModeSchema.optional(),
   /** Knowledge-base document ids attached to the task, captured once at create.
-   *  Same posture as approvalMode: a task-level property resolved from the task
+   *  Same posture as planningMode: a task-level property resolved from the task
    *  row, immutable across turns (the KB map is part of the cached prompt prefix).
    *  Scopes the knowledge subagent's visible set; empty/absent ⇒ subagent inactive. */
   knowledgeIds: z.array(z.string()).optional(),

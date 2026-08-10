@@ -1,4 +1,5 @@
 import type {
+  account,
   invitationCode,
   invitationCodeUsage,
   model,
@@ -13,6 +14,7 @@ type UserRow = typeof user.$inferSelect;
 type RoleRow = typeof role.$inferSelect;
 type UserRoleRow = typeof userRole.$inferSelect;
 type SubscriptionRow = typeof userSubscription.$inferSelect;
+type AccountRow = typeof account.$inferSelect;
 type ModelRow = typeof model.$inferSelect;
 type TierConfigRow = typeof tierConfig.$inferSelect;
 type InvitationCodeRow = typeof invitationCode.$inferSelect;
@@ -25,9 +27,10 @@ type InvitationCodeUsageRow = typeof invitationCodeUsage.$inferSelect;
 interface UserWithRelations extends UserRow {
   roleMappings?: (UserRoleRow & { role: RoleRow })[];
   subscription?: SubscriptionRow | null;
+  accounts?: AccountRow[];
 }
 
-export function toAdminUser(row: UserWithRelations) {
+export function toAdminUser(row: UserWithRelations, taskCount = 0) {
   return {
     id: row.id,
     email: row.email,
@@ -37,6 +40,8 @@ export function toAdminUser(row: UserWithRelations) {
     isVerified: row.emailVerified,
     roles: row.roleMappings?.map((m) => m.role.name) ?? [],
     tier: row.subscription?.tier ?? "free",
+    authProvider: row.accounts?.[0]?.providerId ?? null,
+    taskCount,
     createdAt: row.createdAt.toISOString(),
     lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
   };

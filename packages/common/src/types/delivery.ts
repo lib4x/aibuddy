@@ -53,14 +53,22 @@ export interface DeliveryArtifact {
   lastDeliveredAt: number;
 }
 
+/** Which table the polymorphic `hostId` resolved to. `null` = neither matched (host deleted/unknown). */
+export type DeliveryHostKind = "task" | "chat";
+
 /**
- * Artifact enriched for list surfaces — carries the host's display title (LEFT JOIN on
- * the task table; null when the host is a chat conversation or the title is unset) and
- * the summary of the delivery that last shipped this file (LEFT JOIN on `delivery` via
- * `lastDeliveryId`). Both derived on read, never stored — they let the cross-task
- * /deliverables view group by task and show "what was delivered" without an N+1 fetch.
+ * Artifact enriched for list surfaces — resolved on read via LEFT JOINs, never stored:
+ *   - `hostTitle` — the host's display name, COALESCE(task.title, chat_conversation.name).
+ *     `null` only when the host row is gone or genuinely unnamed; the UI derives a fallback.
+ *   - `hostKind`  — which table the host resolved to, so the list can badge task vs. channel
+ *     independently of whether a title is set.
+ *   - `lastDeliverySummary` — summary of the delivery that last shipped this file (JOIN on
+ *     `delivery` via `lastDeliveryId`).
+ * All three let the cross-task /deliverables view group by host and show "what was delivered"
+ * without an N+1 fetch.
  */
 export interface DeliveryArtifactListItem extends DeliveryArtifact {
   hostTitle: string | null;
+  hostKind: DeliveryHostKind | null;
   lastDeliverySummary: string | null;
 }

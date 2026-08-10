@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 
 import { AppError } from "@zapvol/backend";
 
@@ -19,6 +19,13 @@ export interface AdminSessionItem {
   userAgent: string | null;
 }
 
+export interface AdminSessionsPage {
+  items: AdminSessionItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 function toAdminSession(row: typeof session.$inferSelect): AdminSessionItem {
   return {
     id: row.id,
@@ -32,12 +39,29 @@ function toAdminSession(row: typeof session.$inferSelect): AdminSessionItem {
 
 export function createAdminSessionService(db: Database) {
   return {
-    async listUserSessions(userId: string): Promise<AdminSessionItem[]> {
-      const rows = await db.query.session.findMany({
-        where: eq(session.userId, userId),
-        orderBy: desc(session.updatedAt),
-      });
-      return rows.map(toAdminSession);
+    async listUserSessions(
+      userId: string,
+      params: { page: number; pageSize: number },
+    ): Promise<AdminSessionsPage> {
+      const { page, pageSize } = params;
+      const offset = (page - 1) * pageSize;
+
+      const [totalResult, rows] = await Promise.all([
+        db.select({ total: count() }).from(session).where(eq(session.userId, userId)),
+        db.query.session.findMany({
+          where: eq(session.userId, userId),
+          orderBy: desc(session.updatedAt),
+          limit: pageSize,
+          offset,
+        }),
+      ]);
+
+      return {
+        items: rows.map(toAdminSession),
+        total: totalResult[0]?.total ?? 0,
+        page,
+        pageSize,
+      };
     },
 
     async revokeUserSession(userId: string, sessionId: string): Promise<void> {

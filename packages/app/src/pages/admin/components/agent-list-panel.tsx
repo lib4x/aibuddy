@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef, Row } from "@tanstack/react-table";
+import { ToolCase } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Agent } from "@zapvol/common";
 
+import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +21,14 @@ import { FieldInput } from "@/components/ui/field-input";
 import { Switch } from "@/components/ui/switch";
 import { useRouter } from "@/context/router-context";
 import { useCreateAgent, useUpdateAgent } from "@/hooks/queries/use-agent";
+
+/** Derive the default slug from a name — the kebab transform used when creating an agent. */
+function slugFromName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
 // ---------------------------------------------------------------------------
 // Column definitions
@@ -47,14 +57,21 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
         accessorKey: "name",
         header: t("agents.fieldName"),
         cell: ({ row }) => {
-          const { name, slug, isBuiltin, avatar } = row.original;
+          const { name, slug, isBuiltin, avatar, isActive } = row.original;
+          // Only surface the slug when it carries information — i.e. it diverges from what
+          // the name would auto-generate. When they match, the badge is pure redundancy.
+          const showSlug = slug !== slugFromName(name);
           return (
-            <div className="flex items-center gap-2">
-              <AgentAvatar size="sm" name={name} avatar={avatar} />
-              <span className="text-foreground font-medium">{name}</span>
-              <Badge variant="secondary" className="text-2xs h-4 px-1.5 font-mono">
-                {slug}
-              </Badge>
+            <div className="flex items-center gap-2.5">
+              <AgentAvatar size="sm" name={name} avatar={avatar} flat={!isActive} />
+              <span className={cn("font-medium", isActive ? "text-foreground" : "text-muted-foreground")}>
+                {name}
+              </span>
+              {showSlug && (
+                <Badge variant="secondary" className="text-2xs h-4 px-1.5 font-mono">
+                  {slug}
+                </Badge>
+              )}
               {isBuiltin && (
                 <Badge variant="outline" className="text-2xs h-4 px-1.5">
                   {t("agents.builtin")}
@@ -65,13 +82,18 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
         },
       },
       {
-        accessorKey: "description",
-        header: t("agents.fieldDescription"),
-        cell: ({ row }) => (
-          <span className="text-muted-foreground block max-w-xs truncate text-xs">
-            {row.original.description || "—"}
-          </span>
-        ),
+        accessorKey: "category",
+        header: t("agents.fieldCategory"),
+        cell: ({ row }) => {
+          // No category ≡ "general" — matches the edit page's selector default, where a
+          // null category displays as "general" rather than an empty / "unset" state.
+          const cat = row.original.category ?? "general";
+          return (
+            <span className="border-border text-muted-foreground inline-flex h-5 items-center rounded border px-1.5 text-xs">
+              {t(`agentCategory.${cat}`, { ns: "common", defaultValue: cat })}
+            </span>
+          );
+        },
       },
       {
         accessorKey: "modelId",
@@ -80,15 +102,37 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
           row.original.modelId ? (
             <span className="text-muted-foreground font-mono text-xs">{row.original.modelId}</span>
           ) : (
-            <span className="text-muted-foreground/50 text-xs">{t("agents.modelDefault")}</span>
+            <span className="text-muted-foreground/40 text-xs">{t("agents.modelDefault")}</span>
           ),
+      },
+      {
+        id: "tools",
+        header: t("agents.fieldTools"),
+        size: 80,
+        enableSorting: false,
+        cell: ({ row }) => {
+          const tools = row.original.tools;
+          const label = !tools || tools.length === 0 ? "0" : tools.includes("*") ? "*" : String(tools.length);
+          const empty = label === "0";
+          return (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 font-mono text-xs",
+                empty ? "text-muted-foreground/40" : "text-muted-foreground",
+              )}
+            >
+              <ToolCase className="size-3" />
+              {label}
+            </span>
+          );
+        },
       },
       {
         id: "status",
         accessorKey: "isActive",
         header: t("agents.fieldActive"),
         cell: StatusCell,
-        size: 50,
+        size: 60,
         enableSorting: false,
       },
     ],
@@ -116,13 +160,7 @@ export function AddAgentDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   }, [open]);
 
   useEffect(() => {
-    if (name)
-      setSlug(
-        name
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, ""),
-      );
+    if (name) setSlug(slugFromName(name));
   }, [name]);
 
   const handleCreate = () => {

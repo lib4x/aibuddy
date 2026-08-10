@@ -6,10 +6,12 @@ import { useSelectedPlanningMode, useTaskUIActions } from "@/stores/task-ui-stor
 
 import { ModeSelector, type ModeMeta } from "./mode-selector";
 
-// Planning-mode metadata. Each mode maps to which planning tool the backend
-// injects into the loadout (classic write_todos vs metronome plan/advance —
-// see PlanningMode / buildRuntimeConfig).
-const PLANNING_MODE_METAS: readonly ModeMeta<PlanningMode>[] = [
+// Planning-mode metadata — canonical list of modes + their icons. Each mode maps
+// to which planning tool the backend injects into the loadout (classic write_todos
+// vs metronome plan/advance — see PlanningMode / buildRuntimeConfig). Exported as
+// the single source so other pickers (e.g. the schedule form) don't re-list modes.
+// Labels resolve from the `task` i18n namespace: `planning.{mode}.title` / `.desc`.
+export const PLANNING_MODE_METAS: readonly ModeMeta<PlanningMode>[] = [
   { mode: "classic", icon: ListTodo },
   { mode: "metronome", icon: Milestone },
 ];

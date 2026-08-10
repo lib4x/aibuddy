@@ -1,4 +1,14 @@
 {
+  "agentCategory": {
+    "all": "All",
+    "research": "Research",
+    "data": "Data",
+    "writing": "Writing",
+    "design": "Design",
+    "ops": "Ops",
+    "engineering": "Engineering",
+    "general": "General"
+  },
   "loading": "Loading...",
   "attachments": {
     "count": "{{count}} files"
@@ -150,6 +160,25 @@
       "found": "{{count}} tool",
       "found_other": "{{count}} tools"
     },
+    "knowledge": {
+      "readDocVerb": "Open document",
+      "opening": "Opening document…",
+      "searchVerb": "Search knowledge base",
+      "searching": "Searching…",
+      "readSectionVerb": "Read section",
+      "reading": "Reading section…",
+      "sections": "{{count}} section",
+      "sections_other": "{{count}} sections",
+      "hits": "{{count}} hit",
+      "hits_other": "{{count}} hits",
+      "tokens": "{{count}} tok",
+      "truncated": "More hits dropped — narrow the query.",
+      "continues": "Continues — more below",
+      "subsections": "{{count}} subsection",
+      "subsections_other": "{{count}} subsections",
+      "searchError": "Search failed",
+      "readError": "Failed to read"
+    },
     "wait": {
       "title": "Wait and resume",
       "willResume": "Resume in {{delay}}"
@@ -164,7 +193,20 @@
       "reflecting": "Reflecting…"
     },
     "plan": {
-      "planning": "Planning…"
+      "planning": "Planning…",
+      "gate": "Decision"
+    },
+    "gate": {
+      "fallbackTitle": "Decision required",
+      "drafting": "Preparing decision…",
+      "waiting": "Waiting for your decision",
+      "notePlaceholder": "Add a note (optional)",
+      "undecided": "Undecided"
+    },
+    "inherit": {
+      "title": "Context inheritance",
+      "summary": "{{carried}} carried · {{dropped}} invalidated · {{persisted}} saved",
+      "scope": { "own": "this task", "client": "this client", "generic": "general" }
     },
     "browser": {
       "navigate": "Navigate",

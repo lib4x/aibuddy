@@ -1,6 +1,7 @@
 import type {
   CronPreset,
   CronPresetData,
+  PlanningMode,
   Schedule,
   ScheduleKind,
   ScheduleLastStatus,
@@ -11,9 +12,10 @@ export interface NewScheduleData {
   userId: string;
   name: string;
   kind: ScheduleKind;
-  agentId: string;
   prompt: string;
-  modelId: string | null;
+  modelSlug: string | null;
+  modelProvider: string | null;
+  planningMode: PlanningMode | null;
   projectId: string | null;
   parentTaskId: string | null;
   runsRemaining: number | null;
@@ -28,9 +30,10 @@ export interface NewScheduleData {
 
 export interface UpdateScheduleData {
   name?: string;
-  agentId?: string;
   prompt?: string;
-  modelId?: string | null;
+  modelSlug?: string | null;
+  modelProvider?: string | null;
+  planningMode?: PlanningMode | null;
   projectId?: string | null;
   parentTaskId?: string | null;
   runsRemaining?: number | null;

@@ -1,7 +1,6 @@
 import { relations } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
-import { agent } from "./agent";
 import { project } from "./project";
 import { task } from "./task";
 import { user } from "./user";
@@ -21,11 +20,11 @@ export const schedule = pgTable(
     name: varchar("name", { length: 100 }).notNull(),
 
     kind: varchar("kind", { length: 32 }).notNull().default("new_task"),
-    agentId: uuid("agent_id")
-      .notNull()
-      .references(() => agent.id, { onDelete: "cascade" }),
     prompt: text("prompt").notNull(),
-    modelId: varchar("model_id", { length: 100 }),
+    /** Model + planning the fired task binds — the schedule's execution config. */
+    modelSlug: varchar("model_slug", { length: 255 }),
+    modelProvider: varchar("model_provider", { length: 64 }),
+    planningMode: varchar("planning_mode", { length: 16 }),
     /** Required for kind=continuation: parent task to continue when this fires. */
     parentTaskId: uuid("parent_task_id"),
     /** null = unlimited; finite N = decrements on success, auto-disable at 0. */
@@ -57,7 +56,6 @@ export const schedule = pgTable(
 export const scheduleRelations = relations(schedule, ({ one, many }) => ({
   user: one(user, { fields: [schedule.userId], references: [user.id] }),
   project: one(project, { fields: [schedule.projectId], references: [project.id] }),
-  agent: one(agent, { fields: [schedule.agentId], references: [agent.id] }),
   lastTask: one(task, { fields: [schedule.lastTaskId], references: [task.id] }),
   runs: many(scheduleRun),
 }));

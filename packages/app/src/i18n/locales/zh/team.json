@@ -52,6 +52,9 @@
   "dependsBadge": "依赖 {{arrows}}",
   "gateReady": "{{names}} 已就绪 · 进行中",
   "gateDone": "已完成",
+  "gateParallelNoDep": "并行 · 无依赖",
+  "gateWaits": "{{child}} 等 {{parents}}",
+  "gateAwaiting": "待唤起",
   "statusCompleted": "已完成",
   "statusAborted": "已中止",
   "memberStatus": {

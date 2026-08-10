@@ -18,3 +18,4 @@ export * from "./compaction";
 export * from "./preference";
 export * from "./delivery";
 export * from "./knowledge";
+export * from "./rbac";

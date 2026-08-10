@@ -43,7 +43,7 @@ export function MessageHeader() {
     deleteChat.mutate(conversation.id, {
       onSuccess: () => {
         setConfirmDeleteOpen(false);
-        navigate("/chats");
+        navigate("/teams");
       },
       onError: () => toast.error(t("header.deleteFailed")),
     });

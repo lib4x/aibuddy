@@ -61,8 +61,9 @@ User expresses a recurring intent that creates a NEW task each fire. Examples:
   - name: short, distinguishable name (≤100 chars)
   - prompt: full self-contained instruction the scheduled agent will receive each fire — each fire is a fresh task, so include all context
   - timezone: IANA TZ ("Asia/Shanghai", "America/New_York", "UTC"); ask the user if you don't know it
-  - agentId (optional): leave undefined to let the user pick in the confirmation card
   - failureThreshold (optional): auto-disable after N consecutive failures
+
+The user picks the model + planning mode in the confirmation card — do not specify them here.
 
 ## Behavior
 

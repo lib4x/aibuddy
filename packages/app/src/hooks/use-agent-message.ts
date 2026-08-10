@@ -344,6 +344,7 @@ function computePlanMergedParts(
         total,
         content: stage.content,
         deliverable: stage.deliverable,
+        gate: stage.gate,
         status: stageRenderStatus(stage.status, terminal, finishReason),
         evidence: stage.evidence,
         subparts,

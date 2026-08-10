@@ -155,7 +155,7 @@ html[data-theme-gray="neutral"]:not(.dark) {
   --secondary-foreground: var(--token-dark-100);
   --muted: var(--token-dark-850);
   --muted-foreground: var(--token-dark-400);
-  --accent: var(--token-dark-850);
+  --accent: var(--token-dark-750);
   --accent-foreground: var(--token-dark-100);
   --destructive: var(--token-error);
   --success: var(--token-success-light);

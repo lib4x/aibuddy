@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo } from "react";
 import { isTextUIPart, isToolUIPart, type ChatAddToolOutputFunction } from "ai";
-import { CornerDownRight, Eye } from "lucide-react";
+import { View } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { extractToolName, findSystemAgent } from "@zapvol/common";
@@ -8,6 +8,7 @@ import type { AppMessage, AppMessagePart, AppToolPart, AppUIMessage, ChatMessage
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { StepMeter } from "@/components/step-meter";
 import { MessageBody } from "@/components/message/message-body";
 import { MessagePart } from "@/components/message/message-part";
 import { MessageStatusBlock } from "@/components/message/message-status-block";
@@ -19,6 +20,7 @@ import { useAllTeams, useTeamActions } from "@/stores/team-store";
 import { useToolActions } from "@/stores/tool-store";
 
 import { useChatContext } from "../chat-context";
+import { BriefBand } from "./brief-band";
 import { hasMention, MentionText } from "./mention-text";
 
 export interface MessageRowProps {
@@ -36,6 +38,10 @@ function formatTime(iso: string): string {
 function isProcessTool(p: AppMessagePart): boolean {
   return isToolUIPart(p) && extractToolName((p as AppToolPart).type) !== "complete";
 }
+
+// Compact token count for the process line's effort tail (12400 → "12.4K") — same
+// vocabulary as the panel roster's token metric, so effort reads one way across surfaces.
+const TOKEN_FORMAT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 // A team member's timeline body is JUST its delivery: the `complete` part. A worker
 // delivers via complete({ summary, paths }) — everything else it emits (tool calls,
@@ -99,6 +105,11 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
           teamId: team.teamId,
           spawnToolCallId: team.spawnToolCallId,
           memberParts: (team.memberParts[m.id] ?? []) as AppMessagePart[],
+          // The member's task — prefer the one it's actively working, else any. Feeds the
+          // BriefBand (title + full prompt) rendered above this member's delivery.
+          task:
+            team.tasks.find((tt) => tt.assignedTo === m.id && tt.status === "in_progress") ??
+            team.tasks.find((tt) => tt.assignedTo === m.id),
         };
     }
     return null;
@@ -127,7 +138,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     [chatAddToolOutput, message.id],
   );
 
-  // Resolve sender identity. The built-in lead (Miraptor) / nudge are code-defined
+  // Resolve sender identity. The built-in lead (aibuddy) / nudge are code-defined
   // system agents, not DB members — resolve them by id so their name + logo render
   // even though they never appear in `agentMembers`.
   const systemSender = isAgent ? findSystemAgent(message.senderId) : undefined;
@@ -159,12 +170,18 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // `complete` deliverable only; tool calls, reasoning, and narration text all fold
   // into "process" (collapsed affordance + panel). Non-members render everything.
   const bodyParts = useMemo(() => (teamMember ? parts.filter(isMemberDelivery) : parts), [teamMember, parts]);
-  // Step count comes from the member's full execution trace in the team store, NOT
-  // the chat message (which carries only the delivery). Same for latestProcessPart.
-  const processStepCount = useMemo(
-    () => (teamMember ? memberTrace.filter(isProcessTool).length : 0),
-    [teamMember, memberTrace],
-  );
+  // Process steps come from the member's full execution trace in the team store, NOT
+  // the chat message (which carries only the delivery). One cell per process tool call;
+  // an `output-error` tool marks its cell red — same StepMeter language as the DAG card.
+  const processSteps = useMemo(() => {
+    if (!teamMember) return { count: 0, errorIdx: [] as number[] };
+    const procs = memberTrace.filter(isProcessTool);
+    const errorIdx = procs.reduce<number[]>((acc, p, i) => {
+      if ((p as { state?: string }).state === "output-error") acc.push(i);
+      return acc;
+    }, []);
+    return { count: procs.length, errorIdx };
+  }, [teamMember, memberTrace]);
   // A team member's deliverable IS its `complete` call, and the member stream does
   // NOT stop on complete (it keeps stepping / idle-exits later — only the step
   // budget or the LLM ending its turn stops it). So message.status can stay
@@ -223,18 +240,40 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   // full stream PLUS a live view of the member's latest step, so the timeline
   // conveys real progress. Done: collapses to just the entry — the full trace
   // lives in the workspace panel.
+  // Effort tail for the process line — tokens spent + a worded error count. The step
+  // meter already carries "how many steps + which failed" visually; these add the
+  // complementary signals (effort, and a readable caveat for the red cells) so the line
+  // isn't just "icon + label + a few cells" adrift in whitespace, and it reads with the
+  // same steps·errors·tokens vocabulary as the panel roster.
+  const memberTokens = teamMember?.totalTokens ?? 0;
+  const processErrorCount = processSteps.errorIdx.length;
   const processRegion =
-    teamMember && processStepCount > 0 ? (
+    teamMember && processSteps.count > 0 ? (
       <div className="flex flex-col gap-1">
         <button
           type="button"
           onClick={openMemberStream}
           className="text-muted-foreground hover:text-foreground hover:bg-accent -ml-1.5 flex w-fit cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs transition-colors"
         >
-          <Eye className="size-3.5 shrink-0" />
-          {showStreaming
-            ? t("channel.member.working", { count: processStepCount })
-            : t("channel.member.viewProcess", { count: processStepCount })}
+          <View className="size-3.5 shrink-0" />
+          <span>{showStreaming ? t("channel.member.working") : t("channel.member.viewProcess")}</span>
+          {/* Steps as cells (not a raw number) — same StepMeter vocabulary as the DAG card,
+              so one metric reads one way across surfaces. Active (streaming) cells are the
+              stronger ink; errored steps are red. Exact count is in the meter's title. */}
+          <StepMeter steps={processSteps.count} errorIdx={processSteps.errorIdx} active={showStreaming} />
+          {/* Effort + caveat tail — muted so the deliverable stays the hero. */}
+          {memberTokens > 0 && (
+            <span className="text-muted-foreground/70">
+              <span className="text-muted-foreground/40 mx-1">·</span>
+              {t("channel.member.tokens", { value: TOKEN_FORMAT.format(memberTokens) })}
+            </span>
+          )}
+          {processErrorCount > 0 && (
+            <span className="text-muted-foreground/70">
+              <span className="text-muted-foreground/40 mx-1">·</span>
+              {t("channel.member.errorCount", { count: processErrorCount })}
+            </span>
+          )}
         </button>
         {latestProcessPart && (
           // Live current step — muted + indented behind a hairline rail so it
@@ -297,7 +336,10 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
         </div>
         <div className="w-9 shrink-0 pt-0.5">
           {isFirst ? (
-            <AgentAvatar size="default" shape="square" name={senderName} avatar={senderAvatar} />
+            // Shape distinguishes human from agent at a glance — people are circular,
+            // agents stay square (the all-site default). Faster to read than the
+            // left/right column split. Scoped to the channel timeline only.
+            <AgentAvatar size="default" shape="circle" name={senderName} avatar={senderAvatar} />
           ) : (
             <span className="text-muted-foreground/0 group-hover:text-muted-foreground/60 text-2xs block text-left tabular-nums transition-colors">
               {formatTime(message.createdAt)}
@@ -338,20 +380,10 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
             <RelativeTime iso={message.createdAt} className="text-muted-foreground text-xs" />
           </div>
         )}
-        {handoffNames && (
-          // DAG auto-handoff beat — the design's gray dashed "交接" channel: an
-          // upstream delivered and this member picked it up, no coordinator turn in
-          // between. Monochrome by grammar (horizontal-peer teal is a separate lane,
-          // reserved for worker↔worker direct once the run's channel is known). The
-          // trailing dashed rule reads the baton flowing on.
-          <div className="text-muted-foreground/50 mb-1.5 flex items-center gap-2 text-xs">
-            <CornerDownRight className="size-3 shrink-0" />
-            <span className="min-w-0 shrink-0 truncate">
-              {t("channel.member.handoffFrom", { names: handoffNames })}
-            </span>
-            <span aria-hidden className="border-border/60 h-0 min-w-6 flex-1 border-t border-dashed" />
-          </div>
-        )}
+        {/* Brief band — a worker's first line: what it was told to do. Handoff (接自 X)
+            folds into the band's tail rather than owning its own row, so the structural
+            markup stays light above the delivery. */}
+        {teamMember && <BriefBand member={teamMember} task={teamCtx?.task} handoffFrom={handoffNames} />}
         {renderedBody}
       </div>
 

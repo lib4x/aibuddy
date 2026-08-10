@@ -16,10 +16,6 @@ export const task = sqliteTable("task", {
    *  immutable. Drives the locked selector + run-time model resolution. */
   modelSlug: text("model_slug"),
   modelProvider: text("model_provider"),
-  /** Approval mode the task is bound to (`ask` / `auto` / `full`) — captured at
-   *  create, immutable. Drives the run-time loadout filter + locked selector.
-   *  Null ⇒ `ask`. Parity with PG schema. */
-  approvalMode: text("approval_mode"),
   /** Planning mode (`classic` / `metronome`) — captured at create, immutable.
    *  Drives which planning tool is injected at run time. Null ⇒ `classic`.
    *  Parity with PG schema. */

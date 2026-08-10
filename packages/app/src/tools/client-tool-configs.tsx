@@ -38,6 +38,7 @@ import {
   Flag,
   Folders,
   FolderSearch,
+  GitBranch,
   Globe,
   Goal,
   History,
@@ -67,6 +68,7 @@ import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
+import { GateInlineComponent, GateInputControl } from "@/tools/components/gate";
 import { DraftScheduleInlineComponent } from "@/tools/components/draft-schedule";
 import { SearchCompaniesComponent } from "@/tools/components/exa-company-search";
 import { SearchPeopleComponent } from "@/tools/components/exa-people-search";
@@ -83,6 +85,8 @@ import {
   KanbanMoveCardInline,
   KanbanUpdateCardInline,
 } from "@/tools/components/kanban";
+import { ReadDocComponent, ReadSectionComponent, SearchDocsComponent } from "@/tools/components/knowledge";
+import { InheritContextInline } from "@/tools/components/inherit-context";
 import { MemoryRecallComponent, MemorySaveComponent } from "@/tools/components/memory";
 import { PlanStageComponent } from "@/tools/components/plan";
 import { ReflectComponent } from "@/tools/components/reflect";
@@ -267,6 +271,20 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     component: ConfirmInlineComponent,
     inputControl: ConfirmInputControl,
   },
+  // gate — decision gate (HITL). Same wiring as confirm: awaitsUser bridges the
+  // GateInputControl into AgentInput.headerSlot; the inline component only renders
+  // passive waiting / a read-only receipt. Confirm is yes/no; gate is 2–4 options
+  // with an optional amendment note.
+  gate: {
+    name: "gate",
+    icon: Flag,
+    tier: "T3",
+    family: "flow",
+    expand: "none",
+    awaitsUser: true,
+    component: GateInlineComponent,
+    inputControl: GateInputControl,
+  },
 
   // ── System — filesystem ──
   // 全部走 reasoning/search 展示语域(component-driven, tier T1):折叠成一行
@@ -375,18 +393,16 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
 
   // ── System — knowledge base (agentic search over Markdown) ──
   // The knowledge subagent's three navigation tools. Same reasoning-lane
-  // treatment as the search tools: a collapsed one-line narrative per call.
+  // treatment as the fs family (component-driven, tier T1): a collapsed one-line
+  // narrative per call that the operator can click to drill into — outline for
+  // read_doc, grouped hits for search_docs, the section markdown for read_section.
   read_doc: {
     name: "read_doc",
     icon: BookOpenText,
     tier: "T1",
     family: "search",
     expand: "none",
-    toRow: (part, { t }) => {
-      const input = part.input as { document?: string } | undefined;
-      const verb = t("tools.readDoc.title", { defaultValue: "Open document" });
-      return { primary: buildVerbWithTarget(verb, input?.document) };
-    },
+    component: ReadDocComponent,
   },
 
   search_docs: {
@@ -395,20 +411,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     tier: "T1",
     family: "search",
     expand: "none",
-    toRow: (part, { t }) => {
-      const input = part.input as { query?: string } | undefined;
-      const output = part.output as { hits?: Array<unknown> } | undefined;
-      const { isPending } = getToolStatus(part);
-      if (isPending && !input?.query) {
-        return { primary: t("tools.search.searching", { defaultValue: "Searching…" }) };
-      }
-      const count = output?.hits?.length;
-      const verb = t("tools.searchDocs.title", { defaultValue: "Search knowledge base" });
-      return {
-        primary: buildVerbWithTarget(verb, input?.query),
-        secondary: count != null ? t("tools.searchDocs.found", { count, defaultValue: "{{count}} hits" }) : undefined,
-      };
-    },
+    component: SearchDocsComponent,
   },
 
   read_section: {
@@ -417,11 +420,7 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     tier: "T1",
     family: "search",
     expand: "none",
-    toRow: (part, { t }) => {
-      const input = part.input as { document?: string; section?: string } | undefined;
-      const verb = t("tools.readSection.title", { defaultValue: "Read section" });
-      return { primary: buildVerbWithTarget(verb, input?.section ?? input?.document) };
-    },
+    component: ReadSectionComponent,
   },
 
   // ── System — tool search ──
@@ -473,6 +472,10 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     tier: "T1",
     family: "team",
     expand: "panel",
+    // TaskPanel projects its own per-subagent-type identity icon into the header
+    // slot (LibraryBig for knowledge, Network otherwise) — so Workspace must not
+    // also draw the generic chip, else two icons sit side by side.
+    panelOwnsHeaderIcon: true,
     component: TaskResultBlock,
     panelComponent: TaskPanel,
   },
@@ -529,6 +532,18 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     family: "memory",
     expand: "none",
     component: MemoryRecallComponent,
+  },
+  // inherit_context — the "inheritance receipt" (T2 card): on question drift, an
+  // explicit per-conclusion carries/invalidated + scope judgment. No buttons — the
+  // continue / fork / merge decision is a following `gate`, kept off this card so
+  // one surface doesn't host two decision semantics.
+  inherit_context: {
+    name: "inherit_context",
+    icon: GitBranch,
+    tier: "T2",
+    family: "memory",
+    expand: "none",
+    component: InheritContextInline,
   },
 
   // ── System — Browser Use ──

@@ -3,7 +3,7 @@ import {
   CalendarClock,
   CalendarDays,
   ChevronRight,
-  LayoutDashboard,
+  GalleryVertical,
   PackageCheck,
   SquarePlus,
   Users,
@@ -39,12 +39,18 @@ export type RootItem =
   | { kind: "direct"; id: string; icon: LucideIcon; href: string }
   | { kind: "drill"; id: string; icon: LucideIcon; module: DrillModule; href: string; prefix: string };
 
+// Ordering rationale: create action first, then the two agent workspaces (both
+// drills, kept adjacent), then the two time surfaces (schedules + calendar), then
+// outputs. Schedules is a lower-frequency setup surface, so it sits with calendar
+// rather than up between the workspaces.
 export const ROOT_ITEMS: RootItem[] = [
   { kind: "direct", id: "newTask", icon: SquarePlus, href: "/tasks" },
+  // 核心业务 —— agent-native 主战场。像对话一样 drill 进二级菜单。
+  { kind: "drill", id: "workbench", icon: GalleryVertical, module: "workbench", href: "/workbench", prefix: "/workbench" },
+  { kind: "drill", id: "chats", icon: Users, module: "chats", href: "/teams", prefix: "/teams" },
+  // 时间面 —— 定时任务与日历相邻。
   { kind: "direct", id: "schedules", icon: CalendarClock, href: "/schedules" },
-  { kind: "drill", id: "chats", icon: Users, module: "chats", href: "/chats", prefix: "/chats" },
   { kind: "direct", id: "calendar", icon: CalendarDays, href: "/calendar" },
-  { kind: "drill", id: "kanban", icon: LayoutDashboard, module: "kanban", href: "/kanban", prefix: "/kanban" },
   { kind: "direct", id: "deliverables", icon: PackageCheck, href: "/deliverables" },
 ];
 
@@ -58,7 +64,7 @@ export function NavRoot({ onDrill }: { onDrill: (module: DrillModule, href: stri
       {/* Fixed module entries — 新建任务 → 工具 stay pinned, they never scroll
           with the task list below. */}
       <SidebarGroup className="py-1">
-        <SidebarMenu>
+        <SidebarMenu className="gap-0.5">
           {ROOT_ITEMS.map((item) => {
             const Icon = item.icon;
             const label = t(item.id);

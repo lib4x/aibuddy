@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Hash, MessageSquare, MessagesSquare, Plus } from "lucide-react";
+import { Hash, MessageSquare, MessagesSquare, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ChatConversation } from "@zapvol/common";
@@ -83,7 +83,7 @@ function ChatListItem({
         className={cn(COLLAPSED_BUTTON_CLS, !isChannel && "gap-2.5")}
         tooltip={tooltip}
       >
-        <Link to={`/chats/${chat.id}`}>
+        <Link to={`/teams/${chat.id}`}>
           {isChannel ? (
             <Hash className="text-muted-foreground size-4 shrink-0" />
           ) : (
@@ -152,7 +152,7 @@ function SectionHeader({
 
 export function ChatSidebar({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation("chat");
-  const { pathname } = useRouter();
+  const { pathname, Link } = useRouter();
   const platform = usePlatform();
   const channelsEnabled = platform === "web";
   const [createOpen, setCreateOpen] = useState(false);
@@ -183,6 +183,24 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
 
   return (
     <ModuleSidebar title={t("sidebar.title")} onBack={onBack}>
+      {/* Pinned entry into the AI-expert catalogue — reachable from any team view. */}
+      <SidebarGroup className="py-1">
+        <SidebarMenu className="gap-0.5">
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              isActive={pathname === "/teams/experts"}
+              tooltip={t("experts.navLabel")}
+            >
+              <Link to="/teams/experts">
+                <Sparkles className="size-4 shrink-0" />
+                <span>{t("experts.navLabel")}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+
       <SidebarContent className="gap-0">
         {totalCount === 0 ? (
           <EmptyState icon={MessageSquare} messageKey="sidebar.noChats" />
@@ -214,7 +232,7 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
                         <ChatListItem
                           key={chat.id}
                           chat={chat}
-                          isActive={pathname === `/chats/${chat.id}`}
+                          isActive={pathname === `/teams/${chat.id}`}
                           agentDesc={agentDesc}
                         />
                       ))}
@@ -238,7 +256,7 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
                       <ChatListItem
                         key={chat.id}
                         chat={chat}
-                        isActive={pathname === `/chats/${chat.id}`}
+                        isActive={pathname === `/teams/${chat.id}`}
                         agentDesc={agentDesc}
                       />
                     ))}

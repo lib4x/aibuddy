@@ -9,10 +9,10 @@
   "page": {
     "breadcrumbStorage": "Deliverables",
     "countSummary": "{{files}} files · {{deliveries}} deliveries",
-    "viewTask": "By task",
-    "viewType": "By type",
+    "viewSource": "By source",
+    "viewGallery": "Gallery",
     "viewList": "List",
-    "allTasks": "All tasks",
+    "allTasks": "All sources",
     "sortRecent": "Recent",
     "sortName": "Name",
     "sortSize": "Size",
@@ -33,7 +33,10 @@
   },
   "group": {
     "meta": "{{count}} files · {{size}}",
-    "untitledHost": "Untitled"
+    "badgeTask": "Task",
+    "badgeChat": "Chat",
+    "badgeUnknown": "Unknown source",
+    "datedFallback": "Delivered {{when}} · {{count}} files"
   },
   "sheet": {
     "title": "Preview",

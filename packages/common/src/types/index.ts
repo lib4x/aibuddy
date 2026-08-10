@@ -13,6 +13,13 @@ export interface User {
   isInvited: boolean;
   isVerified: boolean;
   roles: UserRole[];
+  /**
+   * Effective RBAC permission keys (union across the user's roles), e.g.
+   * ["users:read", "tasks:*"]. Optional — populated once the backend resolves
+   * permissions into the session; frontend gating falls back to role checks
+   * until then. See `usePermission`.
+   */
+  permissions?: string[];
   primaryAuthMethod: "credentials" | "google" | "github";
 }
 
@@ -89,3 +96,4 @@ export * from "./preferences";
 export * from "./delivery";
 export * from "./knowledge";
 export * from "./monitoring";
+export * from "./rbac";

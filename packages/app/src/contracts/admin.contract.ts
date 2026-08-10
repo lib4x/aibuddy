@@ -16,6 +16,8 @@ export interface AdminUserItem {
   isVerified: boolean;
   roles: string[];
   tier: string;
+  authProvider: string | null;
+  taskCount: number;
   createdAt: string;
   lastLoginAt: string | null;
 }
@@ -44,7 +46,8 @@ export interface AdminScheduleListItem {
   runsRemaining: number | null;
   createdAt: number;
   user: { id: string; email: string; name: string | null } | null;
-  agent: { id: string; name: string } | null;
+  /** Model the fired task binds — the schedule's execution config. Null on continuation. */
+  modelSlug: string | null;
 }
 
 export interface AdminScheduleStats {
@@ -86,7 +89,6 @@ export interface AdminTaskListItem {
   messageCount: number;
   totalTokens: number;
   modelSlug: string | null;
-  approvalMode: "ask" | "auto" | "full" | null;
   scheduleId: string | null;
   createdAt: number;
   updatedAt: number;
@@ -188,7 +190,6 @@ export interface AdminTaskDetail {
   messageCount: number;
   modelSlug: string | null;
   modelProvider: string | null;
-  approvalMode: "ask" | "auto" | "full" | null;
   scheduleId: string | null;
   lastFinishReason: "completed" | "failed" | "aborted" | "interrupted" | null;
   createdAt: number;
@@ -324,7 +325,12 @@ export interface AdminUserCredits {
   balance: number;
   periodStart: string;
   periodEnd: string | null;
-  recentLedger: AdminCreditLedgerEntry[];
+  ledger: {
+    items: AdminCreditLedgerEntry[];
+    total: number;
+    page: number;
+    pageSize: number;
+  };
 }
 
 export interface AdminActivityCounts {
@@ -346,7 +352,12 @@ export interface AdminRecentTask {
 
 export interface AdminActivitySummary {
   counts: AdminActivityCounts;
-  recentTasks: AdminRecentTask[];
+  tasks: {
+    items: AdminRecentTask[];
+    total: number;
+    page: number;
+    pageSize: number;
+  };
 }
 
 export interface AdminInvitationCode {
@@ -375,12 +386,12 @@ export interface AdminClient {
   getUser(id: string): Promise<AdminUserItem>;
 
   // User detail — sessions / credits / activity
-  listUserSessions(id: string): Promise<AdminSessionItem[]>;
+  listUserSessions(id: string, page?: number, pageSize?: number): Promise<PaginatedResult<AdminSessionItem>>;
   revokeUserSession(id: string, sessionId: string): Promise<void>;
   revokeAllUserSessions(id: string): Promise<{ revoked: number }>;
-  getUserCredits(id: string): Promise<AdminUserCredits>;
+  getUserCredits(id: string, page?: number, pageSize?: number): Promise<AdminUserCredits>;
   adjustUserCredits(id: string, data: { amount: number; description: string }): Promise<{ credits: number }>;
-  getUserActivitySummary(id: string): Promise<AdminActivitySummary>;
+  getUserActivitySummary(id: string, page?: number, pageSize?: number): Promise<AdminActivitySummary>;
 
   // Models
   listModels(): Promise<unknown[]>;

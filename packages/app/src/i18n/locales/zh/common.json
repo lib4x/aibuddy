@@ -1,4 +1,14 @@
 {
+  "agentCategory": {
+    "all": "全部",
+    "research": "调研",
+    "data": "数据",
+    "writing": "写作",
+    "design": "设计",
+    "ops": "运营",
+    "engineering": "工程",
+    "general": "通用"
+  },
   "loading": "加载中...",
   "attachments": {
     "count": "{{count}} 个文件"
@@ -130,6 +140,22 @@
       "title": "工具搜索",
       "found": "{{count}} 个工具"
     },
+    "knowledge": {
+      "readDocVerb": "打开文档",
+      "opening": "正在打开文档…",
+      "searchVerb": "检索知识库",
+      "searching": "检索中…",
+      "readSectionVerb": "阅读章节",
+      "reading": "正在阅读章节…",
+      "sections": "{{count}} 个章节",
+      "hits": "{{count}} 处命中",
+      "tokens": "{{count}} tok",
+      "truncated": "命中过多已截断 —— 请收窄查询。",
+      "continues": "还有后续 —— 下方续读",
+      "subsections": "{{count}} 个子章节",
+      "searchError": "检索失败",
+      "readError": "读取失败"
+    },
     "wait": {
       "title": "等待续跑",
       "willResume": "{{delay}} 后继续"
@@ -144,7 +170,20 @@
       "reflecting": "反思中…"
     },
     "plan": {
-      "planning": "规划中…"
+      "planning": "规划中…",
+      "gate": "待拍板"
+    },
+    "gate": {
+      "fallbackTitle": "需要你决策",
+      "drafting": "闸门生成中",
+      "waiting": "等待你的决策",
+      "notePlaceholder": "补充说明（可选）",
+      "undecided": "未决"
+    },
+    "inherit": {
+      "title": "上下文继承",
+      "summary": "延续 {{carried}} · 失效 {{dropped}} · 沉淀 {{persisted}}",
+      "scope": { "own": "自有", "client": "该客户", "generic": "通用" }
     },
     "browser": {
       "navigate": "导航",

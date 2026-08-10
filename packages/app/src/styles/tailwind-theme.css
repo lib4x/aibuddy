@@ -66,19 +66,21 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* 字体 — IBM Plex 全家桶（与 marketing 站一致）：菜单/界面用 IBM Plex Sans，正文内容用 IBM Plex Serif，代码用 IBM Plex Mono。
-     CJK fallback 到 Noto Sans SC（IBM Plex 无 SC 包，中文走系统 PingFang/YaHei 或 Noto）。 */
+  /* 字体 — 界面/内容统一用 Outfit（与 aibuddy 字标同一面），代码用 Geist Mono（几何 mono，与 Outfit 搭配）。
+     CJK fallback 到 Noto Sans SC（Outfit 无 SC 包，中文走系统 PingFang/YaHei 或 Noto）。
+     注：serif 阅读体裁已退役；--font-prose / --font-heading 保留为语义别名，当前均指向 UI sans（Outfit），
+     若日后重新引入阅读专用字面，只需改这里、无需动组件里的 font-prose class。 */
   --font-sans:
-    "IBM Plex Sans Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-heading:
-    "IBM Plex Sans Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-prose:
-    "IBM Plex Serif", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-serif, Georgia, Cambria, "Times New Roman",
-    Times, serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  --font-logo: "Aubrey", ui-sans-serif, system-ui, sans-serif;
+    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-logo: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* 字号 —— 项目自定义最小档（badge / 计数 / chip / ALL-CAPS group header 专用）。
      Tailwind 内建最小 text-xs (12px)；text-2xs 是"项目标准 token"，跟内建同级使用。
@@ -111,6 +113,20 @@
   --color-usage-cache-write: var(--usage-cache-write);
   --color-usage-output: var(--usage-output);
   --color-usage-limit: var(--usage-limit);
+
+  /* Signal palette — 商机信号类型的专用分类色（categorical, 非语义）。信号是"类目"不是
+     "好/坏"，所以独立成一套 hue，不借用 primary/success/warning，避免撞色与语义误用。
+     中性类（新业务/雇主品牌）走 muted，不在此列。 */
+  --color-sig-fin: var(--sig-fin);
+  --color-sig-hire: var(--sig-hire);
+  --color-sig-exec: var(--sig-exec);
+  --color-sig-bid: var(--sig-bid);
+  --color-sig-risk: var(--sig-risk);
+
+  /* Note palette — 顾问批注"类目"专用色（categorical）。仅给无极性的类目：情报/策略、
+     客户反馈；有极性的（风险提示/业绩存疑）仍走语义 destructive/warning，中性类走 muted。 */
+  --color-note-intel: var(--note-intel);
+  --color-note-feedback: var(--note-feedback);
 
   /* 动画 */
   @keyframes float {
@@ -188,6 +204,17 @@
   --usage-cache-read: oklch(0.8 0.13 85); /* gold — cheap hits (0.1×) */
   --usage-cache-write: oklch(0.7 0.17 55); /* orange — costly creation (1.25×) */
   --usage-limit: oklch(0.645 0.246 16); /* rose — compaction threshold */
+
+  /* Signal categorical palette — 中间调，light/dark 均可读（同 usage-* 策略，跨主题静态）。 */
+  --sig-fin: oklch(0.6 0.16 240); /* 融资 — 蓝 */
+  --sig-hire: oklch(0.62 0.16 150); /* 招聘激增 — 绿 */
+  --sig-exec: oklch(0.58 0.19 300); /* 高管变动 — 紫 */
+  --sig-bid: oklch(0.68 0.16 80); /* 招投标/资质 — 琥珀 */
+  --sig-risk: oklch(0.62 0.21 22); /* 裁员/舆情 — 红 */
+
+  /* Note categorical palette — 情报/策略走 indigo，客户反馈走 teal（与 success 绿区分开）。 */
+  --note-intel: oklch(0.55 0.18 275); /* 面试情报 / 推荐策略 — 靛蓝 */
+  --note-feedback: oklch(0.6 0.1 195); /* 客户反馈 — 青 */
 }
 
 /* ── 基础样式层 ── */

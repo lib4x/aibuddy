@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BrainCircuit, CalendarClock, Clock, ShieldCheck, User } from "lucide-react";
+import { BrainCircuit, CalendarClock, Clock, User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -46,7 +46,6 @@ export function TaskHero({ task }: { task: AdminTaskDetail }) {
             )}
           </MetaItem>
           <MetaItem icon={BrainCircuit}>{task.modelSlug ?? "—"}</MetaItem>
-          <MetaItem icon={ShieldCheck}>{t(`tasks.approval.${task.approvalMode ?? "ask"}`)}</MetaItem>
           <MetaItem icon={Clock}>
             {t("tasks.detail.createdAt", { time: formatDateTime(task.createdAt, i18n.language) })}
           </MetaItem>

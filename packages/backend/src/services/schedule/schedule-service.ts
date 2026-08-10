@@ -64,9 +64,10 @@ export function createScheduleService(
         userId,
         kind: input.kind ?? "new_task",
         name: input.name,
-        agentId: input.agentId,
         prompt: input.prompt,
-        modelId: input.modelId ?? null,
+        modelSlug: input.modelSlug,
+        modelProvider: input.modelProvider ?? "platform",
+        planningMode: input.planningMode ?? null,
         projectId: input.projectId ?? null,
         parentTaskId: input.parentTaskId ?? null,
         runsRemaining: input.runsRemaining ?? null,
@@ -94,7 +95,6 @@ export function createScheduleService(
     async createContinuation(input: {
       userId: string;
       parentTaskId: string;
-      agentId: string;
       delaySeconds: number;
       prompt: string;
       timezone: string;
@@ -152,9 +152,11 @@ export function createScheduleService(
         userId: input.userId,
         kind: "continuation",
         name: input.name ?? `Task continuation`,
-        agentId: input.agentId,
         prompt: input.prompt,
-        modelId: null,
+        // Continuation reuses the parent task's bound model/planning — none stored here.
+        modelSlug: null,
+        modelProvider: null,
+        planningMode: null,
         projectId: null,
         parentTaskId: input.parentTaskId,
         runsRemaining: 1,

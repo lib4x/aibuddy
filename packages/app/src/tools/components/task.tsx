@@ -136,7 +136,6 @@ export const TaskResultBlock = ({ part }: ToolComponentProps<TaskOutput>) => {
   const liveParts = useAssembledParts(liveChunks);
 
   const HeaderIcon = iconForSubagentType(input?.subagent_type);
-  const isKnowledge = input?.subagent_type === "knowledge";
   // The subagent finished but reported a non-clean semantic status — the tool part is
   // still `output-available` (getToolStatus sees no error), so surface it ourselves via
   // a truthful verb + warning-tinted identity icon instead of a misleading "Completed".
@@ -167,7 +166,7 @@ export const TaskResultBlock = ({ part }: ToolComponentProps<TaskOutput>) => {
       part={part}
       borderless
       icon={<HeaderIcon className="size-3.5" />}
-      iconColor={warn ? "text-warning" : isKnowledge ? "text-amber-600 dark:text-amber-400" : undefined}
+      iconColor={warn ? "text-warning" : undefined}
       primary={primary}
       secondary={secondary}
     />
@@ -209,11 +208,12 @@ export const TaskPanel = ({ part }: ToolComponentProps<TaskOutput>) => {
 
   const kind = subagentKindLabel(input, t);
   const headerTitle = input?.description ? `${kind} · ${truncate(input.description, 80)}` : kind;
+  const HeaderIcon = iconForSubagentType(input?.subagent_type);
 
   return (
     <>
       <ToolBarHeader>
-        <Network className="text-muted-foreground size-4 shrink-0" />
+        <HeaderIcon className="text-muted-foreground size-4 shrink-0" />
         <ToolHeaderAgent title={headerTitle} />
       </ToolBarHeader>
 

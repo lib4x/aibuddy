@@ -15,7 +15,8 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
-import { Separator } from "@/components/ui/separator";
+
+import { SettingsSection } from "./settings-ui";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -201,7 +202,7 @@ function TierProgressBar({ value, barClass, trackClass }: { value: number; barCl
   );
 }
 
-function PlanSection() {
+function PlanCard() {
   const { t } = useTranslation("settings");
 
   // TODO: fetch from API
@@ -216,7 +217,7 @@ function PlanSection() {
   const creditsProgress = Math.round((creditsUsed / creditsTotal) * 100);
 
   return (
-    <div className={cn("mt-5 rounded-xl px-5 py-4", meta.cardBg)}>
+    <div className={cn("rounded-xl px-5 py-4", meta.cardBg)}>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -265,98 +266,86 @@ function PlanSection() {
   );
 }
 
-function PaymentMethodsSection() {
+function PaymentCards() {
   const { t } = useTranslation("settings");
-  const [modalOpen, setModalOpen] = useState(false);
 
   return (
-    <>
-      <div className="mt-6">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-medium">{t("billing.paymentMethods", "Payment Methods")}</p>
-            <p className="text-muted-foreground mt-0.5 text-sm">
-              {t("billing.paymentMethodsDesc", "Manage your payment methods from here.")}
-            </p>
+    <div className="-mx-5 flex gap-3 overflow-x-auto px-5 [&::-webkit-scrollbar]:hidden">
+      {SAMPLE_CARDS.map((card) => (
+        <div key={card.name} className={cn("w-72 shrink-0 rounded-lg bg-gradient-to-br p-[3px]", card.gradient)}>
+          <div className="bg-card rounded-lg p-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="bg-muted h-5 w-12 rounded" />
+                <p className="mt-2 font-medium">{card.name}</p>
+                <p className="text-muted-foreground text-xs">•••• {card.last4}</p>
+              </div>
+              {card.primary && (
+                <Badge className="rounded-full text-xs uppercase">{t("billing.primary", "Primary")}</Badge>
+              )}
+            </div>
+            <div className="mt-4 flex items-end justify-between">
+              <p className="text-muted-foreground text-xs">
+                {t("billing.expires", "Expires {{date}}", { date: card.expires })}
+              </p>
+              <Button variant="ghost" size="sm" className="-mr-1 -mb-1 size-7 rounded-full p-0">
+                <Settings className="size-4" />
+              </Button>
+            </div>
           </div>
-          <Button size="sm" variant="outline" onClick={() => setModalOpen(true)} className="shrink-0">
-            <Plus className="size-4" />
-            {t("billing.newMethod", "New Method")}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AddCardDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const { t } = useTranslation("settings");
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t("billing.addCard", "Add Card")}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>{t("billing.cardHolder", "Card Holder Name")}</Label>
+            <InputGroup>
+              <InputGroupAddon>
+                <User className="size-4" />
+              </InputGroupAddon>
+              <InputGroupInput placeholder={t("billing.cardHolderPlaceholder", "Enter Card Holder Name")} />
+            </InputGroup>
+          </div>
+          <div className="space-y-1.5">
+            <Label>{t("billing.cardNumber", "Card Number")}</Label>
+            <InputGroup>
+              <InputGroupAddon>
+                <CreditCard className="size-4" />
+              </InputGroupAddon>
+              <InputGroupInput placeholder="4444 4444 4444 4444" />
+            </InputGroup>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label>{t("billing.expiresLabel", "Expires")}</Label>
+              <Input placeholder="mm/yy" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>CVC</Label>
+              <Input placeholder="•••" type="password" maxLength={3} />
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end gap-3 pt-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t("billing.cancel", "Cancel")}
           </Button>
+          <Button onClick={() => onOpenChange(false)}>{t("billing.save", "Save")}</Button>
         </div>
-
-        <div className="-mx-6 mt-4 flex gap-3 overflow-x-auto px-6 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-          {SAMPLE_CARDS.map((card) => (
-            <div key={card.name} className={cn("w-72 shrink-0 rounded-lg bg-gradient-to-br p-[3px]", card.gradient)}>
-              <div className="bg-card rounded-lg p-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="bg-muted h-5 w-12 rounded" />
-                    <p className="mt-2 font-medium">{card.name}</p>
-                    <p className="text-muted-foreground text-xs">•••• {card.last4}</p>
-                  </div>
-                  {card.primary && (
-                    <Badge className="rounded-full text-xs uppercase">{t("billing.primary", "Primary")}</Badge>
-                  )}
-                </div>
-                <div className="mt-4 flex items-end justify-between">
-                  <p className="text-muted-foreground text-xs">
-                    {t("billing.expires", "Expires {{date}}", { date: card.expires })}
-                  </p>
-                  <Button variant="ghost" size="sm" className="-mr-1 -mb-1 size-7 rounded-full p-0">
-                    <Settings className="size-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("billing.addCard", "Add Card")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>{t("billing.cardHolder", "Card Holder Name")}</Label>
-              <InputGroup>
-                <InputGroupAddon>
-                  <User className="size-4" />
-                </InputGroupAddon>
-                <InputGroupInput placeholder={t("billing.cardHolderPlaceholder", "Enter Card Holder Name")} />
-              </InputGroup>
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("billing.cardNumber", "Card Number")}</Label>
-              <InputGroup>
-                <InputGroupAddon>
-                  <CreditCard className="size-4" />
-                </InputGroupAddon>
-                <InputGroupInput placeholder="4444 4444 4444 4444" />
-              </InputGroup>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>{t("billing.expiresLabel", "Expires")}</Label>
-                <Input placeholder="mm/yy" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>CVC</Label>
-                <Input placeholder="•••" type="password" maxLength={3} />
-              </div>
-            </div>
-          </div>
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setModalOpen(false)}>
-              {t("billing.cancel", "Cancel")}
-            </Button>
-            <Button onClick={() => setModalOpen(false)}>{t("billing.save", "Save")}</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -421,27 +410,12 @@ function useInvoiceColumns(): ColumnDef<Invoice>[] {
   );
 }
 
-function InvoicesSection() {
-  const { t } = useTranslation("settings");
-  const columns = useInvoiceColumns();
-
-  return (
-    <div>
-      <p className="font-medium">{t("billing.invoices", "Invoices")}</p>
-      <p className="text-muted-foreground mt-0.5 text-sm">
-        {t("billing.invoicesDesc", "List of invoices. You can view and download them from here.")}
-      </p>
-      <div className="mt-4">
-        <DataTable<Invoice> columns={columns} data={SAMPLE_INVOICES} storageKey="billing-invoices" noPadding />
-      </div>
-    </div>
-  );
-}
-
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
 export function BillingPage() {
   const { t } = useTranslation("settings");
+  const [addCardOpen, setAddCardOpen] = useState(false);
+  const columns = useInvoiceColumns();
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -457,18 +431,43 @@ export function BillingPage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl">
-            <p className="text-muted-foreground text-sm">
-              {t("billing.description", "Manage your billing and payments from here.")}
-            </p>
-            <Separator className="my-5" />
-            <PlanSection />
-            <PaymentMethodsSection />
-            <Separator className="my-7" />
-            <InvoicesSection />
+          <div className="mx-auto max-w-3xl space-y-4">
+
+            {/* ── Plan ───────────────────────────────────────────── */}
+            <SettingsSection
+              title={t("billing.plan", "Plan")}
+              description={t("billing.description", "Manage your billing and payments from here.")}
+            >
+              <PlanCard />
+            </SettingsSection>
+
+            {/* ── Payment Methods ─────────────────────────────────── */}
+            <SettingsSection
+              title={t("billing.paymentMethods", "Payment Methods")}
+              description={t("billing.paymentMethodsDesc", "Manage your payment methods from here.")}
+              action={
+                <Button size="sm" variant="outline" onClick={() => setAddCardOpen(true)}>
+                  <Plus className="size-4" />
+                  {t("billing.newMethod", "New Method")}
+                </Button>
+              }
+            >
+              <PaymentCards />
+            </SettingsSection>
+
+            {/* ── Invoices ────────────────────────────────────────── */}
+            <SettingsSection
+              title={t("billing.invoices", "Invoices")}
+              description={t("billing.invoicesDesc", "List of invoices. You can view and download them from here.")}
+            >
+              <DataTable<Invoice> columns={columns} data={SAMPLE_INVOICES} storageKey="billing-invoices" noPadding />
+            </SettingsSection>
+
           </div>
         </div>
       </ScrollAreaShadow>
+
+      <AddCardDialog open={addCardOpen} onOpenChange={setAddCardOpen} />
     </div>
   );
 }

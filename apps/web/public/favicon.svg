@@ -1,13 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="mfill" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="442" y2="0">
-      <stop offset="0" stop-color="#3db5e6"></stop>
-      <stop offset="1" stop-color="#d8292f"></stop>
-    </linearGradient>
-  </defs>
-  <rect width="256" height="256" rx="56" fill="#0a0a0b"></rect>
-  <g transform="translate(46 58.2) scale(0.3694) translate(-34 -86)">
-    <path d="M70 428 V122 L256 320 L442 122 V428" fill="none" stroke="url(#mfill)" stroke-width="72" stroke-linejoin="miter" stroke-linecap="butt"></path>
-    <path d="M208 320 L256 456 L304 320 Z" fill="url(#mfill)"></path>
-  </g>
+  <!-- aibuddy.day mark — two overlapping circles (solid + ring), white on the brand ink tile.
+       Self-contained badge so it stays legible on both light and dark browser tabs. -->
+  <rect width="256" height="256" rx="56" fill="#1c252e"></rect>
+  <circle cx="96" cy="128" r="54" fill="#ffffff"></circle>
+  <circle cx="160" cy="128" r="54" fill="none" stroke="#ffffff" stroke-width="13"></circle>
 </svg>

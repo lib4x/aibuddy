@@ -61,11 +61,11 @@ export function useAdminUser(id: string) {
   });
 }
 
-export function useAdminUserSessions(id: string) {
+export function useAdminUserSessions(id: string, page = 1, pageSize = 20) {
   const admin = useAdminClient();
   return useQuery({
-    queryKey: ["admin", "user", id, "sessions"],
-    queryFn: () => admin.listUserSessions(id),
+    queryKey: ["admin", "user", id, "sessions", page, pageSize],
+    queryFn: () => admin.listUserSessions(id, page, pageSize),
   });
 }
 
@@ -75,7 +75,7 @@ export function useAdminRevokeUserSession() {
   return useMutation({
     mutationFn: ({ id, sessionId }: { id: string; sessionId: string }) => admin.revokeUserSession(id, sessionId),
     onSuccess: (_data, vars) => {
-      void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id, "sessions"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id, "sessions"], exact: false });
     },
   });
 }
@@ -86,16 +86,16 @@ export function useAdminRevokeAllUserSessions() {
   return useMutation({
     mutationFn: (id: string) => admin.revokeAllUserSessions(id),
     onSuccess: (_data, id) => {
-      void queryClient.invalidateQueries({ queryKey: ["admin", "user", id, "sessions"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "user", id, "sessions"], exact: false });
     },
   });
 }
 
-export function useAdminUserCredits(id: string) {
+export function useAdminUserCredits(id: string, page = 1, pageSize = 20) {
   const admin = useAdminClient();
   return useQuery({
-    queryKey: ["admin", "user", id, "credits"],
-    queryFn: () => admin.getUserCredits(id),
+    queryKey: ["admin", "user", id, "credits", page, pageSize],
+    queryFn: () => admin.getUserCredits(id, page, pageSize),
   });
 }
 
@@ -106,16 +106,16 @@ export function useAdminAdjustUserCredits() {
     mutationFn: ({ id, amount, description }: { id: string; amount: number; description: string }) =>
       admin.adjustUserCredits(id, { amount, description }),
     onSuccess: (_data, vars) => {
-      void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id, "credits"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id, "credits"], exact: false });
     },
   });
 }
 
-export function useAdminUserActivitySummary(id: string) {
+export function useAdminUserActivitySummary(id: string, page = 1, pageSize = 10) {
   const admin = useAdminClient();
   return useQuery({
-    queryKey: ["admin", "user", id, "activity"],
-    queryFn: () => admin.getUserActivitySummary(id),
+    queryKey: ["admin", "user", id, "activity", page, pageSize],
+    queryFn: () => admin.getUserActivitySummary(id, page, pageSize),
   });
 }
 

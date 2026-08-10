@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { DefaultChatTransport } from "ai";
-import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -13,7 +12,6 @@ import type {
   AssistantMetadata,
   MessageData,
   PlanningMode,
-  TaskApprovalMode,
   TaskStreamStatus,
   ToolComponentProps,
 } from "@zapvol/common";
@@ -21,6 +19,7 @@ import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol
 import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getAuthToken } from "@/api/auth-token";
 import { createWsFetch } from "@/api/ws-fetch-adapter";
 import { useTransport } from "@/context/transport-context";
@@ -39,6 +38,51 @@ import { TaskToolWorkspace } from "./components/task-tool-workspace";
 import { useTaskActivityPhase } from "./hooks/use-task-activity-phase";
 import { useTaskEvents } from "./hooks/use-task-events";
 import { useTaskMessageParts } from "./hooks/use-task-messages";
+
+function UserMsgSkeleton({ width }: { width: string }) {
+  return (
+    <div className="ml-auto max-w-[95%]">
+      <div className="bg-secondary ml-auto w-fit rounded-lg px-4 py-3">
+        <Skeleton className="h-4" style={{ width }} />
+      </div>
+    </div>
+  );
+}
+
+function AgentMsgSkeleton({ lines }: { lines: string[] }) {
+  return (
+    <div className="w-full space-y-2">
+      {lines.map((w, i) => (
+        <Skeleton key={i} className="h-4" style={{ width: w }} />
+      ))}
+    </div>
+  );
+}
+
+function TaskDetailSkeleton() {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
+        <Skeleton className="h-5 w-48" />
+        <div className="flex-1" />
+        <Skeleton className="h-7 w-16" />
+      </div>
+      <div className="flex-1 overflow-hidden px-6 py-4">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+          <UserMsgSkeleton width="220px" />
+          <AgentMsgSkeleton lines={["85%", "70%", "60%"]} />
+          <UserMsgSkeleton width="176px" />
+          <AgentMsgSkeleton lines={["75%", "55%"]} />
+        </div>
+      </div>
+      <div className="shrink-0 px-6 pb-4 pt-2">
+        <div className="mx-auto w-full max-w-3xl">
+          <Skeleton className="h-[72px] w-full rounded-xl" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export interface TaskDetailPageProps {
   id: string;
@@ -60,11 +104,7 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
   }, [id, setCurrentTaskId]);
 
   if (isTaskLoading || isMessagesLoading) {
-    return (
-      <div className="flex flex-1 items-center justify-center overflow-hidden">
-        <Loader2 className="text-muted-foreground size-6 animate-spin" />
-      </div>
-    );
+    return <TaskDetailSkeleton />;
   }
 
   if (!task) {
@@ -82,7 +122,6 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
       title={task.title}
       isActive={task.isActive}
       modelSlug={task.modelSlug ?? null}
-      approvalMode={task.approvalMode ?? null}
       planningMode={task.planningMode ?? null}
       knowledgeIds={task.knowledgeIds ?? []}
       historicMessages={messagesResult?.messages ?? []}
@@ -145,8 +184,6 @@ interface TaskDetailContentProps {
   isActive: boolean;
   /** Model the task is locked to (null for legacy tasks created before the field). */
   modelSlug: string | null;
-  /** Approval mode the task is locked to (null for legacy tasks). */
-  approvalMode: TaskApprovalMode | null;
   /** Planning mode the task is locked to (null for legacy tasks). */
   planningMode: PlanningMode | null;
   /** Knowledge docs the task is bound to (empty array = none; still locked/read-only). */
@@ -161,7 +198,6 @@ function TaskDetailContent({
   title,
   isActive,
   modelSlug,
-  approvalMode,
   planningMode,
   knowledgeIds,
   historicMessages,
@@ -403,7 +439,6 @@ function TaskDetailContent({
           <TaskInput
             taskId={id}
             lockedModelSlug={modelSlug}
-            lockedApprovalMode={approvalMode}
             lockedPlanningMode={planningMode}
             taskKnowledgeIds={knowledgeIds}
             onKnowledgeToggle={handleKnowledgeToggle}

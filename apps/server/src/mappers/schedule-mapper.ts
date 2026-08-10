@@ -1,4 +1,11 @@
-import type { CronPreset, CronPresetData, Schedule, ScheduleKind, ScheduleLastStatus } from "@zapvol/common";
+import type {
+  CronPreset,
+  CronPresetData,
+  PlanningMode,
+  Schedule,
+  ScheduleKind,
+  ScheduleLastStatus,
+} from "@zapvol/common";
 
 import type { schedule } from "@/db/schemas";
 
@@ -11,9 +18,10 @@ export function toSchedule(row: Row): Schedule {
     projectId: row.projectId ?? null,
     name: row.name,
     kind: row.kind as ScheduleKind,
-    agentId: row.agentId,
     prompt: row.prompt,
-    modelId: row.modelId ?? null,
+    modelSlug: row.modelSlug ?? null,
+    modelProvider: row.modelProvider ?? null,
+    planningMode: (row.planningMode as PlanningMode | null) ?? null,
     parentTaskId: row.parentTaskId ?? null,
     runsRemaining: row.runsRemaining ?? null,
     cronExpr: row.cronExpr,

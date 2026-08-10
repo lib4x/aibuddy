@@ -54,6 +54,8 @@ export const TOOL_NAME_REFLECT = "reflect" as const;
 export const TOOL_NAME_COMPLETE = "complete" as const;
 export const TOOL_NAME_TASK = "task" as const;
 export const TOOL_NAME_CONFIRM = "confirm" as const;
+/** Tool name — decision gate: pause at a branch point and let the human choose how the run continues. */
+export const TOOL_NAME_GATE = "gate" as const;
 export const TOOL_NAME_VIEW_SKILL = "view_skill" as const;
 export const TOOL_NAME_VIEW_TOOL_CALL = "view_tool_call" as const;
 
@@ -101,6 +103,9 @@ export const TOOL_NAME_MEMORY = "memory" as const;
 /** 实际工具名（模型调用时使用）*/
 export const TOOL_NAME_SAVE_MEMORY = "save_memory" as const;
 export const TOOL_NAME_RECALL_MEMORY = "recall_memory" as const;
+
+/** Config key + tool name — judge which conclusions survive question drift, persist the ones that travel. */
+export const TOOL_NAME_INHERIT_CONTEXT = "inherit_context" as const;
 
 // ============================================================
 // 看板工具（Kanban — single config key, 5 tool names）
@@ -189,6 +194,7 @@ export type ToolName =
   | typeof TOOL_NAME_COMPLETE
   | typeof TOOL_NAME_TASK
   | typeof TOOL_NAME_CONFIRM
+  | typeof TOOL_NAME_GATE
   | typeof TOOL_NAME_VIEW_SKILL
   | typeof TOOL_NAME_VIEW_TOOL_CALL
   | typeof TOOL_NAME_LS
@@ -210,6 +216,7 @@ export type ToolName =
   | typeof TOOL_NAME_MEMORY
   | typeof TOOL_NAME_SAVE_MEMORY
   | typeof TOOL_NAME_RECALL_MEMORY
+  | typeof TOOL_NAME_INHERIT_CONTEXT
   | typeof TOOL_NAME_BROWSER
   | typeof TOOL_NAME_KANBAN
   | typeof TOOL_NAME_KANBAN_LIST_BOARDS
@@ -263,6 +270,8 @@ export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME_TASK,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
+  // gate is HITL like confirm — a subagent has no user channel to answer it.
+  TOOL_NAME_GATE,
 ]);
 
 /**
@@ -278,6 +287,9 @@ export const TEAM_MEMBER_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME_TASK,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
+  // gate is HITL like confirm — only the Conductor (channel owner) opens gates; a
+  // member has no user dialogue channel, so exclude it here too.
+  TOOL_NAME_GATE,
 ]);
 
 // ============================================================
@@ -338,7 +350,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     // Capability row for planning: folds the `planning` (metronome) alternate below.
     // Which one is injected is decided per task by AgentInput.planningMode, not here.
     key: TOOL_NAME_WRITE_TODOS,
-    label: "Planning",
+    label: "planning",
     description: "Todo checklist or metronome stage-gate, chosen per task",
     group: "core",
     icon: "list-checks",
@@ -366,6 +378,13 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description: "Ask the user to approve a proposed action before executing",
     group: "core",
     icon: "shield-check",
+  },
+  {
+    key: TOOL_NAME_GATE,
+    label: "Decision Gate",
+    description: "Pause at a decision point and let the human choose how the run continues",
+    group: "core",
+    icon: "flag",
   },
   {
     key: TOOL_NAME_FILESYSTEM,
@@ -455,6 +474,13 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "book-marked",
   },
   {
+    key: TOOL_NAME_INHERIT_CONTEXT,
+    label: "Context Inheritance",
+    description: "Judge which conclusions survive a change of question, and persist the ones that travel",
+    group: "advanced",
+    icon: "git-branch",
+  },
+  {
     key: TOOL_NAME_KANBAN,
     label: "Kanban Boards",
     description: "Read and write typed-field kanban boards — list, create, update, and move cards",
@@ -531,6 +557,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_PLANNING]: [TOOL_NAME_PLAN, TOOL_NAME_ADVANCE],
   [TOOL_NAME_COMPLETE]: [TOOL_NAME_COMPLETE],
   [TOOL_NAME_CONFIRM]: [TOOL_NAME_CONFIRM],
+  [TOOL_NAME_GATE]: [TOOL_NAME_GATE],
   // System — filesystem group: 6 tools → 1 config
   [TOOL_NAME_FILESYSTEM]: [
     TOOL_NAME_LS,
@@ -553,6 +580,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_VIEW_SKILL]: [TOOL_NAME_VIEW_SKILL],
   [TOOL_NAME_VIEW_TOOL_CALL]: [TOOL_NAME_VIEW_TOOL_CALL],
   [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
+  [TOOL_NAME_INHERIT_CONTEXT]: [TOOL_NAME_INHERIT_CONTEXT],
   [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
   // Kanban — 5 tool names → 1 config key
   [TOOL_NAME_KANBAN]: [
