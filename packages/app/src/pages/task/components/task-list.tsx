@@ -1,7 +1,7 @@
 import { ChevronRight, List } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { Task } from "@zapvol/common";
+import type { Task } from "@aibuddy/common";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {

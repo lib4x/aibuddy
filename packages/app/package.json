@@ -1,5 +1,5 @@
 {
-  "name": "@zapvol/app",
+  "name": "@aibuddy/app",
   "version": "0.0.1",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -58,7 +58,7 @@
     "@tiptap/starter-kit": "^3.23.1",
     "@tiptap/suggestion": "^3.23.1",
     "@xyflow/react": "^12.10.1",
-    "@zapvol/common": "workspace:*",
+    "@aibuddy/common": "workspace:*",
     "ahooks": "^3.9.7",
     "ai": "^7.0.8",
     "ai-elements": "^1.9.0",

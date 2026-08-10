@@ -4,7 +4,7 @@ import type {
   ChatConversationDetail,
   ChatMessageItem,
   Preferences,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { AddChannelMemberData, CreateChannelData, UpdateChannelData } from "@/contracts/chat.contract";
 

@@ -1,4 +1,4 @@
-import type { MessageData, MessageQueryOptions } from "@zapvol/common";
+import type { MessageData, MessageQueryOptions } from "@aibuddy/common";
 
 export interface MessageClient {
   /** 创建消息 */

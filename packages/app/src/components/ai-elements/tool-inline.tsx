@@ -3,7 +3,7 @@
 import type { ComponentProps, ElementType } from "react";
 import { Wrench } from "lucide-react";
 
-import { AppToolPart } from "@zapvol/common";
+import { AppToolPart } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

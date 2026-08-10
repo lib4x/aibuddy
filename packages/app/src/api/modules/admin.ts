@@ -1,4 +1,4 @@
-import type { AdminSystemSkill, MonitoringSnapshot, SkillDetail, TaskLoadout } from "@zapvol/common";
+import type { AdminSystemSkill, MonitoringSnapshot, SkillDetail, TaskLoadout } from "@aibuddy/common";
 
 import type {
   AdminActivitySummary,

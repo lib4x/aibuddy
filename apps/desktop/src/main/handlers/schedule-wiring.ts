@@ -25,7 +25,7 @@ import {
   type Scheduler,
   type ScheduleService,
   type TaskService,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { createIntervalScheduler } from "../infra/interval-scheduler";

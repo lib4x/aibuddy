@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { cronToPreset, presetToCron, type CronPreset, type CronPresetData } from "@zapvol/common";
+import { cronToPreset, presetToCron, type CronPreset, type CronPresetData } from "@aibuddy/common";
 
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";

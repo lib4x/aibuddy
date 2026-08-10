@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
-import { createProjectSchema, updateProjectSchema } from "@zapvol/common";
-import type { ProjectService } from "@zapvol/backend";
+import { createProjectSchema, updateProjectSchema } from "@aibuddy/common";
+import type { ProjectService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

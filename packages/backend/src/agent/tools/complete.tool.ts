@@ -6,8 +6,8 @@ import {
   type Artifact,
   type CompleteOutput,
   type SkippedPath,
-} from "@zapvol/common/tools/complete.tool";
-import { isPlanComplete } from "@zapvol/common/tools/plan.tool";
+} from "@aibuddy/common/tools/complete.tool";
+import { isPlanComplete } from "@aibuddy/common/tools/plan.tool";
 
 import type { ISandbox } from "../../infra/sandbox";
 import { getLogger } from "../../logger";

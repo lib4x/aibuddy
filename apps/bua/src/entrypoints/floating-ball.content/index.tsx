@@ -10,13 +10,13 @@ export default defineContentScript({
   // Skip chrome://, about:, file://, and the pairing page itself — nothing useful on non-http(s) surfaces,
   // and no point overlaying our own web app either.
   matches: ["http://*/*", "https://*/*"],
-  excludeMatches: ["http://localhost:8000/extension/pair*", "https://app.zapvol.com/extension/pair*"],
+  excludeMatches: ["http://localhost:8000/extension/pair*", "https://app.aibuddy.day/extension/pair*"],
   cssInjectionMode: "ui",
   runAt: "document_idle",
   async main(ctx) {
-    console.info("[zapvol] floating-ball mounted on", window.location.hostname);
+    console.info("[aibuddy] floating-ball mounted on", window.location.hostname);
     const ui = await createShadowRootUi(ctx, {
-      name: "zapvol-floating-ball",
+      name: "aibuddy-floating-ball",
       position: "inline",
       anchor: "body",
       onMount: (container) => {

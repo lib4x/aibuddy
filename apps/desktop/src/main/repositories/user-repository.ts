@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
-import type { UserProfile } from "@zapvol/common";
-import type { UserRepository } from "@zapvol/backend";
+import type { UserProfile } from "@aibuddy/common";
+import type { UserRepository } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { userProfile } from "../db/schemas";
@@ -32,7 +32,7 @@ function ensureLocalUser(db: DesktopDatabase) {
   db.insert(userProfile)
     .values({
       id: LOCAL_USER_ID,
-      email: "local@zapvol.desktop",
+      email: "local@aibuddy.desktop",
       username: "local",
       name: "Local User",
       avatar: null,

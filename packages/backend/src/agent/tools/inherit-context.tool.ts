@@ -6,7 +6,7 @@ import {
   SCOPE_TO_MEMORY_TYPE,
   type InheritContextOutput,
   type InheritedConclusion,
-} from "@zapvol/common/tools/inherit-context.tool";
+} from "@aibuddy/common/tools/inherit-context.tool";
 
 import { compacted } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";

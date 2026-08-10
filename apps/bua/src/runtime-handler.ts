@@ -7,7 +7,7 @@ export function installRuntimeHandler(service: BridgeService): void {
     void handleRequest(raw, service, sender)
       .then((result) => sendResponse(result))
       .catch((err: unknown) => {
-        console.warn("[zapvol] runtime handler error", err);
+        console.warn("[aibuddy] runtime handler error", err);
         sendResponse({ error: err instanceof Error ? err.message : String(err) });
       });
     return true;
@@ -95,7 +95,7 @@ async function handleRequest(
         try {
           await chrome.sidePanel.open({ tabId });
         } catch (err) {
-          console.warn("[zapvol] sidePanel.open rejected", err);
+          console.warn("[aibuddy] sidePanel.open rejected", err);
         }
       }
       return await service.triggerTask(req.input);

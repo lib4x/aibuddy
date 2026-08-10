@@ -2,8 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { reasoningEffortSchema } from "@zapvol/common";
-import { AppError } from "@zapvol/backend";
+import { reasoningEffortSchema } from "@aibuddy/common";
+import { AppError } from "@aibuddy/backend";
 
 import { h } from "@/lib/h";
 import { lookupOpenRouterModel } from "@/lib/openrouter";

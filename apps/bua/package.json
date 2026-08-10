@@ -1,5 +1,5 @@
 {
-  "name": "@zapvol/bua",
+  "name": "@aibuddy/bua",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -15,7 +15,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@zapvol/common": "workspace:*",
+    "@aibuddy/common": "workspace:*",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },

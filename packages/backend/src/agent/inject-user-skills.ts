@@ -26,7 +26,7 @@
  *   failure blocks, so prompt-cache survives across rounds.
  */
 
-import { parseSkillActivation, type AppMessage, type AppMessagePart } from "@zapvol/common";
+import { parseSkillActivation, type AppMessage, type AppMessagePart } from "@aibuddy/common";
 
 import { getLogger } from "../logger";
 import { wrapTaskReminder, type RuntimeContext } from "./context";

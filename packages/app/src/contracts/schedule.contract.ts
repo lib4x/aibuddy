@@ -7,7 +7,7 @@ import type {
   ScheduleRun,
   toggleScheduleSchema,
   updateScheduleSchema,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export type CreateScheduleData = z.input<typeof createScheduleSchema>;
 export type UpdateScheduleData = z.input<typeof updateScheduleSchema>;

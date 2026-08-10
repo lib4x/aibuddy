@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AssistantMetadata, MessageFeedback } from "@zapvol/common";
+import type { AssistantMetadata, MessageFeedback } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { MessageAction, MessageActions, MessageToolbar } from "@/components/ai-elements/message";

@@ -1,4 +1,4 @@
-import type { FieldDef, FieldValue, KanbanBoard, KanbanCard } from "@zapvol/common";
+import type { FieldDef, FieldValue, KanbanBoard, KanbanCard } from "@aibuddy/common";
 
 import type { kanbanBoard, kanbanCard } from "@/db/schemas";
 

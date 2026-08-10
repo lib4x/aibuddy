@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
-import type { DeliveryArtifactListItem } from "@zapvol/common";
+import type { DeliveryArtifactListItem } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";

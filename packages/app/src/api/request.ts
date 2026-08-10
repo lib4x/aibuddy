@@ -1,4 +1,4 @@
-import type { Result } from "@zapvol/common";
+import type { Result } from "@aibuddy/common";
 
 import { getAuthToken } from "./auth-token";
 

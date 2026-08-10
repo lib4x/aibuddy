@@ -3,8 +3,8 @@ import { ChevronRight, FileText, Loader2, Plus, Search, Trash2, Upload } from "l
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
-import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope } from "@zapvol/common";
-import type { SearchDocsHit } from "@zapvol/common/tools/knowledge.tool";
+import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope } from "@aibuddy/common";
+import type { SearchDocsHit } from "@aibuddy/common/tools/knowledge.tool";
 
 import { formatTokens, isProcessing, statusCounts } from "@/lib/knowledge";
 import { cn } from "@/lib/utils";

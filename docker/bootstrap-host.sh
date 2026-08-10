@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Zapvol — one-shot host bootstrap for self-hosted single-host deploy (e.g. AWS EC2).
+# Aibuddy — one-shot host bootstrap for self-hosted single-host deploy (e.g. AWS EC2).
 #
 # Idempotent: safe to re-run. Does the machine-side setup Railway did for you:
 #   1. Install Docker Engine + compose plugin (via the official cross-distro script)
@@ -14,7 +14,7 @@
 #   bash docker/bootstrap-host.sh
 #
 # Optional env:
-#   DEPLOY_DIR=~/zapvol        deploy directory (default: ~/zapvol)
+#   DEPLOY_DIR=~/aibuddy        deploy directory (default: ~/aibuddy)
 #   SETUP_FIREWALL=1           apply the ufw rules (:22 + :80-from-Cloudflare)
 #                              instead of only printing them. Off by default: it
 #                              changes host networking, and getting it wrong on a
@@ -28,7 +28,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEPLOY_DIR="${DEPLOY_DIR:-$HOME/zapvol}"
+DEPLOY_DIR="${DEPLOY_DIR:-$HOME/aibuddy}"
 
 log() { printf '\n\033[1;34m==>\033[0m %s\n' "$1"; }
 

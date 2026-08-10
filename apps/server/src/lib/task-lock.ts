@@ -18,7 +18,7 @@ import { getRedisClient } from "./redis";
 
 const log = createLogger("task-lock");
 
-const KEY_PREFIX = "zapvol:task-lock";
+const KEY_PREFIX = "aibuddy:task-lock";
 /** Lock TTL —— 短到僵尸快被发现,但是 heartbeat 间隔(30s)的 3 倍,丢一两次心跳还能存活。 */
 const LOCK_TTL_SEC = 90;
 

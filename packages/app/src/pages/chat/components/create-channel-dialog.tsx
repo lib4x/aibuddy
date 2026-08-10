@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { CHANNEL_SLUG_MAX_LENGTH, CHANNEL_SLUG_PATTERN, PLATFORM_AGENT_SLUGS } from "@zapvol/common";
+import { CHANNEL_SLUG_MAX_LENGTH, CHANNEL_SLUG_PATTERN, PLATFORM_AGENT_SLUGS } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";

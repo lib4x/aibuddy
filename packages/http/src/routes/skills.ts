@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 
-import { err, ok, skillDetailQuerySchema, skillFileQuerySchema, updateSkillSchema } from "@zapvol/common";
-import type { SkillSource } from "@zapvol/common";
-import { UnzipError, unzipToSkillFiles, type SkillService } from "@zapvol/backend";
+import { err, ok, skillDetailQuerySchema, skillFileQuerySchema, updateSkillSchema } from "@aibuddy/common";
+import type { SkillSource } from "@aibuddy/common";
+import { UnzipError, unzipToSkillFiles, type SkillService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { RequireAuth } from "../require-auth";

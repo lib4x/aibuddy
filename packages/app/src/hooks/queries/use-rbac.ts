@@ -7,7 +7,7 @@ import type {
   PermissionGroupUpdate,
   PermissionUpdate,
   RoleUpdate,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { useRbacClient } from "@/context/service-context";
 

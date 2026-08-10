@@ -59,15 +59,15 @@ The two overlapping circles in the mark — one solid, one outlined — are that
 ## Project Structure
 
 ```
-zapvol/
+aibuddy/
 ├── packages/
-│   ├── common/    (@zapvol/common)   — Pure types + Zod schemas (shared by all)
-│   ├── backend/   (@zapvol/backend)  — Services, repositories, agent engine, infra interfaces
-│   └── app/       (@zapvol/app)      — React components, hooks, pages, i18n, contracts
+│   ├── common/    (@aibuddy/common)   — Pure types + Zod schemas (shared by all)
+│   ├── backend/   (@aibuddy/backend)  — Services, repositories, agent engine, infra interfaces
+│   └── app/       (@aibuddy/app)      — React components, hooks, pages, i18n, contracts
 ├── apps/
 │   ├── web/       — Web frontend (Vite + React, port 8000)
-│   ├── server/    (@zapvol/server)   — API server (Hono + Node, port 8001)
-│   ├── desktop/   (@zapvol/desktop)  — Electron app (port 8002)
+│   ├── server/    (@aibuddy/server)   — API server (Hono + Node, port 8001)
+│   ├── desktop/   (@aibuddy/desktop)  — Electron app (port 8002)
 │   └── marketing/ — Marketing & docs site (Astro, port 8004)
 └── scripts/       — DB reset, seed, utilities
 ```
@@ -75,9 +75,9 @@ zapvol/
 ### Dependency Rules
 
 ```
-@zapvol/common  ← everything depends on this
-@zapvol/backend ← server + desktop only (NEVER web/app)
-@zapvol/app     ← web + desktop only (NEVER server)
+@aibuddy/common  ← everything depends on this
+@aibuddy/backend ← server + desktop only (NEVER web/app)
+@aibuddy/app     ← web + desktop only (NEVER server)
 ```
 
 ## Getting Started
@@ -100,7 +100,7 @@ Create `apps/server/.env`:
 
 ```env
 # Database
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/zapvol
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aibuddy
 
 # Auth
 BETTER_AUTH_SECRET=your-secret-min-32-chars
@@ -159,10 +159,10 @@ pnpm build
 
 ```bash
 # Reset database (drop + recreate + migrate)
-pnpm --filter=@zapvol/server run db:reset
+pnpm --filter=@aibuddy/server run db:reset
 
 # Seed with sample data
-pnpm --filter=@zapvol/server run db:seed
+pnpm --filter=@aibuddy/server run db:seed
 ```
 
 ### Lint & Format
@@ -204,7 +204,7 @@ off.
 2. **Setup BuildX** — enables Docker layer caching
 3. **Login** — authenticate to ghcr.io using the built-in `GITHUB_TOKEN` (no secrets to configure)
 4. **Extract version** — strips `v` prefix from tag (`v1.0.0` → `1.0.0`)
-5. **Build & push** — builds `Dockerfile` target `production`, pushes as `zapvol-server:1.0.0` + `latest`
+5. **Build & push** — builds `Dockerfile` target `production`, pushes as `aibuddy-server:1.0.0` + `latest`
 
 **Job 2 — Deploy (CD):**
 
@@ -223,7 +223,7 @@ Deploy job only runs when `DEPLOY_ENABLED` variable is set to `true` (disabled b
 | Secret   | `VPS_USER`       | SSH username (e.g., `deploy`)                  |
 | Secret   | `VPS_SSH_KEY`    | Private SSH key (ed25519 recommended)          |
 | Variable | `DEPLOY_ENABLED` | `true` to enable auto-deploy                   |
-| Variable | `DEPLOY_PATH`    | Docker compose directory (default: `~/zapvol`) |
+| Variable | `DEPLOY_PATH`    | Docker compose directory (default: `~/aibuddy`) |
 
 Set these in GitHub repo → Settings → Secrets and variables → Actions.
 
@@ -238,13 +238,13 @@ Set these in GitHub repo → Settings → Secrets and variables → Actions.
 curl -fsSL https://get.docker.com | sh
 
 # 2. Create deploy directory
-mkdir ~/zapvol && cd ~/zapvol
+mkdir ~/aibuddy && cd ~/aibuddy
 
 # 3. Download docker-compose.yaml and .env.example
 mkdir docker
 curl -o docker/docker-compose.yaml \
-  https://raw.githubusercontent.com/zapvol/zapvol/main/docker/docker-compose.yaml
-curl -O https://raw.githubusercontent.com/zapvol/zapvol/main/.env.example
+  https://raw.githubusercontent.com/aibuddy/aibuddy/main/docker/docker-compose.yaml
+curl -O https://raw.githubusercontent.com/aibuddy/aibuddy/main/.env.example
 
 # 4. Configure
 cp .env.example .env
@@ -295,7 +295,7 @@ docker compose -f docker/docker-compose.yaml down -v                 # stop + de
 git tag v1.0.0 && git push origin v1.0.0
 
 # Manual deploy (if auto-deploy is disabled)
-ssh user@vps "cd ~/zapvol && VERSION=1.0.0 docker compose pull && VERSION=1.0.0 docker compose up -d"
+ssh user@vps "cd ~/aibuddy && VERSION=1.0.0 docker compose pull && VERSION=1.0.0 docker compose up -d"
 ```
 
 Schema changes need no separate step — the container's entrypoint applies pending migrations on every start, before

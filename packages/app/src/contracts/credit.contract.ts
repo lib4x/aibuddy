@@ -1,4 +1,4 @@
-import type { CreditBalance, CreditTransaction, Subscription } from "@zapvol/common";
+import type { CreditBalance, CreditTransaction, Subscription } from "@aibuddy/common";
 
 export interface CreditClient {
   getBalance(): Promise<CreditBalance>;

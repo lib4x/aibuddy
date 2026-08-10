@@ -1,4 +1,4 @@
-import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope, KnowledgeSection } from "@zapvol/common";
+import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope, KnowledgeSection } from "@aibuddy/common";
 
 import type { knowledgeDocument } from "@/db/schemas";
 

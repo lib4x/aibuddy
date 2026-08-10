@@ -2,7 +2,7 @@
  * 【契约 contract】Compaction 模块类型定义(CompactionDeps / CompactionRepos —— 引擎注入契约)
  */
 
-import type { ModelRef } from "@zapvol/common";
+import type { ModelRef } from "@aibuddy/common";
 
 import type { ISandbox } from "../../infra/sandbox";
 import type { SnapshotRepository, ToolCompactionRepository } from "../../repositories/compaction-repository";

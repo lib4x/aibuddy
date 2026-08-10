@@ -1,8 +1,8 @@
-# CLAUDE.md — Zapvol Project Guide
+# CLAUDE.md — Aibuddy Project Guide
 
 ## Project Overview
 
-Zapvol is a multi-platform AI agent application (Web + Desktop) built as a pnpm monorepo with Turborepo. Core principle:
+Aibuddy is a multi-platform AI agent application (Web + Desktop) built as a pnpm monorepo with Turborepo. Core principle:
 **maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages. Only storage differs
 between platforms (PostgreSQL on server, SQLite on desktop).
 
@@ -44,15 +44,15 @@ When a specific rule and this requirement seem to conflict, surface the tension 
 
 ```
 packages/
-  common/    @zapvol/common   — Pure types + schemas (zero behavior, shared by ALL)
-  backend/   @zapvol/backend  — Shared backend: services, repositories, infra, agent, sandbox
-  app/       @zapvol/app      — Client-only: contracts, API client, UI, hooks, context, i18n
+  common/    @aibuddy/common   — Pure types + schemas (zero behavior, shared by ALL)
+  backend/   @aibuddy/backend  — Shared backend: services, repositories, infra, agent, sandbox
+  app/       @aibuddy/app      — Client-only: contracts, API client, UI, hooks, context, i18n
 
 apps/
   web/               Web frontend (Vite + React, port 8000)
-  server/            @zapvol/server   API server (Hono + Node, port 8001)
-  desktop/           @zapvol/desktop  Electron app (electron-vite, port 8002)
-  bua/               @zapvol/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): agent's remote-control appendage inside the employee's already-logged-in browser. Internal-only tool, UX-first (no consent UI; audit + kill switch + clean lifecycle instead)
+  server/            @aibuddy/server   API server (Hono + Node, port 8001)
+  desktop/           @aibuddy/desktop  Electron app (electron-vite, port 8002)
+  bua/               @aibuddy/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): agent's remote-control appendage inside the employee's already-logged-in browser. Internal-only tool, UX-first (no consent UI; audit + kill switch + clean lifecycle instead)
 ```
 
 ### Backend Package Structure
@@ -93,31 +93,31 @@ packages/app/src/
 
 ## Dependency Rules (STRICT)
 
-- `@zapvol/common` — depended on by EVERYTHING
-- `@zapvol/backend` — server and desktop only. **Web/app must NEVER depend on this.**
-- `@zapvol/app` — web and desktop ONLY. **Server must NEVER depend on this.**
+- `@aibuddy/common` — depended on by EVERYTHING
+- `@aibuddy/backend` — server and desktop only. **Web/app must NEVER depend on this.**
+- `@aibuddy/app` — web and desktop ONLY. **Server must NEVER depend on this.**
 - The marketing site + docs now live in a **separate repo** (`zapvol-marketing`, co-located at `../zapvol-marketing`),
   not in this monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
-- `apps/bua` — may depend on `@zapvol/common` ONLY. **NEVER** depend on `@zapvol/app`, `@zapvol/backend`, or other apps.
+- `apps/bua` — may depend on `@aibuddy/common` ONLY. **NEVER** depend on `@aibuddy/app`, `@aibuddy/backend`, or other apps.
   Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
 ## Where Things Go
 
 | What                          | Where                                      | Why                                                                                             |
 | ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Pure types (User, Message)    | `@zapvol/common/types/`                    | Shared by all                                                                                   |
-| Zod schemas                   | `@zapvol/common/schemas/`                  | API boundary validation                                                                         |
-| Repository interfaces         | `@zapvol/backend/repositories/`            | Data access contracts (PG/SQLite agnostic)                                                      |
-| Shared business logic         | `@zapvol/backend/services/`                | Service logic shared by server + desktop                                                        |
-| Infra interfaces              | `@zapvol/backend/infra/`                   | FileStorage, KeyEncryption, OAuth, Sandbox                                                      |
-| Agent execution logic         | `@zapvol/backend/agent/`                   | AI streaming, tools, compaction, prompts                                                        |
-| Client behavior contracts     | `@zapvol/app/contracts/`                   | Client-only                                                                                     |
-| API client modules            | `@zapvol/app/api/modules/`                 | Method names MUST match contracts                                                               |
-| Shared React components       | `@zapvol/app/components/`                  | Web + desktop                                                                                   |
-| Shared hooks                  | `@zapvol/app/hooks/`                       | Web + desktop                                                                                   |
-| Shared pages                  | `@zapvol/app/pages/{module}/`              | Web + desktop                                                                                   |
-| i18n config + locales         | `@zapvol/app/i18n/`                        | Internationalization (en, zh)                                                                   |
-| Route + nav config            | `@zapvol/app/route-config.tsx`             | Single source for nav + routing                                                                 |
+| Pure types (User, Message)    | `@aibuddy/common/types/`                    | Shared by all                                                                                   |
+| Zod schemas                   | `@aibuddy/common/schemas/`                  | API boundary validation                                                                         |
+| Repository interfaces         | `@aibuddy/backend/repositories/`            | Data access contracts (PG/SQLite agnostic)                                                      |
+| Shared business logic         | `@aibuddy/backend/services/`                | Service logic shared by server + desktop                                                        |
+| Infra interfaces              | `@aibuddy/backend/infra/`                   | FileStorage, KeyEncryption, OAuth, Sandbox                                                      |
+| Agent execution logic         | `@aibuddy/backend/agent/`                   | AI streaming, tools, compaction, prompts                                                        |
+| Client behavior contracts     | `@aibuddy/app/contracts/`                   | Client-only                                                                                     |
+| API client modules            | `@aibuddy/app/api/modules/`                 | Method names MUST match contracts                                                               |
+| Shared React components       | `@aibuddy/app/components/`                  | Web + desktop                                                                                   |
+| Shared hooks                  | `@aibuddy/app/hooks/`                       | Web + desktop                                                                                   |
+| Shared pages                  | `@aibuddy/app/pages/{module}/`              | Web + desktop                                                                                   |
+| i18n config + locales         | `@aibuddy/app/i18n/`                        | Internationalization (en, zh)                                                                   |
+| Route + nav config            | `@aibuddy/app/route-config.tsx`             | Single source for nav + routing                                                                 |
 | Server routes (HTTP glue)     | `apps/server/src/routes/`                  | h() declarations + service call                                                                 |
 | Server PG repositories        | `apps/server/src/repositories/`            | PostgreSQL implementations of interfaces                                                        |
 | Server mappers                | `apps/server/src/mappers/`                 | PG row ↔ API type (inside repositories)                                                         |
@@ -129,8 +129,8 @@ packages/app/src/
 | Desktop infra implementations | `apps/desktop/src/main/infra/`             | SafeStorage encryption                                                                          |
 | Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`           | IPC call wrappers (like web api/modules)                                                        |
 | Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`                | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
-| Extension shared modules      | `apps/bua/src/`                            | Contracts, services, context, hooks, CDP + WS clients — mirrors `@zapvol/app`'s 5-layer pattern |
-| Browser-bridge protocol       | `@zapvol/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
+| Extension shared modules      | `apps/bua/src/`                            | Contracts, services, context, hooks, CDP + WS clients — mirrors `@aibuddy/app`'s 5-layer pattern |
+| Browser-bridge protocol       | `@aibuddy/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
 | Documentation (Markdown)      | `zapvol-marketing` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages                                |
 
 ### Keep Code-Coupled Docs in Sync (anti-rot)
@@ -145,7 +145,7 @@ alongside this one in a co-located workspace.
 | Code area (behavior change)                                                                                            | Doc to update (both langs)                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `packages/backend/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                                               |
-| `apps/bua/**`, `@zapvol/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                                                 |
+| `apps/bua/**`, `@aibuddy/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                                                 |
 | auth wiring (better-auth, sessions, JWT)                                                                               | `…/docs/{en,zh-cn}/platform/auth.md`                                                       |
 | dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{production-deployment,self-host-aws-ec2,runtime-health}.md` |
 
@@ -178,14 +178,14 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 
 ## Strict Rules (DO NOT violate)
 
-- **NEVER** import `@zapvol/app` from `apps/server`
+- **NEVER** import `@aibuddy/app` from `apps/server`
 - **NEVER** use `class` with `implements` in app code — use factory functions (`createXxx()`)
 - **NEVER** use TypeScript enums, namespaces, or parameter properties (`erasableSyntaxOnly: true`)
 - **NEVER** call API client directly in hooks — go through contract via `useXxxService()` context
-- **NEVER** put behavior in `@zapvol/common` — only pure types, schemas, helpers. Shared logic goes in `@zapvol/backend`
+- **NEVER** put behavior in `@aibuddy/common` — only pure types, schemas, helpers. Shared logic goes in `@aibuddy/backend`
 - **NEVER** hardcode text in components — use `useTranslation("namespace")`
 - **NEVER** write `fetch()` directly in service code — use `createRequest` / API client
-- **NEVER** write business logic in routes/handlers — all logic in `@zapvol/backend` services
+- **NEVER** write business logic in routes/handlers — all logic in `@aibuddy/backend` services
 - **NEVER** access DB directly in routes/handlers — go through repository → service
 - **NEVER** put infrastructure logic (encryption, file storage, OAuth) in repositories — use infra interfaces
 - **NEVER** call `ok()`/`err()` manually in route handlers — handled by `h()` and `globalErrorHandler`
@@ -196,8 +196,8 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
   canonical dereference; for fetching / construction / selection / mapping use the matching verb from
   [Function Verb Choice](#function-verb-choice--names-must-speak-the-real-action) below
 - **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
-  `@zapvol/backend`
-- **NEVER** import `@zapvol/app` or `@zapvol/backend` from `apps/bua` — the MV3 runtime has no Node APIs and the
+  `@aibuddy/backend`
+- **NEVER** import `@aibuddy/app` or `@aibuddy/backend` from `apps/bua` — the MV3 runtime has no Node APIs and the
   workspace bundle is incompatible with extension CSP/size constraints
 - **NEVER** open a WebSocket from a content script — the background service worker is the sole owner (content scripts
   are torn down on every navigation)
@@ -269,7 +269,7 @@ Pick the verb by what the function actually does, not by what feels neutral:
 | `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                                                                                                                                                             | `computeNextRun(cronExpr, timezone)` · `computeBudget(deps, opts)`                                |
 | `xFor(y)` (e.g. `trustLevelFor(source)`)  | Pure `Y → X` mapping with no IO — reads as "X for Y"                                                                                                                                                                                                         | `trustLevelFor(source)`                                                                           |
 | `toX(row)` / `fromX(row)`                 | Mapper between adjacent representations (DB row ↔ API type) — see Mapper Pattern in `.claude/rules/server.md`                                                                                                                                                | `toTask(row)` · `toNewTask(input)`                                                                |
-| `hydrateXFromY(value)`                    | Non-destructively backfill missing fields on `value` from a reference source `Y` (template, registry, defaults). Pure, idempotent — `current ?? defaultFromY`. Returns the input unchanged when nothing is missing. NOT "load lazy data" / NOT "build whole" | `hydrateBoardFromTemplate(board)` in `@zapvol/common/kanban`                                      |
+| `hydrateXFromY(value)`                    | Non-destructively backfill missing fields on `value` from a reference source `Y` (template, registry, defaults). Pure, idempotent — `current ?? defaultFromY`. Returns the input unchanged when nothing is missing. NOT "load lazy data" / NOT "build whole" | `hydrateBoardFromTemplate(board)` in `@aibuddy/common/kanban`                                      |
 | `assertX` / `requireX` / `validateX`      | Throws if a precondition is violated; may return the validated value                                                                                                                                                                                         | `assertExists(userId, provider)` in `api-key-service`                                             |
 
 **`build` vs `compute` boundary** — `build` when the output is a structured composite assembled from heterogeneous
@@ -351,7 +351,7 @@ pnpm dev:desktop      # Desktop only (port 8002)
 pnpm dev:ext          # Browser extension (WXT dev + HMR, opens a Chrome profile)
 pnpm build            # Build all
 pnpm build:ext        # Build extension → .output/chrome-mv3/
-pnpm --filter @zapvol/bua zip  # Package extension zip for distribution
+pnpm --filter @aibuddy/bua zip  # Package extension zip for distribution
 pnpm format           # Format with Prettier
 pnpm lint             # Lint all
 ```

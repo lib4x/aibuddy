@@ -5,7 +5,7 @@ import {
   writeTodosInputSchema,
   type TodoItem,
   type WriteTodosOutput,
-} from "@zapvol/common/tools/write-todos.tool";
+} from "@aibuddy/common/tools/write-todos.tool";
 
 import { defineTool } from "./define-tool";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";

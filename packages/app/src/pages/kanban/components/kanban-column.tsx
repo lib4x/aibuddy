@@ -4,7 +4,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, KanbanCard as KanbanCardType, SelectOption } from "@zapvol/common";
+import type { FieldDef, KanbanCard as KanbanCardType, SelectOption } from "@aibuddy/common";
 
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 

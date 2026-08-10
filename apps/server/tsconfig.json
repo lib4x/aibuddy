@@ -7,12 +7,12 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "@zapvol/common": ["../../packages/common/src/index.ts"],
-      "@zapvol/common/*": ["../../packages/common/src/*"],
-      "@zapvol/backend": ["../../packages/backend/src/index.ts"],
-      "@zapvol/backend/*": ["../../packages/backend/src/*"],
-      "@zapvol/http": ["../../packages/http/src/index.ts"],
-      "@zapvol/http/*": ["../../packages/http/src/*"]
+      "@aibuddy/common": ["../../packages/common/src/index.ts"],
+      "@aibuddy/common/*": ["../../packages/common/src/*"],
+      "@aibuddy/backend": ["../../packages/backend/src/index.ts"],
+      "@aibuddy/backend/*": ["../../packages/backend/src/*"],
+      "@aibuddy/http": ["../../packages/http/src/index.ts"],
+      "@aibuddy/http/*": ["../../packages/http/src/*"]
     }
   },
   "include": ["src/**/*.ts"],

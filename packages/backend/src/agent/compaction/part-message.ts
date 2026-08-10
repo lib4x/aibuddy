@@ -13,8 +13,8 @@
  *
  * 本文件也承载 SDK 消息形态 ↔ `PartMessage[]` 的双向转换(下半部分:reconstruct 入 / project 出)。
  *
- * **仅后端**(压缩是 `@zapvol/backend` 的事 —— server + desktop-main,皆 Node),故 `hashText` 用 `node:crypto`,放在
- * compaction 子系统内而非 `@zapvol/common`,因为前端 / bua 从不用它 —— 它过不了 common 的「所有人共享」检验,也绝不能
+ * **仅后端**(压缩是 `@aibuddy/backend` 的事 —— server + desktop-main,皆 Node),故 `hashText` 用 `node:crypto`,放在
+ * compaction 子系统内而非 `@aibuddy/common`,因为前端 / bua 从不用它 —— 它过不了 common 的「所有人共享」检验,也绝不能
  * 把 `node:crypto` 拖进任何浏览器 bundle。
  */
 

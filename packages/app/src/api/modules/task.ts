@@ -9,7 +9,7 @@ import type {
   TaskListQuery,
   TaskStreamStatus,
   UpdateTaskInput,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { TaskMessagesResult } from "../../contracts/task.contract";
 import type { RequestFn } from "../request";

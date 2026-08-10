@@ -16,7 +16,7 @@
 
 import type { LanguageModelUsage, ModelMessage, ToolExecutionEndEvent } from "ai";
 
-import type { AppMessage } from "@zapvol/common";
+import type { AppMessage } from "@aibuddy/common";
 
 import { getLogger } from "../../logger";
 import { ContextLengthError } from "../errors";

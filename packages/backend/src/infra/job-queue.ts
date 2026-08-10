@@ -11,7 +11,7 @@
  * - Inline impl: calls `execute` directly, ignores `payload`
  */
 
-import type { ReceivedMessageInput } from "@zapvol/common";
+import type { ReceivedMessageInput } from "@aibuddy/common";
 
 import type { Logger } from "../logger";
 

@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { Platform } from "@zapvol/common";
+import type { Platform } from "@aibuddy/common";
 
 const PlatformContext = createContext<"web" | "desktop">("web");
 

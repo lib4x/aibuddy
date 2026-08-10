@@ -22,7 +22,7 @@ import type {
   TaskBudgetSnapshot,
   TaskFinishReason,
   TaskLoadout,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 import {
   AppError,
   inspectCompaction,
@@ -30,7 +30,7 @@ import {
   type CompactionInspection,
   type SnapshotEntry,
   type StepAddress,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";

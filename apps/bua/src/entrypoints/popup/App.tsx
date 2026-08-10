@@ -50,9 +50,9 @@ function Header({ state }: { state: BridgeState | null }) {
   const dotClass = dotClassFor(kind);
   return (
     <header className="flex items-center gap-3">
-      <img src="/zapvol.svg" alt="" aria-hidden className="size-7 shrink-0" />
+      <img src="/aibuddy.svg" alt="" aria-hidden className="size-7 shrink-0" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h1 className="text-sm leading-tight font-semibold">Zapvol Browser Bridge</h1>
+        <h1 className="text-sm leading-tight font-semibold">Aibuddy Browser Bridge</h1>
         <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
           <span className={`inline-block size-1.5 rounded-full ${dotClass}`} aria-hidden />
           <span>{label}</span>
@@ -196,7 +196,7 @@ function NotConnectedPanel() {
     <section className="flex flex-col gap-3 rounded-lg border border-neutral-800 bg-neutral-900 p-4 text-xs">
       <p className="text-sm font-medium">Not connected</p>
       <p className="text-neutral-400">
-        Sign in to Zapvol and authorize this Chrome to let the agent act on your behalf.
+        Sign in to Aibuddy and authorize this Chrome to let the agent act on your behalf.
       </p>
       <button
         type="button"
@@ -204,7 +204,7 @@ function NotConnectedPanel() {
         onClick={() => void handleConnect()}
         disabled={pending}
       >
-        {pending ? "Connecting…" : "Connect Zapvol"}
+        {pending ? "Connecting…" : "Connect Aibuddy"}
       </button>
       <button
         type="button"
@@ -228,7 +228,7 @@ function CurrentSiteCard({ state, tab }: { state: BridgeState; tab: CurrentTab |
   if (!tab.domain) {
     return (
       <section className="rounded-lg border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-400">
-        Zapvol can only act on http(s) pages. This tab isn't supported.
+        Aibuddy can only act on http(s) pages. This tab isn't supported.
       </section>
     );
   }

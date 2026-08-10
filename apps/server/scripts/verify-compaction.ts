@@ -12,7 +12,7 @@
  *       ...tail]; tail reused original ids → never landed and leaked content.)
  *
  * Usage:
- *   pnpm --filter @zapvol/server exec tsx scripts/verify-compaction.ts [taskId]
+ *   pnpm --filter @aibuddy/server exec tsx scripts/verify-compaction.ts [taskId]
  * With no taskId, auto-picks the most-recently-updated task that has a boundary.
  *
  * READ-ONLY. No writes.

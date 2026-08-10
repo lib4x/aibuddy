@@ -97,7 +97,7 @@ export function createLocalBridgeService(deps: LocalBridgeDeps): LocalBridgeServ
         try {
           await deps.detachDebugger(s.tabId);
         } catch (err) {
-          console.warn("[zapvol] detachDebugger failed during stopAllSessions", { tabId: s.tabId }, err);
+          console.warn("[aibuddy] detachDebugger failed during stopAllSessions", { tabId: s.tabId }, err);
         }
         if (await deps.buaWindow.isBuaTab(s.tabId)) {
           try {
@@ -147,7 +147,7 @@ export function createLocalBridgeService(deps: LocalBridgeDeps): LocalBridgeServ
         try {
           await deps.detachDebugger(s.tabId);
         } catch (err) {
-          console.warn("[zapvol] detachDebugger failed during blocklist-add", { tabId: s.tabId }, err);
+          console.warn("[aibuddy] detachDebugger failed during blocklist-add", { tabId: s.tabId }, err);
         }
         if (await deps.buaWindow.isBuaTab(s.tabId)) {
           try {

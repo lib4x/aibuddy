@@ -5,8 +5,8 @@ import {
   type SkillDetail,
   type SkillFile,
   type SkillScope,
-} from "@zapvol/common";
-import { AppError, skillRegistry, type SkillRepository, type SystemSkillRecordInput } from "@zapvol/backend";
+} from "@aibuddy/common";
+import { AppError, skillRegistry, type SkillRepository, type SystemSkillRecordInput } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 

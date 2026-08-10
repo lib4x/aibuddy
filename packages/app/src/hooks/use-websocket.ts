@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { WsClientMessage, WsServerMessage } from "@zapvol/common";
+import type { WsClientMessage, WsServerMessage } from "@aibuddy/common";
 
 import { getAuthToken } from "../api/auth-token";
 

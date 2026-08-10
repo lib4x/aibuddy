@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { FieldDef, FieldValue } from "@zapvol/common";
+import type { FieldDef, FieldValue } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";

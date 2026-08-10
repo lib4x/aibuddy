@@ -1,4 +1,4 @@
-import type { UserProfile, UserSearchResult } from "@zapvol/common";
+import type { UserProfile, UserSearchResult } from "@aibuddy/common";
 
 export interface UserRepository {
   getProfile(userId: string): Promise<UserProfile | null>;

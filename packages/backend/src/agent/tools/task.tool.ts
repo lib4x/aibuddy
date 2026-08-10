@@ -17,10 +17,10 @@
 import { readUIMessageStream, toUIMessageStream, zodSchema, type LanguageModelUsage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 
-import { DataPartEvent, type AppMessagePart } from "@zapvol/common";
-import { TOOL_NAME_COMPLETE } from "@zapvol/common/ai/constants";
-import type { Artifact, CompleteOutput, SkippedPath } from "@zapvol/common/tools/complete.tool";
-import { taskBaseConfig, type TaskOutput } from "@zapvol/common/tools/task.tool";
+import { DataPartEvent, type AppMessagePart } from "@aibuddy/common";
+import { TOOL_NAME_COMPLETE } from "@aibuddy/common/ai/constants";
+import type { Artifact, CompleteOutput, SkippedPath } from "@aibuddy/common/tools/complete.tool";
+import { taskBaseConfig, type TaskOutput } from "@aibuddy/common/tools/task.tool";
 
 import { runAgentLoop } from "../agent-loop";
 import { buildKickoffMessage } from "../agent-setup";

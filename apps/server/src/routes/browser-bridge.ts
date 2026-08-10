@@ -17,8 +17,8 @@ import {
   browserBridgeMessageSchema,
   type BrowserBridgeAck,
   type BrowserBridgeReject,
-} from "@zapvol/common";
-import type { BrowserBridgePool } from "@zapvol/backend";
+} from "@aibuddy/common";
+import type { BrowserBridgePool } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";

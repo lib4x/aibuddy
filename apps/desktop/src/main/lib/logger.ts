@@ -1,4 +1,4 @@
-import type { Logger } from "@zapvol/backend";
+import type { Logger } from "@aibuddy/backend";
 
 type LogData = Record<string, unknown>;
 

@@ -8,7 +8,7 @@
  *     簿记；当前两个消费者（wake-bridge / state-broadcast）扛得住丢消息，
  *     不值得多付这份复杂度。未来需要时再切。
  *
- * 频道布局：单频道 `zapvol:team-events` 承载所有事件，per-team 订阅者在 JS 端
+ * 频道布局：单频道 `aibuddy:team-events` 承载所有事件，per-team 订阅者在 JS 端
  * 按 `teamId` 过滤。事件频率很低（coordinator 的状态迁移，不是高吞吐数据流），
  * 过滤开销可以忽略，运维面也比"一队一频道"小一档。
  *
@@ -27,13 +27,13 @@
 
 import type Redis from "ioredis";
 
-import type { TeamChangeEvent, TeamEventBus, TeamEventListener, TeamEventUnsubscribe } from "@zapvol/backend";
+import type { TeamChangeEvent, TeamEventBus, TeamEventListener, TeamEventUnsubscribe } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 
 const log = createLogger("redis-team-event-bus");
 
-const CHANNEL = "zapvol:team-events";
+const CHANNEL = "aibuddy:team-events";
 
 export interface RedisTeamEventBusOptions {
   /** Publisher 连接 —— 用于 PUBLISH。 */

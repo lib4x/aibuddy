@@ -1,5 +1,5 @@
-import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@zapvol/common";
-import type { DeliverablesClient } from "@zapvol/app";
+import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@aibuddy/common";
+import type { DeliverablesClient } from "@aibuddy/app";
 
 export function createDeliverablesClient(): DeliverablesClient {
   return {

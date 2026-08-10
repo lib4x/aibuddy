@@ -3,14 +3,14 @@ import {
   DEFAULT_PREFERENCES,
   mergePreferences,
   type Preferences,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { PreferenceRepository } from "../repositories/preference-repository";
 
 /**
  * Preference service — semantic scoping over the polymorphic append-only log.
  * Saving appends a revision; reading returns the latest per source. Merge +
- * instruction compilation live in @zapvol/common (`mergePreferences` /
+ * instruction compilation live in @aibuddy/common (`mergePreferences` /
  * `compilePreferencesInstructions`) and are applied by the prompt-build call site.
  *
  * Adding a new scope (e.g. task) = one wrapper here; the repo/table are generic.

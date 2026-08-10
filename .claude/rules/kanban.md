@@ -22,7 +22,7 @@ template version do NOT auto- migrate — `kanbanBoard.fields` is a snapshot tak
 destructive migration every time the template gets prettier, the service applies non-destructive hydration on the
 **read** path.
 
-`hydrateBoardFromTemplate(board)` in `@zapvol/common/kanban/hydrate-from-template.ts`:
+`hydrateBoardFromTemplate(board)` in `@aibuddy/common/kanban/hydrate-from-template.ts`:
 
 - Touches only boards where `templateKey !== null` (user-customized boards are authoritative; never overwritten)
 - Fills missing `icon` / `color` on single_select options from the live template, matched by `option.value`
@@ -47,7 +47,7 @@ that touches DB.
 | Concern                        | Where it lives                                                                                                                                                                                       | Status                                  |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | Field schema persistence       | `kanbanBoard.fields` jsonb (per-board)                                                                                                                                                               | ✅ Generic                              |
-| Schema validation (proposed)   | `validateBoardSchema(fields, columnFieldKey)` in `@zapvol/common/kanban/validate-schema.ts`                                                                                                          | ✅ Pure function                        |
+| Schema validation (proposed)   | `validateBoardSchema(fields, columnFieldKey)` in `@aibuddy/common/kanban/validate-schema.ts`                                                                                                          | ✅ Pure function                        |
 | Orphan-card detection          | `findOrphanedCardValues(newFields, cards)` (same file)                                                                                                                                               | ✅ Pure function                        |
 | Card-value validation          | `validateCardValues(fields, values)` in `validate-values.ts`                                                                                                                                         | ✅ Pure function                        |
 | Card rendering                 | `FieldDisplay` dispatches on `field.type`                                                                                                                                                            | ✅ Type-driven                          |
@@ -55,7 +55,7 @@ that touches DB.
 | Drag / column reorder          | `KanbanBoard` + dnd-kit                                                                                                                                                                              | ✅ Generic                              |
 | Stage icon / color             | `SelectOption.icon` (kebab) + `option.color` (`FieldColor`) → resolved via `stage-icons.ts`                                                                                                          | ✅ Generic                              |
 | Agent integration              | `kanban_*` tools auto-discover schema; per-vertical guidance via skills                                                                                                                              | ✅ Generic                              |
-| **`onCardMoved` side effects** | `BoardHooksRegistry` in `@zapvol/backend/services/kanban-hooks.ts`; per-template hooks register at composition root; shared `spawnAgentTask` helper for the common "transition → agent task" pattern | ✅ L3 extension point live (Sales + HR) |
+| **`onCardMoved` side effects** | `BoardHooksRegistry` in `@aibuddy/backend/services/kanban-hooks.ts`; per-template hooks register at composition root; shared `spawnAgentTask` helper for the common "transition → agent task" pattern | ✅ L3 extension point live (Sales + HR) |
 
 ## L1 — Add a New Template
 
@@ -165,7 +165,7 @@ cents conversion transparently; display uses `Intl.NumberFormat` for `currency` 
 
 ## L3 — Add an `onCardMoved` Hook
 
-**Live.** Registry lives in `@zapvol/backend/src/services/kanban-hooks.ts`; sample implementation for Sales Deal
+**Live.** Registry lives in `@aibuddy/backend/src/services/kanban-hooks.ts`; sample implementation for Sales Deal
 Pipeline in `kanban-hooks-sales.ts`. Composition root on the server is `apps/server/src/routes/kanban.ts`; on the
 desktop it's `apps/desktop/src/main/handlers/index.ts`.
 
@@ -255,7 +255,7 @@ registerSalesHooks(hooksRegistry, { taskService });
 
 **Shared task-spawn helper** — `spawnAgentTask({ ctx, taskService, milestoneKind, prompt })` in `kanban-hooks.ts` is the
 abstracted task-creation mechanic shared across ≥2 vertical hooks (Sales `closed_won`, HR `placed`). It encapsulates the
-`ZapvolMessage` envelope, success log, and error swallowing — the vertical hook only decides WHEN to fire and bakes its
+`AibuddyMessage` envelope, success log, and error swallowing — the vertical hook only decides WHEN to fire and bakes its
 domain context into `prompt`. Add column-gating and vertical-specific data extraction in the caller, not in the helper;
 that's what keeps the helper general.
 

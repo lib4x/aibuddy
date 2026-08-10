@@ -9,7 +9,7 @@
  * caller can only extend the log, not re-interpret past entries.
  */
 
-import type { SessionEndReason } from "@zapvol/common";
+import type { SessionEndReason } from "@aibuddy/common";
 
 import { onSessionEvent, type SessionEvent } from "./session-manager";
 
@@ -46,7 +46,7 @@ export function createSessionHistory(): SessionHistory {
 export function attachSessionHistory(): () => void {
   return onSessionEvent((e) => {
     void append(toEntry(e)).catch((err) => {
-      console.warn("[zapvol] session history append failed", err);
+      console.warn("[aibuddy] session history append failed", err);
     });
   });
 }

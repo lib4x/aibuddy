@@ -276,28 +276,28 @@ function withMessageCache(msg: ModelMessage): ModelMessage {
  * 仅供本进程在 `prepareStep` 里识别缓存锚点。`standardizePrompt` 保留 `providerOptions`,故标记
  * 能穿过 `agent.stream({messages})` → SDK → `prepareStep({messages})` 的往返活到这里。
  */
-const ZAPVOL_PROVIDER_NS = "zapvol";
+const AIBUDDY_PROVIDER_NS = "aibuddy";
 
 /**
  * 给 Task Context(② turn 压缩点)那条消息打锚点标记。compaction 的 `buildTurnInput` 渲染完
  * Task Context **user** 消息后调用;`computeInnerAnchors` 据此(而非 role)定位摘要块 —— Task
  * Context 不再是 system 消息,无法再靠"开头连续 system"识别。标记不影响 wire(provider 忽略
- * `zapvol` 命名空间),仅作进程内的缓存锚点信号。
+ * `aibuddy` 命名空间),仅作进程内的缓存锚点信号。
  */
 export function markTaskContextAnchor<T extends ModelMessage>(msg: T): T {
   const prev = msg.providerOptions as Record<string, unknown> | undefined;
-  return { ...msg, providerOptions: { ...prev, [ZAPVOL_PROVIDER_NS]: { taskContext: true } } };
+  return { ...msg, providerOptions: { ...prev, [AIBUDDY_PROVIDER_NS]: { taskContext: true } } };
 }
 
 function isTaskContextAnchor(msg: ModelMessage): boolean {
-  const ns = (msg.providerOptions as Record<string, Record<string, unknown>> | undefined)?.[ZAPVOL_PROVIDER_NS];
+  const ns = (msg.providerOptions as Record<string, Record<string, unknown>> | undefined)?.[AIBUDDY_PROVIDER_NS];
   return ns?.taskContext === true;
 }
 
 /**
  * 算出两个**可选**的内部锚点下标（升序、各 < tailIdx）—— 全部从消息结构推导,无需上游喂边界:
  *
- *   ② turn 压缩点 —— 带 `zapvol.taskContext` 标记的 Task Context 消息（v2/v1 摘要块,user role）。
+ *   ② turn 压缩点 —— 带 `aibuddy.taskContext` 标记的 Task Context 消息（v2/v1 摘要块,user role）。
  *      摘要稳定时跨轮命中。
  *   ③ 当前轮边界 —— 最后一条 user 消息（=本轮触发)之前一条,即"所有已完成轮"的末尾。本轮 step 在它
  *      之后增长,故它在整轮内 byte-stable,缓存到 Task Context + 全部已完成轮。
@@ -309,7 +309,7 @@ function isTaskContextAnchor(msg: ModelMessage): boolean {
 function computeInnerAnchors(messages: ModelMessage[], tailIdx: number): number[] {
   const out: number[] = [];
 
-  // ② Task Context 摘要块(由 buildTurnInput 打 zapvol.taskContext 标记;user role,块级缓存)
+  // ② Task Context 摘要块(由 buildTurnInput 打 aibuddy.taskContext 标记;user role,块级缓存)
   const summaryIdx = messages.findIndex(isTaskContextAnchor);
   if (summaryIdx >= 0 && summaryIdx < tailIdx) out.push(summaryIdx);
 
@@ -349,7 +349,7 @@ function markCache(msg: ModelMessage): ModelMessage {
  * 放 Anthropic cache 断点 —— 最多 4 个（含 `createCachedInstructions` 独立放的 ① system）:
  *
  *   ① system          —— tools + system,`createCachedInstructions` 放,恒在(不在此函数)。
- *   ② turn 压缩点      —— Task Context 摘要块(可选;user → block 级,靠 `zapvol.taskContext` 标记定位)。
+ *   ② turn 压缩点      —— Task Context 摘要块(可选;user → block 级,靠 `aibuddy.taskContext` 标记定位)。
  *   ③ 当前轮边界       —— 已完成轮末尾 / 本轮起点(可选;非 system → block 级,挺过 tool/user 合并)。
  *   ④ tail            —— reminder 之前的最后一块(恒放;非 system → block 级,挺过 reminder 合并)。
  *

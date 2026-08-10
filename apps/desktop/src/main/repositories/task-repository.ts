@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
 
-import type { CreateTaskInput, MessageData, PlanningMode, Task, TaskDetail, TaskFinishReason } from "@zapvol/common";
-import type { TaskExecutionData, TaskRepository } from "@zapvol/backend";
+import type { CreateTaskInput, MessageData, PlanningMode, Task, TaskDetail, TaskFinishReason } from "@aibuddy/common";
+import type { TaskExecutionData, TaskRepository } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { task, taskMessage } from "../db/schemas";

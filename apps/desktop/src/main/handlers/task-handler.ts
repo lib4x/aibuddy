@@ -1,7 +1,7 @@
 import { ipcMain } from "electron";
 
-import type { CreateTaskInput, MessageFeedback, TaskListQuery, UpdateTaskInput } from "@zapvol/common";
-import type { TaskService } from "@zapvol/backend";
+import type { CreateTaskInput, MessageFeedback, TaskListQuery, UpdateTaskInput } from "@aibuddy/common";
+import type { TaskService } from "@aibuddy/backend";
 
 const LOCAL_USER = "local-user";
 

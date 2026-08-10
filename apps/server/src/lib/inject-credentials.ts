@@ -5,7 +5,7 @@
  * with actual credential values provided by the user.
  */
 
-import type { McpTransportConfig } from "@zapvol/common";
+import type { McpTransportConfig } from "@aibuddy/common";
 
 /**
  * Inject credentials into a transport config by replacing {{key}} placeholders.

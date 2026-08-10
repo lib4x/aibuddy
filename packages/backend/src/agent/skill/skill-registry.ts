@@ -21,8 +21,8 @@
  * Spec: https://agentskills.io/specification
  */
 
-import type { SkillFile, SkillScope, SkillTreeNode } from "@zapvol/common";
-import { sourceOfScope } from "@zapvol/common";
+import type { SkillFile, SkillScope, SkillTreeNode } from "@aibuddy/common";
+import { sourceOfScope } from "@aibuddy/common";
 
 import type { SkillMetaCache } from "../../infra/skill-meta-cache";
 import { createInMemorySkillMetaCache } from "../../infra/skill-meta-cache";

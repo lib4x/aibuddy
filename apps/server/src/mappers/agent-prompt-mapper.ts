@@ -1,4 +1,4 @@
-import type { AgentPrompt, AgentPromptStatus } from "@zapvol/common";
+import type { AgentPrompt, AgentPromptStatus } from "@aibuddy/common";
 
 import type { agentPrompt } from "@/db/schemas";
 

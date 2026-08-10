@@ -16,7 +16,7 @@
 
 import { isToolUIPart } from "ai";
 
-import { asUIMessages, type AppMessage, type CompactionEval } from "@zapvol/common";
+import { asUIMessages, type AppMessage, type CompactionEval } from "@aibuddy/common";
 
 import { addressKey, toolNameOf, toPartMessages, type PartMessage, type UIPart } from "./part-message";
 import { replay } from "./reducers";

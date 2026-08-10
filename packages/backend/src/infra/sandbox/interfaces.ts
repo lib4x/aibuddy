@@ -20,7 +20,7 @@ import type {
   ReadFileResult,
   WriteFileOptions,
   WriteFileResult,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 // ============================================================================
 // Core types

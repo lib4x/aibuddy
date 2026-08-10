@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { CornerDownLeft, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { getSkillSlashState, scanSkillSegments, type Skill, type SkillSlashState } from "@zapvol/common";
+import { getSkillSlashState, scanSkillSegments, type Skill, type SkillSlashState } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { useTextareaElement } from "@/components/ai-elements/textarea-ref-context";
@@ -10,7 +10,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { useAvailableSkills } from "@/hooks/queries/use-skill";
 import { useInputText, useTaskUIActions } from "@/stores/task-ui-store";
 
-// All token / slash-state parsing uses `@zapvol/common`'s `scanSkillSegments`
+// All token / slash-state parsing uses `@aibuddy/common`'s `scanSkillSegments`
 // as the single source of truth — what the picker filters against, what the
 // mirror styles, and what the server activates are derived from the same
 // segment stream. No file-local regex.

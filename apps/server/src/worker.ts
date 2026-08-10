@@ -16,7 +16,7 @@ import "./bootstrap/worker-log";
 import { Worker, type Job } from "bullmq";
 import Redis from "ioredis";
 
-import { setLogger, type JobName, type JobPayloadMap } from "@zapvol/backend";
+import { setLogger, type JobName, type JobPayloadMap } from "@aibuddy/backend";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
@@ -33,14 +33,14 @@ import { runTask } from "./jobs/task-run";
 
 const log = createLogger("worker");
 
-// Install the ambient logger for @zapvol/backend. The worker is a separate
+// Install the ambient logger for @aibuddy/backend. The worker is a separate
 // process from the API server, so it must install its own — job processors
 // build backend modules that log via getLogger("module").
 setLogger(logger);
 
 // Operational tracing (server-only). No-op unless OTEL_TRACES_ENABLED=true. The
 // worker is where agent runs execute, so its spans are the interesting ones.
-initOtel("zapvol-worker");
+initOtel("aibuddy-worker");
 
 // Tool registry + skill subsystem are process-global singletons; the worker is a
 // separate process from the API, so it must init them itself — otherwise the

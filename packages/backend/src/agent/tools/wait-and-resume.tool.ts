@@ -21,7 +21,7 @@
 
 import { tool, zodSchema, type ToolSet } from "ai";
 
-import { waitAndResumeInputSchema } from "@zapvol/common";
+import { waitAndResumeInputSchema } from "@aibuddy/common";
 
 import type { ServerToolConfig, ToolBuildDeps } from "./types";
 

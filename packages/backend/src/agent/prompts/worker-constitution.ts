@@ -1,5 +1,5 @@
 /**
- * The Zapvol worker constitution — one shared prompt for both autonomous-worker
+ * The Aibuddy worker constitution — one shared prompt for both autonomous-worker
  * roles (task subagent + team member).
  *
  * A subagent and a team member are the same kind of thing; a full section-by-
@@ -136,7 +136,7 @@ brief asks.
 
 /** Assemble a worker constitution: role-specific identity + mode facts on top, then the shared body. */
 export function buildWorkerInstructions(mode: WorkerMode): string {
-  return `# Zapvol Worker
+  return `# Aibuddy Worker
 
 ## Role
 

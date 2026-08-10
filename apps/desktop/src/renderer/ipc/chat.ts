@@ -1,5 +1,5 @@
-import type { ChatConversation, ChatConversationDetail, ChatMessageItem, Preferences } from "@zapvol/common";
-import type { ChatClient } from "@zapvol/app";
+import type { ChatConversation, ChatConversationDetail, ChatMessageItem, Preferences } from "@aibuddy/common";
+import type { ChatClient } from "@aibuddy/app";
 
 const channelsUnsupported = () => Promise.reject(new Error("Channels are not supported on desktop"));
 

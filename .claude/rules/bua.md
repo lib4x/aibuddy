@@ -1,6 +1,6 @@
 # Browser Extension Development (BUA)
 
-Chrome MV3 extension at `apps/bua/`. Role: **Browser Use Agent (BUA)** — the Zapvol agent uses it as a remote-controlled
+Chrome MV3 extension at `apps/bua/`. Role: **Browser Use Agent (BUA)** — the Aibuddy agent uses it as a remote-controlled
 appendage inside the employee's **already-logged-in Chrome**, to reach sites whose session cookies the agent itself does
 not have (Gmail, internal portals, company SaaS).
 
@@ -48,7 +48,7 @@ this document exists to prevent.
 | Storage           | PostgreSQL / SQLite       | `chrome.storage.local` / `.session` only                                                                                        |
 | Networking        | `fetch()` anywhere        | Only background owns WebSockets; content scripts relay via `sendMessage`                                                        |
 | CSP               | Looser                    | Strict — no remote `<script>`, no `eval`, no inline event handlers                                                              |
-| Dependencies      | Workspace packages freely | Only `@zapvol/common`; no Node built-ins                                                                                        |
+| Dependencies      | Workspace packages freely | Only `@aibuddy/common`; no Node built-ins                                                                                        |
 
 ## Package Layout
 
@@ -58,7 +58,7 @@ All source under `src/` (WXT `srcDir: "src"`).
 apps/bua/
   wxt.config.ts              # srcDir "src"; manifest permissions; auto-icons
   tsconfig.json              # extends .wxt/tsconfig.json; strict + erasableSyntaxOnly
-  package.json               # "@zapvol/bua"
+  package.json               # "@aibuddy/bua"
   src/
     entrypoints/             # WXT auto-registers each entry in the manifest
       background.ts          #   SW: session + WS + CDP + BUA window + audit + handler
@@ -88,7 +88,7 @@ apps/bua/
     session-history.ts                   # audit log via session event bus
     session-manager.ts                   # per-tab sessions + blocklist + event bus (no TTL)
     ws-client.ts                         # connect + handshake + exponential reconnect
-    public/zapvol.svg                    # UI logo
+    public/aibuddy.svg                    # UI logo
     assets/logo.svg                      # single source → auto-icons rasterizes
     globals.css                          # @import "tailwindcss"
 ```
@@ -128,7 +128,7 @@ Main agent does **not** call the `browser` tool directly. `browser` is the priva
 - Surface: `task({ subagent_type: "browser", description, prompt })`
 - Main-agent loadout: `browser` stripped via `INTERNAL_ONLY_TOOLS` in `packages/backend/src/agent/subagents/index.ts`
 - Subagent def: `packages/backend/src/agent/subagents/browser-subagent.ts` — `toolKeys: ["browser", "complete"]`
-- Runs in isolated `ZapvolContext` (parent history NOT inherited); `browserBridge` propagated from parent
+- Runs in isolated `AibuddyContext` (parent history NOT inherited); `browserBridge` propagated from parent
 
 **Why**: BUA's useful unit is a ReAct loop (extract → reason → click → extract, often 10–20 steps). Exposing the raw
 tool to main agent re-sends dialogue context every step. Subagent = one call in, one summary out.
@@ -146,7 +146,7 @@ error escalation. Do NOT duplicate across the two.
 
 ## Action Schema
 
-Single `browser` tool; input is discriminated-union `action`. Schemas in `@zapvol/common/src/schemas/browser-bridge.ts`.
+Single `browser` tool; input is discriminated-union `action`. Schemas in `@aibuddy/common/src/schemas/browser-bridge.ts`.
 Naming mirrors [Browser Use](https://github.com/browser-use/browser-use).
 
 | Action                                          | Purpose                                                                                            |
@@ -270,7 +270,7 @@ browser.
 
 ## Communication Protocol
 
-Schemas in `@zapvol/common/src/schemas/browser-bridge.ts`. Every message carries `protocolVersion: number`. Correlation
+Schemas in `@aibuddy/common/src/schemas/browser-bridge.ts`. Every message carries `protocolVersion: number`. Correlation
 via `id: string` on request/response pairs.
 
 Kinds:
@@ -290,7 +290,7 @@ Breaking change → bump `protocolVersion`, keep previous working one release, s
 Web app pairs via `chrome.runtime.sendMessage({ kind: "pair", token, serverUrl })` (gated by
 `externally_connectable.matches`). Two layers:
 
-1. **Sender origin** — Chrome verifies whitelisted origin (localhost dev or `app.zapvol.com`).
+1. **Sender origin** — Chrome verifies whitelisted origin (localhost dev or `app.aibuddy.day`).
 2. **Apex-domain match** — `isPairServerUrlAllowed` in `background.ts` requires `serverUrl` hostname share apex with
    `sender.origin` (or both local). Prevents XSS-on-trusted-origin from smuggling attacker WS endpoint.
 
@@ -314,14 +314,14 @@ expiry alarm storage — lifecycle is event-driven.
 
 - Toolbar / `manifest.icons`: PNG only. Single source `assets/logo.svg` → **`@wxt-dev/auto-icons`** rasterizes
   16/32/48/128. Never commit hand-sized PNGs.
-- Popup / options UI: SVG in `public/` → `<img src="/zapvol.svg">`.
+- Popup / options UI: SVG in `public/` → `<img src="/aibuddy.svg">`.
 
 ## Build / Package / Distribute
 
 | Stage          | Produced by                                     | Distributed via                                | Auto-update     |
 | -------------- | ----------------------------------------------- | ---------------------------------------------- | --------------- |
 | 1. Development | `pnpm dev:ext` → `.output/chrome-mv3/` unpacked | `chrome://extensions` → Load unpacked          | Manual reload   |
-| 2. Internal    | `pnpm --filter @zapvol/bua zip`                 | GitHub Release / internal link                 | User reinstalls |
+| 2. Internal    | `pnpm --filter @aibuddy/bua zip`                 | GitHub Release / internal link                 | User reinstalls |
 | 3. Public      | Same zip                                        | Chrome Web Store (review 1–7d, privacy policy) | Store handles   |
 
 **BUA is internal-only — target Stage 2.** Stage 3 would fail Web Store review (`<all_urls>` + `debugger` + silent
@@ -329,7 +329,7 @@ execution). A public variant would require adding the consent UI back — that's
 
 ## Adding a New Action
 
-1. **Schema** — extend action union + error codes in `@zapvol/common/src/schemas/browser-bridge.ts`.
+1. **Schema** — extend action union + error codes in `@aibuddy/common/src/schemas/browser-bridge.ts`.
 2. **Extension handler** — `src/debugger-controller.ts` via CDP (or content-script message for DOM-only); validate
    params.
 3. **Dispatcher** — add `case` to `src/action-dispatcher.ts`'s `executeAction` switch. If tab selection semantics
@@ -347,7 +347,7 @@ execution). A public variant would require adding the consent UI back — that's
 3. Content script with custom matches: `defineContentScript({ matches, runAt, main })`.
 4. Extra permissions → `wxt.config.ts → manifest.permissions` (keep minimal).
 5. UI entrypoints: wrap `main.tsx` in `<BridgeProvider service={createRuntimeBridgeService()}>`.
-6. `pnpm --filter @zapvol/bua compile` to typecheck.
+6. `pnpm --filter @aibuddy/bua compile` to typecheck.
 
 ## Adding a New UI Capability
 
@@ -365,7 +365,7 @@ execution). A public variant would require adding the consent UI back — that's
 - Strict TS + `erasableSyntaxOnly` — no enums / namespaces / parameter properties
 - Tailwind 4 only — no inline styles, no CSS modules
 - Lucide icons, but import individually (popup bundle size)
-- **No** `@zapvol/app/i18n` import; use local `src/strings.ts` or `chrome.i18n`
+- **No** `@aibuddy/app/i18n` import; use local `src/strings.ts` or `chrome.i18n`
 
 ## Common Pitfalls
 

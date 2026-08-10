@@ -1,7 +1,7 @@
 import type { StopCondition, ToolSet } from "ai";
 
-import { TOOL_NAME_WAIT_AND_RESUME } from "@zapvol/common";
-import { isPlanComplete } from "@zapvol/common/tools/plan.tool";
+import { TOOL_NAME_WAIT_AND_RESUME } from "@aibuddy/common";
+import { isPlanComplete } from "@aibuddy/common/tools/plan.tool";
 
 import type { RuntimeContext } from "../context";
 

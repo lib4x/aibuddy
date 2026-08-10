@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import type { ApiKeyRepository, ApiKeyRow } from "@zapvol/backend";
+import type { ApiKeyRepository, ApiKeyRow } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { apiKey as apiKeyTable } from "../db/schemas";

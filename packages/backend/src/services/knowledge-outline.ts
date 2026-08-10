@@ -8,7 +8,7 @@
  * safe to unit-test and to run on both server and desktop.
  */
 
-import type { KnowledgeSection } from "@zapvol/common";
+import type { KnowledgeSection } from "@aibuddy/common";
 
 /** Rough char→token ratio — good enough for paging thresholds. */
 const CHARS_PER_TOKEN = 4;

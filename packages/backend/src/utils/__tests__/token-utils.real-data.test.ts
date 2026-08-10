@@ -16,11 +16,11 @@
  * 端点,免费不计费。两个都没设则整个 describe 自动 skip。
  *
  * 跑法(默认 reporter 也能看到 console.log 的误差表):
- *   AI_GATEWAY_API_KEY=...        pnpm --filter @zapvol/backend test:real-tokens
- *   ANTHROPIC_API_KEY=sk-ant-...  pnpm --filter @zapvol/backend test:real-tokens
+ *   AI_GATEWAY_API_KEY=...        pnpm --filter @aibuddy/backend test:real-tokens
+ *   ANTHROPIC_API_KEY=sk-ant-...  pnpm --filter @aibuddy/backend test:real-tokens
  *
  * 等价手敲(不加 script):
- *   AI_GATEWAY_API_KEY=...  pnpm --filter @zapvol/backend test src/utils/__tests__/token-utils.real-data.test.ts -- --reporter=verbose
+ *   AI_GATEWAY_API_KEY=...  pnpm --filter @aibuddy/backend test src/utils/__tests__/token-utils.real-data.test.ts -- --reporter=verbose
  */
 
 import type { ToolSet } from "ai";
@@ -132,7 +132,7 @@ export function createTaskService(repo: TaskRepository, log: Logger): TaskServic
 
 const JSON_CONFIG = JSON.stringify(
   {
-    name: "@zapvol/backend",
+    name: "@aibuddy/backend",
     version: "0.0.1",
     main: "./dist/index.js",
     exports: {
@@ -268,7 +268,7 @@ const REAL_TURN_TOOLS: AnthropicTool[] = [
 // 分别算三块再求和(instructionsTokens / toolsTokens / messages tokens)。
 // ============================================================================
 
-const REAL_SYSTEM_PROMPT = `You are Zapvol, an AI agent that helps users accomplish work in their browser, filesystem, and codebase.
+const REAL_SYSTEM_PROMPT = `You are Aibuddy, an AI agent that helps users accomplish work in their browser, filesystem, and codebase.
 
 # Core principles
 - Be concise. Long preambles waste tokens and the user's time.

@@ -9,7 +9,7 @@
  */
 import { useTranslation } from "react-i18next";
 
-import type { ProcessMetrics } from "@zapvol/common";
+import type { ProcessMetrics } from "@aibuddy/common";
 
 import { Skeleton } from "@/components/ui/skeleton";
 

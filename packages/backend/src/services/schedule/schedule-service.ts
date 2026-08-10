@@ -1,4 +1,4 @@
-import type { CreateScheduleInput, Schedule, UpdateScheduleInput } from "@zapvol/common";
+import type { CreateScheduleInput, Schedule, UpdateScheduleInput } from "@aibuddy/common";
 
 import { AppError } from "../../app-error";
 import type { Scheduler } from "../../infra/scheduler";

@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 
-import type { TaskBudgetRepository, TaskBudgetWrite } from "@zapvol/backend";
+import type { TaskBudgetRepository, TaskBudgetWrite } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { taskBudget } from "@/db/schemas";

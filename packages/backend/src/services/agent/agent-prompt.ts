@@ -1,4 +1,4 @@
-import type { AgentPrompt } from "@zapvol/common";
+import type { AgentPrompt } from "@aibuddy/common";
 
 import { AppError } from "../../app-error";
 import { getLogger } from "../../logger";

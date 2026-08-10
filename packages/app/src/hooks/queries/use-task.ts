@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { CreateTaskInput, MessageFeedback, TaskListQuery, UpdateTaskInput } from "@zapvol/common";
+import type { CreateTaskInput, MessageFeedback, TaskListQuery, UpdateTaskInput } from "@aibuddy/common";
 
 import { useTaskClient } from "../../context/service-context";
 import type { TaskMessagesResult } from "../../contracts/task.contract";

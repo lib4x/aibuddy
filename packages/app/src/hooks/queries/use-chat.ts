@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { Preferences } from "@zapvol/common";
+import type { Preferences } from "@aibuddy/common";
 
 import type { AddChannelMemberData, CreateChannelData, UpdateChannelData } from "@/contracts/chat.contract";
 

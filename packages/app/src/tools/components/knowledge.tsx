@@ -4,7 +4,7 @@ import { BookOpenText, FileText, TextSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Streamdown } from "streamdown";
 
-import type { ToolComponentProps } from "@zapvol/common";
+import type { ToolComponentProps } from "@aibuddy/common";
 import type {
   ReadDocInput,
   ReadDocOutput,
@@ -13,7 +13,7 @@ import type {
   SearchDocsHit,
   SearchDocsInput,
   SearchDocsOutput,
-} from "@zapvol/common/tools/knowledge.tool";
+} from "@aibuddy/common/tools/knowledge.tool";
 
 import { getToolStatus } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";

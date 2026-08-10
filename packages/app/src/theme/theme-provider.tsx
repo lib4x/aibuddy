@@ -28,7 +28,7 @@ interface ThemeContextValue extends ThemeConfig {
   isDark: boolean;
 }
 
-const STORAGE_KEY = "zapvol-theme";
+const STORAGE_KEY = "aibuddy-theme";
 
 const defaults: ThemeConfig = {
   themeMode: "system",

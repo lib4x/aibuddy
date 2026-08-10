@@ -4,8 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { AskUserQuestionInput } from "@zapvol/common/tools/ask-user-question.tool";
-import type { ConfirmInput } from "@zapvol/common/tools/confirm.tool";
+import type { AskUserQuestionInput } from "@aibuddy/common/tools/ask-user-question.tool";
+import type { ConfirmInput } from "@aibuddy/common/tools/confirm.tool";
 
 import type { ToolNormalizeFn } from "../../tools";
 import { askUserQuestionServerConfig } from "../../tools/ask-user-question.tool";

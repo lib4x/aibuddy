@@ -4,9 +4,9 @@ import { useState } from "react";
 import { Flag, GitFork, Milestone, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { extractToolName } from "@zapvol/common";
-import type { ToolComponentProps, ToolInlineComponentProps, ToolName } from "@zapvol/common";
-import type { GateInput, GateKind, GateOutput } from "@zapvol/common/tools/gate.tool";
+import { extractToolName } from "@aibuddy/common";
+import type { ToolComponentProps, ToolInlineComponentProps, ToolName } from "@aibuddy/common";
+import type { GateInput, GateKind, GateOutput } from "@aibuddy/common/tools/gate.tool";
 
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";

@@ -3,7 +3,7 @@ import { useCompletion } from "@ai-sdk/react";
 import { Check, ChevronDown, FileText, Sparkles, Square, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AITextAction } from "@zapvol/common";
+import type { AITextAction } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";

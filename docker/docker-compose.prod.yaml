@@ -1,4 +1,4 @@
-# Zapvol — production overlay for a self-hosted single host (e.g. AWS EC2)
+# Aibuddy — production overlay for a self-hosted single host (e.g. AWS EC2)
 # fronted by Cloudflare as a reverse proxy.
 #
 # Cloudflare (proxied / orange-cloud) reverse-proxies straight to this host — no

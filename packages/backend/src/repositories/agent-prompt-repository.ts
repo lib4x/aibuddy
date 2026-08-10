@@ -1,4 +1,4 @@
-import type { AgentPrompt } from "@zapvol/common";
+import type { AgentPrompt } from "@aibuddy/common";
 
 export interface AgentPromptRepository {
   list(agentId: string): Promise<AgentPrompt[]>;

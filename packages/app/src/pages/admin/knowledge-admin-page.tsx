@@ -3,7 +3,7 @@ import { CircleSlash, FileText, Library, Loader2, Send } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
-import type { KnowledgeDocumentStatus } from "@zapvol/common";
+import type { KnowledgeDocumentStatus } from "@aibuddy/common";
 
 import { isProcessing, statusCounts } from "@/lib/knowledge";
 import { cn } from "@/lib/utils";

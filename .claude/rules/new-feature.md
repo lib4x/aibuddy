@@ -4,13 +4,13 @@ Example: adding "API Key Management" feature.
 
 ## Phase 1: Data Layer
 
-1. **Types** — `@zapvol/common/src/types/api-key.ts` → export from `types/index.ts`
-2. **Schemas** — `@zapvol/common/src/schemas/api-key.ts` → export from `schemas/index.ts`
+1. **Types** — `@aibuddy/common/src/types/api-key.ts` → export from `types/index.ts`
+2. **Schemas** — `@aibuddy/common/src/schemas/api-key.ts` → export from `schemas/index.ts`
 
 ## Phase 2: Shared Backend (repository interface + service)
 
-3. **Repository interface** — `@zapvol/backend/src/repositories/api-key-repository.ts` → export from `index.ts`
-4. **Service** — `@zapvol/backend/src/services/api-key-service.ts` (`createApiKeyService(repo)`) → export from
+3. **Repository interface** — `@aibuddy/backend/src/repositories/api-key-repository.ts` → export from `index.ts`
+4. **Service** — `@aibuddy/backend/src/services/api-key-service.ts` (`createApiKeyService(repo)`) → export from
    `index.ts`
 
 ## Phase 3: Server (PG repository + route)
@@ -28,19 +28,19 @@ Example: adding "API Key Management" feature.
 
 ## Phase 5: Client Contract + API
 
-12. **Contract** — `@zapvol/app/src/contracts/api-key.contract.ts` (export from index.ts)
-13. **API Module** — `@zapvol/app/src/api/modules/api-key.ts` (method names MUST match contract)
+12. **Contract** — `@aibuddy/app/src/contracts/api-key.contract.ts` (export from index.ts)
+13. **API Module** — `@aibuddy/app/src/api/modules/api-key.ts` (method names MUST match contract)
 14. **IPC Wrapper** — `apps/desktop/src/renderer/ipc/api-key-service.ts`
 
 ## Phase 6: Context + Hooks
 
 15. **ServiceProvider** — add to `service-context.tsx` + `useApiKeyService` hook
-16. **React Query Hooks** — `@zapvol/app/src/hooks/queries/use-api-key.ts`
+16. **React Query Hooks** — `@aibuddy/app/src/hooks/queries/use-api-key.ts`
 
 ## Phase 7: UI
 
-17. **Page** — `@zapvol/app/src/pages/{module}/api-key-page.tsx`
-18. **i18n** — `@zapvol/app/src/i18n/locales/{en,zh}/api-key.json` + register in `i18n.ts`
+17. **Page** — `@aibuddy/app/src/pages/{module}/api-key-page.tsx`
+18. **i18n** — `@aibuddy/app/src/i18n/locales/{en,zh}/api-key.json` + register in `i18n.ts`
 
 ## Phase 8: Wiring
 

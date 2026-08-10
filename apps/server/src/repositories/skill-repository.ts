@@ -1,7 +1,7 @@
 import { and, desc, eq, notInArray } from "drizzle-orm";
 
-import type { ModelTier, SkillSource } from "@zapvol/common";
-import type { SkillEnabledRecord, SkillRepository, SystemSkillRecord, SystemSkillRecordInput } from "@zapvol/backend";
+import type { ModelTier, SkillSource } from "@aibuddy/common";
+import type { SkillEnabledRecord, SkillRepository, SystemSkillRecord, SystemSkillRecordInput } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { systemSkillSetting, user, userSkillSetting } from "@/db/schemas";

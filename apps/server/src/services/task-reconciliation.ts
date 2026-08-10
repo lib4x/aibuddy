@@ -18,7 +18,7 @@
  * 任务(它们 boot 后才能拿到 lock)。之后每 2 分钟跑一次。
  */
 
-import type { ActiveTaskSnapshot, Logger, TaskRepository } from "@zapvol/backend";
+import type { ActiveTaskSnapshot, Logger, TaskRepository } from "@aibuddy/backend";
 
 import { isTaskLocked } from "@/lib/task-lock";
 import { wsHub } from "@/lib/ws-hub";

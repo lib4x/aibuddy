@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 
-import type { ChatService } from "@zapvol/backend";
+import type { ChatService } from "@aibuddy/backend";
 
 const LOCAL_USER = "local-user";
 

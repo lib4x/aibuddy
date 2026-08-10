@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, ChevronRight, Clock, ClockAlert, ListTodo, Loader2, Pin, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { Task } from "@zapvol/common";
+import type { Task } from "@aibuddy/common";
 
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";

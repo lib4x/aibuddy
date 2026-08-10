@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Copy, MoreVertical, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { PERMISSION_CATEGORIES, type Role } from "@zapvol/common";
+import { PERMISSION_CATEGORIES, type Role } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

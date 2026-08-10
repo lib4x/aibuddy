@@ -1,6 +1,6 @@
 import { and, asc, eq, ilike, ne, or } from "drizzle-orm";
 
-import type { UserRepository } from "@zapvol/backend";
+import type { UserRepository } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { user } from "@/db/schemas";

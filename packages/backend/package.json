@@ -1,5 +1,5 @@
 {
-  "name": "@zapvol/backend",
+  "name": "@aibuddy/backend",
   "version": "0.0.1",
   "main": "./dist/index.js",
   "types": "./src/index.ts",
@@ -23,7 +23,7 @@
     "@ai-sdk/mcp": "^2.0.4",
     "@ai-sdk/openai": "^4.0.4",
     "@tavily/core": "^0.7.1",
-    "@zapvol/common": "workspace:*",
+    "@aibuddy/common": "workspace:*",
     "ai": "^7.0.8",
     "cron-parser": "^5.5.0",
     "exa-js": "^2.11.0",

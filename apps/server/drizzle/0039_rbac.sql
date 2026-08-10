@@ -1,6 +1,6 @@
 -- RBAC — permission catalog (groups → permissions) + role↔permission grants.
 --
--- schema.ts is authoritative; apply with `pnpm --filter @zapvol/server db:push`.
+-- schema.ts is authoritative; apply with `pnpm --filter @aibuddy/server db:push`.
 -- This file documents the delta for the record. No FK — the service layer
 -- enforces cascades (see packages/backend/src/services/rbac-service.ts).
 

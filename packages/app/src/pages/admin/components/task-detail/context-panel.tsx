@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { compactionEvalSchema, type CompactionEval } from "@zapvol/common";
+import { compactionEvalSchema, type CompactionEval } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";

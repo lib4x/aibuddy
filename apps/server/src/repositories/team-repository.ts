@@ -13,8 +13,8 @@ import type {
   TeamTaskFailureCause,
   TeamTaskResult,
   TeamTaskStatus,
-} from "@zapvol/common";
-import type { FinalizeMemberMessageInput, StartMemberMessageInput, TeamRepository } from "@zapvol/backend";
+} from "@aibuddy/common";
+import type { FinalizeMemberMessageInput, StartMemberMessageInput, TeamRepository } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { team, teamMember, teamMemberMessage, teamMessage, teamTask } from "@/db/schemas";

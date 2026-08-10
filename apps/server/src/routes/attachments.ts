@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { err, ok } from "@zapvol/common";
+import { err, ok } from "@aibuddy/common";
 
 import { verifyJwt } from "@/lib/auth-jwt";
 import type { AppEnv } from "@/lib/types";

@@ -8,10 +8,10 @@
 
 import { getToolName, isToolUIPart } from "ai";
 
-import type { AppMessage, CreateResourceCompanyInput, CreateResourcePersonInput } from "@zapvol/common";
-import { TOOL_NAME_EXA_COMPANY_SEARCH, TOOL_NAME_EXA_PEOPLE_SEARCH } from "@zapvol/common/ai/constants";
-import type { SearchCompaniesOutput, SearchPeopleOutput } from "@zapvol/common/tools/exa-search.tool";
-import type { ResourceRepository } from "@zapvol/backend";
+import type { AppMessage, CreateResourceCompanyInput, CreateResourcePersonInput } from "@aibuddy/common";
+import { TOOL_NAME_EXA_COMPANY_SEARCH, TOOL_NAME_EXA_PEOPLE_SEARCH } from "@aibuddy/common/ai/constants";
+import type { SearchCompaniesOutput, SearchPeopleOutput } from "@aibuddy/common/tools/exa-search.tool";
+import type { ResourceRepository } from "@aibuddy/backend";
 
 import type { Logger } from "@/lib/logger";
 

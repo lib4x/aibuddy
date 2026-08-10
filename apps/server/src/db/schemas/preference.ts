@@ -1,6 +1,6 @@
 import { index, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
-import type { Preferences } from "@zapvol/common";
+import type { Preferences } from "@aibuddy/common";
 
 // ============================================================================
 // Preference — append-only log of the operator's answer preferences.

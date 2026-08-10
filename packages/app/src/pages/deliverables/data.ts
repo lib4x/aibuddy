@@ -3,7 +3,7 @@
 import { File, FileArchive, FileCode, FileImage, FileText, FileVideo } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import type { DeliveryArtifactListItem, DeliveryHostKind } from "@zapvol/common";
+import type { DeliveryArtifactListItem, DeliveryHostKind } from "@aibuddy/common";
 
 import { fileBasename } from "@/lib/file-format";
 

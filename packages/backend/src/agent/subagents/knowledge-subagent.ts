@@ -20,7 +20,7 @@
 
 import { isStepCount } from "ai";
 
-import { TOOL_NAME_COMPLETE, TOOL_NAME_KNOWLEDGE } from "@zapvol/common";
+import { TOOL_NAME_COMPLETE, TOOL_NAME_KNOWLEDGE } from "@aibuddy/common";
 
 import { stopOnComplete } from "../tools";
 import type { SubagentDefinition } from "../types";

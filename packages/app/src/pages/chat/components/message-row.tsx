@@ -3,8 +3,8 @@ import { isTextUIPart, isToolUIPart, type ChatAddToolOutputFunction } from "ai";
 import { View } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { extractToolName, findSystemAgent } from "@zapvol/common";
-import type { AppMessage, AppMessagePart, AppToolPart, AppUIMessage, ChatMessageItem } from "@zapvol/common";
+import { extractToolName, findSystemAgent } from "@aibuddy/common";
+import type { AppMessage, AppMessagePart, AppToolPart, AppUIMessage, ChatMessageItem } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -152,7 +152,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
 
   // Agent message hooks (write_todos merge + stage chain bridge).
   // Always called for hook-order consistency; user messages just pass through.
-  const zapvolMessage = useMemo<AppMessage>(
+  const aibuddyMessage = useMemo<AppMessage>(
     () =>
       ({
         id: message.id,
@@ -164,7 +164,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   );
   // Pass isStreaming so the hook applies the correct write_todos merge mode
   // (matches AgentMessage in task pipeline — see components/message/agent-message.tsx).
-  const mergedParts = useAgentMessage(zapvolMessage, isStreaming);
+  const mergedParts = useAgentMessage(aibuddyMessage, isStreaming);
   const parts = isAgent ? mergedParts : ((message.parts ?? []) as AppMessagePart[]);
   // Team members: the timeline shows the DELIVERY, not the working. Body = the
   // `complete` deliverable only; tool calls, reasoning, and narration text all fold

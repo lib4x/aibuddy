@@ -10,7 +10,7 @@
  * Set `UPLOAD_STAGING=local` to force local fs even when R2 is configured.
  */
 
-import { createLocalUploadStaging, type StagingRef, type UploadStaging } from "@zapvol/backend";
+import { createLocalUploadStaging, type StagingRef, type UploadStaging } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { createR2Client, type R2Client } from "@/lib/r2";

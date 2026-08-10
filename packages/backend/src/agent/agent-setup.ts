@@ -8,7 +8,7 @@
 
 import type { ToolSet, UIMessageStreamWriter } from "ai";
 
-import { TOOL_KEY_TO_NAMES, type AppMessage } from "@zapvol/common";
+import { TOOL_KEY_TO_NAMES, type AppMessage } from "@aibuddy/common";
 
 import type { ISandbox } from "../infra/sandbox";
 import { runtimeContextSchema, type RuntimeContext, type StreamWriter } from "./context";

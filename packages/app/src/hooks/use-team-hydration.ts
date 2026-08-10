@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import type { TeamCreateOutput } from "@zapvol/common/tools/team.tool";
+import type { TeamCreateOutput } from "@aibuddy/common/tools/team.tool";
 
 import { useTeamClient } from "@/context/service-context";
 import { useTeamActions, useTeamStore, type TeamMemberState, type TeamTaskState } from "@/stores/team-store";

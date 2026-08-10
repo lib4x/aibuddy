@@ -1,4 +1,4 @@
-import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@zapvol/common";
+import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@aibuddy/common";
 
 /**
  * Deliverables — the aggregation over the agent's `complete` tool. Bytes are served

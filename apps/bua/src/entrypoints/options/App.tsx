@@ -28,9 +28,9 @@ export default function App() {
   return (
     <div className="mx-auto flex min-h-screen max-w-xl flex-col gap-8 p-8 text-sm">
       <header className="flex items-center gap-3">
-        <img src="/zapvol.svg" alt="" aria-hidden className="size-10 shrink-0" />
+        <img src="/aibuddy.svg" alt="" aria-hidden className="size-10 shrink-0" />
         <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg leading-tight font-semibold">Zapvol Browser Bridge — Options</h1>
+          <h1 className="text-lg leading-tight font-semibold">Aibuddy Browser Bridge — Options</h1>
           <p className="text-xs text-gray-500">
             Manage the connection, the agent's blocklist, and audit agent activity.
           </p>
@@ -192,7 +192,7 @@ function ConnectionSection() {
             disabled={connecting}
             className="rounded bg-pink-600 px-3 py-2 text-xs font-medium text-white hover:bg-pink-500 disabled:opacity-60"
           >
-            {connecting ? "Connecting…" : "Connect Zapvol"}
+            {connecting ? "Connecting…" : "Connect Aibuddy"}
           </button>
         )}
       </div>
@@ -250,7 +250,7 @@ function AdvancedConnection() {
           <input
             id="server-url"
             type="url"
-            placeholder="wss://zapvol.example.com/ws/browser"
+            placeholder="wss://aibuddy.example.com/ws/browser"
             value={currentServerUrl}
             onChange={(e) => {
               setServerUrl(e.target.value);
@@ -266,7 +266,7 @@ function AdvancedConnection() {
           <input
             id="pairing-token"
             type="text"
-            placeholder="zapvol-browser_…"
+            placeholder="aibuddy-browser_…"
             value={currentPairingToken}
             onChange={(e) => {
               setPairingToken(e.target.value);

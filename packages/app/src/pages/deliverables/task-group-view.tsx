@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
-import type { DeliveryArtifactListItem, DeliveryHostKind } from "@zapvol/common";
+import type { DeliveryArtifactListItem, DeliveryHostKind } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { useDeliverablesClient } from "@/context/service-context";

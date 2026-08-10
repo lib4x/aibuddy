@@ -14,7 +14,7 @@ import { useMemo, useState } from "react";
 import { AlertCircle, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { MonitoringInstance, MonitoringSnapshot, ProcessRole } from "@zapvol/common";
+import type { MonitoringInstance, MonitoringSnapshot, ProcessRole } from "@aibuddy/common";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
@@ -374,7 +374,7 @@ export function MonitoringPage() {
                       {" — "}
                       {t(
                         "monitoring.noWorkerHint",
-                        "queued jobs will not start. In development the worker runs separately: pnpm --filter @zapvol/server dev:worker",
+                        "queued jobs will not start. In development the worker runs separately: pnpm --filter @aibuddy/server dev:worker",
                       )}
                     </span>
                   </div>

@@ -43,7 +43,7 @@ export function BrowserExtensionPage() {
                   title={t("browserExtension.title", "Browser Extension")}
                   description={t(
                     "browserExtension.description",
-                    "Pair the Zapvol Browser Extension so the agent can act inside your already-logged-in browser, under a per-domain, time-scoped session.",
+                    "Pair the Aibuddy Browser Extension so the agent can act inside your already-logged-in browser, under a per-domain, time-scoped session.",
                   )}
                 >
                   <div className="space-y-5">
@@ -68,7 +68,7 @@ export function BrowserExtensionPage() {
 
                 <SettingsSection title={t("browserExtension.howTo", "How to pair")}>
                   <ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-sm">
-                    <li>{t("browserExtension.step1", "Install the Zapvol Browser Extension in Chrome.")}</li>
+                    <li>{t("browserExtension.step1", "Install the Aibuddy Browser Extension in Chrome.")}</li>
                     <li>{t("browserExtension.step2", "Open the extension's Options page.")}</li>
                     <li>
                       {t(

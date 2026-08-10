@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-import type { CronPreset, CronPresetData } from "@zapvol/common";
+import type { CronPreset, CronPresetData } from "@aibuddy/common";
 
 /**
  * Human-readable phrase for a cron preset + data combination.

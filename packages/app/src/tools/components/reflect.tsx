@@ -4,8 +4,8 @@ import { Lightbulb } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Streamdown } from "streamdown";
 
-import type { ToolComponentProps } from "@zapvol/common";
-import type { ReflectInput, ReflectOutput } from "@zapvol/common/tools/reflect.tool";
+import type { ToolComponentProps } from "@aibuddy/common";
+import type { ReflectInput, ReflectOutput } from "@aibuddy/common/tools/reflect.tool";
 
 import { getToolStatus } from "@/lib/utils";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";

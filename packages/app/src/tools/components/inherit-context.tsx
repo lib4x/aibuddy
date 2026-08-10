@@ -3,12 +3,12 @@
 import { GitBranch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolInlineComponentProps } from "@zapvol/common";
+import type { ToolInlineComponentProps } from "@aibuddy/common";
 import type {
   ConclusionScope,
   InheritContextInput,
   InheritContextOutput,
-} from "@zapvol/common/tools/inherit-context.tool";
+} from "@aibuddy/common/tools/inherit-context.tool";
 
 import { cn } from "@/lib/utils";
 import { ToolActivityCard, ToolActivityFooter } from "@/components/ai-elements/tool-activity-card";

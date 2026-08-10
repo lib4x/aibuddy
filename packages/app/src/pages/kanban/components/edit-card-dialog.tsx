@@ -4,7 +4,7 @@ import relativeTime from "dayjs/plugin/relativeTime";
 import { Copy, EllipsisVertical, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, FieldValue, KanbanBoard, KanbanCard } from "@zapvol/common";
+import type { FieldDef, FieldValue, KanbanBoard, KanbanCard } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";

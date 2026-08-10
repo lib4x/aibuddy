@@ -8,8 +8,8 @@ import {
   preferencesSchema,
   sendMessageSchema,
   updateChannelSchema,
-} from "@zapvol/common";
-import { createChatService, type ChatRepository, type NudgeScheduler, type PreferenceService } from "@zapvol/backend";
+} from "@aibuddy/common";
+import { createChatService, type ChatRepository, type NudgeScheduler, type PreferenceService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

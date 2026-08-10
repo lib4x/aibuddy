@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 
-import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
-import { AppError, type ChatRepository } from "@zapvol/backend";
+import type { ChatConversation, ChatMessageItem } from "@aibuddy/common";
+import { AppError, type ChatRepository } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { chatConversation, chatMessage } from "../db/schemas";

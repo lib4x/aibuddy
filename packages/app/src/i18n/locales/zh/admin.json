@@ -761,7 +761,7 @@
     "headroom": "余量",
     "allocatedOnly": "(仅堆分配 —— 无内存上限)",
     "noWorkerAnywhere": "没有任何 worker 进程在消费队列",
-    "noWorkerHint": "排队的任务不会开始执行。开发环境下 worker 需单独启动:pnpm --filter @zapvol/server dev:worker",
+    "noWorkerHint": "排队的任务不会开始执行。开发环境下 worker 需单独启动:pnpm --filter @aibuddy/server dev:worker",
     "container": "容器",
     "showDetail": "运行时详情",
     "hideDetail": "收起",

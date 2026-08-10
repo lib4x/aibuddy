@@ -17,14 +17,14 @@
 import type { ToolSet } from "ai";
 import { zodSchema } from "ai";
 
-import type { KnowledgeDocInfo } from "@zapvol/common";
+import type { KnowledgeDocInfo } from "@aibuddy/common";
 import {
   TOOL_NAME_KNOWLEDGE,
   TOOL_NAME_READ_DOC,
   TOOL_NAME_READ_SECTION,
   TOOL_NAME_SEARCH_DOCS,
-} from "@zapvol/common/ai/constants";
-import { readDocInputSchema, readSectionInputSchema, searchDocsInputSchema } from "@zapvol/common/tools/knowledge.tool";
+} from "@aibuddy/common/ai/constants";
+import { readDocInputSchema, readSectionInputSchema, searchDocsInputSchema } from "@aibuddy/common/tools/knowledge.tool";
 
 import type { KnowledgeService } from "../../services/knowledge-service";
 import { defineTool } from "./define-tool";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getSkillSlashState, parseSkillActivation, scanSkillSegments } from "@zapvol/common";
+import { getSkillSlashState, parseSkillActivation, scanSkillSegments } from "@aibuddy/common";
 
 describe("parseSkillActivation", () => {
   it("extracts a single leading skill", () => {

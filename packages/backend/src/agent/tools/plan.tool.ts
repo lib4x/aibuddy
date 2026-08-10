@@ -1,6 +1,6 @@
 import { zodSchema } from "ai";
 
-import { TOOL_NAME_PLANNING } from "@zapvol/common/ai/constants";
+import { TOOL_NAME_PLANNING } from "@aibuddy/common/ai/constants";
 import {
   advanceBaseConfig,
   advanceInputSchema,
@@ -10,7 +10,7 @@ import {
   type PlanStageState,
   type PlanState,
   type PlanToolOutput,
-} from "@zapvol/common/tools/plan.tool";
+} from "@aibuddy/common/tools/plan.tool";
 
 import { defineTool } from "./define-tool";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";

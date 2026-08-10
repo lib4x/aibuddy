@@ -17,14 +17,14 @@
  */
 import { hostname } from "node:os";
 
-import type { MonitoringInstance, ProcessMetrics, ProcessRole } from "@zapvol/common";
+import type { MonitoringInstance, ProcessMetrics, ProcessRole } from "@aibuddy/common";
 
 import { createLogger } from "@/lib/logger";
 import { getRedisClient } from "@/lib/redis";
 
 const log = createLogger("runtime-registry");
 
-const KEY_PREFIX = "zapvol:runtime:";
+const KEY_PREFIX = "aibuddy:runtime:";
 /** Survives ~3 missed 30s heartbeats before an instance drops out of the list. */
 const KEY_TTL_S = 100;
 /** Older than this and the reader flags it stale — under TTL, so staleness is visible before disappearance. */

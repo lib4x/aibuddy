@@ -1,7 +1,7 @@
 import { ipcMain } from "electron";
 
-import type { McpTransportConfig } from "@zapvol/common";
-import type { McpService } from "@zapvol/backend";
+import type { McpTransportConfig } from "@aibuddy/common";
+import type { McpService } from "@aibuddy/backend";
 
 const LOCAL_USER = "local-user";
 

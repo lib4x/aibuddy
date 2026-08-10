@@ -4,7 +4,7 @@ import type {
   McpToolPermission,
   McpToolSetting,
   McpTransportConfig,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { McpServerListData, McpServerToolsData } from "../../contracts/mcp.contract";
 import type { RequestFn } from "../request";

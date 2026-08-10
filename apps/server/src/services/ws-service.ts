@@ -5,7 +5,7 @@
  * The route only handles connection lifecycle; this service handles messaging.
  */
 
-import { receivedMessageSchema, type WsClientMessage } from "@zapvol/common";
+import { receivedMessageSchema, type WsClientMessage } from "@aibuddy/common";
 
 import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";

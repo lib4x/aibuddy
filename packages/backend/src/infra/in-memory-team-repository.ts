@@ -21,7 +21,7 @@ import type {
   TeamTaskFailureCause,
   TeamTaskResult,
   TeamTaskStatus,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type {
   FinalizeMemberMessageInput,

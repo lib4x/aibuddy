@@ -7,7 +7,7 @@
  * SSE drain in one place.
  */
 
-import type { Logger } from "@zapvol/backend";
+import type { Logger } from "@aibuddy/backend";
 
 import type { AuthUser } from "@/lib/types";
 

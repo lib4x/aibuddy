@@ -33,8 +33,8 @@ import {
   permissionGroupUpdateSchema,
   permissionUpdateSchema,
   roleUpdateSchema,
-} from "@zapvol/common";
-import { UnzipError, unzipToSkillFiles } from "@zapvol/backend";
+} from "@aibuddy/common";
+import { UnzipError, unzipToSkillFiles } from "@aibuddy/backend";
 
 import { abortManager } from "@/lib/abort-manager";
 import { h } from "@/lib/h";

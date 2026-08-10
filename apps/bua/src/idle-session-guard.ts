@@ -30,7 +30,7 @@
  * BUA window if empty, refresh UI).
  */
 
-import type { SessionEndReason } from "@zapvol/common";
+import type { SessionEndReason } from "@aibuddy/common";
 
 import type { SessionManager } from "./session-manager";
 
@@ -67,7 +67,7 @@ async function revokeAll(reason: "system_idle" | "screen_locked", deps: IdleSess
   const sessions = await deps.sessionManager.listActiveSessions();
   if (sessions.length === 0) return;
   console.info(
-    `[zapvol] user revoke (${reason}); revoking ${sessions.length} session(s)`,
+    `[aibuddy] user revoke (${reason}); revoking ${sessions.length} session(s)`,
     sessions.map((s) => ({ domain: s.domain, tabId: s.tabId })),
   );
   // Sequential to keep log output ordered and avoid stampeding chrome.debugger /
@@ -76,7 +76,7 @@ async function revokeAll(reason: "system_idle" | "screen_locked", deps: IdleSess
     try {
       await deps.endSessionWithCleanup(s.tabId, reason);
     } catch (err) {
-      console.warn("[zapvol] idle revoke failed for session", { tabId: s.tabId }, err);
+      console.warn("[aibuddy] idle revoke failed for session", { tabId: s.tabId }, err);
     }
   }
 }

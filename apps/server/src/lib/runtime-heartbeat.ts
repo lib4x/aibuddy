@@ -3,7 +3,7 @@ import { totalmem } from "node:os";
 import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
 
-import type { ProcessMetrics, ProcessRole } from "@zapvol/common";
+import type { ProcessMetrics, ProcessRole } from "@aibuddy/common";
 
 import { createLogger } from "@/lib/logger";
 import { publishRuntimeMetrics } from "@/lib/runtime-registry";
@@ -21,7 +21,7 @@ const NS_PER_MS = 1_000_000;
  */
 /**
  * The heartbeat's own log shape. Extends the subset that crosses the wire
- * (ProcessMetrics, in @zapvol/common) with fields useful only in logs, so the
+ * (ProcessMetrics, in @aibuddy/common) with fields useful only in logs, so the
  * API contract and the log line can't drift apart.
  */
 export interface RuntimeMetrics extends ProcessMetrics {

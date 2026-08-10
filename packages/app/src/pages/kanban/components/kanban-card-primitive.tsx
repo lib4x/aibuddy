@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, KanbanCard } from "@zapvol/common";
+import type { FieldDef, KanbanCard } from "@aibuddy/common";
 
 import { ContactChip } from "./contact-chip";
 import { FieldDisplay } from "./field-display";

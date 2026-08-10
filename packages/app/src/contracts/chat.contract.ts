@@ -9,7 +9,7 @@ import type {
   createChannelSchema,
   Preferences,
   updateChannelSchema,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 // Use z.input so fields with `default(...)` are optional on the client side.
 export type CreateChannelData = z.input<typeof createChannelSchema>;

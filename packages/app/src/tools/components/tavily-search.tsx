@@ -3,12 +3,12 @@
 import { Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@zapvol/common";
+import type { ToolComponentProps } from "@aibuddy/common";
 import type {
   TavilySearchInput,
   TavilySearchOutput,
   TavilySearchResult,
-} from "@zapvol/common/tools/tavily-search.tool";
+} from "@aibuddy/common/tools/tavily-search.tool";
 
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";

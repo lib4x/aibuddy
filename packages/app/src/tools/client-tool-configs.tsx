@@ -60,8 +60,8 @@ import {
   UserMinus,
 } from "lucide-react";
 
-import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@zapvol/common";
-import type { AppToolPart, ToolComponentProps, ToolDisplayMode } from "@zapvol/common";
+import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@aibuddy/common";
+import type { AppToolPart, ToolComponentProps, ToolDisplayMode } from "@aibuddy/common";
 
 import { cn, formatBytes, getToolStatus, humanDelay, truncate } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
@@ -736,7 +736,7 @@ export function getClientToolConfig(toolName: string): ClientToolConfig | undefi
  * 启动期一致性校验 — 防止 `TOOL_CONFIG_METAS` 里声明的工具在客户端没有渲染配置
  * （否则消息流里只会显示「Unknown tool」）。
  *
- * 从 `TOOL_KEY_TO_NAMES`（`@zapvol/common` 单一事实源）展开每个 config key 对应
+ * 从 `TOOL_KEY_TO_NAMES`（`@aibuddy/common` 单一事实源）展开每个 config key 对应
  * 的全部 tool name，逐个检查 `clientToolConfigs` 是否都有对应条目。
  *
  * 任何漂移立即抛错；在 web 和 desktop 的 renderer 入口调用一次即可。
@@ -747,7 +747,7 @@ export function assertClientToolConfigsConsistent(): void {
     if (!names) {
       throw new Error(
         `TOOL_CONFIG_METAS key "${meta.key}" has no entry in TOOL_KEY_TO_NAMES. ` +
-          `Fix: add "${meta.key}": [...toolNames] to @zapvol/common/ai/constants.ts.`,
+          `Fix: add "${meta.key}": [...toolNames] to @aibuddy/common/ai/constants.ts.`,
       );
     }
     return names;

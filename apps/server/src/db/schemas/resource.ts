@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 
-import type { CompanyFinancials, CompanyHeadquarters, PersonWorkHistoryEntry } from "@zapvol/common";
+import type { CompanyFinancials, CompanyHeadquarters, PersonWorkHistoryEntry } from "@aibuddy/common";
 
 import { task } from "./task";
 import { user } from "./user";

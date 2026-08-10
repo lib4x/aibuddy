@@ -1,4 +1,4 @@
-import type { Project } from "@zapvol/common";
+import type { Project } from "@aibuddy/common";
 
 import { AppError } from "../app-error";
 import { getLogger } from "../logger";

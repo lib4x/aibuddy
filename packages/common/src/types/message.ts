@@ -13,7 +13,7 @@ export type MessageFeedback = "up" | "down";
  *
  * role:
  * user / assistant —— 对话流主体
- * meta —— zapvol 内部记账(历史压缩标记 compact_boundary subtype 残留);
+ * meta —— aibuddy 内部记账(历史压缩标记 compact_boundary subtype 残留);
  * 不再产生新的 meta 消息,但老数据库可能还有,过滤路径保留。
  * 不进 LLM 入参,UI 路径默认在 repository 层过滤;backend agent loop
  * 走 loadAllMessages 拿全量。

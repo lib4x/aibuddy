@@ -12,7 +12,7 @@ declare global {
 /**
  * Custom title bar for Desktop (frameless window).
  *
- * - Left: Logo + "Zapvol" text
+ * - Left: Logo + "Aibuddy" text
  * - Center: draggable area for window movement
  * - Right: minimize / maximize / close buttons
  *

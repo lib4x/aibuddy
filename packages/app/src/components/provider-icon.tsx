@@ -2,7 +2,7 @@
  * Provider brand icon — renders logo from models.dev with tinted background.
  */
 
-import { getProviderBrand, getProviderLogoSlug } from "@zapvol/common";
+import { getProviderBrand, getProviderLogoSlug } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

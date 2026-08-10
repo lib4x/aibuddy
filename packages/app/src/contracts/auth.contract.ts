@@ -1,4 +1,4 @@
-import type { User } from "@zapvol/common";
+import type { User } from "@aibuddy/common";
 
 export interface AuthClient {
   login(credentials: { email: string; password: string }): Promise<User>;

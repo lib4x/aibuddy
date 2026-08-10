@@ -1,4 +1,4 @@
-import type { Project } from "@zapvol/common";
+import type { Project } from "@aibuddy/common";
 
 import type { RequestFn } from "../request";
 

@@ -1,5 +1,5 @@
 {
-  "name": "@zapvol/http",
+  "name": "@aibuddy/http",
   "version": "0.0.1",
   "main": "./dist/index.js",
   "types": "./src/index.ts",
@@ -15,8 +15,8 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@zapvol/backend": "workspace:*",
-    "@zapvol/common": "workspace:*",
+    "@aibuddy/backend": "workspace:*",
+    "@aibuddy/common": "workspace:*",
     "hono": "^4.12.30",
     "zod": "^4.3.6"
   },

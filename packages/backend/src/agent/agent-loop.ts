@@ -17,7 +17,7 @@ import {
   withDeadline,
   type LoadoutTool,
   type ModelRef,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { getLogger } from "../logger";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";

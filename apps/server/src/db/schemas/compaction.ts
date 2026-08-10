@@ -1,6 +1,6 @@
 import { bigserial, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { CompactionEval } from "@zapvol/common";
+import type { CompactionEval } from "@aibuddy/common";
 
 // ============================================================================
 // task_tool_compaction —— durable per-toolCallId compacted-tool-part store

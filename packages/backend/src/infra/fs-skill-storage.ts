@@ -17,7 +17,7 @@
 import fsp from "node:fs/promises";
 import nodePath from "node:path";
 
-import type { SkillScope, SkillTreeNode } from "@zapvol/common";
+import type { SkillScope, SkillTreeNode } from "@aibuddy/common";
 
 import { isUnderRoot } from "./sandbox/sandbox-utils";
 import type { SkillRawEntry, SkillStorage } from "./skill-storage";

@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
-import type { LoadoutTool } from "@zapvol/common";
+import type { LoadoutTool } from "@aibuddy/common";
 
 import { project } from "./project";
 import { user } from "./user";

@@ -16,7 +16,7 @@
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { ipcMain, type BrowserWindow } from "electron";
 
-import type { AppMessage, AppUIMessage, ReceivedMessageInput } from "@zapvol/common";
+import type { AppMessage, AppUIMessage, ReceivedMessageInput } from "@aibuddy/common";
 import {
   AgentStateKey,
   asUIMessages,
@@ -25,7 +25,7 @@ import {
   INTERRUPTED_TOOL_ERROR_TEXT,
   receivedMessageSchema,
   terminatePendingToolParts,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 import {
   addSetupReminders,
   buildAgentInstructions,
@@ -59,7 +59,7 @@ import {
   type StreamWriter,
   type TaskService,
   type TitleService,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { createTaskCompactionSnapshotRepository } from "../repositories/task-compaction-snapshot-repository";

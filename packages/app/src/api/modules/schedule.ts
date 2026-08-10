@@ -1,4 +1,4 @@
-import type { Schedule, ScheduleRun } from "@zapvol/common";
+import type { Schedule, ScheduleRun } from "@aibuddy/common";
 
 import type { CreateScheduleData, PreviewCronData, UpdateScheduleData } from "@/contracts/schedule.contract";
 

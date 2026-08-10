@@ -15,9 +15,9 @@ model). Calibrate the ratio offline; confirm it once online at the chosen value.
 ## Offline calibrator
 
 ```bash
-pnpm --filter @zapvol/server exec tsx scripts/benchmark/calibrate-raw-budget.ts
-pnpm --filter @zapvol/server exec tsx scripts/benchmark/calibrate-raw-budget.ts --window 200000 --ratios 0.2,0.25,0.3
-pnpm --filter @zapvol/server exec tsx scripts/benchmark/calibrate-raw-budget.ts --corpus ./real-turns.json
+pnpm --filter @aibuddy/server exec tsx scripts/benchmark/calibrate-raw-budget.ts
+pnpm --filter @aibuddy/server exec tsx scripts/benchmark/calibrate-raw-budget.ts --window 200000 --ratios 0.2,0.25,0.3
+pnpm --filter @aibuddy/server exec tsx scripts/benchmark/calibrate-raw-budget.ts --corpus ./real-turns.json
 ```
 
 Replays the production selection core (`countKeptRawTurns`) over per-turn token sequences — synthetic profiles by
@@ -27,8 +27,8 @@ cache-boundary miss rate), raw-window tokens (p50/p95), and recency fidelity.
 ## Online outcome gate
 
 ```bash
-pnpm --filter @zapvol/server exec tsx scripts/benchmark/online-gate/run.ts
-pnpm --filter @zapvol/server exec tsx scripts/benchmark/online-gate/run.ts --case recall-fact --variant v6
+pnpm --filter @aibuddy/server exec tsx scripts/benchmark/online-gate/run.ts
+pnpm --filter @aibuddy/server exec tsx scripts/benchmark/online-gate/run.ts --case recall-fact --variant v6
 ```
 
 Runs scripted multi-turn cases under `baseline` (rolling off, all-raw ceiling) and `v6` (rolling at the production

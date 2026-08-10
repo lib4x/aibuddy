@@ -1,4 +1,4 @@
-import type { Model } from "@zapvol/common";
+import type { Model } from "@aibuddy/common";
 
 export interface AdminModel extends Model {
   gatewayModelId: string;

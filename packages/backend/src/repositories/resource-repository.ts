@@ -9,7 +9,7 @@ import type {
   CreateResourcePersonInput,
   ResourceCompany,
   ResourcePerson,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export interface ResourceRepository {
   // -- Person --

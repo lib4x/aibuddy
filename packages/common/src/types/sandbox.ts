@@ -3,8 +3,8 @@
  */
 
 // ============================================================
-// 编码 —— browser-safe:不用 node 的 `Buffer`/`BufferEncoding`,因为 @zapvol/common 被浏览器端
-// @zapvol/app 消费(无 node 类型)。字面量都是 node `BufferEncoding` 的有效值,后端 sandbox 实现可直接透传给 fs。
+// 编码 —— browser-safe:不用 node 的 `Buffer`/`BufferEncoding`,因为 @aibuddy/common 被浏览器端
+// @aibuddy/app 消费(无 node 类型)。字面量都是 node `BufferEncoding` 的有效值,后端 sandbox 实现可直接透传给 fs。
 // ============================================================
 
 export type SandboxEncoding =

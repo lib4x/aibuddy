@@ -3,8 +3,8 @@ import type {
   KnowledgeDocument,
   KnowledgeScope,
   ReviewKnowledgeDocumentInput,
-} from "@zapvol/common";
-import type { SearchDocsOutput } from "@zapvol/common/tools/knowledge.tool";
+} from "@aibuddy/common";
+import type { SearchDocsOutput } from "@aibuddy/common/tools/knowledge.tool";
 
 export interface KnowledgeClient {
   /** The document library. `scope` = "system" (workspace-shared) or the caller's own "personal" docs (default). */

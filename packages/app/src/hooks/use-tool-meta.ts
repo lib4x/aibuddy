@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolConfigMeta, ToolGroup } from "@zapvol/common";
-import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
+import type { ToolConfigMeta, ToolGroup } from "@aibuddy/common";
+import { TOOL_CONFIG_METAS, TOOL_GROUPS } from "@aibuddy/common";
 
 import { TOOL_ICONS } from "@/tools/tool-icons";
 
@@ -11,11 +11,11 @@ import { TOOL_ICONS } from "@/tools/tool-icons";
  * Localized + icon-bound view of TOOL_CONFIG_METAS.
  *
  * - `label` / `description` translated via the `tools` namespace, falling back
- *   to the canonical English in @zapvol/common.
+ *   to the canonical English in @aibuddy/common.
  * - `Icon` resolved from TOOL_ICONS (capability-level lucide-react component).
  *   `assertToolIconsConsistent()` guarantees every key has one at startup.
  *
- * Canonical English + raw icon-name strings stay the SSOT in `@zapvol/common`;
+ * Canonical English + raw icon-name strings stay the SSOT in `@aibuddy/common`;
  * UI surfaces consume this hook so admin / chat panels render in the user's
  * locale with platform-agnostic icon components.
  */

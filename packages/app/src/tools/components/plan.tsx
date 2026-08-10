@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { CircleCheck, Flag, Square, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessagePart, ToolComponentProps } from "@zapvol/common";
+import type { AppMessagePart, ToolComponentProps } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import {

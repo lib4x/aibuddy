@@ -1,4 +1,4 @@
-import type { Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@zapvol/common";
+import type { Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@aibuddy/common";
 
 import type { delivery, deliveryArtifact } from "@/db/schemas";
 

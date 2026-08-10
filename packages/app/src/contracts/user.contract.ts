@@ -1,4 +1,4 @@
-import type { Preferences, UserProfile, UserSearchResult } from "@zapvol/common";
+import type { Preferences, UserProfile, UserSearchResult } from "@aibuddy/common";
 
 export interface UserClient {
   /** 获取当前用户资料 */

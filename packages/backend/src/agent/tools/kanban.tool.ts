@@ -27,7 +27,7 @@ import {
   TOOL_NAME_KANBAN_MOVE_CARD,
   TOOL_NAME_KANBAN_UPDATE_CARD,
   updateKanbanCardInputSchema,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { compacted, skipCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig, ToolBuildDeps } from "./types";

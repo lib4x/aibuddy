@@ -8,14 +8,14 @@ import type {
   ScheduleKind,
   ScheduleLastStatus,
   ScheduleRun,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 import type {
   MarkRunData,
   NewScheduleData,
   ScheduleRepository,
   UpdateRunData,
   UpdateScheduleData,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { scheduleRun as scheduleRunTable, schedule as scheduleTable } from "../db/schemas";

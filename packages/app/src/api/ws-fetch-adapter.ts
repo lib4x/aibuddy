@@ -13,7 +13,7 @@
 
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 
-import type { WsServerMessage } from "@zapvol/common";
+import type { WsServerMessage } from "@aibuddy/common";
 
 import { wsClient } from "@/hooks/use-websocket";
 

@@ -10,7 +10,7 @@ const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 const EXTERNALLY_CONNECTABLE_MATCHES = [
   "http://localhost:8000/*",
   "http://127.0.0.1:8000/*",
-  "https://app.zapvol.com/*",
+  "https://app.aibuddy.day/*",
 ];
 
 export default defineConfig({
@@ -18,9 +18,9 @@ export default defineConfig({
   publicDir: `${projectRoot}public`,
   modules: ["@wxt-dev/module-react", "@wxt-dev/auto-icons"],
   manifest: {
-    name: "Zapvol Browser Bridge",
+    name: "Aibuddy Browser Bridge",
     description:
-      "Let your Zapvol agent act inside your already-logged-in browser, under an explicit per-domain session.",
+      "Let your Aibuddy agent act inside your already-logged-in browser, under an explicit per-domain session.",
     permissions: ["activeTab", "storage", "tabs", "scripting", "debugger", "sidePanel", "idle"],
     host_permissions: ["<all_urls>"],
     externally_connectable: {

@@ -4,8 +4,8 @@ import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { cors } from "hono/cors";
 
-import { createCreditService, createTaskService, setLogger, teamServicesRegistry } from "@zapvol/backend";
-import { createApp } from "@zapvol/http";
+import { createCreditService, createTaskService, setLogger, teamServicesRegistry } from "@aibuddy/backend";
+import { createApp } from "@aibuddy/http";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { verifyJwt } from "@/lib/auth-jwt";
@@ -50,13 +50,13 @@ import { installTeamWakeBridge } from "@/services/team-wake-bridge";
 import { ensureTeamServicesRegistered, recoverActiveMemberStreams } from "@/services/team-wiring";
 import { createWsService } from "@/services/ws-service";
 
-// Install the ambient logger for @zapvol/backend before any backend code runs.
+// Install the ambient logger for @aibuddy/backend before any backend code runs.
 // Backend modules take their logger via getLogger("module") instead of a
 // threaded `log` param; this hands them the pino + AsyncLocalStorage impl.
 setLogger(logger);
 
 // Operational tracing (server-only). No-op unless OTEL_TRACES_ENABLED=true.
-initOtel("zapvol-server");
+initOtel("aibuddy-server");
 
 // Tool registry + skill subsystem (process-global). The worker inits these too
 // (separate process) via the same helper. This (API) process owns the R2 → DB
@@ -226,7 +226,7 @@ app.get(
   h({}, async () => ({ ok: true })),
 );
 
-// ── Server-specific routes (not in the shared @zapvol/http package) ──
+// ── Server-specific routes (not in the shared @aibuddy/http package) ──
 app.route("/api/auth", authRoute);
 app.route("/api/tasks", taskRoute);
 app.route("/api/models", modelRoute);

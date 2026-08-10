@@ -1,4 +1,4 @@
-import type { TeamSnapshot } from "@zapvol/common";
+import type { TeamSnapshot } from "@aibuddy/common";
 
 import type { RequestFn } from "../request";
 

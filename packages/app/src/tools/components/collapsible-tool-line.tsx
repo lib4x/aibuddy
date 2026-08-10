@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 
-import type { AppToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@aibuddy/common";
 
 import { getToolStatus } from "@/lib/utils";
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";

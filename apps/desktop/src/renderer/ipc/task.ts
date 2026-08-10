@@ -1,4 +1,4 @@
-import type { TaskClient } from "@zapvol/app";
+import type { TaskClient } from "@aibuddy/app";
 
 export function createTaskClient(): TaskClient {
   return {

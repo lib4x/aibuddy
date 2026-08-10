@@ -1,6 +1,6 @@
 # Agent
 
-The agent context covers how a persona is defined, run, and related to other personas — the vocabulary of Zapvol's AI
+The agent context covers how a persona is defined, run, and related to other personas — the vocabulary of Aibuddy's AI
 execution engine. This is a glossary, not a spec; implementation rules live in `CLAUDE.md` and `.claude/rules/`.
 
 **Inclusion test:** a term earns a place here only if the execution engine itself manipulates it. Concepts resolved

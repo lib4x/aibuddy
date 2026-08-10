@@ -1,7 +1,7 @@
 /**
  * Delivery repository — durable persistence contract for the deliverables aggregation.
  *
- * Two grains persisted (see `@zapvol/common` `Delivery` / `DeliveryArtifact`):
+ * Two grains persisted (see `@aibuddy/common` `Delivery` / `DeliveryArtifact`):
  *   - delivery       — append-only event, one row per `complete` call.
  *   - deliveryArtifact — one row per (hostId, path), upserted in place ("keep only latest").
  *
@@ -9,7 +9,7 @@
  * `hostId` is polymorphic (task.id | chat_conversation.id); no FK, integrity enforced above.
  */
 
-import type { Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@zapvol/common";
+import type { Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@aibuddy/common";
 
 export interface DeliveryRepository {
   /** Append a delivery event. */

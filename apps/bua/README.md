@@ -1,6 +1,6 @@
-# Zapvol Browser Bridge (BUA)
+# Aibuddy Browser Bridge (BUA)
 
-> Chrome MV3 扩展 —— 让 Zapvol agent 借用员工**已登录**的浏览器做事。**内部工具，UX 优先。**
+> Chrome MV3 扩展 —— 让 Aibuddy agent 借用员工**已登录**的浏览器做事。**内部工具，UX 优先。**
 
 |  协议  | 系统 idle 回收 | 审计日志上限 | Action 数 | Consent UI |
 | :----: | :------------: | :----------: | :-------: | :--------: |
@@ -8,7 +8,7 @@
 
 - **技术栈**：WXT + React 19 + Tailwind 4 + TypeScript strict
 - **运行时**：Chrome MV3（background service worker + content scripts + `chrome.debugger`/CDP）
-- **依赖边界**：仅 `@zapvol/common`，不触碰 `@zapvol/app` / `@zapvol/backend`
+- **依赖边界**：仅 `@aibuddy/common`，不触碰 `@aibuddy/app` / `@aibuddy/backend`
 - **定位**：内部 agent 执行手臂，不做 consent gating —— 安全靠审计 + 一键急停 + 生命周期清理
 
 完整规则：[`.claude/rules/bua.md`](../../.claude/rules/bua.md) · 根目录规范：`CLAUDE.md`
@@ -70,7 +70,7 @@ BUA 要解决的是：**让 agent 访问它自己拿不到 session cookie 的站
 3. **干净生命周期** —— session 在以下情形自动结束：tab 关 / 系统 idle 30 min / 屏幕锁定 / Chrome 黄条 Cancel / SW 卸载 /
    blocklist 加入该 domain。**没有 TTL 倒计时**。
 
-**Chrome 黄条** "Zapvol Browser Bridge is debugging this browser" **不可去掉**
+**Chrome 黄条** "Aibuddy Browser Bridge is debugging this browser" **不可去掉**
 —— 这是 Chrome 的非可绕过安全信号。员工 onboarding 时告知"看到黄条 = agent 在工作；点 Cancel 可停"即可。
 
 ### 边界（有意不做）
@@ -109,8 +109,8 @@ Session 生命周期 ─ session-manager + idle-session-guard + session-history
 pnpm install                       # postinstall 自动跑 wxt prepare
 pnpm dev:ext                       # WXT dev：独立 Chrome profile + HMR（日常开发推荐）
 pnpm build:ext                     # 生产产物 → apps/bua/.output/chrome-mv3/
-pnpm --filter @zapvol/bua zip      # 打 zip 用于分发
-pnpm --filter @zapvol/bua compile  # 仅类型检查
+pnpm --filter @aibuddy/bua zip      # 打 zip 用于分发
+pnpm --filter @aibuddy/bua compile  # 仅类型检查
 ```
 
 **用日常浏览器测**（需要真 cookie / 已登录站点）：`pnpm build:ext` → `chrome://extensions` 开发者模式 → 加载已解压指向
@@ -126,7 +126,7 @@ pnpm --filter @zapvol/bua compile  # 仅类型检查
 | **Options**        | `chrome://extensions` → 扩展程序选项 → F12      | blocklist / 审计日志                         |
 | **Sidepanel**      | 打开 sidepanel → 右键 → 检查                    | 任务实时进度 + 事件流                        |
 | **Background SW**  | `chrome://extensions` → **Service worker** 链接 | WS / debugger attach/detach / session 状态机 |
-| **Content Script** | 任意页面 F12 → Console 过滤 `[zapvol]`          | 浮球 / 命令面板 UI                           |
+| **Content Script** | 任意页面 F12 → Console 过滤 `[aibuddy]`          | 浮球 / 命令面板 UI                           |
 
 > SW 显示"非活动"正常 —— MV3 空闲 terminate；点击唤醒或有消息进入都会唤醒。
 
@@ -171,7 +171,7 @@ apps/bua/
     bridge-config.ts                 # ╯
     lib/                             # 纯函数：obstacle-detect / dom-stability / tab-lock
     assets/logo.svg                  # auto-icons 唯一图标源
-    public/zapvol.svg                # UI <img> 用
+    public/aibuddy.svg                # UI <img> 用
     globals.css                      # @import "tailwindcss"
 ```
 
@@ -179,7 +179,7 @@ apps/bua/
 
 | 现象                          | 原因                              | 解决                                              |
 | ----------------------------- | --------------------------------- | ------------------------------------------------- |
-| 工具栏拼图图标（不是 zapvol） | auto-icons 未跑 / 旧产物          | 重跑 `pnpm build:ext`                             |
+| 工具栏拼图图标（不是 aibuddy） | auto-icons 未跑 / 旧产物          | 重跑 `pnpm build:ext`                             |
 | `chrome.debugger.attach` 失败 | 同 tab 已开 DevTools              | 关 DevTools 或换 tab                              |
 | 黄色"正在调试"去不掉          | Chrome 强制行为                   | 设计使然，session 结束自动消失                    |
 | Agent 收到 `domain_blocked`   | 目标域在 blocklist 里             | 视为终止错误，不要换 tab 重试                     |
@@ -191,7 +191,7 @@ apps/bua/
 
 ## 发布流程
 
-**仅走内部发布**：`pnpm build:ext` → `pnpm --filter @zapvol/bua zip` → GitHub Release / IT 私有分发页面。**不走Chrome
+**仅走内部发布**：`pnpm build:ext` → `pnpm --filter @aibuddy/bua zip` → GitHub Release / IT 私有分发页面。**不走Chrome
 Web Store** —— 带 `<all_urls>` + `debugger` + 静默执行的内部工具在 Web
 Store 会被驳回，而且 Store 审查与我们的内部部署模型也不匹配。若未来需要对外版本，需另行加回 consent
 UI 层，属于独立产品而非本包的重配置。

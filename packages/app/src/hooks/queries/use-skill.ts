@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { Skill, SkillSource } from "@zapvol/common";
+import type { Skill, SkillSource } from "@aibuddy/common";
 
 import { useSkillClient } from "../../context/service-context";
 

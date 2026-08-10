@@ -44,7 +44,7 @@
 
 import { EventEmitter } from "node:events";
 
-import type { TeamChangeType } from "@zapvol/common";
+import type { TeamChangeType } from "@aibuddy/common";
 
 export type { TeamChangeType };
 
@@ -95,7 +95,7 @@ const GLOBAL_CHANNEL = "change:*";
 /**
  * 基于 Node EventEmitter 的进程内 bus。
  * 适用于单节点部署：Lead 流 + member 流 + coordinator 都在同一个 V8 isolate 里
- * （目前 zapvol 的架构 —— 见 `team-execution.ts` 里 fire-and-forget 的
+ * （目前 aibuddy 的架构 —— 见 `team-execution.ts` 里 fire-and-forget 的
  * `void runMemberStream(...)`）。
  */
 export function createInMemoryTeamEventBus(): TeamEventBus {

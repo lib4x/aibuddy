@@ -9,7 +9,7 @@ import type {
   PermissionUpdate,
   Role,
   RoleUpdate,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 /**
  * Client contract for RBAC administration — the "角色与权限" admin surface.

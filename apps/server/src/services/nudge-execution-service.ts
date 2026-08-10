@@ -22,8 +22,8 @@
 
 import { z } from "zod";
 
-import type { AgentDetail, ChatConversation, ChatMessageItem } from "@zapvol/common";
-import { aiGenerateStructured, createAgentService } from "@zapvol/backend";
+import type { AgentDetail, ChatConversation, ChatMessageItem } from "@aibuddy/common";
+import { aiGenerateStructured, createAgentService } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";

@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { Hash, MessageSquare, MessagesSquare, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ChatConversation } from "@zapvol/common";
+import type { ChatConversation } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";

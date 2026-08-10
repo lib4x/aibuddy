@@ -1,4 +1,4 @@
-import type { AgentClient } from "@zapvol/app";
+import type { AgentClient } from "@aibuddy/app";
 
 export function createAgentClient(): AgentClient {
   return {

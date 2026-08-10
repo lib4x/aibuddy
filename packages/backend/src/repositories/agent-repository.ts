@@ -1,4 +1,4 @@
-import type { Agent, AgentDetail } from "@zapvol/common";
+import type { Agent, AgentDetail } from "@aibuddy/common";
 
 export interface AgentRepository {
   list(): Promise<Agent[]>;

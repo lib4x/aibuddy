@@ -14,8 +14,8 @@
 
 import { and, count, desc, eq, gt, gte, ilike, lt, sql } from "drizzle-orm";
 
-import type { CronPreset, ScheduleKind, ScheduleLastStatus } from "@zapvol/common";
-import { AppError } from "@zapvol/backend";
+import type { CronPreset, ScheduleKind, ScheduleLastStatus } from "@aibuddy/common";
+import { AppError } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";

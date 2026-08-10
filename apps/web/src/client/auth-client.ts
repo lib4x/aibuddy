@@ -1,8 +1,8 @@
 import { jwtClient } from "better-auth/client/plugins";
 import { createAuthClient as createBetterAuthClient } from "better-auth/react";
 
-import type { User } from "@zapvol/common";
-import { getAuthToken, setAuthToken, type AuthClient } from "@zapvol/app";
+import type { User } from "@aibuddy/common";
+import { getAuthToken, setAuthToken, type AuthClient } from "@aibuddy/app";
 
 // ── better-auth library client (module-level singleton) ──────────────
 //

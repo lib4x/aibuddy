@@ -1,4 +1,4 @@
-import type { SkillDetail } from "@zapvol/common";
+import type { SkillDetail } from "@aibuddy/common";
 
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { SkillContentViewer } from "@/pages/toolkit/components/skill-content-viewer";

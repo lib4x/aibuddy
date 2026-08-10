@@ -1,6 +1,6 @@
 import { index, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
-import type { KnowledgeSection } from "@zapvol/common";
+import type { KnowledgeSection } from "@aibuddy/common";
 
 // ============================================================================
 // Knowledge base — clean-Markdown document store (agentic search, no vectors).

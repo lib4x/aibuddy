@@ -53,7 +53,7 @@ const DEFAULT_STATE: CalendarEventStateV1 = {
 // localStorage I/O
 // ============================================================================
 
-const STORAGE_KEY = "zapvol:calendar-events";
+const STORAGE_KEY = "aibuddy:calendar-events";
 
 function loadEvents(): CalendarEventStateV1 {
   if (typeof window === "undefined") return DEFAULT_STATE;

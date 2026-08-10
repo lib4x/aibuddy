@@ -7,7 +7,7 @@ import {
   type ModelRef,
   type ModelTier,
   type PlanningMode,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { loadoutStopConditions, stopOnComplete } from "../../agent";
 import type { RuntimeConfig, SubagentDefinition } from "../../agent";

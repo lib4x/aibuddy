@@ -1,4 +1,4 @@
-# Zapvol Server — Multi-stage Dockerfile
+# Aibuddy Server — Multi-stage Dockerfile
 #
 # ONE container runs BOTH server + worker under supervisord (cost-conscious
 # deploy). The entrypoint applies DB migrations once, then execs supervisord
@@ -6,7 +6,7 @@
 # container. See docker/supervisord.conf + docker/entrypoint.sh.
 #
 # Build context is the repo root, NOT this directory:
-#   docker build -f docker/Dockerfile -t zapvol-server .
+#   docker build -f docker/Dockerfile -t aibuddy-server .
 # Railway / Compose are configured to pass the repo root as context.
 
 # ── Stage 1: Base ──
@@ -31,7 +31,7 @@ COPY packages/common/package.json packages/common/
 COPY packages/backend/package.json packages/backend/
 COPY packages/http/package.json packages/http/
 COPY apps/server/package.json apps/server/
-RUN pnpm install --frozen-lockfile --filter=@zapvol/server...
+RUN pnpm install --frozen-lockfile --filter=@aibuddy/server...
 
 # ── Stage 3: Build ──
 FROM deps AS build
@@ -43,9 +43,9 @@ COPY tsconfig.json ./
 # Everything ends up inlined in the server bundle (tsup noExternal), so these
 # dists exist only for esbuild to resolve the workspace packages' entry points
 # while bundling — nothing ships them. http needs no build, only to be present.
-RUN pnpm --filter=@zapvol/common build && \
-    pnpm --filter=@zapvol/backend build && \
-    pnpm --filter=@zapvol/server build
+RUN pnpm --filter=@aibuddy/common build && \
+    pnpm --filter=@aibuddy/backend build && \
+    pnpm --filter=@aibuddy/server build
 
 # ── Stage 4: Production image ──
 # Same node major AND same distro as `base` above — see the notes there.

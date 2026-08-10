@@ -4,8 +4,8 @@ import { isDataUIPart, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPa
 import { ChevronDown, ChevronUp, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { extractToolName } from "@zapvol/common";
-import type { AppMessagePart, ToolComponentProps } from "@zapvol/common";
+import { extractToolName } from "@aibuddy/common";
+import type { AppMessagePart, ToolComponentProps } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { FileChip } from "@/components/ai-elements/file-chip";

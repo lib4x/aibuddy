@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { McpServer } from "@zapvol/common";
+import type { McpServer } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import {

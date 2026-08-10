@@ -4,8 +4,8 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { CircleAlert, CircleX, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
-import { extractToolName } from "@zapvol/common";
-import type { AppToolPart, ToolDisplayMode } from "@zapvol/common";
+import { extractToolName } from "@aibuddy/common";
+import type { AppToolPart, ToolDisplayMode } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

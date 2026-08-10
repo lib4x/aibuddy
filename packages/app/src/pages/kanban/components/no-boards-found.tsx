@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldColor } from "@zapvol/common";
+import type { FieldColor } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 

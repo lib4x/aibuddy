@@ -9,7 +9,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import type { AppMessage } from "@zapvol/common";
+import type { AppMessage } from "@aibuddy/common";
 
 import type { BudgetPolicy } from "../budget";
 import { compact, runPreflight, type CompactContext } from "../compact";

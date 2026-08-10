@@ -12,7 +12,7 @@
 import { zodSchema, type ToolSet } from "ai";
 import { z } from "zod";
 
-import { TOOL_NAME_TOOL_SEARCH } from "@zapvol/common";
+import { TOOL_NAME_TOOL_SEARCH } from "@aibuddy/common";
 
 import type { DiscoverableToolEntry } from "../tool-discovery";
 import { defineTool } from "./define-tool";

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import type { UploadRepository } from "@zapvol/backend";
+import type { UploadRepository } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { upload } from "@/db/schemas";

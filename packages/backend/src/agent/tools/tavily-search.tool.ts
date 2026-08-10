@@ -6,9 +6,9 @@
 import { tavily } from "@tavily/core";
 import { zodSchema } from "ai";
 
-import { withDeadline } from "@zapvol/common";
-import type { TavilySearchOutput } from "@zapvol/common/tools/tavily-search.tool";
-import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@zapvol/common/tools/tavily-search.tool";
+import { withDeadline } from "@aibuddy/common";
+import type { TavilySearchOutput } from "@aibuddy/common/tools/tavily-search.tool";
+import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@aibuddy/common/tools/tavily-search.tool";
 
 import { defineTool } from "./define-tool";
 import { compacted } from "./tool-compact-helpers";

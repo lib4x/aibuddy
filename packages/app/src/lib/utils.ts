@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
-import { INTERRUPTED_TOOL_ERROR_TEXT, type AppToolPart } from "@zapvol/common";
+import { INTERRUPTED_TOOL_ERROR_TEXT, type AppToolPart } from "@aibuddy/common";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -58,7 +58,7 @@ export function getToolStatus(part: AppToolPart) {
  * Falls back to local path when VITE_ASSETS_URL is not set.
  */
 export function assetUrl(path: string): string {
-  const base = import.meta.env.ZAPVOL_ASSETS_URL || "";
+  const base = import.meta.env.AIBUDDY_ASSETS_URL || "";
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
@@ -125,7 +125,7 @@ export function isRenderablePath(path: string | undefined): boolean {
 
 /** 已知 sandbox workspace root 前缀,按特异性排序。命中即剥成 workspace 相对路径。 */
 const SANDBOX_ROOT_PATTERNS: RegExp[] = [
-  /^.*?\/zapvol-sandbox\/[^/]+\//, // Node: <home>/zapvol-sandbox/<sandboxId>/
+  /^.*?\/aibuddy-sandbox\/[^/]+\//, // Node: <home>/aibuddy-sandbox/<sandboxId>/
   /^\/home\/user\//, // E2B 默认 workspace
   /^\/workspace\/user\//, // Daytona 默认 workspace
 ];
@@ -138,7 +138,7 @@ const SANDBOX_ROOT_PATTERNS: RegExp[] = [
  * root(sandbox 挂载点)对 operator 是引擎噪声,剥掉;workspace 内的目录结构是有用信息,保留
  * (不退到 basename,否则 src/a.md 与 tests/a.md 撞名)。
  *
- *   C:\Users\me\zapvol-sandbox\<id>\src\a.md → src/a.md
+ *   C:\Users\me\aibuddy-sandbox\<id>\src\a.md → src/a.md
  *   /home/user/report.md                      → report.md
  *   /workspace/user/a/b.md                     → a/b.md
  *   /report.md (subagent scoped 根视角)        → report.md

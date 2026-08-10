@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FileText, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { Delivery, DeliveryArtifactListItem } from "@zapvol/common";
+import type { Delivery, DeliveryArtifactListItem } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { MaskScrollArea } from "@/components/ui/mask-scroll-area";

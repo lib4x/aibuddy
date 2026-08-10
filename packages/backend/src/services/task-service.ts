@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isToolUIPart } from "ai";
 
-import { isPathFilePart } from "@zapvol/common";
+import { isPathFilePart } from "@aibuddy/common";
 import type {
   AppFilePart,
   AppMessage,
@@ -19,7 +19,7 @@ import type {
   TaskListPage,
   TaskListQuery,
   UpdateTaskInput,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { StepUsageData, SubagentRecord } from "../agent";
 import { AppError } from "../app-error";

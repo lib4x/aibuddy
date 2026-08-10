@@ -3,7 +3,7 @@ import type { ColumnDef, Row } from "@tanstack/react-table";
 import { ToolCase } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { Agent } from "@zapvol/common";
+import type { Agent } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";

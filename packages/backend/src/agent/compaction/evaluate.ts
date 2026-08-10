@@ -13,7 +13,7 @@
  *     只对前者给出具体的改 prompt 建议(`promptFindings`)。这正是"结果不好 → 大概率 prompt 有问题"的落点。
  */
 
-import { compactionEvalSchema, type AppMessage } from "@zapvol/common";
+import { compactionEvalSchema, type AppMessage } from "@aibuddy/common";
 
 import { aiStreamStructured } from "../ai";
 import { ROLLING_SUMMARY_INSTRUCTIONS } from "../prompts/rolling-summary-instructions";

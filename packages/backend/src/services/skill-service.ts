@@ -7,7 +7,7 @@ import {
   type SkillListData,
   type SkillScope,
   type SkillSource,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { skillRegistry, type SkillMetadata } from "../agent/skill";
 import { AppError } from "../app-error";

@@ -15,7 +15,7 @@
  * in the service.
  */
 
-import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope, KnowledgeSection } from "@zapvol/common";
+import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope, KnowledgeSection } from "@aibuddy/common";
 
 /** A new document record — created `pending` with empty markdown, filled by ingest. */
 export interface KnowledgeDocumentInsert {

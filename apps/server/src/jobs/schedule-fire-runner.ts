@@ -11,7 +11,7 @@
 import { Worker, type Job } from "bullmq";
 import type Redis from "ioredis";
 
-import { describeError, type ScheduleFireHandler } from "@zapvol/backend";
+import { describeError, type ScheduleFireHandler } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";

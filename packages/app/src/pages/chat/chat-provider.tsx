@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { isToolUIPart } from "ai";
 
-import { extractToolName } from "@zapvol/common";
-import type { AppToolPart, ChatConversationDetail, ChatMessageItem, ChatSender } from "@zapvol/common";
+import { extractToolName } from "@aibuddy/common";
+import type { AppToolPart, ChatConversationDetail, ChatMessageItem, ChatSender } from "@aibuddy/common";
 
 import { useChat, useChatMessages } from "@/hooks/queries/use-chat";
 import { useChatStream } from "@/hooks/use-chat-stream";

@@ -3,7 +3,7 @@
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 import type { ZodType } from "zod";
 
-import { isPathFilePart } from "@zapvol/common";
+import { isPathFilePart } from "@aibuddy/common";
 
 import { getLogger } from "../../../logger";
 import { aiGenerateStructured } from "../../ai";
@@ -50,7 +50,7 @@ export function createCompactionLlm(deps: CompactionDeps, signal?: AbortSignal):
  */
 export function sanitizeFileParts<T extends UIMessage>(message: T): T {
   if (message.role !== "user" || !Array.isArray(message.parts)) return message;
-  // path 型 file part 是项目对标准 UIMessagePart 联合的扩展（见 @zapvol/common 的
+  // path 型 file part 是项目对标准 UIMessagePart 联合的扩展（见 @aibuddy/common 的
   // AppFilePart）—— isPathFilePart 收口了判定，避免在此处再裸碰 part 字段。
   const newParts = message.parts.flatMap((part) => {
     if (isPathFilePart(part)) {

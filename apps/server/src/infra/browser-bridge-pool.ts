@@ -5,8 +5,8 @@
  * services read it to inject per-user BrowserBridges into the agent context.
  */
 
-import { createBrowserBridgePool } from "@zapvol/backend";
-import type { BrowserBridgePool } from "@zapvol/backend";
+import { createBrowserBridgePool } from "@aibuddy/backend";
+import type { BrowserBridgePool } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 

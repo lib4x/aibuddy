@@ -7,7 +7,7 @@ import dayjs from "dayjs";
 import { CalendarDays } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { startOfDay } from "@zapvol/common";
+import { startOfDay } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

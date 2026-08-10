@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { AITextAction } from "@zapvol/common";
+import type { AITextAction } from "@aibuddy/common";
 
 import { usePromptEvaluatorStore } from "./prompt-evaluator-store";
 

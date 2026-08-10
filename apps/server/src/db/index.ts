@@ -3,7 +3,7 @@ import postgres from "postgres";
 
 import * as schema from "./schemas";
 
-const connectionString = process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/zapvol";
+const connectionString = process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/aibuddy";
 
 // Pool ceiling, per PROCESS — server and worker each build their own client, so
 // the deployment's total is roughly 2x this. The default has to cover the worker,

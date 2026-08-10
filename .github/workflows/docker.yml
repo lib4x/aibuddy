@@ -16,7 +16,7 @@
 #     VPS_SSH_KEY   — Private SSH key (ed25519 recommended)
 #   Variables:
 #     DEPLOY_ENABLED — set to "true" to enable auto-deploy (default: disabled)
-#     DEPLOY_PATH    — docker-compose directory on VPS (default: ~/zapvol)
+#     DEPLOY_PATH    — docker-compose directory on VPS (default: ~/aibuddy)
 # ============================================================================
 
 name: Build & Deploy
@@ -32,7 +32,7 @@ on:
 # Available to all jobs and steps via ${{ env.XXX }}
 env:
   REGISTRY: ghcr.io
-  IMAGE: ghcr.io/${{ github.repository_owner }}/zapvol-server
+  IMAGE: ghcr.io/${{ github.repository_owner }}/aibuddy-server
 
 jobs:
   # ════════════════════════════════════════════════════════════════════════════
@@ -95,8 +95,8 @@ jobs:
       # THIS is where the Dockerfile is read and executed.
       #
       # Equivalent to running manually:
-      #   docker build -f Dockerfile --target production -t ghcr.io/zapvol/zapvol-server:1.0.0 .
-      #   docker push ghcr.io/zapvol/zapvol-server:1.0.0
+      #   docker build -f Dockerfile --target production -t ghcr.io/aibuddy/aibuddy-server:1.0.0 .
+      #   docker push ghcr.io/aibuddy/aibuddy-server:1.0.0
       #
       # Parameters:
       #   context: .           — Build context is the repo root (all files available to COPY)
@@ -149,7 +149,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
-            cd ${{ vars.DEPLOY_PATH || '~/zapvol' }}
+            cd ${{ vars.DEPLOY_PATH || '~/aibuddy' }}
             VERSION=${{ needs.build.outputs.version }} docker compose pull
             VERSION=${{ needs.build.outputs.version }} docker compose up -d
             docker image prune -f

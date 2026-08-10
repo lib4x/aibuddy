@@ -96,9 +96,9 @@ export function useLogout() {
       clearAuthToken();
       queryClient.clear();
       if (typeof window !== "undefined") {
-        localStorage.removeItem("zapvol:selectedModelId");
-        localStorage.removeItem("zapvol:selectedModelByTaskId");
-        localStorage.removeItem("zapvol:enabledMcpServerIds");
+        localStorage.removeItem("aibuddy:selectedModelId");
+        localStorage.removeItem("aibuddy:selectedModelByTaskId");
+        localStorage.removeItem("aibuddy:enabledMcpServerIds");
       }
     },
   });

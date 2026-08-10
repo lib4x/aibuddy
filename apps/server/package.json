@@ -1,5 +1,5 @@
 {
-  "name": "@zapvol/server",
+  "name": "@aibuddy/server",
   "version": "0.0.1",
   "private": true,
   "scripts": {
@@ -31,9 +31,9 @@
     "@opentelemetry/sdk-trace-node": "^2.10.0",
     "@opentelemetry/semantic-conventions": "^1.43.0",
     "@smithy/node-http-handler": "^4.7.3",
-    "@zapvol/backend": "workspace:*",
-    "@zapvol/common": "workspace:*",
-    "@zapvol/http": "workspace:*",
+    "@aibuddy/backend": "workspace:*",
+    "@aibuddy/common": "workspace:*",
+    "@aibuddy/http": "workspace:*",
     "ai": "^7.0.8",
     "better-auth": "^1.5.6",
     "bullmq": "^5.73.5",

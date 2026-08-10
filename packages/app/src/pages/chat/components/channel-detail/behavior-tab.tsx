@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { ChannelMember, ChatConversation } from "@zapvol/common";
+import type { ChannelMember, ChatConversation } from "@aibuddy/common";
 
 import { PreferencesControls } from "@/components/preferences/preferences-controls";
 import { usePreferenceDraft } from "@/components/preferences/use-preference-draft";

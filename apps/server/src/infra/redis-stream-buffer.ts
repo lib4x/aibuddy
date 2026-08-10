@@ -26,7 +26,7 @@
  * window; a crashed producer (no terminal) self-expires via the grace TTL.
  */
 
-import type { StreamBuffer, StreamStatus } from "@zapvol/backend";
+import type { StreamBuffer, StreamStatus } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { getRedisClients, type RedisClients } from "@/lib/redis";
@@ -37,7 +37,7 @@ const log = createLogger("redis-stream-buffer");
 // Constants
 // ============================================================================
 
-const DEFAULT_KEY_PREFIX = "zapvol:rs";
+const DEFAULT_KEY_PREFIX = "aibuddy:rs";
 /** Retention after the stream completes — window for late reconnects to backfill. */
 const RETENTION_TTL_SEC = 300;
 /** Grace TTL refreshed on every write — a crashed producer self-expires within it. */

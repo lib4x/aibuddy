@@ -17,7 +17,7 @@ import {
   type SkillMetaCache,
   type SkillMetadata,
   type SkillStorage,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import { logger } from "@/lib/logger";
 import { createR2Client } from "@/lib/r2";

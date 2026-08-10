@@ -1,4 +1,4 @@
-import type { BrowserExtensionClient, BrowserExtensionPairing } from "@zapvol/app";
+import type { BrowserExtensionClient, BrowserExtensionPairing } from "@aibuddy/app";
 
 export function createBrowserExtensionClient(): BrowserExtensionClient {
   return {

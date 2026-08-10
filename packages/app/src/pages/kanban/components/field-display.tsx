@@ -2,7 +2,7 @@ import dayjs from "dayjs";
 import { Calendar, Check, Minus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, FieldValue } from "@zapvol/common";
+import type { FieldDef, FieldValue } from "@aibuddy/common";
 
 import { Badge } from "@/components/ui/badge";
 

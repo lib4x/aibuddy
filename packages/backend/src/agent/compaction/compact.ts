@@ -29,7 +29,7 @@
 
 import type { ModelMessage } from "ai";
 
-import { asUIMessages, type AppMessage } from "@zapvol/common";
+import { asUIMessages, type AppMessage } from "@aibuddy/common";
 
 import { getLogger } from "../../logger";
 import { ContextLengthError } from "../errors";

@@ -23,7 +23,7 @@
  *   "skills feature enabled" signal but does not gate this path.
  */
 
-import type { SkillScope, SkillTreeNode } from "@zapvol/common";
+import type { SkillScope, SkillTreeNode } from "@aibuddy/common";
 
 /**
  * One file inside a skill package. `relPath` is normalized forward-slash; the

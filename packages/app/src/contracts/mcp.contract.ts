@@ -5,7 +5,7 @@ import type {
   McpToolPermission,
   McpToolSetting,
   McpTransportConfig,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export interface McpServerListData {
   system: McpServer[];

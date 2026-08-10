@@ -5,8 +5,8 @@ import Ansi from "ansi-to-react";
 import { Check, Copy, File, Image, Link, Package, SquareTerminal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ShellStreamChunk, ToolComponentProps, ToolStreamChunk } from "@zapvol/common";
-import type { ShellInput, ShellOutput } from "@zapvol/common/tools/shell.tool";
+import type { ShellStreamChunk, ToolComponentProps, ToolStreamChunk } from "@aibuddy/common";
+import type { ShellInput, ShellOutput } from "@aibuddy/common/tools/shell.tool";
 
 import { getToolStatus, truncate } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";

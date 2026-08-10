@@ -1,5 +1,5 @@
 /**
- * Browser Use tool — drives the user's logged-in Chrome via the Zapvol Browser Extension.
+ * Browser Use tool — drives the user's logged-in Chrome via the Aibuddy Browser Extension.
  *
  * Single tool with an action discriminated union (navigate / click / type / screenshot /
  * extract / …) aligned with Browser Use's action schema. Every call is enforced
@@ -12,8 +12,8 @@
 import { zodSchema, type ToolSet } from "ai";
 import { z } from "zod";
 
-import type { BrowserAction, BrowserExtractResult } from "@zapvol/common";
-import { browserActionSchema, TOOL_NAME_BROWSER } from "@zapvol/common";
+import type { BrowserAction, BrowserExtractResult } from "@aibuddy/common";
+import { browserActionSchema, TOOL_NAME_BROWSER } from "@aibuddy/common";
 
 import { defineTool } from "./define-tool";
 import { compacted, skipCompaction } from "./tool-compact-helpers";
@@ -39,7 +39,7 @@ const browserToolInputSchema = z.object({
  */
 export const BROWSER_TOOL_INSTRUCTIONS = `## Browser Tool
 
-The \`browser\` tool drives a real Chrome tab via the Zapvol Browser Extension. One action per call.
+The \`browser\` tool drives a real Chrome tab via the Aibuddy Browser Extension. One action per call.
 Sessions are **auto-created on first action** per tab — no approval step, no TTL. Actions fail with
 \`domain_blocked\` (terminal) when the target domain is on the user's explicit deny-list, or
 \`session_not_found\` when the referenced tab has no session and can't be inferred.
@@ -125,7 +125,7 @@ export const browserServerConfig: ServerToolConfig = {
 
     const browser = defineTool({
       description: [
-        "Drive the user's logged-in Chrome tab via the Zapvol Browser Extension.",
+        "Drive the user's logged-in Chrome tab via the Aibuddy Browser Extension.",
         "Single tool with an action discriminated union — pick one action per call from: navigate, click, type,",
         "press_key, scroll, screenshot, extract, wait_for, get_tabs, open_tab, close_tab.",
         "Sessions are auto-created on first action per tab; no approval step. The extension rejects blocklisted",

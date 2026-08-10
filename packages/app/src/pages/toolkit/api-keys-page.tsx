@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Key } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { providerMetaMap, SUPPORTED_PROVIDERS, type Model, type ProviderMeta } from "@zapvol/common";
+import { providerMetaMap, SUPPORTED_PROVIDERS, type Model, type ProviderMeta } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";

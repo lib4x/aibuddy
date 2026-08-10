@@ -1,4 +1,4 @@
-import type { Preferences, UserProfile, UserSearchResult } from "@zapvol/common";
+import type { Preferences, UserProfile, UserSearchResult } from "@aibuddy/common";
 
 import type { RequestFn } from "../request";
 

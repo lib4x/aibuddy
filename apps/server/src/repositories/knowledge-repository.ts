@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, or, type SQL } from "drizzle-orm";
 
-import type { KnowledgeRepository } from "@zapvol/backend";
+import type { KnowledgeRepository } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { knowledgeDocument } from "@/db/schemas";

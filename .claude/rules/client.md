@@ -10,12 +10,12 @@ paths:
 ## Contract → API Module → Context Injection
 
 ```
-@zapvol/common/types/       → Data types (shared by all)
-@zapvol/app/contracts/       → Client behavior interfaces
-@zapvol/app/api/modules/     → HTTP implementations (method names MUST match contract)
-@zapvol/app/context/         → React Context injection
-@zapvol/app/hooks/           → React Query hooks (call contract via context)
-@zapvol/app/pages/           → UI components
+@aibuddy/common/types/       → Data types (shared by all)
+@aibuddy/app/contracts/       → Client behavior interfaces
+@aibuddy/app/api/modules/     → HTTP implementations (method names MUST match contract)
+@aibuddy/app/context/         → React Context injection
+@aibuddy/app/hooks/           → React Query hooks (call contract via context)
+@aibuddy/app/pages/           → UI components
 ```
 
 API module method names **MUST match** contract interface names exactly. Web passes API modules directly as services;
@@ -37,11 +37,11 @@ return useQuery({ queryFn: () => api.chat.listChats() });
 - Keys: `[domain, action, ...params]` — `["chat", "list"]`, `["task", "messages", id]`
 - Hook naming: `use{Domain}{Action}` — `useChatList()`, `useCreateTask()`
 - Mutations use `onSuccess` invalidation
-- All hooks in `@zapvol/app/src/hooks/queries/use-{domain}.ts`
+- All hooks in `@aibuddy/app/src/hooks/queries/use-{domain}.ts`
 
 ## UI Conventions
 
-- Base components: shadcn/ui from `@zapvol/app/components/ui/`
+- Base components: shadcn/ui from `@aibuddy/app/components/ui/`
 - Class merging: `cn()` from `@/lib/utils`
 - Styling: Tailwind CSS v4. No inline styles, no CSS modules
 - Theme: semantic tokens (`bg-background`, `text-foreground`, `text-muted-foreground`)
@@ -60,10 +60,10 @@ return useQuery({ queryFn: () => api.chat.listChats() });
 | --------------- | -------------------------- | ----------------------------------------- |
 | Router          | `BrowserRouter`            | `HashRouter`                              |
 | Auth            | better-auth client (HTTP)  | Local stub / future remote API            |
-| Data access     | API module passed directly | IPC → SQLite repository + @zapvol/backend |
+| Data access     | API module passed directly | IPC → SQLite repository + @aibuddy/backend |
 | Agent transport | HTTP POST → SSE            | IPC → main process → AI SDK               |
 | Service wiring  | `api.chat` passed as-is    | `createChatService()` from `ipc/`         |
-| Backend logic   | @zapvol/backend + PG repo  | @zapvol/backend + SQLite repo             |
+| Backend logic   | @aibuddy/backend + PG repo  | @aibuddy/backend + SQLite repo             |
 
 Platform visibility controlled by `platform` field in `route-config.tsx` (`"web"`, `"desktop"`, `"both"`).
 
@@ -71,19 +71,19 @@ Platform visibility controlled by `platform` field in `route-config.tsx` (`"web"
 
 ```
 handlers/        → IPC glue only: ipcMain.handle + service call (like server routes)
-repositories/    → SQLite implementations of @zapvol/backend interfaces
+repositories/    → SQLite implementations of @aibuddy/backend interfaces
 validators/      → Desktop-specific validators (API key validation via real API calls)
 db/              → SQLite schema + init
 ```
 
-Services come from `@zapvol/backend`, assembled in `handlers/index.ts` with SQLite repositories.
+Services come from `@aibuddy/backend`, assembled in `handlers/index.ts` with SQLite repositories.
 
 ## Client Path Aliases
 
-- `@zapvol/common`, `@zapvol/app` — workspace packages
+- `@aibuddy/common`, `@aibuddy/app` — workspace packages
 - `@/*` — resolves to `./src/*` within each package
 - In apps/web and apps/desktop: `@` resolves to `packages/app/src` (via Vite alias)
 
 ## Import Order
 
-React → third-party → `@zapvol/common` → `@zapvol/app` → other `@zapvol/*` → `@/` aliases → relative
+React → third-party → `@aibuddy/common` → `@aibuddy/app` → other `@aibuddy/*` → `@/` aliases → relative

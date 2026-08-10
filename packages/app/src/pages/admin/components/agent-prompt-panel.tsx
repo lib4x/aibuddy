@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentPrompt } from "@zapvol/common";
+import type { AgentPrompt } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";

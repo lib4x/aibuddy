@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ZapvolLogo } from "@/components/zapvol-logo";
+import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { useRouter } from "@/context/router-context";
 
 import { ROOT_ITEMS, type RootItem } from "./nav-root";
@@ -41,7 +41,7 @@ export function NavRail({ onExpand }: { onExpand: () => void }) {
                 aria-label={t("expand")}
                 className="group/logo hover:bg-sidebar-accent relative flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors"
               >
-                <ZapvolLogo className="h-6 w-auto transition-opacity group-hover/logo:opacity-0" />
+                <AibuddyLogo className="h-6 w-auto transition-opacity group-hover/logo:opacity-0" />
                 <PanelLeftOpen className="text-sidebar-foreground absolute size-4 opacity-0 transition-opacity group-hover/logo:opacity-100" />
               </button>
             </TooltipTrigger>

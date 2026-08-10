@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import type { McpDiscoveredTool, McpTransportConfig, ResolvedMcpServer } from "@zapvol/common";
+import type { McpDiscoveredTool, McpTransportConfig, ResolvedMcpServer } from "@aibuddy/common";
 import {
   batchUpdateToolSettingsSchema,
   createMcpServerSchema,
@@ -9,8 +9,8 @@ import {
   saveMcpCredentialSchema,
   setMcpServerEnabledSchema,
   updateMcpServerSchema,
-} from "@zapvol/common";
-import { AppError, type McpService } from "@zapvol/backend";
+} from "@aibuddy/common";
+import { AppError, type McpService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

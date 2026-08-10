@@ -1,16 +1,16 @@
 import { useRef } from "react";
 import { getToolName, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart } from "ai";
 
-import type { AppMessage, AppMessagePart, AppToolPart, AssistantMetadata } from "@zapvol/common";
-import { INTERRUPTED_TOOL_ERROR_TEXT, terminatePendingToolParts } from "@zapvol/common";
-import { TOOL_NAME_ADVANCE, TOOL_NAME_PLAN, TOOL_NAME_WRITE_TODOS } from "@zapvol/common/ai/constants";
-import type { PlanInput, PlanState, PlanToolOutput } from "@zapvol/common/tools/plan.tool";
+import type { AppMessage, AppMessagePart, AppToolPart, AssistantMetadata } from "@aibuddy/common";
+import { INTERRUPTED_TOOL_ERROR_TEXT, terminatePendingToolParts } from "@aibuddy/common";
+import { TOOL_NAME_ADVANCE, TOOL_NAME_PLAN, TOOL_NAME_WRITE_TODOS } from "@aibuddy/common/ai/constants";
+import type { PlanInput, PlanState, PlanToolOutput } from "@aibuddy/common/tools/plan.tool";
 import {
   getDisplayTodo,
   type TodoItem,
   type WriteTodosInput,
   type WriteTodosOutput,
-} from "@zapvol/common/tools/write-todos.tool";
+} from "@aibuddy/common/tools/write-todos.tool";
 
 import type { StagePartInput, StageRenderStatus } from "@/tools/components/plan";
 

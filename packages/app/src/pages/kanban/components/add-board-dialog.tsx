@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { LayoutDashboard } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { BoardTemplate, FieldColor } from "@zapvol/common";
+import type { BoardTemplate, FieldColor } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";

@@ -15,7 +15,7 @@ import { Download, FileText, FileWarning, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { DeliveryArtifactListItem } from "@zapvol/common";
+import type { DeliveryArtifactListItem } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";

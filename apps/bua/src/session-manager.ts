@@ -1,4 +1,4 @@
-import type { SessionEndReason } from "@zapvol/common";
+import type { SessionEndReason } from "@aibuddy/common";
 
 const BLOCKLIST_STORAGE_KEY = "blocklist";
 const SESSIONS_STORAGE_KEY = "activeSessions";
@@ -50,7 +50,7 @@ function emitSessionEvent(event: SessionEvent): void {
     try {
       l(event);
     } catch (err) {
-      console.warn("[zapvol] session event listener threw", err);
+      console.warn("[aibuddy] session event listener threw", err);
     }
   }
 }
@@ -243,7 +243,7 @@ async function endSessionByTab(tabId: number, reason: SessionEndReason): Promise
     return found;
   });
   if (!ending) return null;
-  console.info("[zapvol] session ended", { domain: ending.domain, tabId, reason });
+  console.info("[aibuddy] session ended", { domain: ending.domain, tabId, reason });
   emitSessionEvent({ type: "end", session: ending, reason });
   return ending;
 }
@@ -261,7 +261,7 @@ async function endAllSessionsForDomain(domain: string, reason: SessionEndReason)
     return found;
   });
   for (const s of ending) {
-    console.info("[zapvol] session ended", { domain: s.domain, tabId: s.tabId, reason });
+    console.info("[aibuddy] session ended", { domain: s.domain, tabId: s.tabId, reason });
     emitSessionEvent({ type: "end", session: s, reason });
   }
   return ending;
@@ -275,7 +275,7 @@ async function endAllSessions(reason: SessionEndReason): Promise<ActiveSession[]
     return sessions;
   });
   for (const s of ending) {
-    console.info("[zapvol] session ended", { domain: s.domain, tabId: s.tabId, reason });
+    console.info("[aibuddy] session ended", { domain: s.domain, tabId: s.tabId, reason });
     emitSessionEvent({ type: "end", session: s, reason });
   }
   return ending;

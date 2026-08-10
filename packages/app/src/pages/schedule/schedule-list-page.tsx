@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
-import type { Schedule } from "@zapvol/common";
+import type { Schedule } from "@aibuddy/common";
 
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";

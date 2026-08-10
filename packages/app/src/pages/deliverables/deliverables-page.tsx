@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { LayoutGrid, List, Rows3, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { DeliveryArtifactListItem } from "@zapvol/common";
+import type { DeliveryArtifactListItem } from "@aibuddy/common";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
-import { creditHistoryQuerySchema } from "@zapvol/common";
-import type { CreditService } from "@zapvol/backend";
+import { creditHistoryQuerySchema } from "@aibuddy/common";
+import type { CreditService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

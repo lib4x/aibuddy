@@ -9,7 +9,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { Experimental_StdioMCPTransport } from "@ai-sdk/mcp/mcp-stdio";
 import type { ToolSet } from "ai";
 
-import type { McpDiscoveredTool, McpToolCategory, McpTransportConfig, ResolvedMcpServer } from "@zapvol/common";
+import type { McpDiscoveredTool, McpToolCategory, McpTransportConfig, ResolvedMcpServer } from "@aibuddy/common";
 
 import { createLogger } from "./logger";
 

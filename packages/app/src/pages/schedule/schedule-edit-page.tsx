@@ -14,8 +14,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { presetToCron, type CronPreset, type CronPresetData, type PlanningMode } from "@zapvol/common";
-import type { DraftScheduleInput } from "@zapvol/common/tools/draft-schedule.tool";
+import { presetToCron, type CronPreset, type CronPresetData, type PlanningMode } from "@aibuddy/common";
+import type { DraftScheduleInput } from "@aibuddy/common/tools/draft-schedule.tool";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";

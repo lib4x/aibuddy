@@ -6,7 +6,7 @@ import {
   type FieldDef,
   type KanbanBoard,
   type SelectOption,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 /**
  * Convention-based i18n lookup helpers for kanban templates / fields / options.

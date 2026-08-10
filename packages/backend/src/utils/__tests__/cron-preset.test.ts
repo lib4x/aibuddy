@@ -1,10 +1,10 @@
 /**
- * cron-preset (in @zapvol/common) — bidirectional preset ↔ cron conversion.
+ * cron-preset (in @aibuddy/common) — bidirectional preset ↔ cron conversion.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { cronToPreset, isValidIntervalMinutes, presetToCron, type CronPresetData } from "@zapvol/common";
+import { cronToPreset, isValidIntervalMinutes, presetToCron, type CronPresetData } from "@aibuddy/common";
 
 describe("presetToCron", () => {
   it("hourly with default minute=0", () => {

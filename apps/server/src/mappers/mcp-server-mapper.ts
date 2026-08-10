@@ -1,4 +1,4 @@
-import type { McpAuthType, McpServer, McpServerTool, McpToolSetting } from "@zapvol/common";
+import type { McpAuthType, McpServer, McpServerTool, McpToolSetting } from "@aibuddy/common";
 
 import type { mcpServer, mcpServerTool, userMcpTool } from "@/db/schemas";
 

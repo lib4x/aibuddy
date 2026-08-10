@@ -30,9 +30,9 @@ export default function App() {
 function Header() {
   return (
     <header className="flex items-center gap-3 border-b border-gray-100 bg-white px-4 py-3">
-      <img src="/zapvol.svg" alt="" aria-hidden className="size-6 shrink-0" />
+      <img src="/aibuddy.svg" alt="" aria-hidden className="size-6 shrink-0" />
       <div className="flex flex-col">
-        <span className="text-sm font-semibold">Zapvol Task</span>
+        <span className="text-sm font-semibold">Aibuddy Task</span>
         <span className="text-[10px] text-gray-500">live summary — main app has the full execution</span>
       </div>
     </header>
@@ -43,7 +43,7 @@ function EmptyState() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-gray-500">
       <p>No task in flight.</p>
-      <p>Click the Zapvol ball on a trusted page, or press ⌘/Ctrl+K, to start one.</p>
+      <p>Click the Aibuddy ball on a trusted page, or press ⌘/Ctrl+K, to start one.</p>
     </div>
   );
 }

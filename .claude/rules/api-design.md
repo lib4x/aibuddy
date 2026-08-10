@@ -40,7 +40,7 @@ All endpoints return `Result<T>`:
 { "success": false, "error": { "code": "NOT_FOUND", "message": "..." } }
 ```
 
-Use `ok(data)` and `err(code, message)` from `@zapvol/common`. In server routes, these are handled automatically by
+Use `ok(data)` and `err(code, message)` from `@aibuddy/common`. In server routes, these are handled automatically by
 `h()` and `globalErrorHandler`.
 
 ## API Client
@@ -52,4 +52,4 @@ Internal `createRequest(baseURL)` handles fetch, `Result<T>` unwrapping, and err
 
 ## Validation Schemas
 
-Zod schemas in `@zapvol/common/schemas/{domain}.ts`. Shared by server (validation in `h()`) and client (type reuse).
+Zod schemas in `@aibuddy/common/schemas/{domain}.ts`. Shared by server (validation in `h()`) and client (type reuse).

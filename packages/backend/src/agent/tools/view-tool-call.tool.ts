@@ -21,7 +21,7 @@
 import { zodSchema, type ToolSet } from "ai";
 import { z } from "zod";
 
-import type { ReadFileResult } from "@zapvol/common";
+import type { ReadFileResult } from "@aibuddy/common";
 
 import { toolOffloadPath } from "../compaction/tool/offload-path";
 import { defineTool } from "./define-tool";

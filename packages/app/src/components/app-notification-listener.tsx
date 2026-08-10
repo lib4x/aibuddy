@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { Task, WsServerMessage, WsTaskEvent } from "@zapvol/common";
+import type { Task, WsServerMessage, WsTaskEvent } from "@aibuddy/common";
 
 import { useRouter } from "@/context/router-context";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";

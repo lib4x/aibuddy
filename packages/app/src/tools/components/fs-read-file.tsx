@@ -3,8 +3,8 @@
 import { FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@zapvol/common";
-import type { FsReadFileInput, FsReadFileOutput } from "@zapvol/common/tools/filesystem.tool";
+import type { ToolComponentProps } from "@aibuddy/common";
+import type { FsReadFileInput, FsReadFileOutput } from "@aibuddy/common/tools/filesystem.tool";
 
 import { formatBytes, getLanguageByPath, getToolStatus, isRenderablePath, toDisplayPath } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";

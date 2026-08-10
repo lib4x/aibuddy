@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 
-import type { SnapshotEntry, SnapshotRepository } from "@zapvol/backend";
+import type { SnapshotEntry, SnapshotRepository } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { taskCompactionSnapshot } from "../db/schemas";

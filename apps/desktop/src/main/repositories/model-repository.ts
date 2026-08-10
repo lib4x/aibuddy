@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 
-import type { Model, ModelTier, ReasoningEffort } from "@zapvol/common";
-import type { ModelRepository } from "@zapvol/backend";
+import type { Model, ModelTier, ReasoningEffort } from "@aibuddy/common";
+import type { ModelRepository } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { model } from "../db/schemas";

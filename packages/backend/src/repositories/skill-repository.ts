@@ -1,4 +1,4 @@
-import type { ModelTier, SkillSource } from "@zapvol/common";
+import type { ModelTier, SkillSource } from "@aibuddy/common";
 
 /**
  * SkillRepository — DB persistence for the skill subsystem.

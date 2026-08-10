@@ -10,9 +10,9 @@ import {
   taskListQuerySchema,
   taskMessagesQuerySchema,
   updateTaskSchema,
-} from "@zapvol/common";
-import type { ArtifactContent } from "@zapvol/common";
-import { createInlineJobQueue, createSandbox } from "@zapvol/backend";
+} from "@aibuddy/common";
+import type { ArtifactContent } from "@aibuddy/common";
+import { createInlineJobQueue, createSandbox } from "@aibuddy/backend";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";

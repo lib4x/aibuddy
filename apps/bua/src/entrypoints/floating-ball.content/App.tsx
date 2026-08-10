@@ -6,7 +6,7 @@ import { useTaskEvents } from "../../hooks/use-task-events";
 import type { TaskEvent } from "../../runtime-protocol";
 import type { ActiveSession } from "../../session-manager";
 
-const HIDE_KEY_PREFIX = "zapvol-ball-hidden:";
+const HIDE_KEY_PREFIX = "aibuddy-ball-hidden:";
 
 /**
  * Floating ball — renders on any http(s) page, but only when the agent has an
@@ -89,12 +89,12 @@ function Ball({ onClick, open }: { onClick: () => void; open: boolean }) {
     <button
       type="button"
       onClick={onClick}
-      aria-label="Zapvol agent is active"
+      aria-label="Aibuddy agent is active"
       aria-expanded={open}
       className="group relative flex size-11 items-center justify-center rounded-full bg-white/95 shadow-[0_0_0_4px_rgba(52,211,153,0.15)] ring-2 ring-emerald-400 backdrop-blur-sm transition hover:scale-105 hover:bg-white"
       style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.12)" }}
     >
-      <ZapvolMark />
+      <AibuddyMark />
       <span
         className="absolute -right-0.5 -bottom-0.5 size-2.5 animate-pulse rounded-full bg-emerald-500 ring-2 ring-white"
         aria-hidden
@@ -103,8 +103,8 @@ function Ball({ onClick, open }: { onClick: () => void; open: boolean }) {
   );
 }
 
-function ZapvolMark() {
-  // Minimal inline mark — avoids loading /zapvol.svg across shadow root (path resolution varies).
+function AibuddyMark() {
+  // Minimal inline mark — avoids loading /aibuddy.svg across shadow root (path resolution varies).
   return (
     <svg viewBox="0 0 24 24" className="size-5 text-pink-600" fill="none" aria-hidden>
       <path
@@ -133,12 +133,12 @@ function Panel({
     <div
       className="absolute top-1/2 right-14 w-[300px] -translate-y-1/2 rounded-xl border border-neutral-200 bg-white p-4 text-sm text-neutral-800 shadow-2xl"
       role="dialog"
-      aria-label="Zapvol"
+      aria-label="Aibuddy"
     >
       <header className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <ZapvolMark />
-          <span className="text-sm font-semibold">Zapvol</span>
+          <AibuddyMark />
+          <span className="text-sm font-semibold">Aibuddy</span>
         </div>
         <button
           type="button"
@@ -336,7 +336,7 @@ function useSenderTabId(): number | null {
         if (active) setTabId(id);
       })
       .catch((err: unknown) => {
-        console.warn("[zapvol] getSenderTabId failed", err);
+        console.warn("[aibuddy] getSenderTabId failed", err);
       });
     return () => {
       active = false;

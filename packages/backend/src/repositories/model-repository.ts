@@ -1,4 +1,4 @@
-import type { Model, ModelTier, ReasoningEffort } from "@zapvol/common";
+import type { Model, ModelTier, ReasoningEffort } from "@aibuddy/common";
 
 export interface TierConfigData {
   tier: ModelTier;

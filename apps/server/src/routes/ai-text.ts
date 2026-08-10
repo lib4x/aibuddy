@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { aiTextEvaluateSchema, aiTextSchema } from "@zapvol/common";
+import { aiTextEvaluateSchema, aiTextSchema } from "@aibuddy/common";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";

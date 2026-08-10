@@ -1,4 +1,4 @@
-import type { McpClient } from "@zapvol/app";
+import type { McpClient } from "@aibuddy/app";
 
 export function createMcpClient(): McpClient {
   return {

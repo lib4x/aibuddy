@@ -1,6 +1,6 @@
 import { tool, zodSchema } from "ai";
 
-import { reflectBaseConfig, reflectInputSchema, type ReflectOutput } from "@zapvol/common/tools/reflect.tool";
+import { reflectBaseConfig, reflectInputSchema, type ReflectOutput } from "@aibuddy/common/tools/reflect.tool";
 
 import { dropCompaction } from "./tool-compact-helpers";
 import type { ServerToolConfig } from "./types";

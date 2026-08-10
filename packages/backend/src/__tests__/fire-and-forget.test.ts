@@ -1,11 +1,11 @@
 /**
- * fireAndForget helper test —— common util `@zapvol/common`,通过 backend vitest 跑
- * (common 包暂无 vitest setup,放 backend 的 __tests__ 内 + import @zapvol/common)。
+ * fireAndForget helper test —— common util `@aibuddy/common`,通过 backend vitest 跑
+ * (common 包暂无 vitest setup,放 backend 的 __tests__ 内 + import @aibuddy/common)。
  */
 
 import { describe, expect, it, vi } from "vitest";
 
-import { fireAndForget } from "@zapvol/common";
+import { fireAndForget } from "@aibuddy/common";
 
 describe("fireAndForget", () => {
   it("Promise 失败时调用 onError,不抛", async () => {

@@ -19,7 +19,7 @@
  * when it wires the cache, keeping infra → agent edges one-way.
  */
 
-import type { SkillScope } from "@zapvol/common";
+import type { SkillScope } from "@aibuddy/common";
 
 export interface SkillMetaCache<T> {
   /**

@@ -8,7 +8,7 @@
 
 import matter from "gray-matter";
 
-import type { MemoryFile, MemoryHeader, MemoryType } from "@zapvol/common";
+import type { MemoryFile, MemoryHeader, MemoryType } from "@aibuddy/common";
 
 import { noopLogger, type Logger } from "../../logger";
 import { openUserMemoryStore, type MemoryStore } from "./memory-store";

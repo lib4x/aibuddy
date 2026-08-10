@@ -11,15 +11,15 @@
 
 import { eq } from "drizzle-orm";
 
-import { TEAM_MESSAGE_BROADCAST, type TeamMember } from "@zapvol/common";
-import type { WsTeamStateUpdate } from "@zapvol/common";
+import { TEAM_MESSAGE_BROADCAST, type TeamMember } from "@aibuddy/common";
+import type { WsTeamStateUpdate } from "@aibuddy/common";
 import {
   computeWakePlan,
   teamServicesRegistry,
   type TeamChangeEvent,
   type TeamChangeType,
   type TeamExecutionCallback,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";

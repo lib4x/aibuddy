@@ -4,7 +4,7 @@ import { AlertCircle, Loader2, Plus, Puzzle, Server, Settings, Trash2 } from "lu
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { McpServer, McpTransportConfig } from "@zapvol/common";
+import type { McpServer, McpTransportConfig } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";

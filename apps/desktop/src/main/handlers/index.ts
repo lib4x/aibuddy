@@ -1,7 +1,7 @@
 import path from "node:path";
 import { app, type BrowserWindow } from "electron";
 
-import type { AppMessage } from "@zapvol/common";
+import type { AppMessage } from "@aibuddy/common";
 import {
   createAgentRuntimeService,
   createAgentService,
@@ -27,7 +27,7 @@ import {
   setLogger,
   skillRegistry,
   type SkillMetadata,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { createBrowserBridgeServer } from "../infra/browser-bridge-server";
@@ -75,10 +75,10 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const skillRepo = createSkillRepository(db);
   const kanbanRepo = createKanbanRepository(db);
 
-  // Create shared services (from @zapvol/backend)
+  // Create shared services (from @aibuddy/backend)
   const log = createDesktopLogger("desktop");
 
-  // Install the ambient logger for @zapvol/backend before any backend service
+  // Install the ambient logger for @aibuddy/backend before any backend service
   // is created below. Migrated modules take their logger via getLogger("module")
   // instead of a threaded `log` param; this hands them the desktop console impl.
   setLogger(createDesktopLogger("backend"));

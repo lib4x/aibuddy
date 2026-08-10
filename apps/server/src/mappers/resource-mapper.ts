@@ -4,7 +4,7 @@ import type {
   PersonWorkHistoryEntry,
   ResourceCompany,
   ResourcePerson,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { resourceCompany, resourcePerson } from "@/db/schemas";
 

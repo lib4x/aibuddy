@@ -1,7 +1,7 @@
 import type { Context, Handler } from "hono";
 import type { z } from "zod";
 
-import { err, ok } from "@zapvol/common";
+import { err, ok } from "@aibuddy/common";
 
 import { RequestContext } from "./request-context";
 import type { AppEnv, Authenticate, AuthUser, GetUserRoles } from "./types";

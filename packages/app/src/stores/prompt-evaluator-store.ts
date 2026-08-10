@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { AITextRequest, PromptDefect, PromptEvaluationScores } from "@zapvol/common";
+import type { AITextRequest, PromptDefect, PromptEvaluationScores } from "@aibuddy/common";
 
 import { useAIAssistantStore } from "./ai-assistant-store";
 

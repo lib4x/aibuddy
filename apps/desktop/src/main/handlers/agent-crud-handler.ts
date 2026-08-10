@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 
-import type { AgentService } from "@zapvol/backend";
+import type { AgentService } from "@aibuddy/backend";
 
 export function registerAgentCrudHandlers(agentService: AgentService) {
   ipcMain.handle("agent:list", async () => {

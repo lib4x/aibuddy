@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import type { FieldColor } from "@zapvol/common";
+import type { FieldColor } from "@aibuddy/common";
 
 /**
  * Inline-style helpers for the 5 kanban field color tokens (primary / success

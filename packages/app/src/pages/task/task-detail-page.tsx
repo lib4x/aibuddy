@@ -14,9 +14,9 @@ import type {
   PlanningMode,
   TaskStreamStatus,
   ToolComponentProps,
-} from "@zapvol/common";
-import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@zapvol/common/ai/transport";
-import { shouldSendAutomatically } from "@zapvol/common/ai/utils";
+} from "@aibuddy/common";
+import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@aibuddy/common/ai/transport";
+import { shouldSendAutomatically } from "@aibuddy/common/ai/utils";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -154,7 +154,7 @@ function readScheduleTrigger(messages: MessageData[]): ScheduleTriggerInfo | nul
 const PENDING_TTL_MS = 3000;
 
 function getPendingKey(taskId: string) {
-  return `zapvol:task_pending_${taskId}`;
+  return `aibuddy:task_pending_${taskId}`;
 }
 
 function markPending(taskId: string) {
@@ -214,7 +214,7 @@ function TaskDetailContent({
   streamStatusRef.current = streamStatus;
   const { customFetch } = useTransport();
 
-  const initialMessages = useMemo(() => toZapvolMessages(historicMessages), [historicMessages]);
+  const initialMessages = useMemo(() => toAibuddyMessages(historicMessages), [historicMessages]);
 
   // Transport: send messages + reconnect to stream.
   // Default path: HTTP POST → SSE response. Desktop uses IPC via `customFetch`.
@@ -351,7 +351,7 @@ function TaskDetailContent({
   // 同步浏览器标签:仅承担"这个 tab 是哪个任务"的上下文,不编码状态。
   // 状态信号已由对话区指示 / sidebar 徽章 / toast 各自承担,title 不重复表达。
   const titleText = title?.trim() || t("untitled");
-  useDocumentTitle(`${titleText} — Zapvol`);
+  useDocumentTitle(`${titleText} — Aibuddy`);
 
   // Initial auto-send: sendAutomaticallyWhen doesn't trigger on Chat init.
   // For new tasks (last msg is user, no active stream), manually trigger first send.
@@ -502,7 +502,7 @@ function TaskDetailContent({
  * Mirrors myna: parts are passed through as-is — DB stores AI SDK format directly,
  * no conversion needed. useChat + MessagePart handle rendering.
  */
-function toZapvolMessages(messages: MessageData[]): AppUIMessage[] {
+function toAibuddyMessages(messages: MessageData[]): AppUIMessage[] {
   return messages.map((msg) => ({
     id: msg.id,
     role: msg.role,

@@ -17,8 +17,8 @@
 
 import type Redis from "ioredis";
 
-import type { SkillScope } from "@zapvol/common";
-import type { SkillMetaCache, SkillMetadata } from "@zapvol/backend";
+import type { SkillScope } from "@aibuddy/common";
+import type { SkillMetaCache, SkillMetadata } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 

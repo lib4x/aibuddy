@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessage, ToolEntry } from "@zapvol/common";
-import { extractToolName } from "@zapvol/common/ai/utils";
+import type { AppMessage, ToolEntry } from "@aibuddy/common";
+import { extractToolName } from "@aibuddy/common/ai/utils";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { Dialog, DialogContent } from "@/components/ui/dialog";

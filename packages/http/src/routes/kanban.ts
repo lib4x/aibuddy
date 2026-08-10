@@ -7,8 +7,8 @@ import {
   moveCardSchema,
   updateBoardSchema,
   updateCardSchema,
-} from "@zapvol/common";
-import type { KanbanService } from "@zapvol/backend";
+} from "@aibuddy/common";
+import type { KanbanService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

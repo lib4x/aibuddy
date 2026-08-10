@@ -1,4 +1,4 @@
-import type { FieldDef, FieldValue, KanbanBoard, KanbanBoardSummary, KanbanCard } from "@zapvol/common";
+import type { FieldDef, FieldValue, KanbanBoard, KanbanBoardSummary, KanbanCard } from "@aibuddy/common";
 
 /**
  * Data needed to insert a new board.

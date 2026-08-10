@@ -2,9 +2,9 @@
 
 import { AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 
-import { extractToolName } from "@zapvol/common";
-import type { AppToolPart, ToolComponentProps, ToolInlineComponentProps, ToolName } from "@zapvol/common";
-import type { ConfirmInput, ConfirmOutput } from "@zapvol/common/tools/confirm.tool";
+import { extractToolName } from "@aibuddy/common";
+import type { AppToolPart, ToolComponentProps, ToolInlineComponentProps, ToolName } from "@aibuddy/common";
+import type { ConfirmInput, ConfirmOutput } from "@aibuddy/common/tools/confirm.tool";
 
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";

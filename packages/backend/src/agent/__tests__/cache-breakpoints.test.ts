@@ -50,7 +50,7 @@ describe("markPrefixCacheBoundary", () => {
     ];
     const out = markPrefixCacheBoundary(msgs, ANTHROPIC);
 
-    // ② is now a user message located by the zapvol.taskContext marker → block-level
+    // ② is now a user message located by the aibuddy.taskContext marker → block-level
     // (NOT message-level — that's reserved for the defensive system branch).
     expect(hasBlockCache(out[0])).toBe(true); // ② block-level on the Task Context summary
     expect(hasMessageCache(out[0])).toBe(false);

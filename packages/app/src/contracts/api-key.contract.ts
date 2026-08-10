@@ -1,4 +1,4 @@
-import type { ApiKeyInfo, ApiKeyInput } from "@zapvol/common";
+import type { ApiKeyInfo, ApiKeyInput } from "@aibuddy/common";
 
 export interface ApiKeyClient {
   /** 列出当前用户的 API Keys（脱敏） */

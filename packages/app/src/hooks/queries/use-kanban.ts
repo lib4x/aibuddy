@@ -6,7 +6,7 @@ import type {
   MoveCardInput,
   UpdateBoardInput,
   UpdateCardInput,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { useKanbanClient } from "../../context/service-context";
 

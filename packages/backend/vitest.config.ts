@@ -7,8 +7,8 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      { find: /^@zapvol\/common\/(.+)$/, replacement: resolve(__dirname, "../common/src/$1") },
-      { find: "@zapvol/common", replacement: resolve(__dirname, "../common/src/index.ts") },
+      { find: /^@aibuddy\/common\/(.+)$/, replacement: resolve(__dirname, "../common/src/$1") },
+      { find: "@aibuddy/common", replacement: resolve(__dirname, "../common/src/index.ts") },
     ],
   },
 });

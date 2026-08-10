@@ -3,7 +3,7 @@
  * context. All decisions here happen before any registry I/O.
  */
 
-import type { SkillSource } from "@zapvol/common";
+import type { SkillSource } from "@aibuddy/common";
 
 import type { SkillMetadata } from "./skill-parser";
 import type { TrustLevel } from "./types";

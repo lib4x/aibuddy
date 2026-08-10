@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { DataPartEvent, extractDataPartEvent, type DataParts } from "@zapvol/common";
+import { DataPartEvent, extractDataPartEvent, type DataParts } from "@aibuddy/common";
 
 import { useTaskUIActions } from "@/stores/task-ui-store";
 import { useToolActions } from "@/stores/tool-store";

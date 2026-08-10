@@ -1,6 +1,6 @@
 import { tool, zodSchema } from "ai";
 
-import { gateBaseConfig, gateInputSchema, type GateInput, type GateOutput } from "@zapvol/common/tools/gate.tool";
+import { gateBaseConfig, gateInputSchema, type GateInput, type GateOutput } from "@aibuddy/common/tools/gate.tool";
 
 import type { ServerToolConfig } from "./types";
 

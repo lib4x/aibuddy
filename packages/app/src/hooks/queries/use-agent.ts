@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
+import { TOOL_NAME_TEAM } from "@aibuddy/common/ai/constants";
 
 import { useAgentClient } from "../../context/service-context";
 

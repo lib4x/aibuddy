@@ -8,7 +8,7 @@
  * Method names match `apps/api/modules/team.ts` exactly (per project rule
  * in `.claude/rules/client.md`).
  */
-import type { TeamSnapshot } from "@zapvol/common";
+import type { TeamSnapshot } from "@aibuddy/common";
 
 export interface TeamClient {
   /**

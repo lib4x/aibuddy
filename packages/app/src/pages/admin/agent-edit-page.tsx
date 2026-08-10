@@ -4,8 +4,8 @@ import { ArrowLeft, Camera, ChevronDown, Loader2, Plus, Save, Search, Sparkles, 
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentConfig, McpServer, Skill } from "@zapvol/common";
-import { AGENT_CATEGORIES, TOOL_CONFIG_METAS, TOOL_GROUPS } from "@zapvol/common";
+import type { AgentConfig, McpServer, Skill } from "@aibuddy/common";
+import { AGENT_CATEGORIES, TOOL_CONFIG_METAS, TOOL_GROUPS } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { getAgentInitials } from "@/components/agent-avatar";

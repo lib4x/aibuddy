@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { DEFAULT_PREFERENCES, type Preferences } from "@zapvol/common";
+import { DEFAULT_PREFERENCES, type Preferences } from "@aibuddy/common";
 
 export interface PreferenceDraft {
   /** Current edit value — feed to `PreferencesControls value`. */

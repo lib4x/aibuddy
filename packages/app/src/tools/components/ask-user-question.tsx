@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, HelpCircle, SkipForward } from "lucide-react";
 
-import { extractToolName } from "@zapvol/common";
-import type { AppToolPart, ToolComponentProps, ToolInlineComponentProps, ToolName } from "@zapvol/common";
+import { extractToolName } from "@aibuddy/common";
+import type { AppToolPart, ToolComponentProps, ToolInlineComponentProps, ToolName } from "@aibuddy/common";
 import type {
   AskUserQuestionInput,
   AskUserQuestionOutput,
   FormField,
   FormFieldOption,
-} from "@zapvol/common/tools/ask-user-question.tool";
+} from "@aibuddy/common/tools/ask-user-question.tool";
 
 import { cn } from "@/lib/utils";
 import { MessageContent, MessageResponse } from "@/components/ai-elements/message";

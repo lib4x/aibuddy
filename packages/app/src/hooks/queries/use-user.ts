@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { Preferences } from "@zapvol/common";
+import type { Preferences } from "@aibuddy/common";
 
 import { useUserClient } from "../../context/service-context";
 

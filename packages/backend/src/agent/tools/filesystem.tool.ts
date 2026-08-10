@@ -16,7 +16,7 @@ import {
   TOOL_NAME_LS,
   TOOL_NAME_READ_FILE,
   TOOL_NAME_WRITE_FILE,
-} from "@zapvol/common/ai/constants";
+} from "@aibuddy/common/ai/constants";
 import {
   fsEditFileInputSchema,
   fsGlobInputSchema,
@@ -24,7 +24,7 @@ import {
   fsLsInputSchema,
   fsReadFileInputSchema,
   fsWriteFileInputSchema,
-} from "@zapvol/common/tools/filesystem.tool";
+} from "@aibuddy/common/tools/filesystem.tool";
 
 import type { ToolContext } from "../context";
 import { defineTool } from "./define-tool";

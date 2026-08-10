@@ -1,4 +1,4 @@
-import type { UserProfile, UserSearchResult } from "@zapvol/common";
+import type { UserProfile, UserSearchResult } from "@aibuddy/common";
 
 import { AppError } from "../app-error";
 import { getLogger } from "../logger";

@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 
-import type { Project } from "@zapvol/common";
-import type { ProjectRepository } from "@zapvol/backend";
+import type { Project } from "@aibuddy/common";
+import type { ProjectRepository } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { project } from "../db/schemas";

@@ -1,4 +1,4 @@
-import { HR_CANDIDATE_PIPELINE_TEMPLATE } from "@zapvol/common";
+import { HR_CANDIDATE_PIPELINE_TEMPLATE } from "@aibuddy/common";
 
 import { getLogger } from "../logger";
 import { spawnAgentTask, type BoardHooksRegistry, type CardMoveContext, type HookDeps } from "./kanban-hooks";

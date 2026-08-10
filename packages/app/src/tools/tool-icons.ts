@@ -2,7 +2,7 @@
  * Lucide icon registry — capability-level (per tool config key).
  *
  * Bridges the platform-neutral string identifier in
- * `@zapvol/common/TOOL_CONFIG_METAS[].icon` to a real lucide-react component.
+ * `@aibuddy/common/TOOL_CONFIG_METAS[].icon` to a real lucide-react component.
  * The string lives in common so the rest of the metadata stays co-located;
  * common can't depend on React/lucide-react, so the actual component import
  * happens here.
@@ -49,7 +49,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import { TOOL_CONFIG_METAS } from "@zapvol/common";
+import { TOOL_CONFIG_METAS } from "@aibuddy/common";
 
 export const TOOL_ICONS = {
   "app-window": AppWindow,

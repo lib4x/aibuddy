@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import type { ImportKnowledgeDocumentInput, KnowledgeScope, ReviewKnowledgeDocumentInput } from "@zapvol/common";
+import type { ImportKnowledgeDocumentInput, KnowledgeScope, ReviewKnowledgeDocumentInput } from "@aibuddy/common";
 
 import { useKnowledgeClient } from "../../context/service-context";
 import { isProcessing } from "../../lib/knowledge";

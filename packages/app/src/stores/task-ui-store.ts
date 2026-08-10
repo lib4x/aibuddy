@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-import { DEFAULT_PLANNING_MODE, type PlanningMode } from "@zapvol/common";
+import { DEFAULT_PLANNING_MODE, type PlanningMode } from "@aibuddy/common";
 
 // ============================================================================
 // Types
@@ -58,10 +58,10 @@ type TaskUIStore = TaskUIState & TaskUIActions;
 // localStorage helpers
 // ============================================================================
 
-const STORAGE_KEY = "zapvol:selectedModelId";
-const PER_TASK_STORAGE_KEY = "zapvol:selectedModelByTaskId";
-const MCP_STORAGE_KEY = "zapvol:enabledMcpServerIds";
-const PLANNING_MODE_STORAGE_KEY = "zapvol:selectedPlanningMode";
+const STORAGE_KEY = "aibuddy:selectedModelId";
+const PER_TASK_STORAGE_KEY = "aibuddy:selectedModelByTaskId";
+const MCP_STORAGE_KEY = "aibuddy:enabledMcpServerIds";
+const PLANNING_MODE_STORAGE_KEY = "aibuddy:selectedPlanningMode";
 
 /** Read a persisted enum-valued setting, falling back to `fallback` when unset,
  *  invalid, or off-window (SSR). */

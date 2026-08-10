@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import type { ReasoningEffort } from "@zapvol/common";
+import type { ReasoningEffort } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import {

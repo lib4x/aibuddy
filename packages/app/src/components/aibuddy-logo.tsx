@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export interface ZapvolLogoProps {
+export interface AibuddyLogoProps {
   className?: string;
 }
 
@@ -9,7 +9,7 @@ export interface ZapvolLogoProps {
 // inherits the surrounding foreground and is theme-aware for free (dark ink in
 // light theme, light ink in dark theme). Non-square (36×24) — size via height
 // (`h-6 w-auto`).
-export function ZapvolLogo({ className }: ZapvolLogoProps) {
+export function AibuddyLogo({ className }: AibuddyLogoProps) {
   return (
     <svg
       viewBox="0 0 36 24"

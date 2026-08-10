@@ -28,7 +28,7 @@ const baseMetadataSchema = z.object({
  * 新 Claude → adaptive thinking、老 Claude → enabled+budget、OpenAI → o-series effort)。
  * `"none"` = 关(模型不 think);其余为开启并指定 effort;`"provider-default"` = 跟随模型默认。
  *
- * canonical 定义在此(pure type + schema);`@zapvol/backend` 的 agent 层从这里 re-export,
+ * canonical 定义在此(pure type + schema);`@aibuddy/backend` 的 agent 层从这里 re-export,
  * 保持依赖方向(backend → common)。
  */
 export const reasoningEffortSchema = z.enum(["provider-default", "none", "minimal", "low", "medium", "high", "xhigh"]);
@@ -76,7 +76,7 @@ const assistantMetadataSchema = baseMetadataSchema.extend({
 /**
  * Meta role 消息 metadata —— 压缩标记(compact_boundary)专用。
  *
- * `meta` role 不是给模型的 system prompt,而是 zapvol 内部记账(压缩标记等)。
+ * `meta` role 不是给模型的 system prompt,而是 aibuddy 内部记账(压缩标记等)。
  * 这类消息不进入 LLM 入参,buildTurnInput 的 splitTurnsAndTail 会跳过。
  *
  * subtype 作 discriminator(目前只有 `compact_boundary`,未来可加其他内部 marker)。
@@ -196,7 +196,7 @@ export type AppMessagePart = UIMessagePart<DataParts, UIToolsPlaceholder>;
 /**
  * Path 型 file part —— 沙箱上传的附件。
  *
- * 标准 AI SDK `FileUIPart` 用 `url`（data/blob URL）承载字节；Zapvol 的附件在 compose 时
+ * 标准 AI SDK `FileUIPart` 用 `url`（data/blob URL）承载字节；Aibuddy 的附件在 compose 时
  * 已 staged 到沙箱，part 只带 workspace-relative `path`（+ `uploadId` 供 run-start
  * `seedUploadsIntoSandbox` 定位 staged 字节）。run 时 `sanitizeFileParts` 把它内联成 text
  * 引用喂给模型；字节经 seeding 落沙箱，agent 用 `read_file` 按需读取。
@@ -232,7 +232,7 @@ type AppBaseMessage<Role, Meta> = Omit<UIMessage<Meta, DataParts>, "role"> & {
  * App message union — 三种 role:
  *   user        — 用户输入
  *   assistant   — 模型响应(含 tool calls)
- *   meta        — zapvol 内部记账(目前唯一用途:压缩标记 compact_boundary)。
+ *   meta        — aibuddy 内部记账(目前唯一用途:压缩标记 compact_boundary)。
  *                 不是 LLM 的 system prompt —— buildTurnInput 在 splitTurnsAndTail
  *                 跳过 meta role,从不进 LLM 入参。
  */
@@ -254,7 +254,7 @@ export function isCompactBoundaryMessage(msg: AppMessage): msg is AppBaseMessage
  * toUIMessageStream / toModelMessages)对接的地方,声明 AppUIMessage 而不是
  * 完整 AppMessage —— 后者含 meta role,不被 AI SDK 接受。
  *
- * meta 是 zapvol 内部 marker,LLM 路径在 splitTurnsAndTail 已经过滤,
+ * meta 是 aibuddy 内部 marker,LLM 路径在 splitTurnsAndTail 已经过滤,
  * 到 AI SDK 边界时数组里不会有 meta。`asUIMessages` 用作运行时 narrow + 类型 cast。
  */
 export type AppUIMessage = AppBaseMessage<"user", UserMetadata> | AppBaseMessage<"assistant", AssistantMetadata>;

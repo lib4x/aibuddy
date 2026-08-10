@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { PREFERENCES_NOTES_MAX, type Preferences } from "@zapvol/common";
+import { PREFERENCES_NOTES_MAX, type Preferences } from "@aibuddy/common";
 
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 // ---------------------------------------------------------------------------
 // PreferencesControls — the shared form. The Preferences type, defaults, and the
-// instructions compiler now live in @zapvol/common (backend compiles them too).
+// instructions compiler now live in @aibuddy/common (backend compiles them too).
 // Used in: Settings → Preferences (global default) and the chat detail panel
 // (per-conversation override).
 // ---------------------------------------------------------------------------

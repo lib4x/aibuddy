@@ -13,7 +13,7 @@ import type {
   TaskListPage,
   TaskListQuery,
   UpdateTaskInput,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { StepUsageData, SubagentRecord } from "../agent";
 

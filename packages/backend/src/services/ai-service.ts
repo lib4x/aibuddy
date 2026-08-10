@@ -1,5 +1,5 @@
-import type { AITextAction, AITextContextType } from "@zapvol/common";
-import { promptEvaluationSchema } from "@zapvol/common";
+import type { AITextAction, AITextContextType } from "@aibuddy/common";
+import { promptEvaluationSchema } from "@aibuddy/common";
 
 import { aiGenerateText, aiStreamStructured, aiStreamText } from "../agent/ai";
 import { getLogger } from "../logger";

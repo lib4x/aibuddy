@@ -1,4 +1,4 @@
-# Zapvol — Docker Compose
+# Aibuddy — Docker Compose
 #
 # Two roles for one file:
 #   1. Self-hosted production deploy (default — pulls pre-built image from ghcr.io)
@@ -29,7 +29,7 @@ x-logging: &default-logging
 
 x-server-env: &server-env
   NODE_ENV: production
-  DATABASE_URL: postgresql://${POSTGRES_USER:-zapvol}:${POSTGRES_PASSWORD:-zapvol}@postgres:5432/${POSTGRES_DB:-zapvol}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-aibuddy}:${POSTGRES_PASSWORD:-aibuddy}@postgres:5432/${POSTGRES_DB:-aibuddy}
   REDIS_URL: redis://redis:6379/0
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
   BASE_URL: ${BASE_URL:-http://localhost:8001}
@@ -72,13 +72,13 @@ services:
     restart: unless-stopped
     logging: *default-logging
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-zapvol}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zapvol}
-      POSTGRES_DB: ${POSTGRES_DB:-zapvol}
+      POSTGRES_USER: ${POSTGRES_USER:-aibuddy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aibuddy}
+      POSTGRES_DB: ${POSTGRES_DB:-aibuddy}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zapvol}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aibuddy}"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -99,7 +99,7 @@ services:
   # (--report-on-fatalerror / --report-on-signal diagnostics live per-process in
   # docker/supervisord.conf, not here.)
   server:
-    image: ghcr.io/zapvol/zapvol-server:${VERSION:-latest}
+    image: ghcr.io/aibuddy/aibuddy-server:${VERSION:-latest}
     restart: unless-stopped
     logging: *default-logging
     # supervisord's stopwaitsecs (25s) needs room to drain in-flight HTTP /

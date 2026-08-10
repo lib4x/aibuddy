@@ -1,5 +1,5 @@
 {
-  "name": "@zapvol/desktop",
+  "name": "@aibuddy/desktop",
   "version": "0.0.1",
   "private": true,
   "main": "./out/main/index.js",
@@ -12,10 +12,10 @@
   "dependencies": {
     "@hono/node-server": "^1.19.11",
     "@tanstack/react-query": "^5.95.0",
-    "@zapvol/app": "workspace:*",
-    "@zapvol/backend": "workspace:*",
-    "@zapvol/common": "workspace:*",
-    "@zapvol/http": "workspace:*",
+    "@aibuddy/app": "workspace:*",
+    "@aibuddy/backend": "workspace:*",
+    "@aibuddy/common": "workspace:*",
+    "@aibuddy/http": "workspace:*",
     "ai": "^7.0.8",
     "better-sqlite3": "^12.8.0",
     "drizzle-orm": "^0.45.2",

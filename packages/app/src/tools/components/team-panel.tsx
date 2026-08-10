@@ -5,7 +5,7 @@ import { isToolUIPart } from "ai";
 import { CheckCircle, Circle, Lock, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessage, AppMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";

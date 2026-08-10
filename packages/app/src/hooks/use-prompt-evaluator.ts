@@ -1,4 +1,4 @@
-import type { AITextRequest } from "@zapvol/common";
+import type { AITextRequest } from "@aibuddy/common";
 
 import { usePromptEvaluatorStore } from "@/stores/prompt-evaluator-store";
 

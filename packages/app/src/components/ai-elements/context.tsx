@@ -4,7 +4,7 @@ import { createContext, useContext, type ComponentProps } from "react";
 import { CircleDollarSign } from "lucide-react";
 import { getUsage } from "tokenlens";
 
-import { computeCost, type AggregatedUsage, type CostUsage, type ModelPricing } from "@zapvol/common";
+import { computeCost, type AggregatedUsage, type CostUsage, type ModelPricing } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

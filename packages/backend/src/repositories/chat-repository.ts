@@ -4,7 +4,7 @@ import type {
   ChatConversation,
   ChatMemberRole,
   ChatMessageItem,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export type { ChannelMember };
 

@@ -24,13 +24,13 @@ import type {
   KnowledgeDocInfo,
   KnowledgeDocument,
   KnowledgeDocumentStatus,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 import type {
   ReadDocOutput,
   ReadSectionOutput,
   SearchDocsHit,
   SearchDocsOutput,
-} from "@zapvol/common/tools/knowledge.tool";
+} from "@aibuddy/common/tools/knowledge.tool";
 
 import { AppError } from "../app-error";
 import { getLogger } from "../logger";

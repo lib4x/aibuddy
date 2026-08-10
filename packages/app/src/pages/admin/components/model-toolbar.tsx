@@ -3,7 +3,7 @@ import { Table } from "@tanstack/react-table";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { formatProviderName } from "@zapvol/common";
+import { formatProviderName } from "@aibuddy/common";
 
 import { FacetedFilter, TableConfig } from "@/components/table";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";

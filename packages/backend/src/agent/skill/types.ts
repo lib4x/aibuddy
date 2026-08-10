@@ -24,7 +24,7 @@
  * 8. Audit is append-only — events are emitted via logger and never amended.
  */
 
-import type { SkillSource } from "@zapvol/common";
+import type { SkillSource } from "@aibuddy/common";
 
 // ============================================================================
 // Trust level — derived from source at scan time, never elevated at runtime

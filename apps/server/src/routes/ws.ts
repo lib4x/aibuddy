@@ -10,7 +10,7 @@
 import type { Context } from "hono";
 import type { WSContext } from "hono/ws";
 
-import type { WsClientMessage } from "@zapvol/common";
+import type { WsClientMessage } from "@aibuddy/common";
 
 import { verifyJwt } from "@/lib/auth-jwt";
 import { createLogger } from "@/lib/logger";

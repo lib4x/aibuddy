@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_COORDINATOR, TEAM_ROLE_WORKER } from "@zapvol/common";
-import type { TeamMember, TeamRole, TeamTask } from "@zapvol/common";
+import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_COORDINATOR, TEAM_ROLE_WORKER } from "@aibuddy/common";
+import type { TeamMember, TeamRole, TeamTask } from "@aibuddy/common";
 
 import type { TeamChangeEvent } from "../team-event-bus";
 import { computeWakePlan, findMemberByName, type TeamGraphSnapshot } from "../team-graph";

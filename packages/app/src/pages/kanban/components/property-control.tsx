@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Check, ChevronsUpDown, UserPlus, Users, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, FieldValue } from "@zapvol/common";
-import { resolveDateBound } from "@zapvol/common";
+import type { FieldDef, FieldValue } from "@aibuddy/common";
+import { resolveDateBound } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";

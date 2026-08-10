@@ -8,7 +8,7 @@
  *
  * Traces are the OPERATIONAL telemetry lane — distinct from the pino → Loki
  * log lane (unchanged) and the admin DB product lane. Prompt/completion content
- * is NOT captured here; that gate lives per-call in @zapvol/backend's
+ * is NOT captured here; that gate lives per-call in @aibuddy/backend's
  * `aiTelemetry()` (default off). See docs/adr/0001-observability-otel-traces-to-grafana.md.
  *
  * Gating mirrors logger.ts's Loki gate: `OTEL_TRACES_ENABLED` must be "true" AND

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { Box } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { Skill } from "@zapvol/common";
+import type { Skill } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { useAvailableSkills } from "@/hooks/queries/use-skill";

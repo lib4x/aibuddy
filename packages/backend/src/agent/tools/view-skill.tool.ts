@@ -28,7 +28,7 @@ import {
   type ViewSkillError,
   type ViewSkillInput,
   type ViewSkillOutput,
-} from "@zapvol/common/tools/view-skill.tool";
+} from "@aibuddy/common/tools/view-skill.tool";
 
 import { renderTemplate } from "../prompts/partials";
 import {

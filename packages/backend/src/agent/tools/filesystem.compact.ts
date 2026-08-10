@@ -21,7 +21,7 @@ import {
   TOOL_NAME_LS,
   TOOL_NAME_READ_FILE,
   TOOL_NAME_WRITE_FILE,
-} from "@zapvol/common/ai/constants";
+} from "@aibuddy/common/ai/constants";
 
 import { compacted, skipCompaction } from "./tool-compact-helpers";
 import type { ToolCompactParams } from "./types";

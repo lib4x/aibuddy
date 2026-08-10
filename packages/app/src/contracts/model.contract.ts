@@ -1,4 +1,4 @@
-import type { Model, ReasoningEffort } from "@zapvol/common";
+import type { Model, ReasoningEffort } from "@aibuddy/common";
 
 export interface CreateUserModelInput {
   provider: string;

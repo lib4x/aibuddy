@@ -1,5 +1,5 @@
-import type { Model } from "@zapvol/common";
-import type { ModelClient, ModelLookupResult } from "@zapvol/app";
+import type { Model } from "@aibuddy/common";
+import type { ModelClient, ModelLookupResult } from "@aibuddy/app";
 
 export function createModelClient(): ModelClient {
   return {

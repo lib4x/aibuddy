@@ -4,9 +4,9 @@ import { useState } from "react";
 import { Calendar, CheckCircle2, XCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { extractToolName, presetToCron } from "@zapvol/common";
-import type { ToolInlineComponentProps, ToolName } from "@zapvol/common";
-import type { DraftScheduleInput, DraftScheduleOutput } from "@zapvol/common/tools/draft-schedule.tool";
+import { extractToolName, presetToCron } from "@aibuddy/common";
+import type { ToolInlineComponentProps, ToolName } from "@aibuddy/common";
+import type { DraftScheduleInput, DraftScheduleOutput } from "@aibuddy/common/tools/draft-schedule.tool";
 
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";

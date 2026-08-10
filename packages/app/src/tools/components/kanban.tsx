@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { LayoutGrid, Move, PlusCircle, SquareKanban, SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, KanbanBoardSummary, KanbanCard, ToolInlineComponentProps } from "@zapvol/common";
+import type { FieldDef, KanbanBoardSummary, KanbanCard, ToolInlineComponentProps } from "@aibuddy/common";
 
 import { ToolActivityCard, ToolActivityChip, ToolActivityFooter } from "@/components/ai-elements/tool-activity-card";
 import { ToolGridBody, ToolGridCell } from "@/components/ai-elements/tool-grid";

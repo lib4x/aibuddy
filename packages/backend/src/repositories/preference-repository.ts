@@ -1,4 +1,4 @@
-import type { Preferences, PreferenceSource } from "@zapvol/common";
+import type { Preferences, PreferenceSource } from "@aibuddy/common";
 
 /**
  * Append-only preference log, keyed by a polymorphic `PreferenceSource`

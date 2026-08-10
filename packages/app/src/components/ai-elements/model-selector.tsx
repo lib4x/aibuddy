@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import { getProviderLogoSlug } from "@zapvol/common";
+import { getProviderLogoSlug } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

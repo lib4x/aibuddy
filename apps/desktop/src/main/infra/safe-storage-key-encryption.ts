@@ -1,6 +1,6 @@
 import { safeStorage } from "electron";
 
-import type { KeyEncryption } from "@zapvol/backend";
+import type { KeyEncryption } from "@aibuddy/backend";
 
 export function createSafeStorageKeyEncryption(): KeyEncryption {
   return {

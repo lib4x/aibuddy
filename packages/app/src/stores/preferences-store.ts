@@ -54,7 +54,7 @@ const DEFAULT_PREFERENCES: PreferencesSchemaV1 = {
 // localStorage I/O
 // ============================================================================
 
-const STORAGE_KEY = "zapvol:preferences";
+const STORAGE_KEY = "aibuddy:preferences";
 
 function loadPreferences(): PreferencesSchemaV1 {
   if (typeof window === "undefined") return DEFAULT_PREFERENCES;

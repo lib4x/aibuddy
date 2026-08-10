@@ -23,8 +23,8 @@ import {
   type AppMessage,
   type AppUIMessage,
   type ChatConversation,
-} from "@zapvol/common";
-import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
+} from "@aibuddy/common";
+import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@aibuddy/common/ai/constants";
 import {
   addSetupReminders,
   AppError,
@@ -63,7 +63,7 @@ import {
   type AgentMemberInfo,
   type NudgeScheduler,
   type StepUsageData,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import { SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { injectCredentials } from "@/lib/inject-credentials";

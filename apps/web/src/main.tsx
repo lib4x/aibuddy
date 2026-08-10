@@ -7,7 +7,7 @@ import {
   assertToolIconsConsistent,
   createApiClient,
   useReactRouterAdapter,
-} from "@zapvol/app";
+} from "@aibuddy/app";
 
 import App from "./app";
 import { createAuthClient } from "./client/auth-client";

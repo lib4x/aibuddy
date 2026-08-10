@@ -21,8 +21,8 @@
 
 import { isStepCount } from "ai";
 
-import { TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE } from "@zapvol/common";
-import type { ModelRef } from "@zapvol/common";
+import { TOOL_NAME_BROWSER, TOOL_NAME_COMPLETE } from "@aibuddy/common";
+import type { ModelRef } from "@aibuddy/common";
 
 import { stopOnComplete } from "../tools";
 import type { SubagentDefinition } from "../types";

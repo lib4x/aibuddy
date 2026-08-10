@@ -6,7 +6,7 @@
 
 import { Queue } from "bullmq";
 
-import type { ProcessRole } from "@zapvol/common";
+import type { ProcessRole } from "@aibuddy/common";
 
 import { getRedisClient } from "./redis";
 

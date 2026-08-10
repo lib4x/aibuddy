@@ -5,7 +5,7 @@ import type {
   SkillDetail,
   TaskBudgetSnapshot,
   TaskLoadout,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export interface AdminUserItem {
   id: string;

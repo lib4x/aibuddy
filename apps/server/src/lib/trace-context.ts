@@ -19,13 +19,13 @@
  *
  * Use at background entry points (worker jobs, schedule/nudge fires, browser
  * entrypoint). HTTP requests establish their own ALS context in the shared
- * `@zapvol/http` app and are intentionally NOT span-wrapped here.
+ * `@aibuddy/http` app and are intentionally NOT span-wrapped here.
  */
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 
 import { RequestContext, type RequestContextData } from "@/lib/request-context";
 
-const tracer = trace.getTracer("zapvol");
+const tracer = trace.getTracer("aibuddy");
 const INVALID_TRACE_ID = "0".repeat(32);
 
 export function runWithTrace<T>(

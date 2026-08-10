@@ -1,5 +1,5 @@
-import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
-import { CHAT_ADMIN_ROLES } from "@zapvol/common";
+import type { ChatConversation, ChatMessageItem } from "@aibuddy/common";
+import { CHAT_ADMIN_ROLES } from "@aibuddy/common";
 
 import { AppError } from "../app-error";
 import type { NudgeScheduler } from "../infra/nudge-scheduler";
@@ -209,7 +209,7 @@ export function createChatService(repo: ChatRepository, opts: ChatServiceOptions
 
       // The channel's responder (the built-in lead, "aibuddy") and its idle
       // follow-up (nudge) are code-defined system agents (see SYSTEM_LEAD_AGENT
-      // in @zapvol/common), NOT DB rows — nothing to resolve or attach here. An
+      // in @aibuddy/common), NOT DB rows — nothing to resolve or attach here. An
       // un-@-mentioned message routes to the lead in chat-orchestrator; the
       // members invited afterwards are the specialists it marshals.
       let conversationId: string;

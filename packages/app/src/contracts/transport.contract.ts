@@ -1,4 +1,4 @@
-import type { MessageData } from "@zapvol/common";
+import type { MessageData } from "@aibuddy/common";
 
 export interface AgentTransport {
   send(options: { messages: MessageData[]; chatId: string; abortSignal?: AbortSignal }): Promise<Response>;

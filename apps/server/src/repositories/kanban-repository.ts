@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 
-import type { CardPositionUpdate, KanbanRepository, NewBoardData, NewCardData, UpdateCardPatch } from "@zapvol/backend";
+import type { CardPositionUpdate, KanbanRepository, NewBoardData, NewCardData, UpdateCardPatch } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { kanbanBoard, kanbanCard } from "@/db/schemas";

@@ -16,7 +16,7 @@
  *   B. delete (if they're dead test tasks),
  *   C. eager backfill (only worth it for live, large tasks).
  *
- * READ-ONLY. No writes. Run: pnpm --filter @zapvol/server exec tsx scripts/analyze-compaction-backfill.ts
+ * READ-ONLY. No writes. Run: pnpm --filter @aibuddy/server exec tsx scripts/analyze-compaction-backfill.ts
  */
 
 import "dotenv/config";

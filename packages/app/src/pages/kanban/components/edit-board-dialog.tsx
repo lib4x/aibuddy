@@ -5,7 +5,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { EllipsisVertical, GripVertical, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { FieldDef, KanbanBoard, SelectOption } from "@zapvol/common";
+import type { FieldDef, KanbanBoard, SelectOption } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";

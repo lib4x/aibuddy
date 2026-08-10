@@ -1,5 +1,5 @@
-import type { User } from "@zapvol/common";
-import type { AuthClient } from "@zapvol/app";
+import type { User } from "@aibuddy/common";
+import type { AuthClient } from "@aibuddy/app";
 
 function makeLocalUser(email: string, name?: string): User {
   return {

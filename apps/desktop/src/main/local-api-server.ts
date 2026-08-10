@@ -13,8 +13,8 @@ import {
   type ScheduleService,
   type SkillService,
   type UserService,
-} from "@zapvol/backend";
-import { createApp, type AuthUser } from "@zapvol/http";
+} from "@aibuddy/backend";
+import { createApp, type AuthUser } from "@aibuddy/http";
 
 /**
  * In-process HTTP layer for desktop — the SAME `createApp` the server uses,
@@ -53,7 +53,7 @@ const RENDERER_DEV_ORIGIN = "http://localhost:8002";
  */
 const LOCAL_USER: AuthUser = {
   id: "local-user",
-  email: "local@zapvol.app",
+  email: "local@aibuddy.app",
   name: "Local User",
   image: null,
   emailVerified: true,

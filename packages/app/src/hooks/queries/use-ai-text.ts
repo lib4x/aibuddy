@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 
-import type { AITextRequest } from "@zapvol/common";
+import type { AITextRequest } from "@aibuddy/common";
 
 import { useAITextClient } from "../../context/service-context";
 

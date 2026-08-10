@@ -6,7 +6,7 @@ import { AibuddyWordmark } from "@/components/aibuddy-wordmark";
 import { Button } from "@/components/ui/button";
 import { Sidebar, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ZapvolLogo } from "@/components/zapvol-logo";
+import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { useRouter } from "@/context/router-context";
 import { KanbanSidebar } from "@/pages/kanban/components/kanban-sidebar";
 
@@ -86,7 +86,7 @@ export function NavSidebar() {
             {/* Persistent brand header — fixed across panel switches so the logo
                 never flickers when drilling in/out (mirrors the fixed footer). */}
             <div className="flex h-[var(--layout-header-height)] shrink-0 items-center gap-2 px-4">
-              <ZapvolLogo className="h-6 w-auto" />
+              <AibuddyLogo className="h-6 w-auto" />
               <AibuddyWordmark />
               {!isMobile && (
                 <Tooltip>

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { changePasswordSchema, preferencesSchema, updateAvatarSchema, updateProfileSchema } from "@zapvol/common";
-import type { PreferenceService, UserService } from "@zapvol/backend";
+import { changePasswordSchema, preferencesSchema, updateAvatarSchema, updateProfileSchema } from "@aibuddy/common";
+import type { PreferenceService, UserService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

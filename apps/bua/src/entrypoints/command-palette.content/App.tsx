@@ -75,7 +75,7 @@ export default function App() {
       <div className="w-[560px] max-w-[92vw] rounded-lg border border-gray-200 bg-white shadow-2xl">
         <header className="flex items-center gap-2 border-b border-gray-100 px-4 py-3">
           <span className="inline-block size-2 rounded-full bg-amber-500" aria-hidden />
-          <span className="text-sm font-semibold text-gray-900">Zapvol — trigger agent task</span>
+          <span className="text-sm font-semibold text-gray-900">Aibuddy — trigger agent task</span>
           <span className="ml-auto font-mono text-[10px] text-gray-400">Esc to close</span>
         </header>
 

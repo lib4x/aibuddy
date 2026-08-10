@@ -1,10 +1,10 @@
-import { BROWSER_BRIDGE_PROTOCOL_VERSION, browserBridgeMessageSchema } from "@zapvol/common";
+import { BROWSER_BRIDGE_PROTOCOL_VERSION, browserBridgeMessageSchema } from "@aibuddy/common";
 import type {
   BrowserBridgeError,
   BrowserBridgeEvent,
   BrowserBridgeMessage,
   BrowserBridgeRequest,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export interface WsClientConfig {
   serverUrl: string;
@@ -75,7 +75,7 @@ export function createWsClient(config: WsClientConfig): WsClient {
     try {
       socket = new WebSocket(config.serverUrl);
     } catch (err) {
-      console.warn("[zapvol] WS construct failed", err);
+      console.warn("[aibuddy] WS construct failed", err);
       scheduleReconnect();
       return;
     }
@@ -111,7 +111,7 @@ export function createWsClient(config: WsClientConfig): WsClient {
       const raw = typeof ev.data === "string" ? ev.data : String(ev.data);
       parsed = browserBridgeMessageSchema.parse(JSON.parse(raw));
     } catch (err) {
-      console.warn("[zapvol] WS message parse failed", err);
+      console.warn("[aibuddy] WS message parse failed", err);
       return;
     }
     switch (parsed.type) {
@@ -148,7 +148,7 @@ export function createWsClient(config: WsClientConfig): WsClient {
           try {
             h(parsed.event);
           } catch (err) {
-            console.warn("[zapvol] WS event handler threw", err);
+            console.warn("[aibuddy] WS event handler threw", err);
           }
         }
         return;
@@ -179,7 +179,7 @@ export function createWsClient(config: WsClientConfig): WsClient {
   }
 
   function handleError(ev: Event) {
-    console.warn("[zapvol] WS error", ev);
+    console.warn("[aibuddy] WS error", ev);
   }
 
   function handleClose() {
@@ -193,7 +193,7 @@ export function createWsClient(config: WsClientConfig): WsClient {
 
   function sendRaw(msg: BrowserBridgeMessage) {
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      console.warn("[zapvol] WS send dropped (socket not open)", msg.type);
+      console.warn("[aibuddy] WS send dropped (socket not open)", msg.type);
       return;
     }
     socket.send(JSON.stringify(msg));

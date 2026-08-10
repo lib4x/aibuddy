@@ -1,6 +1,6 @@
 import { tool, zodSchema } from "ai";
 
-import { confirmBaseConfig, confirmInputSchema, type ConfirmOutput } from "@zapvol/common/tools/confirm.tool";
+import { confirmBaseConfig, confirmInputSchema, type ConfirmOutput } from "@aibuddy/common/tools/confirm.tool";
 
 import type { ServerToolConfig } from "./types";
 

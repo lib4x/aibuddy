@@ -1,7 +1,7 @@
 import { Plus, SquarePen, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ApiKeyInfo, Model, ProviderMeta } from "@zapvol/common";
+import type { ApiKeyInfo, Model, ProviderMeta } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { ProviderIcon } from "@/components/provider-icon";

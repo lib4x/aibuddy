@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import type { AppMessage, AppMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@aibuddy/common";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
@@ -32,7 +32,7 @@ export function ChatView() {
   // show an empty workspace there (the ID won't match any task tool). Same
   // bug in reverse. Look up the active id in THIS conversation's tool index
   // and only treat as "ours" if it actually exists here.
-  const zapvolMessages = useMemo<AppMessage[]>(
+  const aibuddyMessages = useMemo<AppMessage[]>(
     () =>
       messages.map((m) => ({
         id: m.id,
@@ -42,7 +42,7 @@ export function ChatView() {
       })) as AppMessage[],
     [messages],
   );
-  const { toolIndexById } = useToolPanelEntries(zapvolMessages);
+  const { toolIndexById } = useToolPanelEntries(aibuddyMessages);
   const isOwnedHere = activeToolCallId !== null && toolIndexById.has(activeToolCallId);
 
   // Deliverables panel (from a `complete` pill click) shares the single workspace

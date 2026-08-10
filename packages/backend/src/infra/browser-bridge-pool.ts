@@ -17,8 +17,8 @@ import type {
   BrowserBridgeEvent,
   BrowserBridgeMessage,
   BrowserBridgeRequest,
-} from "@zapvol/common";
-import { browserBridgeMessageSchema } from "@zapvol/common";
+} from "@aibuddy/common";
+import { browserBridgeMessageSchema } from "@aibuddy/common";
 
 import type { Logger } from "../logger";
 import { noopLogger } from "../logger";

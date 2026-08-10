@@ -1,7 +1,7 @@
 import type { ErrorHandler } from "hono";
 
-import { err } from "@zapvol/common";
-import { AppError, getLogger } from "@zapvol/backend";
+import { err } from "@aibuddy/common";
+import { AppError, getLogger } from "@aibuddy/backend";
 
 const log = getLogger("error-handler");
 

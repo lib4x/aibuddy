@@ -34,7 +34,7 @@ export function ExtensionPairPage() {
         setStatus({
           kind: "error",
           message:
-            "chrome.runtime.sendMessage is unavailable. Use a Chromium browser with the Zapvol Browser Extension installed.",
+            "chrome.runtime.sendMessage is unavailable. Use a Chromium browser with the Aibuddy Browser Extension installed.",
         });
         return;
       }
@@ -114,7 +114,7 @@ export function ExtensionPairPage() {
     <div className="bg-background flex min-h-svh items-center justify-center p-6">
       <div className="border-border/60 bg-card flex w-full max-w-md flex-col gap-5 rounded-lg border p-6 shadow-sm">
         <header className="flex flex-col gap-1">
-          <h1 className="text-lg font-semibold">Connecting Zapvol</h1>
+          <h1 className="text-lg font-semibold">Connecting Aibuddy</h1>
           <p className="text-muted-foreground text-sm">
             Linking the Browser Extension to your account. You can revoke any time from the extension popup.
           </p>

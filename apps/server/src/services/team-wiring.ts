@@ -14,8 +14,8 @@
 
 import { and, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
 
-import { TEAM_ROLE_COORDINATOR, type TeamMember } from "@zapvol/common";
-import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@zapvol/common/ai/constants";
+import { TEAM_ROLE_COORDINATOR, type TeamMember } from "@aibuddy/common";
+import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@aibuddy/common/ai/constants";
 import {
   buildMemberContext,
   createAgentRuntimeService,
@@ -38,7 +38,7 @@ import {
   type MemberWakeRuntime,
   type RuntimeContext,
   type TeamCoordinator,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";

@@ -15,8 +15,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { useStickToBottom } from "use-stick-to-bottom";
 
-import type { PromptDefect, PromptEvaluationScores } from "@zapvol/common";
-import { promptEvaluationSchema } from "@zapvol/common";
+import type { PromptDefect, PromptEvaluationScores } from "@aibuddy/common";
+import { promptEvaluationSchema } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Island } from "@/components/layout/island";

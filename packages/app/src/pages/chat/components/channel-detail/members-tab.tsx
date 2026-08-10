@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { Check, Plus, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { AGENT_CATEGORIES } from "@zapvol/common";
-import type { Agent, ChannelMember, UserSearchResult } from "@zapvol/common";
+import { AGENT_CATEGORIES } from "@aibuddy/common";
+import type { Agent, ChannelMember, UserSearchResult } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";

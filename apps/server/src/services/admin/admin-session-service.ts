@@ -1,6 +1,6 @@
 import { and, count, desc, eq } from "drizzle-orm";
 
-import { AppError } from "@zapvol/backend";
+import { AppError } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";

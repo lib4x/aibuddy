@@ -1,4 +1,4 @@
-import type { Skill, SkillDetail, SkillListData, SkillSource } from "@zapvol/common";
+import type { Skill, SkillDetail, SkillListData, SkillSource } from "@aibuddy/common";
 
 import type { RequestFn } from "../request";
 

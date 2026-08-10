@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronLeft, LayoutDashboard, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { getBoardTemplate, type KanbanBoardSummary } from "@zapvol/common";
+import { getBoardTemplate, type KanbanBoardSummary } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";

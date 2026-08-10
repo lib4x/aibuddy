@@ -20,7 +20,7 @@ import { user } from "./user";
 // ============================================================================
 //
 // Discriminator columns (`type`, `*_sender_type`, `status`) are typed as
-// varchar — single source of truth lives in @zapvol/common/constants/chat
+// varchar — single source of truth lives in @aibuddy/common/constants/chat
 // (CHAT_TYPES / CHAT_MEMBER_TYPES / CHAT_MESSAGE_STATUSES). Drizzle types
 // are widened to plain string; mappers cast to the literal union at the
 // repo→service boundary.

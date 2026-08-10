@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { PlanningMode, UserMetadata } from "@zapvol/common";
+import type { PlanningMode, UserMetadata } from "@aibuddy/common";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { AgentThinkingIndicator } from "@/components/message/agent-thinking-indicator";

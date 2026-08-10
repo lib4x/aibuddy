@@ -33,8 +33,8 @@ export default defineConfig({
   noExternal: [/.*/],
   // Provide a CJS `require` in the ESM output. Alias the import so it doesn't
   // collide with the `createRequire` import esbuild itself injects for bundled
-  // CJS deps (now that @zapvol packages are bundled — see noExternal above).
+  // CJS deps (now that @aibuddy packages are bundled — see noExternal above).
   banner: {
-    js: "import { createRequire as __zapvolCreateRequire } from 'module'; const require = __zapvolCreateRequire(import.meta.url);",
+    js: "import { createRequire as __aibuddyCreateRequire } from 'module'; const require = __aibuddyCreateRequire(import.meta.url);",
   },
 });

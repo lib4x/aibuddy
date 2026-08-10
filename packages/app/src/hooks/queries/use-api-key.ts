@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { ApiKeyInput } from "@zapvol/common";
+import type { ApiKeyInput } from "@aibuddy/common";
 
 import { useApiKeyClient } from "../../context/service-context";
 

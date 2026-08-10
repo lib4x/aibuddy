@@ -5,8 +5,8 @@ import { getToolName, isToolUIPart } from "ai";
 import { NotebookText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessagePart, AppToolPart, ToolComponentProps } from "@zapvol/common";
-import { TOOL_NAME_VIEW_SKILL } from "@zapvol/common/ai/constants";
+import type { AppMessagePart, AppToolPart, ToolComponentProps } from "@aibuddy/common";
+import { TOOL_NAME_VIEW_SKILL } from "@aibuddy/common/ai/constants";
 
 import { cn } from "@/lib/utils";
 import { buildVerbWithTarget, ToolCompactRow } from "@/components/ai-elements/tool-compact-row";

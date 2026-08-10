@@ -3,10 +3,10 @@
  * batch interval, then exits. Run this instead of `pnpm dev:server` when you just
  * want to confirm Grafana Cloud ingestion works end-to-end.
  *
- *   pnpm --filter @zapvol/server exec tsx scripts/smoke-loki.ts
+ *   pnpm --filter @aibuddy/server exec tsx scripts/smoke-loki.ts
  *
  * After it exits, query in Grafana Explore:
- *   { app="zapvol-server", event="smoke.loki" }
+ *   { app="aibuddy-server", event="smoke.loki" }
  *
  * Logs should appear within ~15 seconds. The unique `runId` label value printed
  * by this script lets you find this specific run even if others overlap.
@@ -47,7 +47,7 @@ async function main() {
   // eslint-disable-next-line no-console
   console.log("[smoke-loki] done. Check Grafana Explore with:");
   // eslint-disable-next-line no-console
-  console.log(`    { app="zapvol-server", event="smoke.loki" } | json | runId="${runId}"\n`);
+  console.log(`    { app="aibuddy-server", event="smoke.loki" } | json | runId="${runId}"\n`);
 }
 
 main().catch((err) => {

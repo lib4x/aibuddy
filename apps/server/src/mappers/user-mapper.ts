@@ -1,4 +1,4 @@
-import type { UserProfile, UserRole } from "@zapvol/common";
+import type { UserProfile, UserRole } from "@aibuddy/common";
 
 import type { role, user } from "@/db/schemas";
 

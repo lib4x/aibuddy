@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FileText, Loader2, Lock, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { SkillDetail } from "@zapvol/common";
+import type { SkillDetail } from "@aibuddy/common";
 
 import { DetailSkeleton, FileContentView, FileTree, SkillMdView, ViewModeToggle } from "@/components/skill-viewer";
 import { Badge } from "@/components/ui/badge";

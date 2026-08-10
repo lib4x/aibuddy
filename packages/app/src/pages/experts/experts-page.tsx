@@ -4,7 +4,7 @@ import { Box, Cable, Cpu, FileText, MessageSquareText, Plus, Search, Users, Wren
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import { AGENT_CATEGORIES, type Agent, type ChatConversation } from "@zapvol/common";
+import { AGENT_CATEGORIES, type Agent, type ChatConversation } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";

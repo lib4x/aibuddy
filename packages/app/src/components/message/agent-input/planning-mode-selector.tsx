@@ -1,6 +1,6 @@
 import { ListTodo, Milestone } from "lucide-react";
 
-import type { PlanningMode } from "@zapvol/common";
+import type { PlanningMode } from "@aibuddy/common";
 
 import { useSelectedPlanningMode, useTaskUIActions } from "@/stores/task-ui-store";
 

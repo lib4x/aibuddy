@@ -14,7 +14,7 @@
 
 import type { ToolSet } from "ai";
 
-import { TOOL_NAME_TOOL_SEARCH } from "@zapvol/common";
+import { TOOL_NAME_TOOL_SEARCH } from "@aibuddy/common";
 
 export interface DiscoverableToolEntry {
   name: string;

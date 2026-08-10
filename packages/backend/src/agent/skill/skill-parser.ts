@@ -8,7 +8,7 @@
 
 import matter from "gray-matter";
 
-import type { ModelTier, SkillSource } from "@zapvol/common";
+import type { ModelTier, SkillSource } from "@aibuddy/common";
 
 // ============================================================================
 // Types
@@ -57,7 +57,7 @@ function extractStringMetadata(raw: Record<string, unknown> | undefined): Record
   if (!raw || Object.keys(raw).length === 0) return undefined;
   const result: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (k === "zapvol") continue;
+    if (k === "aibuddy") continue;
     if (typeof v === "string") result[k] = v;
   }
   return Object.keys(result).length > 0 ? result : undefined;
@@ -109,13 +109,13 @@ export function parseSkillFromRaw(dirName: string, raw: string, source: SkillSou
     typeof data["allowed-tools"] === "string" ? data["allowed-tools"].split(/\s+/).filter(Boolean) : undefined;
   const rawMetadata =
     data.metadata && typeof data.metadata === "object" ? (data.metadata as Record<string, unknown>) : undefined;
-  const zapvolMeta =
-    rawMetadata?.zapvol && typeof rawMetadata.zapvol === "object"
-      ? (rawMetadata.zapvol as Record<string, unknown>)
+  const aibuddyMeta =
+    rawMetadata?.aibuddy && typeof rawMetadata.aibuddy === "object"
+      ? (rawMetadata.aibuddy as Record<string, unknown>)
       : undefined;
   const rawDeps =
-    zapvolMeta?.dependencies && typeof zapvolMeta.dependencies === "object"
-      ? (zapvolMeta.dependencies as Record<string, unknown>)
+    aibuddyMeta?.dependencies && typeof aibuddyMeta.dependencies === "object"
+      ? (aibuddyMeta.dependencies as Record<string, unknown>)
       : undefined;
   const dependencies = parseDependencies(rawDeps);
   const metadata = extractStringMetadata(rawMetadata);

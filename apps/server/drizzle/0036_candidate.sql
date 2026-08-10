@@ -1,5 +1,5 @@
 -- Candidate —— 候选人 / 人才库(M2)。无 FK;履历/评估/市场以 jsonb 存。
--- schema.ts 权威;dev DB 用 `pnpm --filter @zapvol/server db:push` 同步。
+-- schema.ts 权威;dev DB 用 `pnpm --filter @aibuddy/server db:push` 同步。
 
 CREATE TABLE "candidate" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

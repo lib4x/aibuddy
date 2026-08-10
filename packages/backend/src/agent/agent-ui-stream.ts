@@ -1,6 +1,6 @@
 import { toUIMessageStream, type StreamTextResult, type TextStreamPart, type ToolSet } from "ai";
 
-import { AgentStateKey, asUIMessages, DataPartEvent, type AssistantMetadata } from "@zapvol/common";
+import { AgentStateKey, asUIMessages, DataPartEvent, type AssistantMetadata } from "@aibuddy/common";
 
 import { describeError, formatErrorLine } from "../utils/error-utils";
 import type { RuntimeContext } from "./context";
@@ -23,7 +23,7 @@ export function toAgentUIMessageStream(
 
   return toUIMessageStream({
     stream: agentStream.stream,
-    // meta role(压缩标记 compact_boundary)是 zapvol 内部记账,不进 AI SDK 的 originalMessages
+    // meta role(压缩标记 compact_boundary)是 aibuddy 内部记账,不进 AI SDK 的 originalMessages
     originalMessages: asUIMessages(messages),
     generateMessageId: () => assistantMessageId,
     messageMetadata: ({ part }: { part: TextStreamPart<ToolSet> }): AssistantMetadata | undefined => {

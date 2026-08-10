@@ -1,4 +1,4 @@
-import type { ApiKeyInfo } from "@zapvol/common";
+import type { ApiKeyInfo } from "@aibuddy/common";
 
 import type { userApiKey } from "@/db/schemas";
 

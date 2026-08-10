@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 
-import type { TaskBudgetSnapshot } from "@zapvol/common";
+import type { TaskBudgetSnapshot } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

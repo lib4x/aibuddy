@@ -7,9 +7,9 @@
 
 import type { Job } from "bullmq";
 
-import type { AppMessage } from "@zapvol/common";
-import type { JobPayloadMap } from "@zapvol/backend";
-import { createTaskService } from "@zapvol/backend";
+import type { AppMessage } from "@aibuddy/common";
+import type { JobPayloadMap } from "@aibuddy/backend";
+import { createTaskService } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { db } from "@/db";
@@ -21,7 +21,7 @@ const log = createLogger("job:resource");
 const taskService = createTaskService(createTaskRepository(db));
 const resourceRepo = createResourceRepository(db);
 
-/** Derived from the single source of truth in `@zapvol/backend`'s `JobPayloadMap`. */
+/** Derived from the single source of truth in `@aibuddy/backend`'s `JobPayloadMap`. */
 export type ResourceIndexPayload = JobPayloadMap["resource.index"];
 
 export async function indexResource(job: Job<ResourceIndexPayload>): Promise<void> {

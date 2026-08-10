@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Copy, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { LoadoutTool, TaskLoadout } from "@zapvol/common";
+import type { LoadoutTool, TaskLoadout } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { ViewModeToggle, type SkillViewMode } from "@/components/skill-viewer";

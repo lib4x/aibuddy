@@ -30,7 +30,7 @@
 
 import type { ModelMessage, ToolSet, UIMessage } from "ai";
 
-import type { AppMessage, AppMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@aibuddy/common";
 
 import type { Logger } from "../logger";
 

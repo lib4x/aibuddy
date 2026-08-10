@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { FileUIPart } from "ai";
 import { isFileUIPart, isReasoningUIPart, isTextUIPart } from "ai";
 
-import type { AppMessagePart, AppToolPart, ToolComponentProps } from "@zapvol/common";
+import type { AppMessagePart, AppToolPart, ToolComponentProps } from "@aibuddy/common";
 
 import { ChainBridge } from "@/components/ai-elements/queue";
 import { isViewSkillPart, ViewSkillGroup, viewSkillNameOf } from "@/tools/components/view-skill";

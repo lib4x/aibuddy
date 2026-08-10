@@ -26,10 +26,10 @@ import {
   TOOL_NAME_TEAM_REPLAN,
   TOOL_NAME_TEAM_SEND_MESSAGE,
   TOOL_NAME_TEAM_STATUS,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 // Deep import — schemas + types defined in tools/team.tool.ts are NOT
-// re-exported via @zapvol/common's root index (deliberate: matches the rest
-// of the backend tool family which deep-imports e.g. @zapvol/common/tools/
+// re-exported via @aibuddy/common's root index (deliberate: matches the rest
+// of the backend tool family which deep-imports e.g. @aibuddy/common/tools/
 // filesystem.tool, ask-user-question.tool). Pulling them via root left them
 // as `undefined` at runtime → "Cannot use 'in' to search for '_zod' in
 // undefined" when AI SDK probed the tool's inputSchema.
@@ -49,7 +49,7 @@ import {
   type TeamSendMessageOutput,
   type TeamStatusInput,
   type TeamStatusOutput,
-} from "@zapvol/common/tools/team.tool";
+} from "@aibuddy/common/tools/team.tool";
 
 import { AppError } from "../../app-error";
 import { getLogger } from "../../logger";

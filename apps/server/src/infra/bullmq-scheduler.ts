@@ -12,7 +12,7 @@
 
 import type { Queue } from "bullmq";
 
-import type { Scheduler } from "@zapvol/backend";
+import type { Scheduler } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 

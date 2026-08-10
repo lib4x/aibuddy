@@ -5,7 +5,7 @@ import { user } from "./user";
 
 // ============================================================================
 // Kanban Board — typed-fields generic kanban (mechanism only; domain content
-// lives in @zapvol/common/kanban/templates/).
+// lives in @aibuddy/common/kanban/templates/).
 // ============================================================================
 
 export const kanbanBoard = pgTable(
@@ -18,7 +18,7 @@ export const kanbanBoard = pgTable(
     name: varchar("name", { length: 120 }).notNull(),
     /** Source template key (e.g. "hr.candidate_pipeline"); null = user-customized. */
     templateKey: varchar("template_key", { length: 64 }),
-    /** Array of FieldDef (see @zapvol/common types/kanban.ts). */
+    /** Array of FieldDef (see @aibuddy/common types/kanban.ts). */
     fields: jsonb("fields").notNull(),
     /** Field key whose value determines the kanban column. References a single_select field. */
     columnFieldKey: varchar("column_field_key", { length: 60 }).notNull(),

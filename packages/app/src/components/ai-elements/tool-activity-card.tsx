@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ChevronRight, Inbox, ShieldX } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AppToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@aibuddy/common";
 
 import { cn, getToolStatus } from "@/lib/utils";
 

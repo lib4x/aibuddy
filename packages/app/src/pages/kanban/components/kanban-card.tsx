@@ -2,7 +2,7 @@ import { memo } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-import type { FieldDef, KanbanCard as KanbanCardType } from "@zapvol/common";
+import type { FieldDef, KanbanCard as KanbanCardType } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

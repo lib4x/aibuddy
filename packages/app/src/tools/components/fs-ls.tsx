@@ -3,8 +3,8 @@
 import { FolderOpen, Folders, Link } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@zapvol/common";
-import type { FsLsInput, FsLsOutput } from "@zapvol/common/tools/filesystem.tool";
+import type { ToolComponentProps } from "@aibuddy/common";
+import type { FsLsInput, FsLsOutput } from "@aibuddy/common/tools/filesystem.tool";
 
 import { formatBytes, getToolStatus, toDisplayPath } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";

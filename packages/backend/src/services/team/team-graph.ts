@@ -15,8 +15,8 @@
  * concurrent-event races on top of that.
  */
 
-import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_COORDINATOR } from "@zapvol/common";
-import type { TeamMember, TeamTask } from "@zapvol/common";
+import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_COORDINATOR } from "@aibuddy/common";
+import type { TeamMember, TeamTask } from "@aibuddy/common";
 
 import type { TeamChangeEvent } from "./team-event-bus";
 

@@ -30,7 +30,7 @@
  * footer "Login" link. Tighten thresholds before loosening.
  */
 
-import type { BrowserAxElement, BrowserObstacle } from "@zapvol/common";
+import type { BrowserAxElement, BrowserObstacle } from "@aibuddy/common";
 
 export interface ObstacleInputs {
   /** Document URL at extract time. Lowercased internally. */

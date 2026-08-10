@@ -24,9 +24,9 @@ import {
   INTERRUPTED_TOOL_ERROR_TEXT,
   TEAM_ROLE_COORDINATOR,
   terminatePendingToolParts,
-} from "@zapvol/common";
-import type { TeamMember, TeamMemberMessageTrigger } from "@zapvol/common";
-import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@zapvol/common/ai/constants";
+} from "@aibuddy/common";
+import type { TeamMember, TeamMemberMessageTrigger } from "@aibuddy/common";
+import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@aibuddy/common/ai/constants";
 
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";

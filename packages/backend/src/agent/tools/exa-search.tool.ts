@@ -8,19 +8,19 @@
 import { zodSchema } from "ai";
 import Exa from "exa-js";
 
-import { withDeadline } from "@zapvol/common";
+import { withDeadline } from "@aibuddy/common";
 import type {
   SearchCompaniesOutput,
   SearchCompaniesResult,
   SearchPeopleOutput,
   SearchPeopleResult,
-} from "@zapvol/common/tools/exa-search.tool";
+} from "@aibuddy/common/tools/exa-search.tool";
 import {
   exaCompanySearchBaseConfig,
   exaPeopleSearchBaseConfig,
   searchCompaniesInputSchema,
   searchPeopleInputSchema,
-} from "@zapvol/common/tools/exa-search.tool";
+} from "@aibuddy/common/tools/exa-search.tool";
 
 import { defineTool } from "./define-tool";
 import { compacted } from "./tool-compact-helpers";

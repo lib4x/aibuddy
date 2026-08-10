@@ -6,7 +6,7 @@
 
 import { useTranslation } from "react-i18next";
 
-import type { CronPreset, CronPresetData, ScheduleLastStatus } from "@zapvol/common";
+import type { CronPreset, CronPresetData, ScheduleLastStatus } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Blocks, Clock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessage, AppMessagePart, ToolComponentProps, ToolEntry } from "@zapvol/common";
-import { extractToolName } from "@zapvol/common/ai/utils";
+import type { AppMessage, AppMessagePart, ToolComponentProps, ToolEntry } from "@aibuddy/common";
+import { extractToolName } from "@aibuddy/common/ai/utils";
 
 import { ToolViewProvider, ToolWorkspaceProvider } from "@/components/ai-elements/tool-view";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

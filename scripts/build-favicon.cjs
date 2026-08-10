@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const sharp = require("sharp");
 
-const SVG_PATH = path.resolve(__dirname, "../apps/marketing/public/zapvol.svg");
+const SVG_PATH = path.resolve(__dirname, "../apps/marketing/public/aibuddy.svg");
 const ICO_PATH = path.resolve(__dirname, "../apps/marketing/public/favicon.ico");
 const SIZES = [16, 32, 48];
 

@@ -18,7 +18,7 @@
  * clean and lets the inner loop run in an isolated RuntimeContext.
  */
 
-import type { ModelRef } from "@zapvol/common";
+import type { ModelRef } from "@aibuddy/common";
 
 import type { SubagentDefinition } from "../types";
 import { BROWSER_SUBAGENT_TYPE, createBrowserSubagent } from "./browser-subagent";

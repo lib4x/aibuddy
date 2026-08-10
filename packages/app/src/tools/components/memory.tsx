@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { RecallMemoryInput, SaveMemoryInput, ToolComponentProps } from "@zapvol/common";
+import type { RecallMemoryInput, SaveMemoryInput, ToolComponentProps } from "@aibuddy/common";
 
 import { formatBytes, getToolStatus } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";

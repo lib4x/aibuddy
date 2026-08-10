@@ -9,7 +9,7 @@
 
 import { useMemo } from "react";
 
-import { providerMetaMap, type Model, type ModelTier } from "@zapvol/common";
+import { providerMetaMap, type Model, type ModelTier } from "@aibuddy/common";
 
 import { useApiKeyList } from "@/hooks/queries/use-api-key";
 import { useSubscription } from "@/hooks/queries/use-credit";

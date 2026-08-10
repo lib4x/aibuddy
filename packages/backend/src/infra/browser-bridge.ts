@@ -11,7 +11,7 @@
  *   Desktop — Electron main runs a local WS server on loopback (future).
  */
 
-import type { BrowserAction, BrowserBridgeError, BrowserBridgeEvent } from "@zapvol/common";
+import type { BrowserAction, BrowserBridgeError, BrowserBridgeEvent } from "@aibuddy/common";
 
 export type BrowserBridgeActionResult = { ok: true; result: unknown } | { ok: false; error: BrowserBridgeError };
 
@@ -69,7 +69,7 @@ export function createBrowserBridgeFromPool(
     isConnected(userId: string): boolean;
     request(
       userId: string,
-      action: import("@zapvol/common").BrowserAction,
+      action: import("@aibuddy/common").BrowserAction,
       signal?: AbortSignal,
     ): Promise<BrowserBridgeActionResult>;
     push(userId: string, event: BrowserBridgeEvent): void;

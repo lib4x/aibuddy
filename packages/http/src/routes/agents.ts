@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
-import { createAgentSchema, updateAgentSchema } from "@zapvol/common";
-import type { AgentPromptService, AgentService } from "@zapvol/backend";
+import { createAgentSchema, updateAgentSchema } from "@aibuddy/common";
+import type { AgentPromptService, AgentService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

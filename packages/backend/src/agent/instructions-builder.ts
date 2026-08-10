@@ -1,6 +1,6 @@
 import type { LanguageModel, SystemModelMessage } from "ai";
 
-import { TOOL_NAME_MEMORY } from "@zapvol/common";
+import { TOOL_NAME_MEMORY } from "@aibuddy/common";
 
 import type { RuntimeContext } from "./context";
 import { MEMORY_PARTIAL } from "./memory";

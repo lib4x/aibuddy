@@ -2,7 +2,7 @@
  * Desktop pairing token — random UUID persisted to the userData directory.
  *
  * Loopback + single-user-per-machine assumption: the token exists only to
- * distinguish Zapvol's extension from any other localhost WS client; brute
+ * distinguish Aibuddy's extension from any other localhost WS client; brute
  * forcing on loopback from the same user already has stronger attack vectors.
  *
  * The token file is created on first boot. The token is shown in the desktop
@@ -13,7 +13,7 @@
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { Logger } from "@zapvol/backend";
+import type { Logger } from "@aibuddy/backend";
 
 const TOKEN_FILENAME = "browser-bridge-token";
 

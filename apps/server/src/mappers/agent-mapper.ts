@@ -1,4 +1,4 @@
-import type { Agent, AgentConfig, AgentDetail } from "@zapvol/common";
+import type { Agent, AgentConfig, AgentDetail } from "@aibuddy/common";
 
 import type { agent } from "@/db/schemas";
 

@@ -5,8 +5,8 @@ import { isToolUIPart } from "ai";
 import { AlertTriangle, Ban, CheckCircle, Goal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessagePart, ToolComponentProps } from "@zapvol/common";
-import type { TeamCreateInput, TeamCreateOutput } from "@zapvol/common/tools/team.tool";
+import type { AppMessagePart, ToolComponentProps } from "@aibuddy/common";
+import type { TeamCreateInput, TeamCreateOutput } from "@aibuddy/common/tools/team.tool";
 
 import { cn, getToolStatus } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";

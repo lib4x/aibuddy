@@ -1,5 +1,5 @@
 /**
- * Database seed script for Zapvol
+ * Database seed script for Aibuddy
  *
  * Creates initial data for development:
  * 1. Models (AI model registry)
@@ -489,7 +489,7 @@ async function seedAgents() {
 
   // The built-in channel lead ("aibuddy") and idle-follow-up ("nudge") are
   // code-defined system agents (SYSTEM_LEAD_AGENT / SYSTEM_NUDGE_AGENT in
-  // @zapvol/common), injected at routing/display time — NOT seeded here.
+  // @aibuddy/common), injected at routing/display time — NOT seeded here.
   const agents = [
     {
       slug: "general",
@@ -671,7 +671,7 @@ async function seedRbac() {
 }
 
 async function main() {
-  console.log("Seeding Zapvol database...");
+  console.log("Seeding Aibuddy database...");
 
   if (process.env.NODE_ENV === "production") {
     console.error("Cannot seed in production!");

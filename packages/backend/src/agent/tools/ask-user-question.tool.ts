@@ -4,7 +4,7 @@ import {
   askUserQuestionBaseConfig,
   askUserQuestionInputSchema,
   type AskUserQuestionOutput,
-} from "@zapvol/common/tools/ask-user-question.tool";
+} from "@aibuddy/common/tools/ask-user-question.tool";
 
 import type { ServerToolConfig } from "./types";
 

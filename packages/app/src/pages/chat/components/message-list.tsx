@@ -2,7 +2,7 @@ import { Fragment, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useStickToBottom } from "use-stick-to-bottom";
 
-import type { ChatMessageItem } from "@zapvol/common";
+import type { ChatMessageItem } from "@aibuddy/common";
 
 import { ReleaseAutoScrollProvider } from "@/components/message/auto-scroll-control";
 import { Skeleton } from "@/components/ui/skeleton";

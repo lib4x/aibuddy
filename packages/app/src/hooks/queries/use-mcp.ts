@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { McpToolPermission, McpTransportConfig } from "@zapvol/common";
+import type { McpToolPermission, McpTransportConfig } from "@aibuddy/common";
 
 import { useMcpClient } from "../../context/service-context";
 

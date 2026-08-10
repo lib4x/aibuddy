@@ -1,4 +1,4 @@
-import type { BrowserAxElement, BrowserEvaluateResult, BrowserExtractResult } from "@zapvol/common";
+import type { BrowserAxElement, BrowserEvaluateResult, BrowserExtractResult } from "@aibuddy/common";
 
 import { waitForStableDom } from "./lib/dom-stability";
 import { detectObstacle } from "./lib/obstacle-detect";
@@ -124,7 +124,7 @@ export function createDebuggerController(): DebuggerController {
       // flow across multiple actions.
       const accept = dialog.type === "alert" || dialog.type === "beforeunload";
       void chrome.debugger.sendCommand({ tabId }, "Page.handleJavaScriptDialog", { accept }).catch((err) => {
-        console.warn("[zapvol] handleJavaScriptDialog failed", tabId, err);
+        console.warn("[aibuddy] handleJavaScriptDialog failed", tabId, err);
       });
     }
   });
@@ -165,7 +165,7 @@ export function createDebuggerController(): DebuggerController {
           try {
             await chrome.debugger.detach({ tabId });
           } catch (detachErr) {
-            console.warn("[zapvol] debugger detach during attach-rollback failed", tabId, detachErr);
+            console.warn("[aibuddy] debugger detach during attach-rollback failed", tabId, detachErr);
           }
         }
         throw err;
@@ -179,7 +179,7 @@ export function createDebuggerController(): DebuggerController {
       try {
         await chrome.debugger.detach({ tabId });
       } catch (err) {
-        console.warn("[zapvol] debugger detach failed", tabId, err);
+        console.warn("[aibuddy] debugger detach failed", tabId, err);
       }
       attached.delete(tabId);
     },
@@ -329,7 +329,7 @@ export function createDebuggerController(): DebuggerController {
       try {
         elements = await extractAxElements(tabId, uidCaches);
       } catch (err) {
-        console.warn("[zapvol] AX tree extraction failed — returning empty elements", err);
+        console.warn("[aibuddy] AX tree extraction failed — returning empty elements", err);
         uidCaches.delete(tabId);
       }
 
@@ -680,7 +680,7 @@ async function settleAfterMutation(tabId: number, caches: Map<number, Map<string
     const result = await waitForStableDom((expression) => evaluateAwait(tabId, expression));
     if (result.urlChanged) caches.delete(tabId);
   } catch (err) {
-    console.warn("[zapvol] DOM stability wait failed", tabId, err);
+    console.warn("[aibuddy] DOM stability wait failed", tabId, err);
   }
 }
 

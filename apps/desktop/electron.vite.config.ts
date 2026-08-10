@@ -9,19 +9,19 @@ export default defineConfig({
       externalizeDeps: {
         // Workspace packages ship only TS source (no built dist), so they must
         // be bundled rather than externalized/required at runtime.
-        exclude: ["@zapvol/common", "@zapvol/backend", "@zapvol/http"],
+        exclude: ["@aibuddy/common", "@aibuddy/backend", "@aibuddy/http"],
       },
     },
   },
   preload: {
     build: {
       externalizeDeps: {
-        exclude: ["@zapvol/common"],
+        exclude: ["@aibuddy/common"],
       },
     },
   },
   renderer: {
-    envPrefix: "ZAPVOL_",
+    envPrefix: "AIBUDDY_",
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

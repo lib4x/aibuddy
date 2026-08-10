@@ -9,7 +9,7 @@ import type {
   PermissionUpdate,
   Role,
   RoleUpdate,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { RequestFn } from "../request";
 

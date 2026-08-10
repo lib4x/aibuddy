@@ -1,4 +1,4 @@
-import type { BrowserBridgeEvent } from "@zapvol/common";
+import type { BrowserBridgeEvent } from "@aibuddy/common";
 
 import type { BridgeConfig } from "./bridge-config";
 import type { BridgeState } from "./contracts/bridge-service";

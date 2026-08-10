@@ -1,6 +1,6 @@
 # Converge on a single part-based compaction engine; remove the turn-unit engine
 
-Zapvol ran two Compaction engines behind a `CompactionEngineKind` switch: a turn-unit engine and a part-based engine. On
+Aibuddy ran two Compaction engines behind a `CompactionEngineKind` switch: a turn-unit engine and a part-based engine. On
 2026-07-11 we removed the turn-unit engine and made the part-based engine the only one — no switch, no
 `DEFAULT_COMPACTION_ENGINE`, no `task.compaction_engine` column (server migration 0024).
 

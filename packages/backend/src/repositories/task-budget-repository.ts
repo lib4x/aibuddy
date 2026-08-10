@@ -8,7 +8,7 @@
  * 读路径不走本接口:admin-task-service 直接查 `task_budget` 表取最新一条(server-only)。
  */
 
-import type { LoadoutTool } from "@zapvol/common";
+import type { LoadoutTool } from "@aibuddy/common";
 
 /** 写入入参 —— `measuredAt` 由存储层 `defaultNow` 落地,不在此传。 */
 export interface TaskBudgetWrite {

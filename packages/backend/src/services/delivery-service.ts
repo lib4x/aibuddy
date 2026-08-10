@@ -12,7 +12,7 @@
 
 import { basename, extname } from "node:path";
 
-import type { ArtifactContent, Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@zapvol/common";
+import type { ArtifactContent, Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@aibuddy/common";
 
 import { AppError } from "../app-error";
 import type { FileStorage } from "../infra/file-storage";

@@ -12,7 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { useQueryClient } from "@tanstack/react-query";
 
-import type { FieldDef, KanbanBoardDetail, KanbanCard, SelectOption } from "@zapvol/common";
+import type { FieldDef, KanbanBoardDetail, KanbanCard, SelectOption } from "@aibuddy/common";
 
 import { useBoardDetail, useBoardList, useMoveCard } from "@/hooks/queries/use-kanban";
 

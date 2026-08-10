@@ -1,4 +1,4 @@
-import type { ScheduleLastStatus, ScheduleRun } from "@zapvol/common";
+import type { ScheduleLastStatus, ScheduleRun } from "@aibuddy/common";
 
 import type { scheduleRun } from "@/db/schemas";
 

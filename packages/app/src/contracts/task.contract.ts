@@ -9,7 +9,7 @@ import type {
   TaskListQuery,
   TaskStreamStatus,
   UpdateTaskInput,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export interface TaskMessagesResult {
   messages: MessageData[];

@@ -1,4 +1,4 @@
-import type { Project } from "@zapvol/common";
+import type { Project } from "@aibuddy/common";
 
 export interface ProjectRepository {
   list(userId: string): Promise<Project[]>;

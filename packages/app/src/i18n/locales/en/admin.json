@@ -761,7 +761,7 @@
     "headroom": "Headroom",
     "allocatedOnly": "(heap allocation — no memory ceiling)",
     "noWorkerAnywhere": "No worker process is consuming any queue",
-    "noWorkerHint": "queued jobs will not start. In development the worker runs separately: pnpm --filter @zapvol/server dev:worker",
+    "noWorkerHint": "queued jobs will not start. In development the worker runs separately: pnpm --filter @aibuddy/server dev:worker",
     "container": "Container",
     "showDetail": "Runtime detail",
     "hideDetail": "Hide detail",

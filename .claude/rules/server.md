@@ -9,9 +9,9 @@ paths:
 
 ```
 routes/          → HTTP glue only: h() declaration + service call
-services/        → Shared business logic in @zapvol/backend (repository-based)
+services/        → Shared business logic in @aibuddy/backend (repository-based)
                    Server-only services in apps/server/src/services/ (execution, admin, etc.)
-repositories/    → PG implementations of @zapvol/backend repository interfaces
+repositories/    → PG implementations of @aibuddy/backend repository interfaces
 mappers/         → Pure functions: PG row ↔ API type (used inside repositories)
 ```
 
@@ -46,13 +46,13 @@ app.post(
 
 ## Service Pattern
 
-Shared services from `@zapvol/backend`: `create{Domain}Service(repo)` — depends on repository interface, not DB
+Shared services from `@aibuddy/backend`: `create{Domain}Service(repo)` — depends on repository interface, not DB
 directly.
 
 Route-local assembly (preferred for route-only services):
 
 ```typescript
-import { createProjectService } from "@zapvol/backend";
+import { createProjectService } from "@aibuddy/backend";
 
 import { createProjectRepository } from "@/repositories/project-repository";
 
@@ -151,7 +151,7 @@ log.error("stream.failed", { taskId, err }, "Stream failed");
 
 ## Validation
 
-Zod schemas in `@zapvol/common/schemas/`. Passed via `h({ body: schema, query: schema })`. Invalid → 422.
+Zod schemas in `@aibuddy/common/schemas/`. Passed via `h({ body: schema, query: schema })`. Invalid → 422.
 
 ## File Structure
 
@@ -164,12 +164,12 @@ apps/server/src/
   lib/                              → types, h(), AppError (re-export), error-handler, logger
   middleware/                        → auth, require-roles, request-context
   routes/{domain}.ts                → h() declarations, create repo+service inline or import from registry
-  repositories/{domain}-repository.ts → PG implementations of @zapvol/backend interfaces
+  repositories/{domain}-repository.ts → PG implementations of @aibuddy/backend interfaces
   services/{domain}-service.ts      → Server-only services (execution, admin, title)
   mappers/{domain}-mapper.ts        → PG row ↔ API type transforms (used by repositories)
 ```
 
 ## Path Aliases & Import Order
 
-`@/*` → `src/*`. Order: Node builtins → third-party → `@zapvol/backend` → `@zapvol/common` → `@/lib`, `@/middleware` →
+`@/*` → `src/*`. Order: Node builtins → third-party → `@aibuddy/backend` → `@aibuddy/common` → `@/lib`, `@/middleware` →
 `@/db`, `@/repositories`, `@/services`, `@/mappers`

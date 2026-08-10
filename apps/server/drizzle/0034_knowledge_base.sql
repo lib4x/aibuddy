@@ -6,7 +6,7 @@
 -- ownership + visibility enforced in the service.
 --
 -- Fresh-shape create. A dev DB that ran an earlier vector-based revision of this
--- migration should re-sync via `pnpm --filter @zapvol/server db:push` (drops the
+-- migration should re-sync via `pnpm --filter @aibuddy/server db:push` (drops the
 -- old knowledge_chunk table + pgvector column, aligns knowledge_document).
 
 DROP TABLE IF EXISTS "knowledge_chunk";--> statement-breakpoint

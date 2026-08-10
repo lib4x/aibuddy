@@ -1,5 +1,5 @@
-import type { AgentTransport } from "@zapvol/app";
-import { getAuthToken } from "@zapvol/app";
+import type { AgentTransport } from "@aibuddy/app";
+import { getAuthToken } from "@aibuddy/app";
 
 export function createAgentTransport(): AgentTransport {
   return {

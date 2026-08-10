@@ -1,8 +1,8 @@
 import { randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 
-import type { SkillSource } from "@zapvol/common";
-import type { SkillEnabledRecord, SkillRepository } from "@zapvol/backend";
+import type { SkillSource } from "@aibuddy/common";
+import type { SkillEnabledRecord, SkillRepository } from "@aibuddy/backend";
 
 import type { DesktopDatabase } from "../db";
 import { userSkillSetting } from "../db/schemas";

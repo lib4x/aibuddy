@@ -5,7 +5,7 @@ import type {
   RbacPermissionRow,
   RbacRepository,
   RbacRoleRow,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { rbacPermission, rbacPermissionGroup, rbacRolePermission, role, userRole } from "@/db/schemas";

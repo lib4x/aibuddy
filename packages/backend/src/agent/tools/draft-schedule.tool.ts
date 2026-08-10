@@ -21,7 +21,7 @@ import {
   draftScheduleBaseConfig,
   draftScheduleInputSchema,
   type DraftScheduleOutput,
-} from "@zapvol/common/tools/draft-schedule.tool";
+} from "@aibuddy/common/tools/draft-schedule.tool";
 
 import type { ServerToolConfig } from "./types";
 

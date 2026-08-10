@@ -147,7 +147,7 @@ export function createToolRegistry() {
             .map(([name, key]) => `${name}→${key}`)
             .join(", ")}`
         : "",
-      "  Fix: update both @zapvol/common/ai/constants.ts (TOOL_CONFIG_METAS) and init-tools.ts.",
+      "  Fix: update both @aibuddy/common/ai/constants.ts (TOOL_CONFIG_METAS) and init-tools.ts.",
     ]
       .filter(Boolean)
       .join("\n");

@@ -4,8 +4,8 @@ import { useMemo } from "react";
 import { FileSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@zapvol/common";
-import type { FsGlobInput, FsGlobOutput } from "@zapvol/common/tools/filesystem.tool";
+import type { ToolComponentProps } from "@aibuddy/common";
+import type { FsGlobInput, FsGlobOutput } from "@aibuddy/common/tools/filesystem.tool";
 
 import { getToolStatus, toDisplayPath } from "@/lib/utils";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ai-elements/file-tree";

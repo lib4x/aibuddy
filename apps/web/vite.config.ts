@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  envPrefix: "ZAPVOL_",
+  envPrefix: "AIBUDDY_",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

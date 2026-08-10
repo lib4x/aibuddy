@@ -1,7 +1,7 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 
-import type { CreateTaskInput, PlanningMode } from "@zapvol/common";
-import type { TaskRepository } from "@zapvol/backend";
+import type { CreateTaskInput, PlanningMode } from "@aibuddy/common";
+import type { TaskRepository } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";

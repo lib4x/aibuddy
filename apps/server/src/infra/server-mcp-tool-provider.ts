@@ -1,5 +1,5 @@
-import type { ResolvedMcpServer } from "@zapvol/common";
-import type { McpService, McpToolProvider } from "@zapvol/backend";
+import type { ResolvedMcpServer } from "@aibuddy/common";
+import type { McpService, McpToolProvider } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";

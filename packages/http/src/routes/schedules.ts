@@ -6,9 +6,9 @@ import {
   scheduleRunsQuerySchema,
   toggleScheduleSchema,
   updateScheduleSchema,
-} from "@zapvol/common";
-import { AppError, getLogger, previewNextRuns, validateCron } from "@zapvol/backend";
-import type { ScheduleFireHandler, ScheduleService } from "@zapvol/backend";
+} from "@aibuddy/common";
+import { AppError, getLogger, previewNextRuns, validateCron } from "@aibuddy/backend";
+import type { ScheduleFireHandler, ScheduleService } from "@aibuddy/backend";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

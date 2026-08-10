@@ -20,8 +20,8 @@
  * trigger into the orchestrator.
  */
 
-import type { AppMessage, BrowserBridgeEvent } from "@zapvol/common";
-import type { BrowserBridgePool, Logger, TaskService } from "@zapvol/backend";
+import type { AppMessage, BrowserBridgeEvent } from "@aibuddy/common";
+import type { BrowserBridgePool, Logger, TaskService } from "@aibuddy/backend";
 
 import { buildSystemAuthUser, drainSseBody } from "@/lib/system-task";
 import { wsHub } from "@/lib/ws-hub";
@@ -84,9 +84,9 @@ export function createBrowserTaskEntrypoint(deps: BrowserTaskEntrypointDeps): Br
   };
 }
 
-type UserZapvolMessage = Extract<AppMessage, { role: "user" }>;
+type UserAibuddyMessage = Extract<AppMessage, { role: "user" }>;
 
-function composeInitialMessage(event: UserTaskTriggerEvent): UserZapvolMessage {
+function composeInitialMessage(event: UserTaskTriggerEvent): UserAibuddyMessage {
   const lines: string[] = [
     `[Triggered from ${event.pageDomain} — ${event.pageUrl}]`,
     `[Page title: ${event.pageTitle || "(untitled)"}]`,
@@ -101,5 +101,5 @@ function composeInitialMessage(event: UserTaskTriggerEvent): UserZapvolMessage {
     id: crypto.randomUUID(),
     role: "user",
     parts: [{ type: "text", text: lines.join("\n") }],
-  } as UserZapvolMessage;
+  } as UserAibuddyMessage;
 }

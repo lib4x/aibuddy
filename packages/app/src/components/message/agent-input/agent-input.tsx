@@ -5,7 +5,7 @@ import { CheckCheck, ChevronDown, KeyRound, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { ModelTier, PlanningMode, UserMetadata } from "@zapvol/common";
+import type { ModelTier, PlanningMode, UserMetadata } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import {

@@ -17,8 +17,8 @@ import { useEffect } from "react";
 import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolInlineComponentProps } from "@zapvol/common";
-import type { TeamStatusOutput } from "@zapvol/common/tools/team.tool";
+import type { ToolInlineComponentProps } from "@aibuddy/common";
+import type { TeamStatusOutput } from "@aibuddy/common/tools/team.tool";
 
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { useTeamActions, type TeamMemberState, type TeamTaskState } from "@/stores/team-store";

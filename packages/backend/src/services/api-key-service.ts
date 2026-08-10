@@ -1,4 +1,4 @@
-import type { ApiKeyInfo } from "@zapvol/common";
+import type { ApiKeyInfo } from "@aibuddy/common";
 
 import { AppError } from "../app-error";
 import type { KeyEncryption } from "../infra/key-encryption";

@@ -8,10 +8,10 @@ import {
   ok,
   reingestKnowledgeDocumentSchema,
   reviewKnowledgeDocumentSchema,
-} from "@zapvol/common";
-import type { KnowledgeDocument, KnowledgeScope } from "@zapvol/common";
-import type { SearchDocsOutput } from "@zapvol/common/tools/knowledge.tool";
-import { AppError, createGatewaySummarizer, createKnowledgeService, extractText } from "@zapvol/backend";
+} from "@aibuddy/common";
+import type { KnowledgeDocument, KnowledgeScope } from "@aibuddy/common";
+import type { SearchDocsOutput } from "@aibuddy/common/tools/knowledge.tool";
+import { AppError, createGatewaySummarizer, createKnowledgeService, extractText } from "@aibuddy/backend";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";

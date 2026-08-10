@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { SkillSource } from "@zapvol/common";
+import type { SkillSource } from "@aibuddy/common";
 
 interface SkillStoreState {
   selectedSkill: { name: string; source: SkillSource } | null;

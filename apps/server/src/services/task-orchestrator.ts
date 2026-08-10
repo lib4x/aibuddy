@@ -13,8 +13,8 @@
 
 import { createUIMessageStreamResponse } from "ai";
 
-import type { ReceivedMessageInput, WsServerMessage } from "@zapvol/common";
-import type { JobQueue, StreamStatus } from "@zapvol/backend";
+import type { ReceivedMessageInput, WsServerMessage } from "@aibuddy/common";
+import type { JobQueue, StreamStatus } from "@aibuddy/backend";
 
 import { clearAbortRequest, publishAbort } from "@/lib/abort-bus";
 import { abortManager } from "@/lib/abort-manager";

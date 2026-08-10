@@ -1,4 +1,4 @@
-import { AppRoutes } from "@zapvol/app";
+import { AppRoutes } from "@aibuddy/app";
 
 export default function App() {
   return <AppRoutes />;

@@ -22,7 +22,7 @@ import type {
   TeamTaskFailureCause,
   TeamTaskResult,
   TeamTaskStatus,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 /**
  * Input bag for creating a new team_member_message row when a member

@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Lock, Sparkle } from "lucide-react";
 
-import type { SkillTreeNode } from "@zapvol/common";
+import type { SkillTreeNode } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";

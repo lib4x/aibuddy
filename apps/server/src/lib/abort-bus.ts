@@ -3,7 +3,7 @@
  *
  * When a task agent runs in a BullMQ worker (Phase 4), the in-process
  * `abortManager` in the API cannot reach the worker's AbortController. This bus
- * bridges the gap: the API publishes an abort on `zapvol:abort:{taskId}`, and the
+ * bridges the gap: the API publishes an abort on `aibuddy:abort:{taskId}`, and the
  * process actually running that task (worker, or the API itself in inline mode)
  * has subscribed and aborts its controller.
  *
@@ -19,7 +19,7 @@ import { getRedisClients } from "./redis";
 
 const log = createLogger("abort-bus");
 
-const CHANNEL_PREFIX = "zapvol:abort:";
+const CHANNEL_PREFIX = "aibuddy:abort:";
 
 const dispatch = new Map<string, () => void>();
 let listenerInstalled = false;
@@ -49,7 +49,7 @@ export function subscribeAbort(taskId: string, onAbort: () => void): () => void 
   };
 }
 
-const FLAG_PREFIX = "zapvol:aborted:";
+const FLAG_PREFIX = "aibuddy:aborted:";
 const FLAG_TTL_SEC = 120;
 
 /**

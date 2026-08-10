@@ -1,4 +1,4 @@
-// @zapvol/http — shared HTTP layer (Hono routes + h() wrapper + createApp factory)
+// @aibuddy/http — shared HTTP layer (Hono routes + h() wrapper + createApp factory)
 // consumed by apps/server (standalone HTTP) and apps/desktop (in-process via loopback).
 //
 // Populated incrementally per the migration plan:

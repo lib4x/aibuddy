@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useParams } from "react-router-dom";
 
-import type { Platform } from "@zapvol/common";
+import type { Platform } from "@aibuddy/common";
 
 import { AccessPage } from "@/pages/admin/access/access-page";
 import { AgentEditPage } from "@/pages/admin/agent-edit-page";

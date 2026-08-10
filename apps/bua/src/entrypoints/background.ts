@@ -1,4 +1,4 @@
-import { extensionPairMessageSchema, type ExtensionPairResponse, type SessionEndReason } from "@zapvol/common";
+import { extensionPairMessageSchema, type ExtensionPairResponse, type SessionEndReason } from "@aibuddy/common";
 
 import { dispatchAction } from "../action-dispatcher";
 import { onBridgeConfigChanged, readBridgeConfig, writeBridgeConfig, type BridgeConfig } from "../bridge-config";
@@ -14,7 +14,7 @@ import { createWsClient, type WsClient, type WsClientState } from "../ws-client"
 const CLIENT_VERSION = "0.0.0";
 
 export default defineBackground(() => {
-  console.info("[zapvol] background worker started", new Date().toISOString());
+  console.info("[aibuddy] background worker started", new Date().toISOString());
 
   const sessionManager = createSessionManager();
   const debuggerController = createDebuggerController();
@@ -91,7 +91,7 @@ export default defineBackground(() => {
     void handlePairMessage(rawMessage, sender)
       .then((response) => sendResponse(response))
       .catch((err) => {
-        console.warn("[zapvol] pair message failed", err);
+        console.warn("[aibuddy] pair message failed", err);
         sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
       });
     return true; // keep the message port open for async sendResponse
@@ -103,7 +103,7 @@ export default defineBackground(() => {
     await reconcileSessions();
     const config = await readBridgeConfig();
     if (!config) {
-      console.info("[zapvol] no bridge config — waiting for Options");
+      console.info("[aibuddy] no bridge config — waiting for Options");
       return;
     }
     startWsClient(config);
@@ -116,7 +116,7 @@ export default defineBackground(() => {
       const alive = await isSessionTabAlive(s.tabId);
       if (alive) continue;
       await sessionManager.endSessionByTab(s.tabId, "tab_closed");
-      console.info("[zapvol] reconcile: ended stale session", { domain: s.domain, tabId: s.tabId });
+      console.info("[aibuddy] reconcile: ended stale session", { domain: s.domain, tabId: s.tabId });
     }
     localService.notifyChanged();
   }
@@ -135,7 +135,7 @@ export default defineBackground(() => {
     wsClient = null;
     localService.rebindWs(null);
     if (!next) {
-      console.info("[zapvol] bridge config cleared");
+      console.info("[aibuddy] bridge config cleared");
       return;
     }
     startWsClient(next);
@@ -178,7 +178,7 @@ export default defineBackground(() => {
   }
 
   function logStateChange(state: WsClientState): void {
-    console.info("[zapvol] ws state", state);
+    console.info("[aibuddy] ws state", state);
   }
 
   async function handleTabClosed(tabId: number): Promise<void> {
@@ -240,7 +240,7 @@ export default defineBackground(() => {
    * and (2) end the session + fan out the audit/WS notification.
    */
   async function handleDebuggerDetached(tabId: number, reason: string): Promise<void> {
-    console.info("[zapvol] debugger detached", { tabId, reason });
+    console.info("[aibuddy] debugger detached", { tabId, reason });
     // Clear in-memory attached state FIRST — sessionManager.endSessionByTab also
     // fires SessionEvent which can trigger downstream work; any of it that
     // re-attaches the tab must see a clean set.
@@ -265,13 +265,13 @@ export default defineBackground(() => {
     // only validates the protocol prefix; here we additionally constrain the hostname so the WS
     // target cannot diverge from the apex domain that Chrome certified the sender came from.
     if (!isPairServerUrlAllowed(parsed.data.serverUrl, sender.origin)) {
-      console.warn("[zapvol] pair rejected: serverUrl not allowed for sender", {
+      console.warn("[aibuddy] pair rejected: serverUrl not allowed for sender", {
         origin: sender.origin,
         serverUrl: parsed.data.serverUrl,
       });
       return { ok: false, error: "serverUrl is not in the allowlist for this sender origin" };
     }
-    console.info("[zapvol] pair request received", { origin: sender.origin ?? sender.url });
+    console.info("[aibuddy] pair request received", { origin: sender.origin ?? sender.url });
     const next: BridgeConfig = { serverUrl: parsed.data.serverUrl, pairingToken: parsed.data.token };
     await writeBridgeConfig(next);
     // writeBridgeConfig triggers `onBridgeConfigChanged`, which reconfigures WS asynchronously.
@@ -286,9 +286,9 @@ export default defineBackground(() => {
  *
  * Allowed:
  * - localhost / 127.0.0.1 sender → ws to localhost or 127.0.0.1 (any port, dev convenience)
- * - any *.zapvol.com sender → ws to any *.zapvol.com host (prod & staging; subdomain-flexible)
+ * - any *.aibuddy.day sender → ws to any *.aibuddy.day host (prod & staging; subdomain-flexible)
  *
- * Rejected: cross-apex (sender app.zapvol.com cannot pair to wss://attacker.com).
+ * Rejected: cross-apex (sender app.aibuddy.day cannot pair to wss://attacker.com).
  */
 function isPairServerUrlAllowed(serverUrl: string, senderOrigin: string | undefined): boolean {
   if (!senderOrigin) return false;
@@ -305,9 +305,9 @@ function isPairServerUrlAllowed(serverUrl: string, senderOrigin: string | undefi
   const isLocal = (h: string): boolean => h === "localhost" || h === "127.0.0.1";
   if (isLocal(senderHost)) return isLocal(serverHost);
 
-  // Apex match: split on "." and compare last two labels. `zapvol.com` matches itself plus
-  // `app.zapvol.com`, `ws.zapvol.com`, etc. Refuses `zapvol.com.attacker.com` because its
-  // apex would be `attacker.com`, not `zapvol.com`.
+  // Apex match: split on "." and compare last two labels. `aibuddy.day` matches itself plus
+  // `app.aibuddy.day`, `ws.aibuddy.day`, etc. Refuses `aibuddy.day.attacker.com` because its
+  // apex would be `attacker.com`, not `aibuddy.day`.
   const apex = (h: string): string => {
     const parts = h.split(".");
     return parts.length >= 2 ? parts.slice(-2).join(".") : h;

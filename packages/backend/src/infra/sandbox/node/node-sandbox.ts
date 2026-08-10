@@ -27,7 +27,7 @@ import type {
   TextMatch,
   WriteFileOptions,
   WriteFileResult,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { getLogger } from "../../../logger";
 import type { ISandbox, SandboxSummary, SandboxType } from "../interfaces";

@@ -3,7 +3,7 @@ import { Calendar, CircleDollarSign, EllipsisVertical, Package, SquarePen, Trash
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
-import type { AggregatedUsage, Model } from "@zapvol/common";
+import type { AggregatedUsage, Model } from "@aibuddy/common";
 
 import {
   Context,

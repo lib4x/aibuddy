@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertCircle, CloudUpload, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AdminSystemSkill, SkillDetail } from "@zapvol/common";
+import type { AdminSystemSkill, SkillDetail } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";

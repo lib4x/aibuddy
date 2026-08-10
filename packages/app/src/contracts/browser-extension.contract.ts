@@ -1,5 +1,5 @@
 export interface BrowserExtensionPairing {
-  /** Dev token format: `zapvol-browser_<userId>`; later replaced by signed DB-issued tokens. */
+  /** Dev token format: `aibuddy-browser_<userId>`; later replaced by signed DB-issued tokens. */
   token: string;
   /** WebSocket URL the extension should connect to (e.g. wss://host/ws/browser). */
   serverUrl: string;

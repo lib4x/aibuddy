@@ -3,7 +3,7 @@ import { Icon } from "@iconify/react";
 import { AlertCircle, Network, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { McpServer, McpTransportConfig } from "@zapvol/common";
+import type { McpServer, McpTransportConfig } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";

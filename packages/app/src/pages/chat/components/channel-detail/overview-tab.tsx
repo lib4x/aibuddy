@@ -3,7 +3,7 @@ import { AlertTriangle, Copy, LogOut, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { ChannelMember, ChatConversation } from "@zapvol/common";
+import type { ChannelMember, ChatConversation } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import {

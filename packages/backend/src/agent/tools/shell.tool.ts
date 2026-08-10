@@ -5,14 +5,14 @@
 
 import { zodSchema } from "ai";
 
-import { DataPartEvent, withDeadline } from "@zapvol/common";
+import { DataPartEvent, withDeadline } from "@aibuddy/common";
 import {
   SHELL_DEFAULT_TIMEOUT_SEC,
   SHELL_MAX_TIMEOUT_SEC,
   shellBaseConfig,
   shellInputSchema,
   type ShellOutput,
-} from "@zapvol/common/tools/shell.tool";
+} from "@aibuddy/common/tools/shell.tool";
 
 import { defineTool } from "./define-tool";
 import { compacted } from "./tool-compact-helpers";

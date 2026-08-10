@@ -7,7 +7,7 @@ import { checkSchemaConsistency } from "./assert-schema";
 import * as schema from "./schemas";
 
 export function initDatabase() {
-  const dbPath = path.join(app.getPath("userData"), "zapvol.db");
+  const dbPath = path.join(app.getPath("userData"), "aibuddy.db");
   const sqlite = new Database(dbPath);
 
   // Enable WAL mode for better concurrent performance

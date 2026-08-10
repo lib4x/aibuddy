@@ -3,7 +3,7 @@
  *
  * The extension sends a `pairingToken` in its `hello` message; the server
  * resolves it to a userId. This module provides a dev-only validator that
- * decodes tokens of the form `zapvol-browser_<userId>`.
+ * decodes tokens of the form `aibuddy-browser_<userId>`.
  *
  * Replace with a DB-backed validator (signed tokens issued from the app's
  * "Browser Extension" settings page) before production use.
@@ -13,7 +13,7 @@ export interface BrowserPairingValidator {
   validate(pairingToken: string): Promise<{ userId: string } | null>;
 }
 
-const DEV_TOKEN_PREFIX = "zapvol-browser_";
+const DEV_TOKEN_PREFIX = "aibuddy-browser_";
 
 export function createDevBrowserPairingValidator(): BrowserPairingValidator {
   return {

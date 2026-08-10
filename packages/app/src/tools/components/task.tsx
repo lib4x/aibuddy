@@ -12,9 +12,9 @@ import {
 import { LibraryBig, Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentStreamChunk, AppMessage, AppMessagePart, ToolComponentProps, ToolStreamChunk } from "@zapvol/common";
-import { TOOL_NAME_TO_KEY } from "@zapvol/common";
-import type { TaskInput, TaskOutput } from "@zapvol/common/tools/task.tool";
+import type { AgentStreamChunk, AppMessage, AppMessagePart, ToolComponentProps, ToolStreamChunk } from "@aibuddy/common";
+import { TOOL_NAME_TO_KEY } from "@aibuddy/common";
+import type { TaskInput, TaskOutput } from "@aibuddy/common/tools/task.tool";
 
 import { cn, getToolStatus, truncate } from "@/lib/utils";
 import { Message } from "@/components/ai-elements/message";

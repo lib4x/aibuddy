@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { ArrowLeft, BugPlay, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { McpServer, McpTransportConfig } from "@zapvol/common";
+import type { McpServer, McpTransportConfig } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

@@ -4,8 +4,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@zapvol/common": ["../common/src/index.ts"],
-      "@zapvol/common/*": ["../common/src/*"]
+      "@aibuddy/common": ["../common/src/index.ts"],
+      "@aibuddy/common/*": ["../common/src/*"]
     }
   },
   "include": ["src"]

@@ -13,7 +13,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import type { Schedule } from "@zapvol/common";
+import type { Schedule } from "@aibuddy/common";
 
 import type { Scheduler } from "../../infra/scheduler";
 import type { MarkRunData, ScheduleRepository, UpdateRunData } from "../../repositories/schedule-repository";

@@ -1,5 +1,5 @@
-import { AppError } from "@zapvol/backend";
-import type { OAuthTokenRefresher } from "@zapvol/backend";
+import { AppError } from "@aibuddy/backend";
+import type { OAuthTokenRefresher } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import { getMcpOAuthConfig } from "@/lib/mcp-oauth-config";

@@ -11,7 +11,7 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
-import type { MemoryFile } from "@zapvol/common";
+import type { MemoryFile } from "@aibuddy/common";
 
 import { noopLogger, type Logger } from "../../logger";
 import { aiGenerateStructured } from "../ai";

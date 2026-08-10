@@ -1,5 +1,5 @@
 {
-  "name": "@zapvol/common",
+  "name": "@aibuddy/common",
   "version": "0.0.1",
   "main": "./dist/index.js",
   "types": "./src/index.ts",

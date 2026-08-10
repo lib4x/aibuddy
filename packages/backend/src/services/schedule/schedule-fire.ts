@@ -22,7 +22,7 @@
  *   Each transport then runs the agent its own way.
  */
 
-import type { PlanningMode } from "@zapvol/common";
+import type { PlanningMode } from "@aibuddy/common";
 
 import type { Scheduler } from "../../infra/scheduler";
 import type { Logger } from "../../logger";

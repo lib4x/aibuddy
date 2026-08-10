@@ -15,7 +15,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
-import type { KnowledgeSection } from "@zapvol/common";
+import type { KnowledgeSection } from "@aibuddy/common";
 
 import { formatTokens, isProcessing } from "@/lib/knowledge";
 import { cn } from "@/lib/utils";

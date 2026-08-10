@@ -4,8 +4,8 @@ import { useMemo } from "react";
 import { FileDiff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@zapvol/common";
-import type { FsEditFileInput, FsEditFileOutput } from "@zapvol/common/tools/filesystem.tool";
+import type { ToolComponentProps } from "@aibuddy/common";
+import type { FsEditFileInput, FsEditFileOutput } from "@aibuddy/common/tools/filesystem.tool";
 
 import { cn, getLanguageByPath, getToolStatus, toDisplayPath } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";

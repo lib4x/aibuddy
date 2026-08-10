@@ -1,4 +1,4 @@
-import type { ModelTier } from "@zapvol/common";
+import type { ModelTier } from "@aibuddy/common";
 
 export interface CreditBalance {
   credits: number;

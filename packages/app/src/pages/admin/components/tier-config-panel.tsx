@@ -3,8 +3,8 @@ import { Icon } from "@iconify/react";
 import { SquarePen, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { CORE_TOOL_NAMES, TOOL_GROUPS } from "@zapvol/common";
-import type { ModelTier } from "@zapvol/common";
+import { CORE_TOOL_NAMES, TOOL_GROUPS } from "@aibuddy/common";
+import type { ModelTier } from "@aibuddy/common";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

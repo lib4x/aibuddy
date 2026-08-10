@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import type { ChannelMember } from "@zapvol/common";
+import type { ChannelMember } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import {

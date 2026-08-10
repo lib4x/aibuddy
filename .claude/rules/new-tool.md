@@ -10,13 +10,13 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 - **Config key** — the registry key (e.g. `"memory"`, `"filesystem"`). Stored in `tier_configs.allowed_tools`. One
   config key can expose multiple tool names to the model (tool group).
 - **Tool name** — the name the model calls (e.g. `"save_memory"`, `"read_file"`). Declared in `createTools()`'s return
-  object. Maps back to a config key via `TOOL_KEY_TO_NAMES` in `@zapvol/common`.
+  object. Maps back to a config key via `TOOL_KEY_TO_NAMES` in `@aibuddy/common`.
 
 ## Phase 1: Backend — Server Config
 
-1. **Schemas** — `@zapvol/common/src/schemas/{name}.ts` (input schemas for every tool name) → export from
+1. **Schemas** — `@aibuddy/common/src/schemas/{name}.ts` (input schemas for every tool name) → export from
    `schemas/index.ts`
-2. **Tool file** — `@zapvol/backend/src/agent/tools/{name}.tool.ts`
+2. **Tool file** — `@aibuddy/backend/src/agent/tools/{name}.tool.ts`
    - Export `{name}ServerConfig: ServerToolConfig` with `name` (= config key), `instructions()`, `createTools()`,
      optionally `compact()` / `toClientOutput()` / `requiredCapabilities`.
    - If tool depends on sandbox capability, early-return `{}` from `createTools()` when absent (see `memory.tool.ts`).
@@ -27,12 +27,12 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
    - Import the server config and call `toolRegistry.register(xxxServerConfig)` in the correct group block (core /
      system / advanced).
    - **Do NOT** re-declare tool-name mappings here — they're derived from `TOOL_KEY_TO_NAMES`
-     (`@zapvol/common/ai/constants.ts`). Update that map in Phase 3 instead.
+     (`@aibuddy/common/ai/constants.ts`). Update that map in Phase 3 instead.
    - If the tool should be on by default for all tiers, add the config key to `ALL_TOOL_KEYS`.
 
 ## Phase 3: Common — Single Source of Truth (REQUIRED or admin UI / renderer break)
 
-4. **Name constants** — `@zapvol/common/src/ai/constants.ts`
+4. **Name constants** — `@aibuddy/common/src/ai/constants.ts`
    - Add `TOOL_NAME_XXX = "..."` for the config key **and** every tool name.
    - Extend the `ToolName` union.
 5. **`TOOL_KEY_TO_NAMES`** — add `[TOOL_NAME_XXX]: [TOOL_NAME_XXX_1, TOOL_NAME_XXX_2, ...]`. This is the **single source

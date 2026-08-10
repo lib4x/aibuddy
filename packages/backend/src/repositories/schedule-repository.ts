@@ -6,7 +6,7 @@ import type {
   ScheduleKind,
   ScheduleLastStatus,
   ScheduleRun,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 export interface NewScheduleData {
   userId: string;

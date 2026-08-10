@@ -1,4 +1,4 @@
-import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeSection } from "@zapvol/common";
+import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeSection } from "@aibuddy/common";
 
 /** Total rough token size of a document's sections, formatted for display. */
 export function formatTokens(outline: KnowledgeSection[]): string {

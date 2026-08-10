@@ -9,7 +9,7 @@
 
 import { tool, zodSchema, type ToolSet } from "ai";
 
-import { recallMemorySchema, saveMemorySchema, type MemoryFile } from "@zapvol/common";
+import { recallMemorySchema, saveMemorySchema, type MemoryFile } from "@aibuddy/common";
 
 import { findRelevantMemories, MEMORY_TOOL_INSTRUCTIONS } from "../memory";
 import { compacted } from "./tool-compact-helpers";

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertCircle, CheckCircle, Loader2, Save, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { providerMetaMap, type ApiKeyInput, type ProviderMeta } from "@zapvol/common";
+import { providerMetaMap, type ApiKeyInput, type ProviderMeta } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

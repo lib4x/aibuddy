@@ -5,7 +5,7 @@
  * additional tools (e.g. MCP) via `toolRegistry.register()` after initialization.
  */
 
-import { TOOL_CONFIG_METAS, TOOL_NAME_TO_KEY } from "@zapvol/common";
+import { TOOL_CONFIG_METAS, TOOL_NAME_TO_KEY } from "@aibuddy/common";
 
 import { askUserQuestionServerConfig } from "./ask-user-question.tool";
 import { browserServerConfig } from "./browser.tool";
@@ -70,7 +70,7 @@ export function initToolRegistry() {
   toolRegistry.register(draftScheduleServerConfig);
 
   // Tool name → config key mappings (derived from shared TOOL_KEY_TO_NAMES
-  // in @zapvol/common — single source of truth for both backend registry and
+  // in @aibuddy/common — single source of truth for both backend registry and
   // the client-side tool-config assertion).
   toolRegistry.registerNameMappings(TOOL_NAME_TO_KEY);
 

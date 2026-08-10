@@ -4,13 +4,13 @@ import type React from "react";
 import { AtSign, ClipboardPlus, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolInlineComponentProps } from "@zapvol/common";
+import type { ToolInlineComponentProps } from "@aibuddy/common";
 import type {
   TeamReplanInput,
   TeamReplanOutput,
   TeamSendMessageInput,
   TeamSendMessageOutput,
-} from "@zapvol/common/tools/team.tool";
+} from "@aibuddy/common/tools/team.tool";
 
 import { truncate } from "@/lib/utils";
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";

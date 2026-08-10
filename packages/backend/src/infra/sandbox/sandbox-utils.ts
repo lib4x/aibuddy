@@ -15,7 +15,7 @@ const isWin = process.platform === "win32";
 // Node workspace/skills resolution
 // ============================================================================
 
-const NODE_DEFAULT_WORKSPACE = "zapvol-sandbox";
+const NODE_DEFAULT_WORKSPACE = "aibuddy-sandbox";
 
 /**
  * Node sandbox workspace: absolute path from env, or homedir + NODE_SANDBOX_WORKSPACE + id.

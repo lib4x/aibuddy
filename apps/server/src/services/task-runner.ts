@@ -28,7 +28,7 @@ import {
   type AppUIMessage,
   type PlanningMode,
   type ReceivedMessageInput,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 import {
   addSetupReminders,
   AppError,
@@ -75,7 +75,7 @@ import {
   type ScheduleService,
   type StepUsageData,
   type StreamWriter,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import { isAbortRequested, subscribeAbort } from "@/lib/abort-bus";
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";

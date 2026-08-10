@@ -1,5 +1,5 @@
-import { SUPPORTED_PROVIDERS } from "@zapvol/common";
-import type { ApiKeyValidator } from "@zapvol/backend";
+import { SUPPORTED_PROVIDERS } from "@aibuddy/common";
+import type { ApiKeyValidator } from "@aibuddy/backend";
 
 export function createDesktopApiKeyValidator(): ApiKeyValidator {
   return async (input) => {

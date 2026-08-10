@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 
-import { deliveryListQuerySchema } from "@zapvol/common";
-import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@zapvol/common";
-import { createDeliveryService } from "@zapvol/backend";
+import { deliveryListQuerySchema } from "@aibuddy/common";
+import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@aibuddy/common";
+import { createDeliveryService } from "@aibuddy/backend";
 
 import { h } from "@/lib/h";
 import { createR2Client } from "@/lib/r2";

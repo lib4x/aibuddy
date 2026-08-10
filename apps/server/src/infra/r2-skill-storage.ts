@@ -20,8 +20,8 @@
 
 import nodePath from "node:path";
 
-import type { SkillScope, SkillTreeNode } from "@zapvol/common";
-import type { SkillRawEntry, SkillStorage } from "@zapvol/backend";
+import type { SkillScope, SkillTreeNode } from "@aibuddy/common";
+import type { SkillRawEntry, SkillStorage } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { R2Client } from "@/lib/r2";

@@ -1,4 +1,4 @@
-import type { BrowserAction, BrowserBridgeError, BrowserBridgeErrorCode } from "@zapvol/common";
+import type { BrowserAction, BrowserBridgeError, BrowserBridgeErrorCode } from "@aibuddy/common";
 
 import type { BuaWindowManager } from "./bua-window-manager";
 import { ElementNotFoundError, EvaluateError, StaleUidError, TimeoutError } from "./debugger-controller";

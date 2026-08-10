@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Icon } from "@iconify/react";
 import { ArrowLeft, Cable, Key, Loader2, Plus, Puzzle, Settings } from "lucide-react";
 
-import type { McpServer } from "@zapvol/common";
+import type { McpServer } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { PromptInputButton } from "@/components/ai-elements/prompt-input";

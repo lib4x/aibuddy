@@ -1,4 +1,4 @@
-import type { ReasoningEffort } from "@zapvol/common";
+import type { ReasoningEffort } from "@aibuddy/common";
 
 import type { model, userModel } from "@/db/schemas";
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import type { AITextAction } from "@zapvol/common";
+import type { AITextAction } from "@aibuddy/common";
 
 import type { AIAssistantResult } from "@/stores/ai-assistant-store";
 import { useAIAssistantStore } from "@/stores/ai-assistant-store";

@@ -1,4 +1,4 @@
-import type { ModelTier } from "@zapvol/common";
+import type { ModelTier } from "@aibuddy/common";
 
 import { getLogger } from "../logger";
 import type { CreditBalance, CreditRepository, LedgerEntry, Subscription } from "../repositories/credit-repository";

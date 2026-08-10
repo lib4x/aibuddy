@@ -9,7 +9,7 @@ import type {
   MoveCardInput,
   UpdateBoardInput,
   UpdateCardInput,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 /**
  * Client behavior contract for the typed-fields kanban.

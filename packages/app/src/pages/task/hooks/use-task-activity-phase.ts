@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { isDataUIPart, isReasoningUIPart, isTextUIPart, isToolUIPart, type ChatStatus } from "ai";
 
-import { extractToolName, type AppMessage, type AppMessagePart, type AppToolPart } from "@zapvol/common";
+import { extractToolName, type AppMessage, type AppMessagePart, type AppToolPart } from "@aibuddy/common";
 
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 

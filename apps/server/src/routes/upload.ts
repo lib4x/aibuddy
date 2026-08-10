@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Hono } from "hono";
 
-import { err, ok } from "@zapvol/common";
+import { err, ok } from "@aibuddy/common";
 
 import type { AppEnv } from "@/lib/types";
 import { requireAuth } from "@/middleware/auth";

@@ -1,7 +1,7 @@
 import { Row } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 
-import { formatProviderName } from "@zapvol/common";
+import { formatProviderName } from "@aibuddy/common";
 
 import { ProviderIcon } from "@/components/provider-icon";
 import { Badge } from "@/components/ui/badge";

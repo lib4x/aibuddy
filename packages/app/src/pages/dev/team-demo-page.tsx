@@ -10,7 +10,7 @@
  */
 import { useCallback, useRef, type ComponentProps } from "react";
 
-import type { AppToolPart, ToolComponentProps, ToolInlineComponentProps } from "@zapvol/common";
+import type { AppToolPart, ToolComponentProps, ToolInlineComponentProps } from "@aibuddy/common";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { useTeamActions, useTeamState } from "@/stores/team-store";

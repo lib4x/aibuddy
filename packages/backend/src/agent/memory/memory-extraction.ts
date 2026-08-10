@@ -11,8 +11,8 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
-import type { AppMessage } from "@zapvol/common";
-import { memoryTypeSchema } from "@zapvol/common";
+import type { AppMessage } from "@aibuddy/common";
+import { memoryTypeSchema } from "@aibuddy/common";
 
 import { noopLogger, type Logger } from "../../logger";
 import { aiGenerateStructured } from "../ai";

@@ -5,7 +5,7 @@ import type {
   Schedule,
   ScheduleKind,
   ScheduleLastStatus,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { schedule } from "@/db/schemas";
 

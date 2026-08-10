@@ -14,8 +14,8 @@ import {
   browserBridgeMessageSchema,
   type BrowserBridgeAck,
   type BrowserBridgeReject,
-} from "@zapvol/common";
-import type { BrowserBridgePool, Logger } from "@zapvol/backend";
+} from "@aibuddy/common";
+import type { BrowserBridgePool, Logger } from "@aibuddy/backend";
 
 import type { BrowserPairingValidator } from "./browser-pairing";
 

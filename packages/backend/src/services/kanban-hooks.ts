@@ -1,4 +1,4 @@
-import type { AppMessage, KanbanBoard, KanbanCard } from "@zapvol/common";
+import type { AppMessage, KanbanBoard, KanbanCard } from "@aibuddy/common";
 
 import { getLogger } from "../logger";
 import type { TaskService } from "./task-service";

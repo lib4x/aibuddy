@@ -11,7 +11,7 @@
  * MGET + 6 x getJobCounts) against the same Redis, and the monitoring page
  * would become a load source of its own. One cached read serves them all.
  */
-import type { MonitoringInstance, MonitoringSnapshot, QueueSnapshot } from "@zapvol/common";
+import type { MonitoringInstance, MonitoringSnapshot, QueueSnapshot } from "@aibuddy/common";
 
 import { createLogger } from "@/lib/logger";
 import { QUEUE_CONCURRENCY, QUEUE_CONSUMER, QUEUE_DISPLAY_ORDER, getQueues } from "@/lib/queues";

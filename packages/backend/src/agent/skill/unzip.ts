@@ -1,7 +1,7 @@
 /**
  * Unzip a skill bundle into a flat `SkillFile[]`.
  *
- * Why this lives in `@zapvol/backend` (not apps/server):
+ * Why this lives in `@aibuddy/backend` (not apps/server):
  *   Server and (future) desktop both accept zip uploads. Desktop's IPC handler
  *   does the same buffer → SkillFile[] conversion before calling the same
  *   `skillService.uploadSkill`. Keeping it here means one set of zip-slip /
@@ -36,7 +36,7 @@
 
 import { unzipSync } from "fflate";
 
-import type { SkillFile } from "@zapvol/common";
+import type { SkillFile } from "@aibuddy/common";
 
 export interface UnzipOptions {
   /** Max bytes for any single uncompressed file. Default 256 KiB. */

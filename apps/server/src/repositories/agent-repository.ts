@@ -1,6 +1,6 @@
 import { eq, isNotNull, sql } from "drizzle-orm";
 
-import type { AgentRepository } from "@zapvol/backend";
+import type { AgentRepository } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { agent, chatMember } from "@/db/schemas";

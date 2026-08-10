@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessage, AppMessagePart, MessageData, ToolComponentProps } from "@zapvol/common";
+import type { AppMessage, AppMessagePart, MessageData, ToolComponentProps } from "@aibuddy/common";
 
 import { Message, MessageBranch, MessageBranchContent, MessageCopyButton } from "@/components/ai-elements/message";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";

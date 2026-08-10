@@ -6,7 +6,7 @@ import type {
   McpToolSetting,
   McpTransportConfig,
   ResolvedMcpServer,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { AppError } from "../app-error";
 import type { OAuthTokenRefresher } from "../infra/oauth-token-refresher";

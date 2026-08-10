@@ -1,4 +1,4 @@
-import type { Agent, AgentDetail } from "@zapvol/common";
+import type { Agent, AgentDetail } from "@aibuddy/common";
 
 import { AppError } from "../../app-error";
 import { getLogger } from "../../logger";

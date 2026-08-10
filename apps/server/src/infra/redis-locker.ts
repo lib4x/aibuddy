@@ -19,7 +19,7 @@
 
 import type Redis from "ioredis";
 
-import type { Locker, LockHandle } from "@zapvol/backend";
+import type { Locker, LockHandle } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 
@@ -51,7 +51,7 @@ export interface RedisLockerOptions {
   redis: Redis | null;
   /**
    * 命名空间前缀，会拼到 Redis key 前面。
-   * e.g. namespace="wake-lock" + key="conv:abc" → "zapvol:wake-lock:conv:abc"
+   * e.g. namespace="wake-lock" + key="conv:abc" → "aibuddy:wake-lock:conv:abc"
    */
   namespace: string;
   /** 默认 TTL（秒）。 */
@@ -62,7 +62,7 @@ export interface RedisLockerOptions {
 
 const DEFAULT_TTL_SEC = 90;
 const DEFAULT_HEARTBEAT_MS = 30_000;
-const KEY_ROOT = "zapvol";
+const KEY_ROOT = "aibuddy";
 
 function makeToken(): string {
   // 这里不需要密码学级强度 —— token 仅用于 owner-CAS 比对，不参与鉴权或加密，
@@ -180,7 +180,7 @@ export function createRedisLocker(options: RedisLockerOptions): Locker {
 
 /**
  * 退化路径：没有 Redis 时回退到 in-memory 等价实现，调用方不必判分支。
- * 实现是 `@zapvol/backend` 的 `createInMemoryLocker` 的精简克隆 —— 没直接复用
+ * 实现是 `@aibuddy/backend` 的 `createInMemoryLocker` 的精简克隆 —— 没直接复用
  * 是为了让日志里能统一带上 namespace 前缀，便于排查。
  */
 function createDegradedLocker(opts: { namespace: string; defaultTtlSec: number; defaultHeartbeatMs: number }): Locker {

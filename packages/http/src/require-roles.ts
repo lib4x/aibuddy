@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 
-import { err } from "@zapvol/common";
+import { err } from "@aibuddy/common";
 
 import type { AppEnv, GetUserRoles } from "./types";
 

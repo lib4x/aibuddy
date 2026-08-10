@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ZapvolLogo } from "@/components/zapvol-logo";
+import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useSubscription } from "@/hooks/queries/use-credit";
@@ -161,7 +161,7 @@ export function NavPrimary() {
     <TooltipProvider delayDuration={300}>
       <nav className="bg-sidebar-nav flex h-full w-15 flex-col items-center px-2">
         <div className="flex h-[var(--layout-header-height)] w-full shrink-0 items-center justify-center pt-1">
-          <ZapvolLogo className="h-8 w-auto" />
+          <AibuddyLogo className="h-8 w-auto" />
         </div>
 
         <div className="flex flex-1 flex-col items-center gap-1 pt-1">

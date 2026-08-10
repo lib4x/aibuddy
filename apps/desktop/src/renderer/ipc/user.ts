@@ -1,5 +1,5 @@
-import type { Preferences, UserProfile, UserSearchResult } from "@zapvol/common";
-import type { UserClient } from "@zapvol/app";
+import type { Preferences, UserProfile, UserSearchResult } from "@aibuddy/common";
+import type { UserClient } from "@aibuddy/app";
 
 export function createUserClient(): UserClient {
   return {

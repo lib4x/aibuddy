@@ -11,7 +11,7 @@
  * 的 `activeStreams` Map 已经做了进程内序列化，无需 Redis。
  */
 
-import type { Locker } from "@zapvol/backend";
+import type { Locker } from "@aibuddy/backend";
 
 import { createRedisLocker } from "@/infra/redis-locker";
 

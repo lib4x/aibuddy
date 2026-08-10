@@ -13,7 +13,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { useTranslation } from "react-i18next";
 
-import type { FieldColor, FieldDef, KanbanCard, SelectOption } from "@zapvol/common";
+import type { FieldColor, FieldDef, KanbanCard, SelectOption } from "@aibuddy/common";
 
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { cn } from "@/lib/utils";

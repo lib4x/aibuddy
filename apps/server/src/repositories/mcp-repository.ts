@@ -1,8 +1,8 @@
 import { and, eq, or } from "drizzle-orm";
 
-import type { McpToolPermission, McpTransportConfig } from "@zapvol/common";
-import type { McpRepository, RawResolvedServer } from "@zapvol/backend";
-import { AppError } from "@zapvol/backend";
+import type { McpToolPermission, McpTransportConfig } from "@aibuddy/common";
+import type { McpRepository, RawResolvedServer } from "@aibuddy/backend";
+import { AppError } from "@aibuddy/backend";
 
 import type { Database } from "@/db";
 import { mcpServer, mcpServerCredential, mcpServerTool, userMcpTool } from "@/db/schemas";

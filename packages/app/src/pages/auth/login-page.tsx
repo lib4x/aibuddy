@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { ZapvolLogo } from "@/components/zapvol-logo";
+import { AibuddyLogo } from "@/components/aibuddy-logo";
 import githubLogo from "@/assets/logos/github.svg";
 import googleLogo from "@/assets/logos/google.svg";
 import { useRouter } from "@/context/router-context";
@@ -55,7 +55,7 @@ export function LoginPage() {
         {/* Brand lockup — logo + wordmark + tagline. */}
         <div className="space-y-1.5 text-center">
           <div className="flex items-center justify-center gap-2">
-            <ZapvolLogo className="h-7 w-auto" />
+            <AibuddyLogo className="h-7 w-auto" />
             <AibuddyWordmark className="text-3xl" />
           </div>
           <p className="text-muted-foreground text-sm">{t("brand.tagline")}</p>

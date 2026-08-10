@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Briefcase, MapPin, User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@zapvol/common";
-import type { SearchPeopleOutput, SearchPeopleResult } from "@zapvol/common/tools/exa-search.tool";
+import type { ToolComponentProps } from "@aibuddy/common";
+import type { SearchPeopleOutput, SearchPeopleResult } from "@aibuddy/common/tools/exa-search.tool";
 
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";

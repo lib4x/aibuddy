@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 
-import type { AppMessage, AppMessagePart } from "@zapvol/common";
+import type { AppMessage, AppMessagePart } from "@aibuddy/common";
 
 import { ToolWorkspace } from "@/components/message/tool-workspace";
 import { useToolPanelEntries } from "@/hooks/use-tool-panel-entries";
@@ -23,7 +23,7 @@ import { useChatContext } from "../chat-context";
 export function ChatToolPanel() {
   const { messages } = useChatContext();
 
-  const zapvolMessages = useMemo(
+  const aibuddyMessages = useMemo(
     () =>
       messages.map((m) => ({
         id: m.id,
@@ -34,7 +34,7 @@ export function ChatToolPanel() {
     [messages],
   );
 
-  const { toolParts, toolIndexById } = useToolPanelEntries(zapvolMessages);
+  const { toolParts, toolIndexById } = useToolPanelEntries(aibuddyMessages);
 
-  return <ToolWorkspace toolParts={toolParts} toolIndexById={toolIndexById} messages={zapvolMessages} />;
+  return <ToolWorkspace toolParts={toolParts} toolIndexById={toolIndexById} messages={aibuddyMessages} />;
 }

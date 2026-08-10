@@ -1,4 +1,4 @@
-import type { AgentTransport } from "@zapvol/app";
+import type { AgentTransport } from "@aibuddy/app";
 
 export function createAgentTransport(): AgentTransport {
   return {

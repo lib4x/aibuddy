@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatMessageItem } from "@zapvol/common";
+import type { ChatConversation, ChatMessageItem } from "@aibuddy/common";
 
 import type { chatConversation, chatMember, chatMessage } from "@/db/schemas";
 

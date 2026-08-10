@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-import type { AppMessagePart, ToolStreamChunk } from "@zapvol/common";
+import type { AppMessagePart, ToolStreamChunk } from "@aibuddy/common";
 
 // ============================================================================
 // Types

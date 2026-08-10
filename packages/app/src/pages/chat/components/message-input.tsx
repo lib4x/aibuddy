@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { ChatStatus } from "ai";
 import { useTranslation } from "react-i18next";
 
-import { extractToolName, type ChannelMember } from "@zapvol/common";
+import { extractToolName, type ChannelMember } from "@aibuddy/common";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { AgentInput, type MentionItem } from "@/components/message/agent-input";

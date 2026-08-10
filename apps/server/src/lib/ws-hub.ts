@@ -17,7 +17,7 @@
 
 import type { WSContext } from "hono/ws";
 
-import type { WsServerMessage } from "@zapvol/common";
+import type { WsServerMessage } from "@aibuddy/common";
 
 import { createLogger } from "./logger";
 import { getRedisClients, type RedisClients } from "./redis";
@@ -83,18 +83,18 @@ function getRedis(): RedisClients | null {
 }
 
 function roomChannel(roomId: string): string {
-  return `zapvol:ws:room:${roomId}`;
+  return `aibuddy:ws:room:${roomId}`;
 }
 
 function userChannel(userId: string): string {
-  return `zapvol:ws:user:${userId}`;
+  return `aibuddy:ws:user:${userId}`;
 }
 
 /**
  * Initialize Redis subscriber message dispatch (once).
  *
  * 单一 message 监听器分发到 room / user 两个 handler map,通过 channel 名前缀
- * (`zapvol:ws:room:*` vs `zapvol:ws:user:*`)路由。
+ * (`aibuddy:ws:room:*` vs `aibuddy:ws:user:*`)路由。
  */
 function ensureRedisListener(): void {
   const redis = getRedis();
@@ -394,7 +394,7 @@ export const wsHub = {
   /**
    * 推送消息到该用户所有活跃连接(跨多 tab / 多设备)。
    *
-   * - 有 Redis:发布到 `zapvol:ws:user:${userId}` channel,所有进程订阅了该 channel
+   * - 有 Redis:发布到 `aibuddy:ws:user:${userId}` channel,所有进程订阅了该 channel
    *   的会触发 localSendToUser,实现跨进程递送。本进程不再额外做本地分发,避免
    *   双重发送。
    * - 无 Redis:直接本地分发(单进程开发模式)。

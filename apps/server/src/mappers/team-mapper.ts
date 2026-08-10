@@ -12,7 +12,7 @@ import type {
   TeamTask,
   TeamTaskFailureCause,
   TeamTaskResult,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import type { team, teamMember, teamMemberMessage, teamMessage, teamTask } from "@/db/schemas";
 

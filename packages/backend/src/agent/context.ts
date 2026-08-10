@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import type { DataPartEventType, DataParts } from "@zapvol/common";
-import type { PlanState } from "@zapvol/common/tools/plan.tool";
-import type { TodoItem } from "@zapvol/common/tools/write-todos.tool";
+import type { DataPartEventType, DataParts } from "@aibuddy/common";
+import type { PlanState } from "@aibuddy/common/tools/plan.tool";
+import type { TodoItem } from "@aibuddy/common/tools/write-todos.tool";
 
 import type { ISandbox } from "../infra/sandbox";
 import type { ToolDiscoveryPool } from "./tool-discovery";

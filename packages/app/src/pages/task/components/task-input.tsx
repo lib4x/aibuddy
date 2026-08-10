@@ -1,7 +1,7 @@
 import { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, ChatStatus } from "ai";
 
-import { AppToolPart, extractToolName, type AppMessage, type AppUIMessage } from "@zapvol/common";
-import type { PlanningMode, UserMetadata } from "@zapvol/common";
+import { AppToolPart, extractToolName, type AppMessage, type AppUIMessage } from "@aibuddy/common";
+import type { PlanningMode, UserMetadata } from "@aibuddy/common";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { AgentInput } from "@/components/message/agent-input";

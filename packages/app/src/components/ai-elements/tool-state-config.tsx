@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CheckCheck, CheckCircle, ChevronRight, Clock, ShieldAlert, XCircle } from "lucide-react";
 
-import type { AppToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

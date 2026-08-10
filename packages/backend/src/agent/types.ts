@@ -1,6 +1,6 @@
 import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
-import type { AppMessage, ModelRef, ReasoningEffort } from "@zapvol/common";
+import type { AppMessage, ModelRef, ReasoningEffort } from "@aibuddy/common";
 
 import type { SnapshotRepository, ToolCompactionRepository } from "../repositories/compaction-repository";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
@@ -190,7 +190,7 @@ export interface StepUsageData {
 // ============================================================================
 
 /**
- * 思考模式档位 —— canonical 定义在 `@zapvol/common`(pure type + zod schema)。此处 re-export 让 agent 层
+ * 思考模式档位 —— canonical 定义在 `@aibuddy/common`(pure type + zod schema)。此处 re-export 让 agent 层
  * consumers 无需感知来源(依赖方向仍 backend → common)。语义:`"none"`=关;其余=开并指定 effort;
  * `"provider-default"`=跟随模型默认(新 Claude 默认 adaptive thinking)。
  */

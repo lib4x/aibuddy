@@ -1,4 +1,4 @@
-import type { CreateTaskData, MessageData, PlanningMode, Task, TaskDetail, TaskFinishReason } from "@zapvol/common";
+import type { CreateTaskData, MessageData, PlanningMode, Task, TaskDetail, TaskFinishReason } from "@aibuddy/common";
 
 import type { task, taskMessage } from "@/db/schemas";
 

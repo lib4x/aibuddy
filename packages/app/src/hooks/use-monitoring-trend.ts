@@ -16,7 +16,7 @@
  */
 import { useEffect, useRef } from "react";
 
-import type { MonitoringSnapshot } from "@zapvol/common";
+import type { MonitoringSnapshot } from "@aibuddy/common";
 
 /** ~2.5 min at a 5s poll — long enough for a slope, short enough to stay current. */
 const MAX_POINTS = 30;

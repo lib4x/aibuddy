@@ -10,7 +10,7 @@ import type {
   PermissionUpdate,
   Role,
   RoleUpdate,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { AppError } from "../app-error";
 import { getLogger } from "../logger";

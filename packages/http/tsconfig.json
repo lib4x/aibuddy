@@ -6,10 +6,10 @@
     "noUnusedParameters": true,
     "baseUrl": ".",
     "paths": {
-      "@zapvol/common": ["../common/src/index.ts"],
-      "@zapvol/common/*": ["../common/src/*"],
-      "@zapvol/backend": ["../backend/src/index.ts"],
-      "@zapvol/backend/*": ["../backend/src/*"]
+      "@aibuddy/common": ["../common/src/index.ts"],
+      "@aibuddy/common/*": ["../common/src/*"],
+      "@aibuddy/backend": ["../backend/src/index.ts"],
+      "@aibuddy/backend/*": ["../backend/src/*"]
     }
   },
   "include": ["src"]

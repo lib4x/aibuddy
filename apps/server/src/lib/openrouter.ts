@@ -2,7 +2,7 @@
  * OpenRouter model lookup — cached in-memory, shared by admin + user routes.
  */
 
-import { AppError } from "@zapvol/backend";
+import { AppError } from "@aibuddy/backend";
 
 import { createLogger } from "./logger";
 

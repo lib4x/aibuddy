@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import type { FileStorage } from "@zapvol/backend";
+import type { FileStorage } from "@aibuddy/backend";
 
 import type { R2Client } from "@/lib/r2";
 

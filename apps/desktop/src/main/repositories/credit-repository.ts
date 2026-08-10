@@ -1,5 +1,5 @@
-import type { ModelTier } from "@zapvol/common";
-import type { CreditRepository } from "@zapvol/backend";
+import type { ModelTier } from "@aibuddy/common";
+import type { CreditRepository } from "@aibuddy/backend";
 
 /**
  * Desktop credit repository — stub implementation.

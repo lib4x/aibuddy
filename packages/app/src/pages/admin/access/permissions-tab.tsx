@@ -8,7 +8,7 @@ import {
   type Permission,
   type PermissionCategory,
   type PermissionGroupWithPermissions,
-} from "@zapvol/common";
+} from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import {

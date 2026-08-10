@@ -1,4 +1,4 @@
-import type { ApiKeyInfo, ApiKeyInput } from "@zapvol/common";
+import type { ApiKeyInfo, ApiKeyInput } from "@aibuddy/common";
 
 import type { RequestFn } from "../request";
 

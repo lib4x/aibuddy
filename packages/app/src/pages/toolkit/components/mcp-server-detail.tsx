@@ -3,7 +3,7 @@ import { Icon as IconifyIcon } from "@iconify/react";
 import { AlertTriangle, ChevronDown, ChevronRight, Key, Loader2, Network, RefreshCw, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { McpServer, McpServerTool, McpToolPermission, McpToolSetting } from "@zapvol/common";
+import type { McpServer, McpServerTool, McpToolPermission, McpToolSetting } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";

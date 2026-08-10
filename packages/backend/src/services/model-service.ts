@@ -1,5 +1,5 @@
-import type { Model, ModelTier, ReasoningEffort } from "@zapvol/common";
-import { isTierAccessible } from "@zapvol/common";
+import type { Model, ModelTier, ReasoningEffort } from "@aibuddy/common";
+import { isTierAccessible } from "@aibuddy/common";
 
 import type { ProviderKey } from "../agent/model";
 import { AppError } from "../app-error";

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Ban, ChevronDown, ChevronRight, XCircle } from "lucide-react";
 
-import type { AppToolPart } from "@zapvol/common";
+import type { AppToolPart } from "@aibuddy/common";
 
 import { cn, getToolStatus } from "@/lib/utils";
 

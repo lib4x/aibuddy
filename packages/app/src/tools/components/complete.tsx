@@ -5,8 +5,8 @@ import { ChevronDown, ChevronRight, Download, Package } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { ToolInlineComponentProps } from "@zapvol/common";
-import type { CompleteInput, CompleteOutput } from "@zapvol/common/tools/complete.tool";
+import type { ToolInlineComponentProps } from "@aibuddy/common";
+import type { CompleteInput, CompleteOutput } from "@aibuddy/common/tools/complete.tool";
 
 import { cn } from "@/lib/utils";
 import { FileChip } from "@/components/ai-elements/file-chip";

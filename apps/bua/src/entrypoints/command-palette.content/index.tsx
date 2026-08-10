@@ -10,7 +10,7 @@ export default defineContentScript({
   runAt: "document_idle",
   async main(ctx) {
     const ui = await createShadowRootUi(ctx, {
-      name: "zapvol-command-palette",
+      name: "aibuddy-command-palette",
       position: "inline",
       anchor: "body",
       onMount: (container) => {

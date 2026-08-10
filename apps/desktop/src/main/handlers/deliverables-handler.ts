@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 
-import type { DeliveryService } from "@zapvol/backend";
+import type { DeliveryService } from "@aibuddy/backend";
 
 const LOCAL_USER = "local-user";
 

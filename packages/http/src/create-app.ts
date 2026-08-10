@@ -16,7 +16,7 @@ import type {
   ScheduleService,
   SkillService,
   UserService,
-} from "@zapvol/backend";
+} from "@aibuddy/backend";
 
 import { globalErrorHandler } from "./error-handler";
 import { makeH } from "./h";

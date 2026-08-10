@@ -16,7 +16,7 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { CheckCheck } from "lucide-react";
 
-import type { Agent } from "@zapvol/common";
+import type { Agent } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

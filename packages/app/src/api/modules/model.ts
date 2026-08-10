@@ -1,4 +1,4 @@
-import type { Model } from "@zapvol/common";
+import type { Model } from "@aibuddy/common";
 
 import type { CreateUserModelInput, ModelLookupResult, UpdateUserModelInput } from "../../contracts/model.contract";
 import type { RequestFn } from "../request";

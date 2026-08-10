@@ -7,7 +7,7 @@
 
 import type { KeepJobs, Queue } from "bullmq";
 
-import type { JobEnqueueOptions, JobName, JobPayloadMap, JobQueue } from "@zapvol/backend";
+import type { JobEnqueueOptions, JobName, JobPayloadMap, JobQueue } from "@aibuddy/backend";
 
 import { createLogger } from "@/lib/logger";
 import type { QueueName } from "@/lib/queues";
