@@ -1,3 +1,4 @@
+import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
@@ -7,7 +8,21 @@ import { checkSchemaConsistency } from "./assert-schema";
 import * as schema from "./schemas";
 
 export function initDatabase() {
-  const dbPath = path.join(app.getPath("userData"), "aibuddy.db");
+  const userData = app.getPath("userData");
+  const dbPath = path.join(userData, "aibuddy.db");
+
+  // One-time rename from the pre-rebrand filename. Only fires when the old DB
+  // exists and the new one does not, so existing local data survives the
+  // zapvol -> aibuddy rename instead of silently starting from an empty store.
+  const legacyDbPath = path.join(userData, "zapvol.db");
+  if (fs.existsSync(legacyDbPath) && !fs.existsSync(dbPath)) {
+    fs.renameSync(legacyDbPath, dbPath);
+    for (const suffix of ["-wal", "-shm"]) {
+      const legacySidecar = legacyDbPath + suffix;
+      if (fs.existsSync(legacySidecar)) fs.renameSync(legacySidecar, dbPath + suffix);
+    }
+  }
+
   const sqlite = new Database(dbPath);
 
   // Enable WAL mode for better concurrent performance
