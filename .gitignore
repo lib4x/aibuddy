@@ -44,3 +44,6 @@ drizzle/
 
 ../claude-code/
 tmp/
+
+# Desktop devtools capture artifacts (mirror of apps/server/.devtools/)
+apps/desktop/.devtools/
