@@ -113,11 +113,6 @@
       "range": "{{days}}d"
     }
   },
-  "pagination": {
-    "show": "Show",
-    "entries": "entries",
-    "summary": "{{start}}–{{end}} of {{total}}"
-  },
   "tasks": {
     "searchPlaceholder": "Search by title...",
     "empty": "No tasks match the current filter.",

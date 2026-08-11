@@ -113,11 +113,6 @@
       "range": "{{days}} 天"
     }
   },
-  "pagination": {
-    "show": "每页",
-    "entries": "条",
-    "summary": "{{start}}–{{end}} / 共 {{total}} 条"
-  },
   "tasks": {
     "searchPlaceholder": "按标题搜索...",
     "empty": "当前筛选下没有任务。",

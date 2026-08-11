@@ -1,4 +1,9 @@
 {
+  "pagination": {
+    "show": "每页",
+    "entries": "条",
+    "summary": "{{start}}–{{end}} / 共 {{total}} 条"
+  },
   "agentCategory": {
     "all": "全部",
     "research": "调研",

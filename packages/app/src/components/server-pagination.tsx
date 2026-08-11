@@ -37,10 +37,11 @@ interface ServerPaginationProps {
 
 /**
  * Shared server-side pagination footer for admin oversight tables (schedules,
- * tasks, …). Reads neutral `pagination.*` keys from the `admin` namespace.
+ * tasks, …). Reads neutral `pagination.*` keys from the shared `common` namespace
+ * (a shared component must not depend on the admin namespace).
  */
 export function ServerPagination({ page, pageSize, total, onPageChange, onPageSizeChange }: ServerPaginationProps) {
-  const { t } = useTranslation("admin");
+  const { t } = useTranslation("common");
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);

@@ -1,4 +1,9 @@
 {
+  "pagination": {
+    "show": "Show",
+    "entries": "entries",
+    "summary": "{{start}}–{{end}} of {{total}}"
+  },
   "agentCategory": {
     "all": "All",
     "research": "Research",
