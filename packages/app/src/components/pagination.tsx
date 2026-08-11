@@ -27,7 +27,7 @@ export function getPageRange(current: number, total: number): (number | "...")[]
   return pages;
 }
 
-interface ServerPaginationProps {
+interface PaginationProps {
   page: number;
   pageSize: number;
   total: number;
@@ -36,11 +36,13 @@ interface ServerPaginationProps {
 }
 
 /**
- * Shared server-side pagination footer for admin oversight tables (schedules,
- * tasks, …). Reads neutral `pagination.*` keys from the shared `common` namespace
- * (a shared component must not depend on the admin namespace).
+ * Controlled pagination bar: given `page` / `pageSize` / `total` it renders the
+ * page-size selector, page numbers, and prev/next, and emits change events. The
+ * caller owns the data — it works the same whether pages are fetched from the
+ * server or sliced on the client. Reads `pagination.*` from the shared `common`
+ * namespace. (For pagination bound to a DataTable instance, see DataTablePagination.)
  */
-export function ServerPagination({ page, pageSize, total, onPageChange, onPageSizeChange }: ServerPaginationProps) {
+export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChange }: PaginationProps) {
   const { t } = useTranslation("common");
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;

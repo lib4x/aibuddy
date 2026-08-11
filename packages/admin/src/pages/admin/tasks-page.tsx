@@ -16,7 +16,7 @@ import type { AdminTasksQuery, AdminTaskStats } from "@aibuddy/admin/contracts/a
 import { useAdminTasks, useAdminTaskStats } from "@aibuddy/admin/hooks/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
-import { DEFAULT_PAGE_SIZE, ServerPagination } from "@aibuddy/app/components/server-pagination";
+import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
 import { formatDateTime, formatTokens } from "./components/task-format";
 import { TaskStatusBadge } from "./components/task-status";
 import { TasksByDayChart } from "./components/tasks-by-day-chart";
@@ -311,7 +311,7 @@ export function AdminTasksPage() {
 
           {/* Pagination */}
           {list.data && (
-            <ServerPagination
+            <Pagination
               page={page}
               pageSize={pageSize}
               total={list.data.total}

@@ -24,7 +24,7 @@ import { ModuleSidebar } from "@aibuddy/app/layouts/module-sidebar";
 
 const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideIcon; href: string }> = [
   { labelKey: "sidebar.users", defaultLabel: "Users", icon: Users, href: "/admin/users" },
-  { labelKey: "sidebar.access", defaultLabel: "角色与权限", icon: ShieldKeyhole, href: "/admin/access" },
+  { labelKey: "sidebar.access", defaultLabel: "Access", icon: ShieldKeyhole, href: "/admin/access" },
   { labelKey: "sidebar.agents", defaultLabel: "Agents", icon: Bot, href: "/admin/agents" },
   { labelKey: "sidebar.models", defaultLabel: "Models", icon: BrainCircuit, href: "/admin/models" },
   { labelKey: "sidebar.mcp", defaultLabel: "MCP", icon: Cable, href: "/admin/mcp" },

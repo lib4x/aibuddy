@@ -18,7 +18,7 @@ import {
   useAdminRevokeUserSession,
   useAdminUserSessions,
 } from "@aibuddy/admin/hooks/use-admin";
-import { ServerPagination } from "@aibuddy/app/components/server-pagination";
+import { Pagination } from "@aibuddy/app/components/pagination";
 
 const DEFAULT_PAGE_SIZE = 10;
 
@@ -129,7 +129,7 @@ export function SessionsPanel({ userId }: { userId: string }) {
               </ul>
 
               <div className="border-border mt-3 border-t pt-3">
-                <ServerPagination
+                <Pagination
                   page={page}
                   pageSize={pageSize}
                   total={total}

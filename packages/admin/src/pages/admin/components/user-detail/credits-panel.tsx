@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/component
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
 import { useAdminAdjustUserCredits, useAdminUserCredits } from "@aibuddy/admin/hooks/use-admin";
-import { ServerPagination } from "@aibuddy/app/components/server-pagination";
+import { Pagination } from "@aibuddy/app/components/pagination";
 
 import { PanelLoadingCard } from "./panel-loading-card";
 
@@ -176,7 +176,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
               </div>
 
               <div className="border-border border-t px-4 py-3">
-                <ServerPagination
+                <Pagination
                   page={ledgerPage}
                   pageSize={ledgerPageSize}
                   total={ledgerTotal}

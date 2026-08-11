@@ -27,7 +27,7 @@ import type { AdminScheduleListItem, AdminSchedulesQuery, AdminScheduleStats } f
 import { useAdminForceDisableSchedule, useAdminSchedules, useAdminScheduleStats } from "@aibuddy/admin/hooks/use-admin";
 
 import { RunsByDayChart } from "./components/runs-by-day-chart";
-import { DEFAULT_PAGE_SIZE, ServerPagination } from "@aibuddy/app/components/server-pagination";
+import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
 
 // ---------------------------------------------------------------------------
 // Filter tabs
@@ -444,7 +444,7 @@ export function AdminSchedulesPage() {
 
           {/* Pagination */}
           {list.data && (
-            <ServerPagination
+            <Pagination
               page={page}
               pageSize={pageSize}
               total={list.data.total}
