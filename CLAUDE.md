@@ -50,7 +50,7 @@ packages/                                                                       
   core/      @aibuddy/core       — Shared backend: services, repositories, infra, agent  SERVER (Node)
   http/      @aibuddy/http       — Shared HTTP layer: h(), routing, auth, error handling SERVER (Node)
   app/       @aibuddy/app        — Client foundation: contracts, API client, UI, hooks   CLIENT (browser / Electron renderer)
-  admin/     @aibuddy/web-admin  — Web-only admin surface (pages, hooks, ADMIN_MODULE)   CLIENT · web only
+  web-admin/ @aibuddy/web-admin  — Web-only admin surface (pages, hooks, ADMIN_MODULE)   CLIENT · web only
 
 apps/
   web/               Web frontend (Vite + React, port 8000)
@@ -62,8 +62,7 @@ apps/
 **Runtime tiers** — package names don't all spell out client vs server, so read them here:
 **CLIENT** (browser / Electron renderer) = `app` + `web-admin` · **SERVER** (Node) = `core` + `http` ·
 **SHARED** (isomorphic) = `common`. Both client packages are frontend; `web-admin` depends on `app` and is
-imported only by `apps/web`. (The `web-admin` package still lives under `packages/admin/` — the directory
-rename to `packages/web-admin/` is pending, blocked by a file lock while the dev server / IDE holds it.)
+imported only by `apps/web`.
 
 ### Backend Package Structure
 
