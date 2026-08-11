@@ -98,6 +98,9 @@ packages/app/src/
 - `@aibuddy/common` — depended on by EVERYTHING
 - `@aibuddy/core` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@aibuddy/app` — web and desktop ONLY. **Server must NEVER depend on this.**
+- `@aibuddy/admin` — **web ONLY.** Depends on `@aibuddy/app` + `@aibuddy/common`. **NEVER** imported by desktop, app,
+  core, server, or bua. This one-directional wall (`admin → app`, never `app`/`desktop → admin`) is what keeps the admin
+  surface physically out of the desktop bundle — the goal is "app/desktop independent of admin", not vice-versa.
 - The marketing site + docs now live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`),
   not in this monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
 - `apps/bua` — may depend on `@aibuddy/common` ONLY. **NEVER** depend on `@aibuddy/app`, `@aibuddy/core`, or other apps.

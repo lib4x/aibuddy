@@ -14,6 +14,8 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
+      "@aibuddy/admin": ["packages/admin/src/index.ts"],
+      "@aibuddy/admin/*": ["packages/admin/src/*"],
       "@aibuddy/app": ["packages/app/src/index.ts"],
       "@aibuddy/app/*": ["packages/app/src/*"],
       "@aibuddy/common": ["packages/common/src/index.ts"],
