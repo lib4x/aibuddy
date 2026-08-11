@@ -8,9 +8,9 @@ import { Sidebar, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { useRouter } from "@/context/router-context";
+import { getModuleById } from "@/route-config";
 import { KanbanSidebar } from "@/pages/kanban/components/kanban-sidebar";
 
-import { AdminSidebar } from "./admin-sidebar";
 import { ChatSidebar } from "./chat-sidebar";
 import { NavRail } from "./nav-rail";
 import { WorkbenchSidebar } from "./workbench-sidebar";
@@ -61,6 +61,10 @@ export function NavSidebar() {
   // Desktop collapsed → icon rail. Mobile always shows the full panel (it lives
   // inside the Sheet overlay, which has room), so the rail is desktop-only.
   const collapsed = !isMobile && state === "collapsed";
+
+  // Admin owns its sidebar in @aibuddy/admin; resolve it by module id so this shell
+  // never imports admin code. Undefined on desktop (admin module not registered).
+  const AdminModuleSidebar = getModuleById("admin")?.Sidebar;
 
   const drillTo = (module: DrillModule, href: string) => {
     setPanel({ kind: "drill", module });
@@ -115,7 +119,9 @@ export function NavSidebar() {
               {panel.kind === "drill" && panel.module === "chats" && <ChatSidebar onBack={goHome} />}
               {panel.kind === "drill" && panel.module === "kanban" && <KanbanSidebar onBack={goHome} />}
               {panel.kind === "drill" && panel.module === "workbench" && <WorkbenchSidebar onBack={goHome} />}
-              {panel.kind === "section" && panel.section === "admin" && <AdminSidebar onBack={goHome} />}
+              {panel.kind === "section" && panel.section === "admin" && AdminModuleSidebar && (
+                <AdminModuleSidebar onBack={goHome} />
+              )}
               {panel.kind === "section" && panel.section === "settings" && <SettingSidebar onBack={goHome} />}
             </div>
             <NavUserMenu />

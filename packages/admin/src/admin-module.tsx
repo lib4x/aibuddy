@@ -5,6 +5,7 @@ import type { ModuleConfig } from "@aibuddy/app";
 import { TeamDemoPage } from "@aibuddy/app/pages/dev/team-demo-page";
 import { KnowledgeDetailPage } from "@aibuddy/app/pages/knowledge/knowledge-detail-page";
 
+import { AdminSidebar } from "./layouts/admin-sidebar";
 import { AccessPage } from "./pages/admin/access/access-page";
 import { AgentEditPage } from "./pages/admin/agent-edit-page";
 import { AgentsPage } from "./pages/admin/agents-page";
@@ -62,6 +63,7 @@ export const ADMIN_MODULE: ModuleConfig = {
   pathPrefixes: ["/admin"],
   position: "bottom",
   platform: "web",
+  Sidebar: AdminSidebar,
   routes: [
     { path: "/admin/users", element: <UsersPage /> },
     { path: "/admin/users/:id", element: <UserEditRoute /> },

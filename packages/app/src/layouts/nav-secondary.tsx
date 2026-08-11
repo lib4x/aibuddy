@@ -7,7 +7,6 @@ import { KanbanSidebar } from "@/pages/kanban/components/kanban-sidebar";
 import { ConnectedTaskSidebar } from "@/pages/task/components/connected-task-sidebar";
 import { getModuleByPathname, isPlatformVisible, type NavModule } from "@/route-config";
 
-import { AdminSidebar } from "./admin-sidebar";
 import { ChatSidebar } from "./chat-sidebar";
 import { SettingSidebar } from "./setting-sidebar";
 
@@ -17,6 +16,9 @@ export function NavSecondary() {
   const activeModule = useMemo(() => getModuleByPathname(pathname), [pathname]);
 
   const moduleId = activeModule?.id as NavModule | undefined;
+  // A module may OWN its L2 sidebar (e.g. admin, supplied by @aibuddy/admin) — render
+  // it generically so the nav shell never imports module-specific sidebar code.
+  const ModuleSidebar = activeModule?.Sidebar;
 
   if (!moduleId || !isPlatformVisible(activeModule?.platform, platform)) return null;
 
@@ -31,8 +33,8 @@ export function NavSecondary() {
           {moduleId === "ai" && <ConnectedTaskSidebar />}
           {moduleId === "chats" && <ChatSidebar />}
           {moduleId === "kanban" && <KanbanSidebar />}
-          {moduleId === "admin" && <AdminSidebar />}
           {moduleId === "settings" && <SettingSidebar />}
+          {ModuleSidebar && <ModuleSidebar />}
         </Sidebar>
       </SidebarProvider>
     </div>

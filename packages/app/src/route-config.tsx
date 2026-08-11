@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,
@@ -102,6 +102,13 @@ export interface ModuleConfig {
   platform?: Platform;
   /** 路由保留但不在主导航渲染（入口由头像菜单等处提供） */
   hideFromNav?: boolean;
+  /**
+   * Optional L2 sidebar component for this module, rendered by the nav shell when
+   * the module is active. Lets a module OWN its sidebar instead of the nav shell
+   * hardcoding it by id — used so `@aibuddy/admin` supplies its own sidebar without
+   * app importing admin code (app ↛ admin). `onBack` is passed by the drill-in nav.
+   */
+  Sidebar?: ComponentType<{ onBack?: () => void }>;
   /** 该模块下所有路由 */
   routes: RouteEntry[];
 }
@@ -342,6 +349,11 @@ export function isPlatformVisible(platform: Platform | undefined, current: "web"
 /** 根据路径查找当前激活的模块 */
 export function getModuleByPathname(pathname: string): ModuleConfig | null {
   return allModules().find((m) => m.pathPrefixes.some((p) => pathname.startsWith(p))) ?? null;
+}
+
+/** Look up a module by id across base + host-registered modules (e.g. the admin module). */
+export function getModuleById(id: string): ModuleConfig | null {
+  return allModules().find((m) => m.id === id) ?? null;
 }
 
 /** 获取指定平台可见的模块列表（用于路由表注册，含 hideFromNav） */
