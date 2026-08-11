@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { AdminSchedulesQuery } from "@aibuddy/admin/contracts/admin.contract";
+import type { AdminSchedulesQuery } from "@aibuddy/web-admin/contracts/admin.contract";
 
-import { useAdminClient } from "@aibuddy/admin/context/admin-clients";
+import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
 
 // ---------------------------------------------------------------------------
 // Schedules (oversight)

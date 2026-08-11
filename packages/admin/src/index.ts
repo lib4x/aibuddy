@@ -1,4 +1,4 @@
-// @aibuddy/admin — the web-only admin surface. Imported ONLY by apps/web, which
+// @aibuddy/web-admin — the web-only admin surface. Imported ONLY by apps/web, which
 // registers ADMIN_MODULE and injects the admin/rbac API clients at bootstrap.
 // desktop / app / core / server / bua must never import this package — that wall
 // keeps admin (pages, hooks, contracts, api) physically out of the desktop bundle.

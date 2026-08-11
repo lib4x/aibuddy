@@ -12,12 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@aibuddy/app/components/ui/dialog";
-import type { AdminSessionItem } from "@aibuddy/admin/contracts/admin.contract";
+import type { AdminSessionItem } from "@aibuddy/web-admin/contracts/admin.contract";
 import {
   useAdminRevokeAllUserSessions,
   useAdminRevokeUserSession,
   useAdminUserSessions,
-} from "@aibuddy/admin/hooks/use-admin";
+} from "@aibuddy/web-admin/hooks/use-admin";
 import { Pagination } from "@aibuddy/app/components/pagination";
 
 const DEFAULT_PAGE_SIZE = 10;

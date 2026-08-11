@@ -21,7 +21,7 @@ import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aibuddy/app/components/ui/tooltip";
-import { useAdminUpdateSystemMcpServer, useAdminUpdateTierConfig } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminUpdateSystemMcpServer, useAdminUpdateTierConfig } from "@aibuddy/web-admin/hooks/use-admin";
 import {
   capabilityKeys,
   foldedToolKeys,

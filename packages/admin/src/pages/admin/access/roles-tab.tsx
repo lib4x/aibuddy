@@ -28,7 +28,7 @@ import {
   useRbacCatalog,
   useRoles,
   useUpdateRole,
-} from "@aibuddy/admin/hooks/use-rbac";
+} from "@aibuddy/web-admin/hooks/use-rbac";
 import { cn } from "@aibuddy/app/lib/utils";
 
 interface Draft {

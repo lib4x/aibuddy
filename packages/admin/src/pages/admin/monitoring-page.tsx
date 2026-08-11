@@ -22,7 +22,7 @@ import { Button } from "@aibuddy/app/components/ui/button";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aibuddy/app/components/ui/tabs";
-import { useAdminMonitoring } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminMonitoring } from "@aibuddy/web-admin/hooks/use-admin";
 import { useMonitoringTrend } from "@aibuddy/app/hooks/use-monitoring-trend";
 
 import {

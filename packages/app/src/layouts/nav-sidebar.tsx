@@ -62,7 +62,7 @@ export function NavSidebar() {
   // inside the Sheet overlay, which has room), so the rail is desktop-only.
   const collapsed = !isMobile && state === "collapsed";
 
-  // Admin owns its sidebar in @aibuddy/admin; resolve it by module id so this shell
+  // Admin owns its sidebar in @aibuddy/web-admin; resolve it by module id so this shell
   // never imports admin code. Undefined on desktop (admin module not registered).
   const AdminModuleSidebar = getModuleById("admin")?.Sidebar;
 

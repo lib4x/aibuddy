@@ -105,7 +105,7 @@ export interface ModuleConfig {
   /**
    * Optional L2 sidebar component for this module, rendered by the nav shell when
    * the module is active. Lets a module OWN its sidebar instead of the nav shell
-   * hardcoding it by id — used so `@aibuddy/admin` supplies its own sidebar without
+   * hardcoding it by id — used so `@aibuddy/web-admin` supplies its own sidebar without
    * app importing admin code (app ↛ admin). `onBack` is passed by the drill-in nav.
    */
   Sidebar?: ComponentType<{ onBack?: () => void }>;
@@ -323,7 +323,7 @@ export const MODULE_CONFIG: ModuleConfig[] = [
 // Base modules live in MODULE_CONFIG. Hosts that ship extra top-level surfaces
 // (web ships admin) register them at bootstrap, BEFORE first render, via
 // registerModules(). Desktop registers nothing, so admin is neither routed nor
-// navigable there — and, once admin lives in @aibuddy/admin, not even imported.
+// navigable there — and, once admin lives in @aibuddy/web-admin, not even imported.
 let registeredModules: ModuleConfig[] = [];
 
 /** Register host-provided modules (e.g. web registers ADMIN_MODULE). Call once at bootstrap. */

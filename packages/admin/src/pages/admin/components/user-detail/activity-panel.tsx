@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import { cn } from "@aibuddy/app/lib/utils";
-import { useAdminUserActivitySummary } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminUserActivitySummary } from "@aibuddy/web-admin/hooks/use-admin";
 import { Pagination } from "@aibuddy/app/components/pagination";
 
 import { PanelLoadingCard } from "./panel-loading-card";

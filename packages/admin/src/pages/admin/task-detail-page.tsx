@@ -7,7 +7,7 @@ import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header"
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aibuddy/app/components/ui/tabs";
-import { useAdminTask, useAdminTaskLoadout, useAdminTaskSteps, useAdminTaskSubagents } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminTask, useAdminTaskLoadout, useAdminTaskSteps, useAdminTaskSubagents } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { BudgetPanel } from "./components/task-detail/budget-panel";

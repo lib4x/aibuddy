@@ -6,7 +6,7 @@ import { formatProviderName } from "@aibuddy/common";
 import { ProviderIcon } from "@aibuddy/app/components/provider-icon";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Switch } from "@aibuddy/app/components/ui/switch";
-import { useAdminUpdateModel } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminUpdateModel } from "@aibuddy/web-admin/hooks/use-admin";
 
 import type { AdminModel } from "./model-types";
 

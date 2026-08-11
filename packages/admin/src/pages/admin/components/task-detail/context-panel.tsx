@@ -27,8 +27,8 @@ import type {
   AdminContextPart,
   AdminContextPartState,
   AdminContextSummaryGen,
-} from "@aibuddy/admin/contracts/admin.contract";
-import { useAdminTaskContext } from "@aibuddy/admin/hooks/use-admin";
+} from "@aibuddy/web-admin/contracts/admin.contract";
+import { useAdminTaskContext } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { formatTokens } from "../task-format";
 

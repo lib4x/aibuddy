@@ -45,10 +45,12 @@ When a specific rule and this requirement seem to conflict, surface the tension 
 ## Monorepo Structure
 
 ```
-packages/
-  common/    @aibuddy/common   — Pure types + schemas (zero behavior, shared by ALL)
-  core/      @aibuddy/core     — Shared backend: services, repositories, infra, agent, sandbox
-  app/       @aibuddy/app      — Client-only: contracts, API client, UI, hooks, context, i18n
+packages/                                                                              (runtime tier)
+  common/    @aibuddy/common     — Pure types + schemas (zero behavior, shared by ALL)   SHARED (isomorphic)
+  core/      @aibuddy/core       — Shared backend: services, repositories, infra, agent  SERVER (Node)
+  http/      @aibuddy/http       — Shared HTTP layer: h(), routing, auth, error handling SERVER (Node)
+  app/       @aibuddy/app        — Client foundation: contracts, API client, UI, hooks   CLIENT (browser / Electron renderer)
+  admin/     @aibuddy/web-admin  — Web-only admin surface (pages, hooks, ADMIN_MODULE)   CLIENT · web only
 
 apps/
   web/               Web frontend (Vite + React, port 8000)
@@ -56,6 +58,12 @@ apps/
   desktop/           @aibuddy/desktop  Electron app (electron-vite, port 8002)
   bua/               @aibuddy/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): agent's remote-control appendage inside the employee's already-logged-in browser. Internal-only tool, UX-first (no consent UI; audit + kill switch + clean lifecycle instead)
 ```
+
+**Runtime tiers** — package names don't all spell out client vs server, so read them here:
+**CLIENT** (browser / Electron renderer) = `app` + `web-admin` · **SERVER** (Node) = `core` + `http` ·
+**SHARED** (isomorphic) = `common`. Both client packages are frontend; `web-admin` depends on `app` and is
+imported only by `apps/web`. (The `web-admin` package still lives under `packages/admin/` — the directory
+rename to `packages/web-admin/` is pending, blocked by a file lock while the dev server / IDE holds it.)
 
 ### Backend Package Structure
 
@@ -98,7 +106,7 @@ packages/app/src/
 - `@aibuddy/common` — depended on by EVERYTHING
 - `@aibuddy/core` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@aibuddy/app` — web and desktop ONLY. **Server must NEVER depend on this.**
-- `@aibuddy/admin` — **web ONLY.** Depends on `@aibuddy/app` + `@aibuddy/common`. **NEVER** imported by desktop, app,
+- `@aibuddy/web-admin` — **web ONLY.** Depends on `@aibuddy/app` + `@aibuddy/common`. **NEVER** imported by desktop, app,
   core, server, or bua. This one-directional wall (`admin → app`, never `app`/`desktop → admin`) is what keeps the admin
   surface physically out of the desktop bundle — the goal is "app/desktop independent of admin", not vice-versa.
 - The marketing site + docs now live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`),

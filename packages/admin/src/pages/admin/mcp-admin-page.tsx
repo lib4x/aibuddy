@@ -16,7 +16,7 @@ import {
   useAdminCreateSystemMcpServer,
   useAdminSystemMcpServers,
   useAdminUpdateSystemMcpServer,
-} from "@aibuddy/admin/hooks/use-admin";
+} from "@aibuddy/web-admin/hooks/use-admin";
 
 export function McpAdminPage() {
   const { t } = useTranslation("admin");

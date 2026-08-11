@@ -21,7 +21,7 @@ import { Switch } from "@aibuddy/app/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aibuddy/app/components/ui/tooltip";
 import { useRouter } from "@aibuddy/app/context/router-context";
 import { useUploadClient } from "@aibuddy/app/context/service-context";
-import { useAdminSystemMcpServers } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminSystemMcpServers } from "@aibuddy/web-admin/hooks/use-admin";
 import { useAgent, useUpdateAgent } from "@aibuddy/app/hooks/queries/use-agent";
 import { useModelList } from "@aibuddy/app/hooks/queries/use-model";
 import { useSkillList } from "@aibuddy/app/hooks/queries/use-skill";

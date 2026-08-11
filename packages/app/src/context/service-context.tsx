@@ -43,7 +43,7 @@ interface Clients {
   deliverables: DeliverablesClient;
   upload?: UploadClient; // web-only (admin pages); not wired on desktop
   // Host-provided EXTENSION clients (web-only): the admin surface lives in
-  // @aibuddy/admin, which owns their concrete types (AdminClient / RbacClient) and
+  // @aibuddy/web-admin, which owns their concrete types (AdminClient / RbacClient) and
   // supplies typed useAdminClient / useRbacClient accessors. app keeps these slots
   // untyped so it stays admin-agnostic and the app ↛ admin dependency wall holds.
   admin?: unknown;
@@ -58,7 +58,7 @@ export function ClientProvider({ clients, children }: { clients: Clients; childr
 
 /**
  * Raw service bag accessor. Exported so packages that own host-provided extension
- * clients (e.g. @aibuddy/admin, web-only) can read their untyped slot and cast it
+ * clients (e.g. @aibuddy/web-admin, web-only) can read their untyped slot and cast it
  * to the concrete contract type they own — without app depending on those packages.
  */
 export function useClients() {

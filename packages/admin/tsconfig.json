@@ -3,8 +3,8 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@aibuddy/admin": ["./src/index.ts"],
-      "@aibuddy/admin/*": ["./src/*"],
+      "@aibuddy/web-admin": ["./src/index.ts"],
+      "@aibuddy/web-admin/*": ["./src/*"],
       "@aibuddy/app": ["../app/src/index.ts"],
       "@aibuddy/app/*": ["../app/src/*"],
       "@aibuddy/common": ["../common/src/index.ts"],

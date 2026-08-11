@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@aibuddy/app/components/ui/dialog";
 import { Textarea } from "@aibuddy/app/components/ui/textarea";
-import { useAdminForceAbortTask } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminForceAbortTask } from "@aibuddy/web-admin/hooks/use-admin";
 
 /** Minimal shape both the list row and the detail page can supply. */
 export interface ForceAbortTarget {

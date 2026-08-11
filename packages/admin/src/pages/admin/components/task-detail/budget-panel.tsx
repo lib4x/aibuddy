@@ -6,7 +6,7 @@ import { cn } from "@aibuddy/app/lib/utils";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aibuddy/app/components/ui/tooltip";
-import type { AdminTaskDetail, AdminTaskStep } from "@aibuddy/admin/contracts/admin.contract";
+import type { AdminTaskDetail, AdminTaskStep } from "@aibuddy/web-admin/contracts/admin.contract";
 
 import { formatTokens } from "../task-format";
 

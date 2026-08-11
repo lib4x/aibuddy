@@ -6,7 +6,7 @@ import type { RbacClient } from "../contracts/rbac.contract";
 // admin / rbac are host-provided EXTENSION clients on app's service bag (web only).
 // app keeps those slots untyped (`unknown`) so it stays admin-agnostic and the
 // dependency wall (app ↛ admin) holds; the concrete contract types live here in
-// @aibuddy/admin, and we cast at this single boundary.
+// @aibuddy/web-admin, and we cast at this single boundary.
 
 export function useAdminClient(): AdminClient {
   const admin = useClients().admin;

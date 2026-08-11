@@ -304,15 +304,15 @@ importers:
       '@ai-sdk/react':
         specifier: ^4.0.9
         version: 4.0.9(react@19.2.6)(zod@4.4.3)
-      '@aibuddy/admin':
-        specifier: workspace:*
-        version: link:../../packages/admin
       '@aibuddy/app':
         specifier: workspace:*
         version: link:../../packages/app
       '@aibuddy/common':
         specifier: workspace:*
         version: link:../../packages/common
+      '@aibuddy/web-admin':
+        specifier: workspace:*
+        version: link:../../packages/admin
       '@tanstack/react-query':
         specifier: ^5.0.0
         version: 5.100.10(react@19.2.6)

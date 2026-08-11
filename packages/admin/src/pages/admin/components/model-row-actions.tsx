@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@aibuddy/app/components/ui/dialog";
-import { useAdminDeleteModel, useAdminLookupModel, useAdminUpdateModel } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminDeleteModel, useAdminLookupModel, useAdminUpdateModel } from "@aibuddy/web-admin/hooks/use-admin";
 
 import type { AdminModel } from "./model-types";
 

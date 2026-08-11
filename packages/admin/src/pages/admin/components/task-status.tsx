@@ -3,7 +3,7 @@ import { AlertCircle, Ban, CheckCircle2, ClockAlert, Loader2, Unplug } from "luc
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@aibuddy/app/lib/utils";
-import type { AdminTaskStatus } from "@aibuddy/admin/contracts/admin.contract";
+import type { AdminTaskStatus } from "@aibuddy/web-admin/contracts/admin.contract";
 
 /**
  * Single source of truth for the admin task status palette — shared by the list

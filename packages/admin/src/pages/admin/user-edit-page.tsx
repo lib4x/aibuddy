@@ -7,7 +7,7 @@ import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aibuddy/app/components/ui/tabs";
 import { useRouter } from "@aibuddy/app/context/router-context";
-import { useAdminUpdateUser, useAdminUser } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminUpdateUser, useAdminUser } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { ActivityPanel } from "./components/user-detail/activity-panel";
 import { CreditsPanel } from "./components/user-detail/credits-panel";

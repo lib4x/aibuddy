@@ -36,7 +36,7 @@ import {
   useAdminSystemSkills,
   useAdminToggleSystemSkill,
   useAdminUploadSystemSkill,
-} from "@aibuddy/admin/hooks/use-admin";
+} from "@aibuddy/web-admin/hooks/use-admin";
 
 // ============================================================================
 // Page

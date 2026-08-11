@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { ModelFormDialog, type LookupModelResult, type ModelFormValues } from "@aibuddy/app/components/model/model-form-dialog";
 import { DataTable } from "@aibuddy/app/components/table";
-import { useAdminCreateModel, useAdminLookupModel, useAdminModels } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminCreateModel, useAdminLookupModel, useAdminModels } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { useColumns } from "./model-columns";
 import { Toolbar } from "./model-toolbar";

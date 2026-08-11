@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
-import { useAdminModels, useAdminSystemMcpServers, useAdminTierConfigs } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminModels, useAdminSystemMcpServers, useAdminTierConfigs } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { TierConfigPanel } from "./components/tier-config-panel";
 

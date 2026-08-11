@@ -9,7 +9,7 @@ import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
-import { useAdminAdjustUserCredits, useAdminUserCredits } from "@aibuddy/admin/hooks/use-admin";
+import { useAdminAdjustUserCredits, useAdminUserCredits } from "@aibuddy/web-admin/hooks/use-admin";
 import { Pagination } from "@aibuddy/app/components/pagination";
 
 import { PanelLoadingCard } from "./panel-loading-card";

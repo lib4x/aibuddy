@@ -8,8 +8,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@aibuddy/app/components/ui/
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Switch } from "@aibuddy/app/components/ui/switch";
-import type { AdminUserItem } from "@aibuddy/admin/contracts/admin.contract";
-import { useAdminUpdateUser } from "@aibuddy/admin/hooks/use-admin";
+import type { AdminUserItem } from "@aibuddy/web-admin/contracts/admin.contract";
+import { useAdminUpdateUser } from "@aibuddy/web-admin/hooks/use-admin";
 
 const ROLE_COLORS: Record<string, string> = {
   admin: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",

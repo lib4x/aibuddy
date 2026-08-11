@@ -19,7 +19,7 @@ import type {
   AdminUserCredits,
   AdminUserItem,
   PaginatedResult,
-} from "@aibuddy/admin/contracts/admin.contract";
+} from "@aibuddy/web-admin/contracts/admin.contract";
 
 import type { RequestFn } from "@aibuddy/app/api/request";
 

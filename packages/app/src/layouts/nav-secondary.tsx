@@ -16,7 +16,7 @@ export function NavSecondary() {
   const activeModule = useMemo(() => getModuleByPathname(pathname), [pathname]);
 
   const moduleId = activeModule?.id as NavModule | undefined;
-  // A module may OWN its L2 sidebar (e.g. admin, supplied by @aibuddy/admin) — render
+  // A module may OWN its L2 sidebar (e.g. admin, supplied by @aibuddy/web-admin) — render
   // it generically so the nav shell never imports module-specific sidebar code.
   const ModuleSidebar = activeModule?.Sidebar;
 
