@@ -14,7 +14,6 @@ import {
   PackageCheck,
   Palette,
   Settings,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   UserKey,
@@ -24,29 +23,11 @@ import { useParams } from "react-router-dom";
 
 import type { Platform } from "@aibuddy/common";
 
-import { AccessPage } from "@/pages/admin/access/access-page";
-import { AgentEditPage } from "@/pages/admin/agent-edit-page";
-import { AgentsPage } from "@/pages/admin/agents-page";
-import { AnalyticsPage } from "@/pages/admin/analytics-page";
-import { KnowledgeAdminPage } from "@/pages/admin/knowledge-admin-page";
-import { McpAdminPage } from "@/pages/admin/mcp-admin-page";
-import { ModelsPage } from "@/pages/admin/models-page";
-import { MonitoringPage } from "@/pages/admin/monitoring-page";
-import { AdminSchedulesPage } from "@/pages/admin/schedules-page";
-import { SkillsAdminPage } from "@/pages/admin/skills-admin-page";
-import { TableCoursesPage } from "@/pages/admin/table-courses-page";
-import { TableUsersPage } from "@/pages/admin/table-users-page";
-import { AdminTaskDetailPage } from "@/pages/admin/task-detail-page";
-import { AdminTasksPage } from "@/pages/admin/tasks-page";
-import { TiersPage } from "@/pages/admin/tiers-page";
-import { UserEditPage } from "@/pages/admin/user-edit-page";
-import { UsersPage } from "@/pages/admin/users-page";
 import { CalendarPage } from "@/pages/calendar/calendar-page";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
 import { ExpertsPage } from "@/pages/experts/experts-page";
 import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
-import { TeamDemoPage } from "@/pages/dev/team-demo-page";
 import { KanbanPage } from "@/pages/kanban/kanban-page";
 import { KnowledgeDetailPage } from "@/pages/knowledge/knowledge-detail-page";
 import { KnowledgeListPage } from "@/pages/knowledge/knowledge-list-page";
@@ -141,34 +122,10 @@ function ChatDetailRoute() {
   return <ChatDetailPage id={id} />;
 }
 
-function AgentEditRoute() {
-  const { id } = useParams<{ id: string }>();
-  if (!id) return null;
-  return <AgentEditPage id={id} />;
-}
-
-function UserEditRoute() {
-  const { id } = useParams<{ id: string }>();
-  if (!id) return null;
-  return <UserEditPage id={id} />;
-}
-
-function AdminTaskDetailRoute() {
-  const { id } = useParams<{ id: string }>();
-  if (!id) return null;
-  return <AdminTaskDetailPage id={id} />;
-}
-
 function KnowledgeDetailRoute() {
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
   return <KnowledgeDetailPage id={id} />;
-}
-
-function AdminKnowledgeDetailRoute() {
-  const { id } = useParams<{ id: string }>();
-  if (!id) return null;
-  return <KnowledgeDetailPage id={id} variant="admin" />;
 }
 
 function WorkbenchCompanyRoute() {
@@ -282,36 +239,6 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     pathPrefixes: ["/deliverables"],
     position: "top",
     routes: [{ path: "/deliverables", element: <DeliverablesPage /> }],
-  },
-  {
-    id: "admin",
-    label: "Admin",
-    icon: ShieldCheck,
-    href: "/admin/users",
-    pathPrefixes: ["/admin"],
-    position: "bottom",
-    platform: "web",
-    routes: [
-      { path: "/admin/users", element: <UsersPage /> },
-      { path: "/admin/users/:id", element: <UserEditRoute /> },
-      { path: "/admin/access", element: <AccessPage /> },
-      { path: "/admin/agents", element: <AgentsPage /> },
-      { path: "/admin/agents/:id", element: <AgentEditRoute /> },
-      { path: "/admin/models", element: <ModelsPage /> },
-      { path: "/admin/mcp", element: <McpAdminPage /> },
-      { path: "/admin/skills", element: <SkillsAdminPage /> },
-      { path: "/admin/knowledge", element: <KnowledgeAdminPage /> },
-      { path: "/admin/knowledge/:id", element: <AdminKnowledgeDetailRoute /> },
-      { path: "/admin/tiers", element: <TiersPage /> },
-      { path: "/admin/schedules", element: <AdminSchedulesPage /> },
-      { path: "/admin/tasks", element: <AdminTasksPage /> },
-      { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
-      { path: "/admin/analytics", element: <AnalyticsPage /> },
-      { path: "/admin/monitoring", element: <MonitoringPage /> },
-      { path: "/admin/table-users", element: <TableUsersPage /> },
-      { path: "/admin/table-courses", element: <TableCoursesPage /> },
-      { path: "/admin/team-demo", element: <TeamDemoPage /> },
-    ],
   },
   {
     id: "settings",

@@ -1,0 +1,86 @@
+import { ShieldCheck } from "lucide-react";
+import { useParams } from "react-router-dom";
+
+import type { ModuleConfig } from "@aibuddy/app";
+import { TeamDemoPage } from "@aibuddy/app/pages/dev/team-demo-page";
+import { KnowledgeDetailPage } from "@aibuddy/app/pages/knowledge/knowledge-detail-page";
+
+import { AccessPage } from "./pages/admin/access/access-page";
+import { AgentEditPage } from "./pages/admin/agent-edit-page";
+import { AgentsPage } from "./pages/admin/agents-page";
+import { AnalyticsPage } from "./pages/admin/analytics-page";
+import { KnowledgeAdminPage } from "./pages/admin/knowledge-admin-page";
+import { McpAdminPage } from "./pages/admin/mcp-admin-page";
+import { ModelsPage } from "./pages/admin/models-page";
+import { MonitoringPage } from "./pages/admin/monitoring-page";
+import { AdminSchedulesPage } from "./pages/admin/schedules-page";
+import { SkillsAdminPage } from "./pages/admin/skills-admin-page";
+import { TableCoursesPage } from "./pages/admin/table-courses-page";
+import { TableUsersPage } from "./pages/admin/table-users-page";
+import { AdminTaskDetailPage } from "./pages/admin/task-detail-page";
+import { AdminTasksPage } from "./pages/admin/tasks-page";
+import { TiersPage } from "./pages/admin/tiers-page";
+import { UserEditPage } from "./pages/admin/user-edit-page";
+import { UsersPage } from "./pages/admin/users-page";
+
+// Route wrappers that pull `:id` from the URL — kept here (not in the pages) so the
+// page components stay prop-driven and testable.
+function UserEditRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <UserEditPage id={id} />;
+}
+
+function AgentEditRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <AgentEditPage id={id} />;
+}
+
+function AdminTaskDetailRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <AdminTaskDetailPage id={id} />;
+}
+
+function AdminKnowledgeDetailRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <KnowledgeDetailPage id={id} variant="admin" />;
+}
+
+/**
+ * The admin surface as a self-contained route module. `apps/web` registers this
+ * via `registerModules([ADMIN_MODULE])` at bootstrap; desktop never imports this
+ * package, so admin is neither routed nor bundled there.
+ */
+export const ADMIN_MODULE: ModuleConfig = {
+  id: "admin",
+  label: "Admin",
+  icon: ShieldCheck,
+  href: "/admin/users",
+  pathPrefixes: ["/admin"],
+  position: "bottom",
+  platform: "web",
+  routes: [
+    { path: "/admin/users", element: <UsersPage /> },
+    { path: "/admin/users/:id", element: <UserEditRoute /> },
+    { path: "/admin/access", element: <AccessPage /> },
+    { path: "/admin/agents", element: <AgentsPage /> },
+    { path: "/admin/agents/:id", element: <AgentEditRoute /> },
+    { path: "/admin/models", element: <ModelsPage /> },
+    { path: "/admin/mcp", element: <McpAdminPage /> },
+    { path: "/admin/skills", element: <SkillsAdminPage /> },
+    { path: "/admin/knowledge", element: <KnowledgeAdminPage /> },
+    { path: "/admin/knowledge/:id", element: <AdminKnowledgeDetailRoute /> },
+    { path: "/admin/tiers", element: <TiersPage /> },
+    { path: "/admin/schedules", element: <AdminSchedulesPage /> },
+    { path: "/admin/tasks", element: <AdminTasksPage /> },
+    { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
+    { path: "/admin/analytics", element: <AnalyticsPage /> },
+    { path: "/admin/monitoring", element: <MonitoringPage /> },
+    { path: "/admin/table-users", element: <TableUsersPage /> },
+    { path: "/admin/table-courses", element: <TableCoursesPage /> },
+    { path: "/admin/team-demo", element: <TeamDemoPage /> },
+  ],
+};

@@ -6,8 +6,10 @@ import {
   assertClientToolConfigsConsistent,
   assertToolIconsConsistent,
   createApiClient,
+  registerModules,
   useReactRouterAdapter,
 } from "@aibuddy/app";
+import { ADMIN_MODULE } from "@aibuddy/admin";
 
 import App from "./app";
 import { createAuthClient } from "./client/auth-client";
@@ -17,6 +19,10 @@ import "./globals.css";
 
 assertClientToolConfigsConsistent();
 assertToolIconsConsistent();
+
+// Admin is a web-only surface — register it before render so the route/nav helpers
+// see it. desktop never imports @aibuddy/admin, so admin is absent there entirely.
+registerModules([ADMIN_MODULE]);
 
 const api = createApiClient();
 const transport = createAgentTransport();

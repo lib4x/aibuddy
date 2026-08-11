@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useRouter } from "@/context/router-context";
 import { useTaskList } from "@/hooks/queries/use-task";
 
-import { DEFAULT_PAGE_SIZE, ServerPagination } from "../admin/components/server-pagination";
+import { DEFAULT_PAGE_SIZE, ServerPagination } from "@/components/server-pagination";
 
 function Dot() {
   return <span className="text-muted-foreground/40 select-none">·</span>;

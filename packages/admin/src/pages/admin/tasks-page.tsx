@@ -1,0 +1,331 @@
+import { useMemo, useState } from "react";
+import { Icon } from "@iconify/react";
+import { CalendarClock, Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { cn } from "@aibuddy/app/lib/utils";
+import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
+import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
+import { Button } from "@aibuddy/app/components/ui/button";
+import { Input } from "@aibuddy/app/components/ui/input";
+import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
+import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
+import { useRouter } from "@aibuddy/app/context/router-context";
+import type { AdminTasksQuery, AdminTaskStats } from "@aibuddy/app/contracts/admin.contract";
+import { useAdminTasks, useAdminTaskStats } from "@aibuddy/admin/hooks/use-admin";
+
+import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
+import { DEFAULT_PAGE_SIZE, ServerPagination } from "@aibuddy/app/components/server-pagination";
+import { formatDateTime, formatTokens } from "./components/task-format";
+import { TaskStatusBadge } from "./components/task-status";
+import { TasksByDayChart } from "./components/tasks-by-day-chart";
+
+// ---------------------------------------------------------------------------
+// Filter tabs
+// ---------------------------------------------------------------------------
+
+type FilterId = "all" | "running" | "awaiting" | "failed" | "scheduled";
+
+interface FilterDef {
+  id: FilterId;
+  i18nKey: string;
+  toQuery: (q: AdminTasksQuery) => AdminTasksQuery;
+  statKey?: keyof AdminTaskStats;
+}
+
+const FILTERS: FilterDef[] = [
+  { id: "all", i18nKey: "tasks.filter.all", toQuery: (q) => q, statKey: "total" },
+  { id: "running", i18nKey: "tasks.filter.running", toQuery: (q) => ({ ...q, status: "running" }), statKey: "running" },
+  {
+    id: "awaiting",
+    i18nKey: "tasks.filter.awaiting",
+    toQuery: (q) => ({ ...q, status: "awaiting_input" }),
+    statKey: "awaitingInput",
+  },
+  { id: "failed", i18nKey: "tasks.filter.failed", toQuery: (q) => ({ ...q, status: "failed" }), statKey: "failed24h" },
+  {
+    id: "scheduled",
+    i18nKey: "tasks.filter.scheduled",
+    toQuery: (q) => ({ ...q, scheduled: true }),
+    statKey: "scheduled",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Stat cards
+// ---------------------------------------------------------------------------
+
+const STAT_CARDS: Array<{
+  key: keyof AdminTaskStats;
+  i18nKey: string;
+  icon: string;
+  color: string;
+  bg: string;
+  emphasizeWhen?: (v: number) => boolean;
+  format?: (v: number) => string;
+}> = [
+  {
+    key: "total",
+    i18nKey: "tasks.stats.total",
+    icon: "mdi:format-list-checks",
+    color: "text-blue-500",
+    bg: "bg-blue-500/10",
+  },
+  {
+    key: "running",
+    i18nKey: "tasks.stats.running",
+    icon: "mdi:play-circle-outline",
+    color: "text-sky-500",
+    bg: "bg-sky-500/10",
+  },
+  {
+    key: "awaitingInput",
+    i18nKey: "tasks.stats.awaitingInput",
+    icon: "mdi:account-clock-outline",
+    color: "text-amber-500",
+    bg: "bg-amber-500/10",
+    emphasizeWhen: (v) => v > 0,
+  },
+  {
+    key: "failed24h",
+    i18nKey: "tasks.stats.failed24h",
+    icon: "mdi:alert-circle-outline",
+    color: "text-rose-500",
+    bg: "bg-rose-500/10",
+    emphasizeWhen: (v) => v > 0,
+  },
+  {
+    key: "scheduled",
+    i18nKey: "tasks.stats.scheduled",
+    icon: "mdi:calendar-clock-outline",
+    color: "text-violet-500",
+    bg: "bg-violet-500/10",
+  },
+  {
+    key: "tokens24h",
+    i18nKey: "tasks.stats.tokens24h",
+    icon: "lucide:coins",
+    color: "text-emerald-500",
+    bg: "bg-emerald-500/10",
+    format: formatTokens,
+  },
+];
+
+function StatsGrid({ stats, loading }: { stats: AdminTaskStats | undefined; loading: boolean }) {
+  const { t } = useTranslation("admin");
+  return (
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+      {STAT_CARDS.map((c) => {
+        const v = stats?.[c.key] ?? 0;
+        const emphasize = !loading && c.emphasizeWhen?.(v);
+        return (
+          <div
+            key={c.key}
+            className={cn(
+              "border-border flex items-center gap-3 rounded-xl border p-4",
+              emphasize && "ring-1 ring-current/50",
+            )}
+          >
+            <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", c.bg)}>
+              <Icon icon={c.icon} className={cn("size-5", c.color)} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-foreground text-lg leading-tight font-semibold tabular-nums">
+                {loading ? <Skeleton className="h-5 w-10" /> : c.format ? c.format(v) : v}
+              </p>
+              <p className="text-muted-foreground text-xs">{t(c.i18nKey)}</p>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main page
+// ---------------------------------------------------------------------------
+
+export function AdminTasksPage() {
+  const { t, i18n } = useTranslation("admin");
+  const { navigate } = useRouter();
+
+  const [filterId, setFilterId] = useState<FilterId>("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const [search, setSearch] = useState("");
+  const [abortTarget, setAbortTarget] = useState<ForceAbortTarget | null>(null);
+
+  // Memoize so React Query's queryKey stays stable across unrelated re-renders.
+  const query = useMemo(() => {
+    const filter = FILTERS.find((f) => f.id === filterId)!;
+    return filter.toQuery({ page, pageSize, search: search.trim() || undefined });
+  }, [filterId, page, pageSize, search]);
+
+  const stats = useAdminTaskStats();
+  const list = useAdminTasks(query);
+
+  return (
+    <div className="flex flex-1 flex-col overflow-hidden">
+      <NavPanelHeader
+        left={
+          <PageBreadcrumb
+            items={[{ label: t("sidebar.title"), href: "/admin/users" }, { label: t("sidebar.tasks") }]}
+          />
+        }
+      />
+      <ScrollAreaShadow className="flex-1">
+        <div className="space-y-5 p-6 pb-8">
+          <StatsGrid stats={stats.data} loading={stats.isLoading} />
+
+          <TasksByDayChart />
+
+          {/* Filter tabs + search */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-secondary inline-flex rounded-lg p-1">
+              {FILTERS.map((f) => {
+                const v = f.statKey && stats.data ? stats.data[f.statKey] : undefined;
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => {
+                      setFilterId(f.id);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+                      filterId === f.id
+                        ? "bg-popover text-popover-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <span>{t(f.i18nKey)}</span>
+                    {v !== undefined && (
+                      <span className="bg-muted-foreground/20 text-2xs rounded px-1 tabular-nums">{v}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="relative">
+              <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={t("tasks.searchPlaceholder")}
+                className="h-8 w-64 pl-8"
+              />
+            </div>
+          </div>
+
+          {/* Table */}
+          <div className="border-border overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader className="bg-muted/40">
+                <TableRow>
+                  <TableHead>{t("tasks.col.title")}</TableHead>
+                  <TableHead>{t("tasks.col.user")}</TableHead>
+                  <TableHead>{t("tasks.col.status")}</TableHead>
+                  <TableHead>{t("tasks.col.model")}</TableHead>
+                  <TableHead className="text-right">{t("tasks.col.tokens")}</TableHead>
+                  <TableHead className="text-right">{t("tasks.col.messages")}</TableHead>
+                  <TableHead>{t("tasks.col.updated")}</TableHead>
+                  <TableHead className="w-20" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {list.isLoading ? (
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={8}>
+                        <Skeleton className="h-5 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : !list.data || list.data.items.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-muted-foreground py-8 text-center">
+                      {t("tasks.empty")}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  list.data.items.map((task) => (
+                    <TableRow
+                      key={task.id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/admin/tasks/${task.id}`)}
+                    >
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          {task.scheduleId && <CalendarClock className="size-3.5 shrink-0 text-violet-500" />}
+                          <span className={cn("truncate font-medium", !task.title && "text-muted-foreground italic")}>
+                            {task.title || t("tasks.untitled")}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {task.user ? (
+                          <div className="flex flex-col">
+                            <span className="truncate text-xs">{task.user.email}</span>
+                            {task.user.name && (
+                              <span className="text-muted-foreground text-2xs truncate">{task.user.name}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground text-xs">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <TaskStatusBadge status={task.status} />
+                      </TableCell>
+                      <TableCell className="text-muted-foreground text-xs">{task.modelSlug ?? "—"}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">
+                        {formatTokens(task.totalTokens)}
+                      </TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{task.messageCount}</TableCell>
+                      <TableCell className="text-xs">{formatDateTime(task.updatedAt, i18n.language)}</TableCell>
+                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                        {task.isActive && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive h-7 text-xs"
+                            onClick={() =>
+                              setAbortTarget({ id: task.id, title: task.title, ownerEmail: task.user?.email ?? null })
+                            }
+                          >
+                            {t("tasks.forceAbortShort")}
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          {/* Pagination */}
+          {list.data && (
+            <ServerPagination
+              page={page}
+              pageSize={pageSize}
+              total={list.data.total}
+              onPageChange={setPage}
+              onPageSizeChange={(s) => {
+                setPageSize(s);
+                setPage(1);
+              }}
+            />
+          )}
+        </div>
+      </ScrollAreaShadow>
+
+      <ForceAbortTaskDialog target={abortTarget} onClose={() => setAbortTarget(null)} />
+    </div>
+  );
+}

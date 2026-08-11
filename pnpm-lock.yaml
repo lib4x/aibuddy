@@ -304,6 +304,9 @@ importers:
       '@ai-sdk/react':
         specifier: ^4.0.9
         version: 4.0.9(react@19.2.6)(zod@4.4.3)
+      '@aibuddy/admin':
+        specifier: workspace:*
+        version: link:../../packages/admin
       '@aibuddy/app':
         specifier: workspace:*
         version: link:../../packages/app
@@ -377,18 +380,51 @@ importers:
 
   packages/admin:
     dependencies:
+      '@ai-sdk/react':
+        specifier: ^4.0.9
+        version: 4.0.9(react@19.2.6)(zod@4.4.3)
       '@aibuddy/app':
         specifier: workspace:*
         version: link:../app
       '@aibuddy/common':
         specifier: workspace:*
         version: link:../common
+      '@iconify/react':
+        specifier: ^6.0.2
+        version: 6.0.2(react@19.2.6)
+      '@tanstack/react-query':
+        specifier: ^5.0.0
+        version: 5.100.10(react@19.2.6)
+      '@tanstack/react-table':
+        specifier: ^8.21.3
+        version: 8.21.3(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      dayjs:
+        specifier: ^1.11.20
+        version: 1.11.20
+      i18next:
+        specifier: ^24.2.3
+        version: 24.2.3(typescript@5.9.3)
+      lucide-react:
+        specifier: ^0.577.0
+        version: 0.577.0(react@19.2.6)
       react:
         specifier: ^19.0.0
         version: 19.2.6
       react-dom:
         specifier: ^19.0.0
         version: 19.2.6(react@19.2.6)
+      react-i18next:
+        specifier: ^15.7.4
+        version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3)
+      react-router-dom:
+        specifier: ^7.13.1
+        version: 7.15.1(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      recharts:
+        specifier: ^3.8.0
+        version: 3.8.1(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react-is@18.3.1)(react@19.2.6)(redux@5.0.1)
+      sonner:
+        specifier: ^2.0.7
+        version: 2.0.7(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
     devDependencies:
       '@types/react':
         specifier: ^19.2.14
@@ -11633,7 +11669,7 @@ snapshots:
       immer: 11.1.8
       redux: 5.0.1
       redux-thunk: 3.1.0(redux@5.0.1)
-      reselect: 5.1.1
+      reselect: 5.2.0
     optionalDependencies:
       react: 19.2.6
       react-redux: 9.3.0(@types/react@19.2.14)(react@19.2.6)(redux@5.0.1)
