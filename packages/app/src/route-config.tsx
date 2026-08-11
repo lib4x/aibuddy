@@ -383,6 +383,26 @@ export const MODULE_CONFIG: ModuleConfig[] = [
 ];
 
 // ============================================================================
+// 模块注册表 —— host 组装
+// ============================================================================
+
+// Base modules live in MODULE_CONFIG. Hosts that ship extra top-level surfaces
+// (web ships admin) register them at bootstrap, BEFORE first render, via
+// registerModules(). Desktop registers nothing, so admin is neither routed nor
+// navigable there — and, once admin lives in @aibuddy/admin, not even imported.
+let registeredModules: ModuleConfig[] = [];
+
+/** Register host-provided modules (e.g. web registers ADMIN_MODULE). Call once at bootstrap. */
+export function registerModules(modules: ModuleConfig[]): void {
+  registeredModules = modules;
+}
+
+/** Base + host-registered modules — the full set every route/nav helper reads. */
+function allModules(): ModuleConfig[] {
+  return registeredModules.length > 0 ? [...MODULE_CONFIG, ...registeredModules] : MODULE_CONFIG;
+}
+
+// ============================================================================
 // 工具函数
 // ============================================================================
 
@@ -394,12 +414,12 @@ export function isPlatformVisible(platform: Platform | undefined, current: "web"
 
 /** 根据路径查找当前激活的模块 */
 export function getModuleByPathname(pathname: string): ModuleConfig | null {
-  return MODULE_CONFIG.find((m) => m.pathPrefixes.some((p) => pathname.startsWith(p))) ?? null;
+  return allModules().find((m) => m.pathPrefixes.some((p) => pathname.startsWith(p))) ?? null;
 }
 
 /** 获取指定平台可见的模块列表（用于路由表注册，含 hideFromNav） */
 export function getVisibleModules(platform: "web" | "desktop"): ModuleConfig[] {
-  return MODULE_CONFIG.filter((m) => isPlatformVisible(m.platform, platform));
+  return allModules().filter((m) => isPlatformVisible(m.platform, platform));
 }
 
 /** 获取指定平台主导航应渲染的模块列表（剔除 hideFromNav） */
@@ -409,7 +429,7 @@ export function getNavModules(platform: "web" | "desktop"): ModuleConfig[] {
 
 /** 获取模块中带 sidebar 元数据的可见路由 */
 export function getModuleSidebarItems(moduleId: NavModule, platform: "web" | "desktop") {
-  const module = MODULE_CONFIG.find((m) => m.id === moduleId);
+  const module = allModules().find((m) => m.id === moduleId);
   if (!module) return [];
   return module.routes
     .filter((r) => r.sidebar && isPlatformVisible(r.platform, platform))

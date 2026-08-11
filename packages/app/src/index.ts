@@ -60,7 +60,7 @@ export { TaskSidebar } from "./layouts/task-sidebar";
 export { SettingSidebar } from "./layouts/setting-sidebar";
 
 // Route Config (nav + routes unified)
-export { MODULE_CONFIG, getModuleByPathname, type NavModule, type ModuleConfig } from "./route-config";
+export { MODULE_CONFIG, registerModules, getModuleByPathname, type NavModule, type ModuleConfig } from "./route-config";
 
 // Hooks — Auth
 export { useSession, useLogin, useRegister, useLogout, useForgotPassword, useResetPassword } from "./hooks/use-auth";
