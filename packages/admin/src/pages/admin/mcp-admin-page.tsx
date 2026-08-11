@@ -3,21 +3,20 @@ import { Icon } from "@iconify/react";
 import { AlertCircle, Network, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { McpServer, McpTransportConfig } from "@aibuddy/common";
-
-import { cn } from "@aibuddy/app/lib/utils";
+import type { McpServer } from "@aibuddy/common";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { ScrollArea } from "@aibuddy/app/components/ui/scroll-area";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Switch } from "@aibuddy/app/components/ui/switch";
+import { cn } from "@aibuddy/app/lib/utils";
+import { McpAddServerForm } from "@aibuddy/app/pages/toolkit/components/mcp-add-server-form";
 import {
   useAdminCreateSystemMcpServer,
   useAdminSystemMcpServers,
   useAdminUpdateSystemMcpServer,
 } from "@aibuddy/admin/hooks/use-admin";
-import { McpAddServerForm } from "@aibuddy/app/pages/toolkit/components/mcp-add-server-form";
 
 export function McpAdminPage() {
   const { t } = useTranslation("admin");
@@ -75,9 +74,7 @@ export function McpAdminPage() {
                     </span>
                     <Switch
                       checked={liveActiveServer.enabled}
-                      onCheckedChange={(enabled) =>
-                        updateServer.mutate({ id: liveActiveServer.id, data: { enabled } })
-                      }
+                      onCheckedChange={(enabled) => updateServer.mutate({ id: liveActiveServer.id, data: { enabled } })}
                     />
                   </div>
                 )}
@@ -151,7 +148,9 @@ function McpServerListPanel({
     return (
       <div className="flex h-40 flex-col items-center justify-center gap-2 p-3 text-center">
         <AlertCircle className="text-destructive size-6" />
-        <p className="text-destructive text-xs">{error instanceof Error ? error.message : t("mcp.errorLoading", "Failed to load")}</p>
+        <p className="text-destructive text-xs">
+          {error instanceof Error ? error.message : t("mcp.errorLoading", "Failed to load")}
+        </p>
       </div>
     );
   }
@@ -190,7 +189,10 @@ function McpServerListPanel({
             </div>
             <span className="min-w-0 flex-1 truncate">{server.displayName}</span>
             <span
-              className={cn("size-1.5 shrink-0 rounded-full", server.enabled ? "bg-green-500" : "bg-muted-foreground/40")}
+              className={cn(
+                "size-1.5 shrink-0 rounded-full",
+                server.enabled ? "bg-green-500" : "bg-muted-foreground/40",
+              )}
             />
           </button>
         ))}

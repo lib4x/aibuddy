@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@aibuddy/app/components/ui/avatar";
 import { Button } from "@aibuddy/app/components/ui/button";
-import type { AdminUserItem } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminUserItem } from "@aibuddy/admin/contracts/admin.contract";
 
 import { RoleBadge, TierBadge, VerifiedBadge } from "../users-cell-renderers";
 

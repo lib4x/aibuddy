@@ -1,4 +1,3 @@
-import { createAdminModule } from "./modules/admin";
 import { createAgentModule } from "./modules/agent";
 import { createAgentPromptModule } from "./modules/agent-prompt";
 import { createAITextModule } from "./modules/ai-text";
@@ -12,7 +11,6 @@ import { createKnowledgeModule } from "./modules/knowledge";
 import { createMcpModule } from "./modules/mcp";
 import { createModelModule } from "./modules/model";
 import { createProjectModule } from "./modules/project";
-import { createRbacModule } from "./modules/rbac";
 import { createScheduleModule } from "./modules/schedule";
 import { createSkillModule } from "./modules/skill";
 import { createTaskModule } from "./modules/task";
@@ -25,7 +23,6 @@ export function createApiClient(baseURL = "") {
   const request = createRequest(baseURL);
 
   return {
-    admin: createAdminModule(request),
     agent: createAgentModule(request),
     aiText: createAITextModule(request),
     agentPrompt: createAgentPromptModule(request),
@@ -39,7 +36,6 @@ export function createApiClient(baseURL = "") {
     mcp: createMcpModule(request),
     model: createModelModule(request),
     project: createProjectModule(request),
-    rbac: createRbacModule(request),
     schedule: createScheduleModule(request),
     skill: createSkillModule(request),
     task: createTaskModule(request),

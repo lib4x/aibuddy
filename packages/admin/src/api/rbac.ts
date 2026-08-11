@@ -11,7 +11,7 @@ import type {
   RoleUpdate,
 } from "@aibuddy/common";
 
-import type { RequestFn } from "../request";
+import type { RequestFn } from "@aibuddy/app/api/request";
 
 /** HTTP implementation of RbacClient. Endpoints land in the backend phase. */
 export function createRbacModule(request: RequestFn) {

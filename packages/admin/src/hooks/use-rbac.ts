@@ -9,7 +9,7 @@ import type {
   RoleUpdate,
 } from "@aibuddy/common";
 
-import { useRbacClient } from "@/context/service-context";
+import { useRbacClient } from "@aibuddy/admin/context/admin-clients";
 
 const CATALOG_KEY = ["rbac", "catalog"];
 const ROLES_KEY = ["rbac", "roles"];

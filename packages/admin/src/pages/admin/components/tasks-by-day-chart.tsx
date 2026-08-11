@@ -13,7 +13,7 @@ import {
   type ChartConfig,
 } from "@aibuddy/app/components/ui/chart";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
-import type { AdminTaskRunsByDay } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminTaskRunsByDay } from "@aibuddy/admin/contracts/admin.contract";
 import { useAdminTaskRunsByDay } from "@aibuddy/admin/hooks/use-admin";
 
 const RANGE_OPTIONS = [7, 14, 30] as const;

@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@aibuddy/app/components/ui/dialog";
-import type { AdminSessionItem } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminSessionItem } from "@aibuddy/admin/contracts/admin.contract";
 import {
   useAdminRevokeAllUserSessions,
   useAdminRevokeUserSession,

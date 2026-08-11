@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@aibuddy/app/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
-import type { AdminSubagentRun } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminSubagentRun } from "@aibuddy/admin/contracts/admin.contract";
 
 import { formatDuration, formatTokens } from "../task-format";
 

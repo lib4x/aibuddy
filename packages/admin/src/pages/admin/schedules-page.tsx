@@ -23,7 +23,7 @@ import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { Textarea } from "@aibuddy/app/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aibuddy/app/components/ui/tooltip";
-import type { AdminScheduleListItem, AdminSchedulesQuery, AdminScheduleStats } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminScheduleListItem, AdminSchedulesQuery, AdminScheduleStats } from "@aibuddy/admin/contracts/admin.contract";
 import { useAdminForceDisableSchedule, useAdminSchedules, useAdminScheduleStats } from "@aibuddy/admin/hooks/use-admin";
 
 import { RunsByDayChart } from "./components/runs-by-day-chart";

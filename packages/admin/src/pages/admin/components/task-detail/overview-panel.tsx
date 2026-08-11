@@ -4,7 +4,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Brain, DatabaseZap, MessagesSquare, S
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@aibuddy/app/lib/utils";
-import type { AdminTaskDetail } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminTaskDetail } from "@aibuddy/admin/contracts/admin.contract";
 
 import { formatDuration, formatTokens } from "../task-format";
 

@@ -12,7 +12,7 @@ import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow"
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { useRouter } from "@aibuddy/app/context/router-context";
-import type { AdminTasksQuery, AdminTaskStats } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminTasksQuery, AdminTaskStats } from "@aibuddy/admin/contracts/admin.contract";
 import { useAdminTasks, useAdminTaskStats } from "@aibuddy/admin/hooks/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";

@@ -8,7 +8,7 @@ import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
 import { Switch } from "@aibuddy/app/components/ui/switch";
-import type { AdminUserItem } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminUserItem } from "@aibuddy/admin/contracts/admin.contract";
 
 export interface OverviewFormState {
   name: string;

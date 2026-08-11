@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { ColumnDef } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 
-import type { AdminUserItem } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminUserItem } from "@aibuddy/admin/contracts/admin.contract";
 
 import {
   ActionsCell,

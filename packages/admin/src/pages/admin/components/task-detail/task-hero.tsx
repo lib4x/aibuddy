@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@aibuddy/app/lib/utils";
 import { useRouter } from "@aibuddy/app/context/router-context";
-import type { AdminTaskDetail } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminTaskDetail } from "@aibuddy/admin/contracts/admin.contract";
 
 import { formatDateTime } from "../task-format";
 import { TaskStatusBadge } from "../task-status";

@@ -19,9 +19,9 @@ import type {
   AdminUserCredits,
   AdminUserItem,
   PaginatedResult,
-} from "@/contracts/admin.contract";
+} from "@aibuddy/admin/contracts/admin.contract";
 
-import type { RequestFn } from "../request";
+import type { RequestFn } from "@aibuddy/app/api/request";
 
 export function createAdminModule(request: RequestFn) {
   return {

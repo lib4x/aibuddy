@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { TableConfig } from "@aibuddy/app/components/table";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@aibuddy/app/components/ui/input-group";
 import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
-import type { AdminUserItem } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminUserItem } from "@aibuddy/admin/contracts/admin.contract";
 
 function RoleFilter({ column }: { column: Column<AdminUserItem> }) {
   const { t } = useTranslation("admin");

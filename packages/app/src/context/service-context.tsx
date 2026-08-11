@@ -1,6 +1,5 @@
 import { createContext, useContext } from "react";
 
-import type { AdminClient } from "@/contracts/admin.contract";
 import type { AgentPromptClient } from "@/contracts/agent-prompt.contract";
 import type { AgentClient } from "@/contracts/agent.contract";
 import type { AITextClient } from "@/contracts/ai-text.contract";
@@ -15,7 +14,6 @@ import type { KnowledgeClient } from "@/contracts/knowledge.contract";
 import type { McpClient } from "@/contracts/mcp.contract";
 import type { ModelClient } from "@/contracts/model.contract";
 import type { ProjectClient } from "@/contracts/project.contract";
-import type { RbacClient } from "@/contracts/rbac.contract";
 import type { ScheduleClient } from "@/contracts/schedule.contract";
 import type { SkillClient } from "@/contracts/skill.contract";
 import type { TaskClient } from "@/contracts/task.contract";
@@ -44,8 +42,12 @@ interface Clients {
   knowledge?: KnowledgeClient; // web-only initially; desktop wiring deferred
   deliverables: DeliverablesClient;
   upload?: UploadClient; // web-only (admin pages); not wired on desktop
-  admin?: AdminClient; // web-only, optional for desktop
-  rbac?: RbacClient; // web-only (admin 角色与权限); not wired on desktop
+  // Host-provided EXTENSION clients (web-only): the admin surface lives in
+  // @aibuddy/admin, which owns their concrete types (AdminClient / RbacClient) and
+  // supplies typed useAdminClient / useRbacClient accessors. app keeps these slots
+  // untyped so it stays admin-agnostic and the app ↛ admin dependency wall holds.
+  admin?: unknown;
+  rbac?: unknown;
 }
 
 const ClientContext = createContext<Clients | null>(null);
@@ -54,7 +56,12 @@ export function ClientProvider({ clients, children }: { clients: Clients; childr
   return <ClientContext.Provider value={clients}>{children}</ClientContext.Provider>;
 }
 
-function useClients() {
+/**
+ * Raw service bag accessor. Exported so packages that own host-provided extension
+ * clients (e.g. @aibuddy/admin, web-only) can read their untyped slot and cast it
+ * to the concrete contract type they own — without app depending on those packages.
+ */
+export function useClients() {
   const ctx = useContext(ClientContext);
   if (!ctx) throw new Error("ClientProvider not found");
   return ctx;
@@ -107,14 +114,4 @@ export function useUploadClient() {
   const clients = useClients();
   if (!clients.upload) throw new Error("UploadClient is only available on web platform");
   return clients.upload;
-}
-export function useAdminClient() {
-  const clients = useClients();
-  if (!clients.admin) throw new Error("AdminClient is only available on web platform");
-  return clients.admin;
-}
-export function useRbacClient() {
-  const clients = useClients();
-  if (!clients.rbac) throw new Error("RbacClient is only available on web platform");
-  return clients.rbac;
 }

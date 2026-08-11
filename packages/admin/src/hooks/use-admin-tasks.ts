@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { AdminTasksQuery } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminTasksQuery } from "@aibuddy/admin/contracts/admin.contract";
 
-import { useAdminClient } from "@aibuddy/app/context/service-context";
+import { useAdminClient } from "@aibuddy/admin/context/admin-clients";
 
 // ---------------------------------------------------------------------------
 // Tasks (oversight)

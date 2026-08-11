@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@aibuddy/app/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aibuddy/app/components/ui/tooltip";
-import type { AdminTaskStep } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminTaskStep } from "@aibuddy/admin/contracts/admin.contract";
 
 import { formatDuration, formatTokens } from "../task-format";
 

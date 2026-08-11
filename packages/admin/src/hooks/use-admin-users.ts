@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAdminClient } from "@aibuddy/app/context/service-context";
+import { useAdminClient } from "@aibuddy/admin/context/admin-clients";
 
 // ---------------------------------------------------------------------------
 // Users

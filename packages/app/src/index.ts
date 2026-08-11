@@ -1,5 +1,4 @@
 // Contracts
-export type { AdminClient } from "./contracts/admin.contract";
 export type { AgentClient } from "./contracts/agent.contract";
 export type { AuthClient } from "./contracts/auth.contract";
 export type { ChatClient } from "./contracts/chat.contract";
@@ -44,7 +43,7 @@ export {
   useMcpClient,
   useSkillClient,
   useCreditClient,
-  useAdminClient,
+  useClients,
 } from "./context/service-context";
 export { RouterProvider, useRouter, type RouterAdapter } from "./context/router-context";
 export { AppConfigProvider, useAppConfig, type AppConfig } from "./context/app-config";

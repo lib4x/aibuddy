@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { DataTable } from "@aibuddy/app/components/table";
 import { useRouter } from "@aibuddy/app/context/router-context";
-import type { AdminUserItem } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminUserItem } from "@aibuddy/admin/contracts/admin.contract";
 import { useAdminUsers } from "@aibuddy/admin/hooks/use-admin";
 
 import { useColumns } from "./users-columns";

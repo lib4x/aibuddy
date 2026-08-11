@@ -9,7 +9,7 @@ import {
   registerModules,
   useReactRouterAdapter,
 } from "@aibuddy/app";
-import { ADMIN_MODULE } from "@aibuddy/admin";
+import { ADMIN_MODULE, createAdminApiClient } from "@aibuddy/admin";
 
 import App from "./app";
 import { createAuthClient } from "./client/auth-client";
@@ -25,6 +25,7 @@ assertToolIconsConsistent();
 registerModules([ADMIN_MODULE]);
 
 const api = createApiClient();
+const adminApi = createAdminApiClient();
 const transport = createAgentTransport();
 const clients = {
   auth: createAuthClient(),
@@ -47,8 +48,8 @@ const clients = {
   knowledge: api.knowledge,
   deliverables: api.deliverables,
   upload: api.upload,
-  admin: api.admin,
-  rbac: api.rbac,
+  admin: adminApi.admin,
+  rbac: adminApi.rbac,
 };
 
 function Root() {

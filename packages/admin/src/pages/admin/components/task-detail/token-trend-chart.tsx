@@ -13,7 +13,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@aibuddy/app/components/ui/chart";
-import type { AdminTaskStep } from "@aibuddy/app/contracts/admin.contract";
+import type { AdminTaskStep } from "@aibuddy/admin/contracts/admin.contract";
 
 import { formatDuration, formatTokens } from "../task-format";
 

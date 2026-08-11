@@ -37,7 +37,7 @@ import {
   useRoles,
   useUpdatePermission,
   useUpdatePermissionGroup,
-} from "@aibuddy/app/hooks/queries/use-rbac";
+} from "@aibuddy/admin/hooks/use-rbac";
 import { cn } from "@aibuddy/app/lib/utils";
 
 // Per-category icon so group rows mirror the role list's icon square.
