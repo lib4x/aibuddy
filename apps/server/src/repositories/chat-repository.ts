@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { ChatMemberRole } from "@aibuddy/common";
-import type { ChannelMember, ChatRepository } from "@aibuddy/backend";
+import type { ChannelMember, ChatRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import {

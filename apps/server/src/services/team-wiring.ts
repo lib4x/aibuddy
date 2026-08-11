@@ -7,7 +7,7 @@
  * Why so much here:
  *   The wake runtime factory needs everything chat-execution uses for
  *   resolving an agent — sandbox + subagent-def resolution + kanban — but
- *   we don't want backend/ to depend on PG repos / chat conversation
+ *   we don't want core/ to depend on PG repos / chat conversation
  *   tables directly. The server is the right home: it has the db handle
  *   and knows how to assemble all the per-call services.
  */
@@ -18,7 +18,7 @@ import { TEAM_ROLE_COORDINATOR, type TeamMember } from "@aibuddy/common";
 import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@aibuddy/common/ai/constants";
 import {
   buildMemberContext,
-  createAgentRuntimeService,
+  createAgentConfigService,
   createAgentService,
   createApiKeyService,
   createCreditService,
@@ -31,14 +31,14 @@ import {
   createTeamCoordinator,
   createTeamExecutionService,
   teamServicesRegistry,
-  type AgentRuntimeService,
+  type AgentConfigService,
   type CreditService,
   type KanbanService,
   type MemberChatSink,
   type MemberWakeRuntime,
   type RuntimeContext,
   type TeamCoordinator,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
@@ -81,7 +81,7 @@ function buildWakeRuntimeFactory(deps: {
   db: Database;
   coordinator: TeamCoordinator;
   creditService: CreditService;
-  agentRuntimeService: AgentRuntimeService;
+  agentConfigService: AgentConfigService;
   kanbanService: KanbanService;
 }) {
   return async function buildWakeRuntime(teamId: string, member: TeamMember): Promise<MemberWakeRuntime | null> {
@@ -109,7 +109,7 @@ function buildWakeRuntimeFactory(deps: {
     // / agent edits made since spawn — by design: the team adapts to current
     // config. If the agentType no longer resolves, the wake is skipped.
     const tier = await deps.creditService.getUserTier(userId);
-    const subagentDefs = await deps.agentRuntimeService.buildSubagentDefs(userId, tier);
+    const subagentDefs = await deps.agentConfigService.buildSubagentDefs(userId, tier);
     const def = subagentDefs.find((d) => d.type === member.agentType);
     if (!def) {
       log.warn("wake_runtime.subagent_def_unavailable", {
@@ -266,7 +266,7 @@ function ensureRegistered(db: Database): void {
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
-  const agentRuntimeService = createAgentRuntimeService(
+  const agentConfigService = createAgentConfigService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
@@ -277,7 +277,7 @@ function ensureRegistered(db: Database): void {
     db,
     coordinator,
     creditService,
-    agentRuntimeService,
+    agentConfigService,
     kanbanService,
   });
 

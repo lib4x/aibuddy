@@ -1,0 +1,40 @@
+{
+  "name": "@aibuddy/core",
+  "version": "0.0.1",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "source": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "require": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:real-tokens": "vitest run src/utils/__tests__/token-utils.real-data.test.ts --reporter=verbose"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.3",
+    "@ai-sdk/devtools": "^1.0.1",
+    "@ai-sdk/mcp": "^2.0.4",
+    "@ai-sdk/openai": "^4.0.4",
+    "@tavily/core": "^0.7.1",
+    "@aibuddy/common": "workspace:*",
+    "ai": "^7.0.8",
+    "cron-parser": "^5.5.0",
+    "exa-js": "^2.11.0",
+    "fast-glob": "^3.3.3",
+    "fflate": "^0.8.2",
+    "gray-matter": "^4.0.3",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.0",
+    "tsup": "^8.5.0",
+    "vitest": "^4.1.2"
+  }
+}

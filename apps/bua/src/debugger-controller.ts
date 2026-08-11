@@ -1,4 +1,12 @@
-import type { BrowserAxElement, BrowserEvaluateResult, BrowserExtractResult } from "@aibuddy/common";
+import type {
+  BrowserAxElement,
+  BrowserCollectField,
+  BrowserCollectResult,
+  BrowserCollectStoppedReason,
+  BrowserEvaluateResult,
+  BrowserExtractResult,
+  BrowserObstacle,
+} from "@aibuddy/common";
 
 import { waitForStableDom } from "./lib/dom-stability";
 import { detectObstacle } from "./lib/obstacle-detect";
@@ -21,8 +29,17 @@ export interface DebuggerController {
   scroll(tabId: number, direction: "up" | "down", amount: number): Promise<void>;
   screenshot(tabId: number, fullPage: boolean): Promise<{ dataUrl: string }>;
   extract(tabId: number, selector?: string): Promise<BrowserExtractResult>;
+  collect(tabId: number, params: CollectParams): Promise<BrowserCollectResult>;
   evaluate(tabId: number, expression: string): Promise<BrowserEvaluateResult>;
   waitFor(tabId: number, target: ElementTarget, timeoutMs: number): Promise<void>;
+}
+
+export interface CollectParams {
+  itemSelector: string;
+  fields: BrowserCollectField[];
+  nextSelector?: string;
+  maxPages: number;
+  maxItems: number;
 }
 
 const DEFAULT_SCROLL_AMOUNT = 600;
@@ -39,6 +56,9 @@ const EXTRACT_MAX_MARKDOWN_CHARS = 30_000;
 // spreadsheets) can have hundreds; the agent gets overwhelmed and tokens blow up.
 // Agents that need more can extract a narrower selector.
 const EXTRACT_MAX_ELEMENTS = 200;
+// Per-field value cap for `collect`. Rows are meant to be compact structured data;
+// a runaway cell (a whole article body captured as one field) would defeat the point.
+const COLLECT_MAX_VALUE_CHARS = 500;
 // evaluate result serialization cap. Exceeding returns a truncated preview so agents
 // get *something* actionable without blowing context. 8KB ≈ 2K tokens — room for a
 // small list/object but not a full-page scrape.
@@ -193,22 +213,7 @@ export function createDebuggerController(): DebuggerController {
     },
 
     async click(tabId, target) {
-      const { x, y } = await resolveTargetCenter(tabId, target, uidCaches);
-      await sendCommand(tabId, "Input.dispatchMouseEvent", {
-        type: "mousePressed",
-        x,
-        y,
-        button: "left",
-        clickCount: 1,
-      });
-      await sendCommand(tabId, "Input.dispatchMouseEvent", {
-        type: "mouseReleased",
-        x,
-        y,
-        button: "left",
-        clickCount: 1,
-      });
-      await settleAfterMutation(tabId, uidCaches);
+      await performClick(tabId, target, uidCaches);
     },
 
     async type(tabId, target, text) {
@@ -315,35 +320,11 @@ export function createDebuggerController(): DebuggerController {
     },
 
     async extract(tabId, selector) {
-      const sel = selector ?? "body";
-      const pageView = await evaluateJson<PageExtractOutput | null>(
-        tabId,
-        buildExtractScript(sel, EXTRACT_MAX_TEXT_CHARS, EXTRACT_MAX_MARKDOWN_CHARS),
-      );
-      if (!pageView) throw new ElementNotFoundError(sel);
+      return runExtract(tabId, selector, uidCaches);
+    },
 
-      // AX tree → uid'd interactive elements. Runs after the text/markdown pass
-      // (they share the same tab). Failures here are non-fatal: the agent can still
-      // read markdown + selector-click its way around.
-      let elements: BrowserAxElement[] = [];
-      try {
-        elements = await extractAxElements(tabId, uidCaches);
-      } catch (err) {
-        console.warn("[aibuddy] AX tree extraction failed — returning empty elements", err);
-        uidCaches.delete(tabId);
-      }
-
-      const { text, markdown, page } = pageView;
-      const obstacle = detectObstacle({
-        url: page.url,
-        title: page.title,
-        markdown,
-        elements,
-        captchaFrame: page.captchaFrame,
-      });
-      const result: BrowserExtractResult = { text, markdown, elements };
-      if (obstacle) result.obstacle = obstacle;
-      return result;
+    async collect(tabId, params) {
+      return runCollect(tabId, params, uidCaches);
     },
 
     async waitFor(tabId, target, timeoutMs) {
@@ -436,6 +417,23 @@ async function resolveTargetCenter(
   );
   if (!value) throw new ElementNotFoundError(selector);
   return value;
+}
+
+/**
+ * Real left-click at the target's center + settle. Shared by the `click` action and
+ * `collect`'s pagination (clicking the next-page control). Keeping one implementation
+ * means pagination clicks are indistinguishable from agent clicks (same isTrusted
+ * events, same post-click DOM-stability wait).
+ */
+async function performClick(
+  tabId: number,
+  target: ElementTarget,
+  caches: Map<number, Map<string, number>>,
+): Promise<void> {
+  const { x, y } = await resolveTargetCenter(tabId, target, caches);
+  await sendCommand(tabId, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await sendCommand(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  await settleAfterMutation(tabId, caches);
 }
 
 async function isTargetVisible(
@@ -636,6 +634,181 @@ interface PageExtractOutput {
     title: string;
     captchaFrame: boolean;
   };
+}
+
+/**
+ * The `extract` action body, lifted to a module helper so `collect` can reuse it as
+ * an obstacle probe (see runCollect). Reads text + markdown + AX-tree uids and runs
+ * the obstacle classifier. AX failures are non-fatal — markdown alone is still useful.
+ */
+async function runExtract(
+  tabId: number,
+  selector: string | undefined,
+  caches: Map<number, Map<string, number>>,
+): Promise<BrowserExtractResult> {
+  const sel = selector ?? "body";
+  const pageView = await evaluateJson<PageExtractOutput | null>(
+    tabId,
+    buildExtractScript(sel, EXTRACT_MAX_TEXT_CHARS, EXTRACT_MAX_MARKDOWN_CHARS),
+  );
+  if (!pageView) throw new ElementNotFoundError(sel);
+
+  let elements: BrowserAxElement[] = [];
+  try {
+    elements = await extractAxElements(tabId, caches);
+  } catch (err) {
+    console.warn("[aibuddy] AX tree extraction failed — returning empty elements", err);
+    caches.delete(tabId);
+  }
+
+  const { text, markdown, page } = pageView;
+  const obstacle = detectObstacle({
+    url: page.url,
+    title: page.title,
+    markdown,
+    elements,
+    captchaFrame: page.captchaFrame,
+  });
+  const result: BrowserExtractResult = { text, markdown, elements };
+  if (obstacle) result.obstacle = obstacle;
+  return result;
+}
+
+interface CollectPageOutput {
+  /** Set when `itemSelector` (or a field selector) was a syntactically invalid CSS selector. */
+  invalidSelector?: boolean;
+  rows?: Array<Record<string, string | null>>;
+  /** Field reads on this page that came back empty (element absent or blank). */
+  misses?: number;
+  /** Total field reads attempted on this page (rows × fields). */
+  total?: number;
+}
+
+/**
+ * Paginated structured list extraction — BUA's information-retrieval flagship.
+ *
+ * Per page: run one page-context script that projects `itemSelector` × `fields` into
+ * compact rows. Then decide whether to paginate:
+ *  - a page with rows and a live `nextSelector` under the caps → click next, loop;
+ *  - a cap hit (maxItems / maxPages) → stop, `truncated: true`;
+ *  - a page with zero rows → probe once with a full extract to tell an auth wall
+ *    (session expired mid-collect) apart from a genuine end-of-list.
+ *
+ * The zero-rows obstacle probe is the only place we pay for a full extract, so the
+ * common (rows-found) path stays cheap and returns structured data, not markdown.
+ */
+async function runCollect(
+  tabId: number,
+  params: CollectParams,
+  caches: Map<number, Map<string, number>>,
+): Promise<BrowserCollectResult> {
+  const { itemSelector, fields, nextSelector, maxPages, maxItems } = params;
+  const items: Array<Record<string, string | null>> = [];
+  let pages = 0;
+  let misses = 0;
+  let fieldTotal = 0;
+  let stoppedReason: BrowserCollectStoppedReason = "no_next";
+  let obstacle: BrowserObstacle | undefined;
+
+  for (;;) {
+    pages += 1;
+    const remaining = maxItems - items.length;
+    const page = await evaluateJson<CollectPageOutput>(
+      tabId,
+      buildCollectScript(itemSelector, fields, remaining, COLLECT_MAX_VALUE_CHARS),
+    );
+    if (page?.invalidSelector) throw new EvaluateError(`invalid collect selector: ${itemSelector}`);
+
+    const rows = page?.rows ?? [];
+    items.push(...rows);
+    misses += page?.misses ?? 0;
+    fieldTotal += page?.total ?? 0;
+
+    if (rows.length === 0) {
+      // Unexpected empty page: auth wall (session died), wrong selector, or list end.
+      const probe = await runExtract(tabId, undefined, caches);
+      if (probe.obstacle) {
+        obstacle = probe.obstacle;
+        stoppedReason = "obstacle";
+      } else {
+        stoppedReason = "no_items";
+      }
+      break;
+    }
+    if (items.length >= maxItems) {
+      stoppedReason = "max_items";
+      break;
+    }
+    if (!nextSelector) {
+      stoppedReason = "no_next";
+      break;
+    }
+    if (pages >= maxPages) {
+      stoppedReason = "max_pages";
+      break;
+    }
+    const hasNext = await isTargetVisible(tabId, { selector: nextSelector }, caches);
+    if (!hasNext) {
+      stoppedReason = "no_next";
+      break;
+    }
+    await performClick(tabId, { selector: nextSelector }, caches);
+  }
+
+  const result: BrowserCollectResult = {
+    pages,
+    items,
+    truncated: stoppedReason === "max_items" || stoppedReason === "max_pages",
+    stoppedReason,
+  };
+  if (obstacle) result.obstacle = obstacle;
+  if (fieldTotal > 0) result.fieldMissRate = Math.round((misses / fieldTotal) * 100) / 100;
+  return result;
+}
+
+/**
+ * Self-contained page-context script: project each `itemSelector` match into a row of
+ * `fields`. A field reads a child (`selector`) or the item itself, and either its text
+ * or an attribute (`attr`). Invalid selectors are caught in-page and reported via
+ * `invalidSelector` rather than throwing across the CDP boundary. Values are trimmed
+ * and capped so a row stays compact. Must not reference module-scope identifiers.
+ */
+function buildCollectScript(
+  itemSelector: string,
+  fields: BrowserCollectField[],
+  maxItems: number,
+  maxValue: number,
+): string {
+  return `(() => {
+    let list;
+    try { list = document.querySelectorAll(${JSON.stringify(itemSelector)}); }
+    catch (e) { return { invalidSelector: true }; }
+    const FIELDS = ${JSON.stringify(fields)};
+    const MAX_ITEMS = ${maxItems};
+    const MAX_VAL = ${maxValue};
+    const rows = [];
+    let misses = 0, total = 0;
+    for (let i = 0; i < list.length && rows.length < MAX_ITEMS; i++) {
+      const item = list[i];
+      const row = {};
+      for (let j = 0; j < FIELDS.length; j++) {
+        const f = FIELDS[j];
+        total++;
+        let el = item;
+        if (f.selector) { try { el = item.querySelector(f.selector); } catch (e) { el = null; } }
+        let val = null;
+        if (el) {
+          if (f.attr) { val = el.getAttribute(f.attr); }
+          else { const t = ("innerText" in el ? el.innerText : el.textContent) || ""; val = t.trim(); }
+        }
+        if (val === null || val === "") { misses++; val = null; }
+        else if (val.length > MAX_VAL) { val = val.slice(0, MAX_VAL) + "…[truncated]"; }
+        row[f.name] = val;
+      }
+      rows.push(row);
+    }
+    return { rows: rows, misses: misses, total: total };
+  })()`;
 }
 
 async function evaluateJson<T>(tabId: number, expression: string): Promise<T> {

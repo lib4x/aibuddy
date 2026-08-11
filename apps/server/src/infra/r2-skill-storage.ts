@@ -21,7 +21,7 @@
 import nodePath from "node:path";
 
 import type { SkillScope, SkillTreeNode } from "@aibuddy/common";
-import type { SkillRawEntry, SkillStorage } from "@aibuddy/backend";
+import type { SkillRawEntry, SkillStorage } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import type { R2Client } from "@/lib/r2";

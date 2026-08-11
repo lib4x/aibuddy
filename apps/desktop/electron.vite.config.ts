@@ -9,7 +9,7 @@ export default defineConfig({
       externalizeDeps: {
         // Workspace packages ship only TS source (no built dist), so they must
         // be bundled rather than externalized/required at runtime.
-        exclude: ["@aibuddy/common", "@aibuddy/backend", "@aibuddy/http"],
+        exclude: ["@aibuddy/common", "@aibuddy/core", "@aibuddy/http"],
       },
     },
   },

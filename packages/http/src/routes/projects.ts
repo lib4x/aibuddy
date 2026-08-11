@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 import { createProjectSchema, updateProjectSchema } from "@aibuddy/common";
-import type { ProjectService } from "@aibuddy/backend";
+import type { ProjectService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

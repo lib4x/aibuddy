@@ -15,7 +15,7 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@aibuddy/backend": "workspace:*",
+    "@aibuddy/core": "workspace:*",
     "@aibuddy/common": "workspace:*",
     "hono": "^4.12.30",
     "zod": "^4.3.6"

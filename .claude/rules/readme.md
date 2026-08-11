@@ -47,7 +47,7 @@ README 的唯一目标是
 - ✅ 组件块之间的箭头与数据流
 - ❌ 只列文件树当架构说明（文件树 = 清单，架构 = 关系）
 
-首选文本 ASCII（好 diff、好复制）；需要精美时用 SVG 放 `zapvol-marketing` 仓的
+首选文本 ASCII（好 diff、好复制）；需要精美时用 SVG 放 `aibuddy-web` 仓的
 `public/docs/images/`（双语对照，遵循该仓的 `.claude/rules/docs.md`）。
 
 ### 4. show, don't tell
@@ -63,9 +63,9 @@ README 的唯一目标是
 
 README 是 5 分钟概览。**超出屏幕滚动 2–3 屏就该拆文档。**
 
-- 深度内容（协议详解、架构详解、生命周期、数据模型）放 `zapvol-marketing` 仓的 `src/content/docs/{en,zh-cn}/{module}/`
+- 深度内容（协议详解、架构详解、生命周期、数据模型）放 `aibuddy-web` 仓的 `src/content/docs/{en,zh-cn}/{module}/`
 - README 在末尾列一节 **"延伸阅读"** 外链过去
-- 跨仓链接用相对路径：`../zapvol-marketing/src/content/docs/en/xxx/yyy.md`
+- 跨仓链接用相对路径：`../aibuddy-web/src/content/docs/en/xxx/yyy.md`
 
 ### 6. 敢说不是什么
 

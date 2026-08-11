@@ -19,7 +19,7 @@ import {
   type TeamChangeEvent,
   type TeamChangeType,
   type TeamExecutionCallback,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";

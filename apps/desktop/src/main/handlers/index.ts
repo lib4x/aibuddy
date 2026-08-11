@@ -3,7 +3,7 @@ import { app, type BrowserWindow } from "electron";
 
 import type { AppMessage } from "@aibuddy/common";
 import {
-  createAgentRuntimeService,
+  createAgentConfigService,
   createAgentService,
   createApiKeyService,
   createBoardHooksRegistry,
@@ -27,7 +27,7 @@ import {
   setLogger,
   skillRegistry,
   type SkillMetadata,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { createBrowserBridgeServer } from "../infra/browser-bridge-server";
@@ -75,10 +75,10 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const skillRepo = createSkillRepository(db);
   const kanbanRepo = createKanbanRepository(db);
 
-  // Create shared services (from @aibuddy/backend)
+  // Create shared services (from @aibuddy/core)
   const log = createDesktopLogger("desktop");
 
-  // Install the ambient logger for @aibuddy/backend before any backend service
+  // Install the ambient logger for @aibuddy/core before any backend service
   // is created below. Migrated modules take their logger via getLogger("module")
   // instead of a threaded `log` param; this hands them the desktop console impl.
   setLogger(createDesktopLogger("backend"));
@@ -132,7 +132,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   registerHrHooks(kanbanHooks, { taskService });
   const kanbanService = createKanbanService(kanbanRepo, kanbanHooks);
   const deliveryService = createDeliveryService(createDeliveryRepository(db), createLocalFileStorage());
-  const agentRuntimeService = createAgentRuntimeService(modelService, agentService, createNoOpMcpToolProvider());
+  const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider());
 
   // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.
   // Pool creation is sync; ws-server listen + pairing token read are async and run in background.
@@ -178,8 +178,8 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
           parts: [{ type: "text", text: messageText }],
         };
         const created = await taskService.create(userId, { message });
-        browserBridgePool.push(userId, { type: "task_started", taskId: created.id });
-        log.info("browser-task.desktop.created", { userId, taskId: created.id });
+        browserBridgePool.push(userId, { type: "task_started", taskId: created.task.id });
+        log.info("browser-task.desktop.created", { userId, taskId: created.task.id });
       } catch (err) {
         log.error("browser-task.desktop.trigger_failed", { userId, error: err });
         browserBridgePool.push(userId, {
@@ -198,7 +198,7 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     taskService,
     titleService,
     apiKeyService,
-    agentRuntimeService,
+    agentConfigService,
     browserBridgePool,
     kanbanService,
     deliveryService,

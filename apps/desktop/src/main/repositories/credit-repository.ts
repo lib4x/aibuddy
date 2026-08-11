@@ -1,5 +1,5 @@
 import type { ModelTier } from "@aibuddy/common";
-import type { CreditRepository } from "@aibuddy/backend";
+import type { CreditRepository } from "@aibuddy/core";
 
 /**
  * Desktop credit repository — stub implementation.

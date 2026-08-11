@@ -1,6 +1,6 @@
 import { eq, or } from "drizzle-orm";
 
-import { AppError } from "@aibuddy/backend";
+import { AppError } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { lookupOpenRouterModel } from "@/lib/openrouter";

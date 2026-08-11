@@ -1,12 +1,44 @@
 # Browser Extension Development (BUA)
 
 Chrome MV3 extension at `apps/bua/`. Role: **Browser Use Agent (BUA)** — the Aibuddy agent uses it as a remote-controlled
-appendage inside the employee's **already-logged-in Chrome**, to reach sites whose session cookies the agent itself does
-not have (Gmail, internal portals, company SaaS).
+appendage inside the employee's **already-logged-in Chrome**, to **read information from** sites whose session cookies
+the agent itself does not have (Gmail, internal portals, company SaaS).
 
 > **Internal tool, UX-first.** Deployed to employees, not public users. Silent zero-friction execution by design — no
 > per-domain consent prompts, no TTL countdown, no approval gates. Safety comes from **audit trail + one-click global
 > stop + clean lifecycle cleanup**, not gatekeeping UI.
+
+## Core capability & scope — read, not do
+
+**BUA does exactly one thing: retrieve valuable information from authenticated web pages.** Its job is to get through
+the login wall and return the data behind it — complete and structured. It is a **reader, not an actor**. This is the
+single capability to get right now; everything else is deliberately deferred.
+
+**The boundary — one test:** does the action serve *retrieving information*, or does it *change the world*?
+
+| In scope (serves reading)                            | Out of scope (changes the world — deferred)              |
+| ---------------------------------------------------- | -------------------------------------------------------- |
+| `navigate` to the target page                        | Submitting forms with side effects (send / post / order) |
+| Search, set filters, pick dropdowns / date ranges    | Delete, archive, edit, approve                           |
+| Paginate, scroll to lazy-load                        | Multi-step "do this errand for me" workflows             |
+| `extract` / `collect` structured data                | Any action that acts *on the user's behalf*              |
+
+**Key clarification:** filtering / searching / paginating are *in scope* even though they mechanically use `click` /
+`type` — they only narrow *what you see this time*, they don't change server-side truth. The test is **intent**, not
+read-verb-vs-write-verb.
+
+**Behavior contract:** when a task requires a world-changing action (send an email, place an order), the browser
+subagent **stops and escalates via `complete`** ("this is beyond information retrieval; needs a human") — it does NOT
+attempt the action.
+
+**Why this narrowing also simplifies safety:** a read-only-ish agent on authenticated pages has a far smaller risk
+surface than one that can send / delete / buy. It is exactly why the UX-first posture below (no consent UI; audit + kill
++ blocklist) stays defensible — reading with an audit trail is accountable; silently *acting* would not be. Keep BUA in
+the read lane and the safety model needs no change.
+
+**Do not invest in write / "do things" workflows** (form-submit macros, checkout flows, multi-step errands). If asked,
+push back — that is a different product, not this one's next feature. The `click` / `type` / `scroll` actions stay
+because filter / paginate need them, but the mission is retrieval.
 
 ## UX posture — what's here and what isn't
 
@@ -126,8 +158,8 @@ Main agent does **not** call the `browser` tool directly. `browser` is the priva
 (`type: "browser"`), accessed via the standard `task` tool.
 
 - Surface: `task({ subagent_type: "browser", description, prompt })`
-- Main-agent loadout: `browser` stripped via `INTERNAL_ONLY_TOOLS` in `packages/backend/src/agent/subagents/index.ts`
-- Subagent def: `packages/backend/src/agent/subagents/browser-subagent.ts` — `toolKeys: ["browser", "complete"]`
+- Main-agent loadout: `browser` stripped via `INTERNAL_ONLY_TOOLS` in `packages/core/src/agent/subagents/index.ts`
+- Subagent def: `packages/core/src/agent/subagents/browser-subagent.ts` — `toolKeys: ["browser", "complete"]`
 - Runs in isolated `AibuddyContext` (parent history NOT inherited); `browserBridge` propagated from parent
 
 **Why**: BUA's useful unit is a ReAct loop (extract → reason → click → extract, often 10–20 steps). Exposing the raw
@@ -160,6 +192,7 @@ Naming mirrors [Browser Use](https://github.com/browser-use/browser-use).
 | `scroll(direction, amount?, tabId?)`            | Scroll via CDP                                                                                     |
 | `screenshot(fullPage?, tabId?)`                 | `Page.captureScreenshot`                                                                           |
 | `extract(selector?, tabId?)`                    | Returns `{ text, markdown, elements, obstacle? }` — markdown + AX-tree uid'd elements + verdict    |
+| `collect({ itemSelector, fields, nextSelector?, maxPages?, maxItems? }, tabId?)` | Paginated structured list extraction — the retrieval flagship. Projects each `itemSelector` match × `fields` into compact rows; paginates via `nextSelector` until gone / capped. Returns `{ pages, items, truncated, stoppedReason, obstacle?, fieldMissRate? }`. Stops with `stoppedReason: "obstacle"` on a mid-collect login wall |
 | `wait_for({selector\|uid}, timeoutMs?, tabId?)` | Poll until visible or timeout                                                                      |
 | `get_tabs()`                                    | List tabs (metadata only, blocklist-filtered)                                                      |
 | `open_tab(url, focus?)`                         | Open tab + auto-create session. Lands in BUA window by default; `focus: true` → user's main window |
@@ -334,7 +367,7 @@ execution). A public variant would require adding the consent UI back — that's
    params.
 3. **Dispatcher** — add `case` to `src/action-dispatcher.ts`'s `executeAction` switch. If tab selection semantics
    differ, extend `resolveTabAndDomain` / `pickPreferredSession`.
-4. **Backend tool** — wire into `browser` tool dispatcher in `packages/backend/src/agent/tools/browser.tool.ts`; add
+4. **Backend tool** — wire into `browser` tool dispatcher in `packages/core/src/agent/tools/browser.tool.ts`; add
    prompt description. If action creates/ends sessions, call `notifySessionStarted` / `notifySessionEnded`.
 5. **Version** — breaking change → bump `BROWSER_BRIDGE_PROTOCOL_VERSION` + server-side `requiredMinProtocolVersion`.
 6. **Test** — real site in dev mode; verify `domain_blocked` on a blocked domain + multi-session disambiguation returns

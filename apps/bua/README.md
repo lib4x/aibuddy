@@ -1,17 +1,30 @@
 # Aibuddy Browser Bridge (BUA)
 
-> Chrome MV3 扩展 —— 让 Aibuddy agent 借用员工**已登录**的浏览器做事。**内部工具，UX 优先。**
+> Chrome MV3 扩展 —— 让 Aibuddy agent 借用员工**已登录**的浏览器**读取信息**。**内部工具，UX 优先。**
 
 |  协议  | 系统 idle 回收 | 审计日志上限 | Action 数 | Consent UI |
 | :----: | :------------: | :----------: | :-------: | :--------: |
-| **v4** |   **30 min**   |   **1000**   |  **13**   |   **无**   |
+| **v5** |   **30 min**   |   **1000**   |  **14**   |   **无**   |
 
 - **技术栈**：WXT + React 19 + Tailwind 4 + TypeScript strict
 - **运行时**：Chrome MV3（background service worker + content scripts + `chrome.debugger`/CDP）
-- **依赖边界**：仅 `@aibuddy/common`，不触碰 `@aibuddy/app` / `@aibuddy/backend`
-- **定位**：内部 agent 执行手臂，不做 consent gating —— 安全靠审计 + 一键急停 + 生命周期清理
+- **依赖边界**：仅 `@aibuddy/common`，不触碰 `@aibuddy/app` / `@aibuddy/core`
+- **定位**：登录态网页的**信息提取** agent（读，不做事）；不做 consent gating —— 安全靠审计 + 一键急停 + 生命周期清理
 
 完整规则：[`.claude/rules/bua.md`](../../.claude/rules/bua.md) · 根目录规范：`CLAUDE.md`
+
+## 核心能力：只做信息提取
+
+**BUA 只做一件事：从登录态网页里把有价值的信息完整、结构化地取回来。** 它是**读**，不是**做** —— 穿过登录墙拿数据，
+不替用户发送 / 删除 / 下单或办任何会改变状态的事。这是当下唯一要处理好的能力，其余一律暂缓。
+
+判断一个动作在不在核心内，只看**意图**：它服务于"取到信息"，还是"改变世界"？
+
+- **在核心内（服务于读）**：navigate、搜索 / 设过滤器 / 选下拉 / 日期区间、翻页 / 滚动加载、`extract` / `collect` 结构化抽取。
+- **不在核心内（改变世界，暂不做）**：提交有副作用的表单（发送 / 发帖 / 下单）、删除 / 归档 / 修改 / 审批、多步"办事"工作流。
+
+> 过滤 / 搜索 / 翻页虽然用到 click / type，但只改变"我这次看到什么"，不改服务器上的真实数据，所以属于读路径。判据是**意图**，
+> 不是"读动词 vs 写动词"。遇到真正"改变世界"的动作，browser subagent 会停下并在 `complete` 里上交给人，而不是尝试点下去。
 
 ## 30 秒看懂：一次 `click` 经过了谁
 
@@ -21,7 +34,7 @@
   ▼
 browser subagent                ← 独立上下文，10–20 步 ReAct（不污染主对话）
   │ browser({ action, tabId })
-  │ WebSocket (v4 握手)
+  │ WebSocket (v5 握手)
   ▼
 background service worker       ← 扩展内**唯一**决策点
   → isDomainBlocked(domain)     ── blocklist 命中返回 domain_blocked，agent 视为终止
@@ -41,7 +54,7 @@ background service worker       ← 扩展内**唯一**决策点
 
 ## 为什么不是 Playwright / Puppeteer
 
-BUA 要解决的是：**让 agent 访问它自己拿不到 session cookie 的站点** —— Gmail、公司内网、Notion workspace、内部 SaaS。
+BUA 要解决的是：**让 agent 读到它自己拿不到 session cookie 的站点里的信息** —— Gmail、公司内网、Notion workspace、内部 SaaS。
 
 - **Playwright / Puppeteer 跑 headless**，没有用户登录态。要登录就得把密码/2FA 交给 agent，安全模型崩塌
 - **`fetch()` + cookie** 同理：agent 拿不到你常驻浏览器里的 cookie，也不应该拿
@@ -50,6 +63,7 @@ BUA 要解决的是：**让 agent 访问它自己拿不到 session cookie 的站
 
 ## BUA 不做什么
 
+- ❌ **不做"改变状态"的操作** —— 只读取信息，不替用户发送 / 删除 / 下单 / 办事；遇到这类动作 subagent 停下并上交给人（当下唯一定位）
 - ❌ **不做面向公众的产品** —— 内部工具，不走 Chrome Web Store；通过 GitHub Release / IT 私有渠道分发
 - ❌ **不做 headless 爬虫** —— agent 在员工眼皮底下操作，Chrome 黄条可见、popup 一键急停
 - ❌ **不做反爬军备竞赛** —— 只提供 `isTrusted=true` 的基础真实输入；站点主动屏蔽即视为 out-of-scope
@@ -135,12 +149,16 @@ pnpm --filter @aibuddy/bua compile  # 仅类型检查
 主 agent 通过 `task({ subagent_type: "browser" })` 派发，subagent 内部调 `browser` 工具。**所有 tab 操作可接 `tabId?`**
 用于多 session 消歧。命名对齐 [Browser Use](https://github.com/browser-use/browser-use)。
 
+> **当前定位下，这些动作都服务于"取信息"**：navigate / 过滤 / 翻页 / 滚动是为读到目标数据，`extract` 是读本身。改变状态的
+> 动作（发送 / 删除 / 下单）不在职责内 —— 参见上文"核心能力"节。click / type / scroll 保留是因为过滤与翻页需要它们。
+
 | Action                                                           | 作用                                                                                             |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `navigate(url, tabId?)`                                          | 在目标 tab 打开 URL（首次 action 自动建 session；blocklist 命中返回 `domain_blocked`）           |
 | `click` / `type` / `hover` / `press_key` / `scroll` / `wait_for` | 带 `uid` 或 `selector`；**uid 优先**（来自上次 extract 的 `elements`，2–3 字符，抗类名变化）     |
 | `evaluate(expression, tabId?)`                                   | 页面内跑 JS 并拿回值；自动接管 dialog 防死锁                                                     |
 | `extract(selector?, tabId?)`                                     | 返回 `{ text, markdown, elements, obstacle? }` —— markdown + AX 树 uid + 登录墙/CAPTCHA/403 判定 |
+| `collect({ itemSelector, fields, nextSelector?, … }, tabId?)`    | **分页结构化抽取**（信息提取主力）——逐页把列表抽成紧凑行 + `stoppedReason`；会话过期弹登录墙时以 `obstacle` 提前中止 |
 | `screenshot(fullPage?, tabId?)`                                  | CDP `Page.captureScreenshot`（默认 JPEG q=80）                                                   |
 | `get_tabs()`                                                     | 列出 tab（blocklist 域自动过滤；仅元数据）                                                       |
 | `open_tab(url, focus?)`                                          | 新开 tab + 自动 session；默认落 **BUA window**；`focus: true` 才落用户主窗口                     |

@@ -1,5 +1,5 @@
-import { AppError } from "@aibuddy/backend";
-import type { OAuthTokenRefresher } from "@aibuddy/backend";
+import { AppError } from "@aibuddy/core";
+import type { OAuthTokenRefresher } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { getMcpOAuthConfig } from "@/lib/mcp-oauth-config";

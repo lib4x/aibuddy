@@ -1,7 +1,7 @@
 import { eq, or } from "drizzle-orm";
 
 import type { Agent, AgentConfig, AgentDetail } from "@aibuddy/common";
-import type { AgentRepository } from "@aibuddy/backend";
+import type { AgentRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { agent } from "../db/schemas";

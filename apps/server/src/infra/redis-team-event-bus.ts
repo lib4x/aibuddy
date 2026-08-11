@@ -27,7 +27,7 @@
 
 import type Redis from "ioredis";
 
-import type { TeamChangeEvent, TeamEventBus, TeamEventListener, TeamEventUnsubscribe } from "@aibuddy/backend";
+import type { TeamChangeEvent, TeamEventBus, TeamEventListener, TeamEventUnsubscribe } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 

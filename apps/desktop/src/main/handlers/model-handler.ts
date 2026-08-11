@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { ipcMain } from "electron";
 
-import type { ModelService } from "@aibuddy/backend";
+import type { ModelService } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { model } from "../db/schemas";

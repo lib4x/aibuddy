@@ -172,7 +172,7 @@ function ConnectionSection() {
               type="button"
               onClick={() => void handleConnect()}
               disabled={connecting}
-              className="rounded bg-pink-600 px-3 py-2 text-xs font-medium text-white hover:bg-pink-500 disabled:opacity-60"
+              className="rounded bg-ink px-3 py-2 text-xs font-medium text-white hover:bg-ink-hover disabled:opacity-60"
             >
               {connecting ? "Re-pairing…" : "Re-pair"}
             </button>
@@ -190,7 +190,7 @@ function ConnectionSection() {
             type="button"
             onClick={() => void handleConnect()}
             disabled={connecting}
-            className="rounded bg-pink-600 px-3 py-2 text-xs font-medium text-white hover:bg-pink-500 disabled:opacity-60"
+            className="rounded bg-ink px-3 py-2 text-xs font-medium text-white hover:bg-ink-hover disabled:opacity-60"
           >
             {connecting ? "Connecting…" : "Connect Aibuddy"}
           </button>
@@ -283,7 +283,7 @@ function AdvancedConnection() {
               const next: BridgeConfig = { serverUrl: currentServerUrl, pairingToken: currentPairingToken };
               void save(next).then(() => setDirty(false));
             }}
-            className="rounded bg-gray-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded bg-ink px-3 py-2 text-xs font-medium text-white hover:bg-ink-hover disabled:opacity-50"
           >
             {saving ? "Saving…" : "Save"}
           </button>
@@ -346,7 +346,7 @@ function BlocklistSection() {
         <button
           type="submit"
           disabled={!canAdd}
-          className="rounded bg-gray-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+          className="rounded bg-ink px-3 py-2 text-xs font-medium text-white hover:bg-ink-hover disabled:opacity-50"
         >
           Block
         </button>

@@ -4,7 +4,7 @@ import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { cors } from "hono/cors";
 
-import { createCreditService, createTaskService, setLogger, teamServicesRegistry } from "@aibuddy/backend";
+import { createCreditService, createTaskService, setLogger, teamServicesRegistry } from "@aibuddy/core";
 import { createApp } from "@aibuddy/http";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
@@ -50,7 +50,7 @@ import { installTeamWakeBridge } from "@/services/team-wake-bridge";
 import { ensureTeamServicesRegistered, recoverActiveMemberStreams } from "@/services/team-wiring";
 import { createWsService } from "@/services/ws-service";
 
-// Install the ambient logger for @aibuddy/backend before any backend code runs.
+// Install the ambient logger for @aibuddy/core before any backend code runs.
 // Backend modules take their logger via getLogger("module") instead of a
 // threaded `log` param; this hands them the pino + AsyncLocalStorage impl.
 setLogger(logger);
@@ -250,7 +250,9 @@ injectWebSocket(server);
 // On by default in prod (compose sets NODE_ENV=production); opt in for local dev
 // with RUNTIME_HEARTBEAT=true to avoid heartbeat noise in the dev terminal.
 const stopRuntimeHeartbeat =
-  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true" ? startRuntimeHeartbeat({ publishAs: "api" }) : null;
+  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true"
+    ? startRuntimeHeartbeat({ publishAs: "api" })
+    : null;
 
 // ── Graceful shutdown ──
 // SIGTERM 来自容器编排(Railway / Docker / k8s)做 rolling upgrade 时;SIGINT 是 Ctrl+C。

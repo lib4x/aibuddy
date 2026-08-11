@@ -249,10 +249,6 @@ export const STOP_TOOL_NAMES: readonly ToolName[] = [TOOL_NAME_COMPLETE] as cons
 export const CORE_TOOL_NAMES = [
   TOOL_NAME_CONFIRM,
   TOOL_NAME_ASK_USER_QUESTION,
-  // Both planning config keys are core: an agent always has a planning system, and
-  // AgentInput.planningMode picks WHICH at run time (selectPlanningTool collapses to the
-  // chosen one). Granting only one would leave the opposite mode with no planning tool — so
-  // the pair is force-added together and the tier UI folds them into a single row.
   TOOL_NAME_WRITE_TODOS,
   TOOL_NAME_PLANNING,
   TOOL_NAME_COMPLETE,
@@ -270,7 +266,6 @@ export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME_TASK,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
-  // gate is HITL like confirm — a subagent has no user channel to answer it.
   TOOL_NAME_GATE,
 ]);
 

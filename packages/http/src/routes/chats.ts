@@ -9,7 +9,7 @@ import {
   sendMessageSchema,
   updateChannelSchema,
 } from "@aibuddy/common";
-import { createChatService, type ChatRepository, type NudgeScheduler, type PreferenceService } from "@aibuddy/backend";
+import { createChatService, type ChatRepository, type NudgeScheduler, type PreferenceService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

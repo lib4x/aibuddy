@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 
 import type { ModelTier, ReasoningEffort } from "@aibuddy/common";
-import type { ModelRepository } from "@aibuddy/backend";
+import type { ModelRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { model, tierConfig, userModel } from "@/db/schemas";

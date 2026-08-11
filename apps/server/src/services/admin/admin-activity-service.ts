@@ -1,6 +1,6 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 
-import { AppError } from "@aibuddy/backend";
+import { AppError } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { chatConversation, schedule, task, user } from "@/db/schemas";

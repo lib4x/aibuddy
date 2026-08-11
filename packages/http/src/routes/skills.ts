@@ -2,7 +2,7 @@ import { Hono } from "hono";
 
 import { err, ok, skillDetailQuerySchema, skillFileQuerySchema, updateSkillSchema } from "@aibuddy/common";
 import type { SkillSource } from "@aibuddy/common";
-import { UnzipError, unzipToSkillFiles, type SkillService } from "@aibuddy/backend";
+import { UnzipError, unzipToSkillFiles, type SkillService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { RequireAuth } from "../require-auth";

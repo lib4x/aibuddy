@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import type { ApiKeyRepository, ApiKeyRow } from "@aibuddy/backend";
+import type { ApiKeyRepository, ApiKeyRow } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { userApiKey } from "@/db/schemas";

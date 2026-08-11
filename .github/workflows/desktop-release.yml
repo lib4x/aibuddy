@@ -1,0 +1,78 @@
+# ============================================================================
+# Desktop Release — build + sign + publish the Electron app to GitHub Releases
+#
+# Trigger: push a tag starting with "desktop-v" (kept distinct from the
+# server's "v*" tag so the two release cadences never collide).
+#
+#   git tag desktop-v0.1.0 && git push origin desktop-v0.1.0
+#
+# Flow: matrix over macOS / Windows / Linux → pnpm install (rebuilds the
+# better-sqlite3 native module for Electron) → electron-builder --publish always
+# → uploads installers + latest*.yml to this tag's GitHub Release, which
+# electron-updater then reads for auto-update.
+#
+# Required GitHub secrets (Settings → Secrets and variables → Actions):
+#   Publishing (always):
+#     GITHUB_TOKEN — auto-provided; needs contents:write (granted below)
+#   macOS signing + notarization (optional until certs exist — see runbook):
+#     MAC_CSC_LINK               — base64 of the .p12 Developer ID cert
+#     MAC_CSC_KEY_PASSWORD       — .p12 password
+#     APPLE_ID                   — Apple account email
+#     APPLE_APP_SPECIFIC_PASSWORD — app-specific password for notarization
+#     APPLE_TEAM_ID              — Apple Developer Team ID
+#   Windows signing (optional until cert exists):
+#     WIN_CSC_LINK               — base64 of the .pfx code-signing cert
+#     WIN_CSC_KEY_PASSWORD       — .pfx password
+#
+# Until the signing secrets are set, builds still succeed and publish — they
+# are just unsigned (fine for internal Stage-2 distribution; see .claude/rules/bua.md).
+# ============================================================================
+
+name: Desktop Release
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - windows-latest
+          - ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Publishes to the GitHub Release for this tag. Signing env vars are only
+      # honored on their matching OS; unset secrets simply produce unsigned output.
+      - name: Build & publish desktop app
+        run: pnpm --filter @aibuddy/desktop release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # macOS signing + notarization
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || (runner.os == 'Windows' && secrets.WIN_CSC_LINK || '') }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || (runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '') }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

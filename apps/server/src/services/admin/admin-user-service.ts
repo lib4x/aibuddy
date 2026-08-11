@@ -1,6 +1,6 @@
 import { asc, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 
-import { AppError } from "@aibuddy/backend";
+import { AppError } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
@@ -76,10 +76,7 @@ export function createAdminUserService(db: Database) {
         log.error("admin.user.notFound", { userId: id });
         throw AppError.notFound("User not found");
       }
-      const [taskCountRow] = await db
-        .select({ cnt: count() })
-        .from(task)
-        .where(eq(task.userId, id));
+      const [taskCountRow] = await db.select({ cnt: count() }).from(task).where(eq(task.userId, id));
       return toAdminUser(row, taskCountRow?.cnt ?? 0);
     },
 

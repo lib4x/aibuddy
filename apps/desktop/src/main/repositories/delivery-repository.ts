@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 
 import type { Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@aibuddy/common";
-import type { DeliveryRepository } from "@aibuddy/backend";
+import type { DeliveryRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { chatConversation, delivery, deliveryArtifact, task } from "../db/schemas";

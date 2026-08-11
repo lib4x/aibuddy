@@ -1,7 +1,7 @@
 import { ipcMain } from "electron";
 
 import type { CreateTaskInput, MessageFeedback, TaskListQuery, UpdateTaskInput } from "@aibuddy/common";
-import type { TaskService } from "@aibuddy/backend";
+import type { TaskService } from "@aibuddy/core";
 
 const LOCAL_USER = "local-user";
 

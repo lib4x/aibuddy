@@ -2,7 +2,7 @@
 --
 -- schema.ts is authoritative; apply with `pnpm --filter @aibuddy/server db:push`.
 -- This file documents the delta for the record. No FK — the service layer
--- enforces cascades (see packages/backend/src/services/rbac-service.ts).
+-- enforces cascades (see packages/core/src/services/rbac-service.ts).
 
 ALTER TABLE "role" ADD COLUMN IF NOT EXISTS "is_builtin" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 

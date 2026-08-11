@@ -60,10 +60,10 @@ return useQuery({ queryFn: () => api.chat.listChats() });
 | --------------- | -------------------------- | ----------------------------------------- |
 | Router          | `BrowserRouter`            | `HashRouter`                              |
 | Auth            | better-auth client (HTTP)  | Local stub / future remote API            |
-| Data access     | API module passed directly | IPC → SQLite repository + @aibuddy/backend |
+| Data access     | API module passed directly | IPC → SQLite repository + @aibuddy/core |
 | Agent transport | HTTP POST → SSE            | IPC → main process → AI SDK               |
 | Service wiring  | `api.chat` passed as-is    | `createChatService()` from `ipc/`         |
-| Backend logic   | @aibuddy/backend + PG repo  | @aibuddy/backend + SQLite repo             |
+| Backend logic   | @aibuddy/core + PG repo  | @aibuddy/core + SQLite repo             |
 
 Platform visibility controlled by `platform` field in `route-config.tsx` (`"web"`, `"desktop"`, `"both"`).
 
@@ -71,12 +71,12 @@ Platform visibility controlled by `platform` field in `route-config.tsx` (`"web"
 
 ```
 handlers/        → IPC glue only: ipcMain.handle + service call (like server routes)
-repositories/    → SQLite implementations of @aibuddy/backend interfaces
+repositories/    → SQLite implementations of @aibuddy/core interfaces
 validators/      → Desktop-specific validators (API key validation via real API calls)
 db/              → SQLite schema + init
 ```
 
-Services come from `@aibuddy/backend`, assembled in `handlers/index.ts` with SQLite repositories.
+Services come from `@aibuddy/core`, assembled in `handlers/index.ts` with SQLite repositories.
 
 ## Client Path Aliases
 

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 import { createAgentPromptSchema, publishAgentPromptSchema, updateAgentPromptSchema } from "@aibuddy/common";
-import type { AgentPromptService } from "@aibuddy/backend";
+import type { AgentPromptService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

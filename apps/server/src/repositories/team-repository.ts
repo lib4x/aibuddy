@@ -14,7 +14,7 @@ import type {
   TeamTaskResult,
   TeamTaskStatus,
 } from "@aibuddy/common";
-import type { FinalizeMemberMessageInput, StartMemberMessageInput, TeamRepository } from "@aibuddy/backend";
+import type { FinalizeMemberMessageInput, StartMemberMessageInput, TeamRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { team, teamMember, teamMemberMessage, teamMessage, teamTask } from "@/db/schemas";

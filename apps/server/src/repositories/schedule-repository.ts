@@ -6,7 +6,7 @@ import type {
   ScheduleRepository,
   UpdateRunData,
   UpdateScheduleData,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { schedule, scheduleRun } from "@/db/schemas";

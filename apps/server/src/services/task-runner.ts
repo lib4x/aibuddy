@@ -21,8 +21,6 @@ import {
   asUIMessages,
   DataPartEvent,
   extractContentForTitle,
-  INTERRUPTED_TOOL_ERROR_TEXT,
-  terminatePendingToolParts,
   TOOL_NAME_TEAM,
   type AppMessage,
   type AppUIMessage,
@@ -34,7 +32,7 @@ import {
   AppError,
   buildAgentInstructions,
   buildCompactionDeps,
-  createAgentRuntimeService,
+  createAgentConfigService,
   createAgentService,
   createApiKeyService,
   createBrowserBridgeFromPool,
@@ -55,13 +53,12 @@ import {
   createUserMemoryService,
   describeContextLength,
   describeError,
-  extractMemories,
+  finalizeTaskTurn,
   formatErrorLine,
   getSandboxWorkspace,
   injectUserSkills,
   isContextLengthError,
   runAgentLoop,
-  saveTurnAnchor,
   seedUploadsIntoSandbox,
   toAgentUIMessageStream,
   toStreamWriter,
@@ -75,7 +72,7 @@ import {
   type ScheduleService,
   type StepUsageData,
   type StreamWriter,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { isAbortRequested, subscribeAbort } from "@/lib/abort-bus";
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
@@ -132,7 +129,7 @@ export interface TaskRunDeps {
   deliveryService: ReturnType<typeof createDeliveryService>;
   agentService: ReturnType<typeof createAgentService>;
   resourceRepo: ReturnType<typeof createResourceRepository>;
-  agentRuntimeService: ReturnType<typeof createAgentRuntimeService>;
+  agentConfigService: ReturnType<typeof createAgentConfigService>;
   /**
    * Powers the `wait_and_resume` tool (creates a continuation schedule). Built
    * directly from db + the scheduling queue — undefined when Redis is absent, so
@@ -170,7 +167,7 @@ export function buildTaskRunDeps(db: Database, jobQueue: JobQueue): TaskRunDeps 
     deliveryService: createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client())),
     agentService,
     resourceRepo: createResourceRepository(db),
-    agentRuntimeService: createAgentRuntimeService(modelService, agentService, createServerMcpToolProvider(mcpService)),
+    agentConfigService: createAgentConfigService(modelService, agentService, createServerMcpToolProvider(mcpService)),
     scheduleService,
   };
 }
@@ -228,8 +225,8 @@ async function buildAgentSetup(
   const userTier = await deps.creditService.getUserTier(userId);
 
   const [agentConfig, subagentDefs] = await Promise.all([
-    deps.agentRuntimeService.buildRuntimeConfig(userId, userTier, modelSlug, modelProvider, planningMode),
-    deps.agentRuntimeService.buildSubagentDefs(userId, userTier, { hasKnowledge }),
+    deps.agentConfigService.buildRuntimeConfig(userId, userTier, modelSlug, modelProvider, planningMode),
+    deps.agentConfigService.buildSubagentDefs(userId, userTier, { hasKnowledge }),
     sandbox.ensureReady(),
   ]);
 
@@ -331,29 +328,38 @@ async function finalizeExecution(
     aiMessage.metadata.completedAt = Date.now();
   }
 
-  // 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久 shimmer。
-  // 判定与 finalizeTurn 的中断判定同源(signal.aborted || isAborted)。
-  if (wasAborted && Array.isArray(aiMessage.parts)) {
-    aiMessage.parts = terminatePendingToolParts(aiMessage.parts, INTERRUPTED_TOOL_ERROR_TEXT);
-  }
-
-  // Persist message, accumulate usage, update task metadata. Distinguish a
-  // server-shutdown interruption (rolling upgrade / deploy) from a user Stop via
-  // the abort signal's reason, so the terminal verdict lands as `interrupted`
+  // Distinguish a server-shutdown interruption (rolling upgrade / deploy) from a user
+  // Stop via the abort signal's reason, so the terminal verdict lands as `interrupted`
   // rather than `aborted` — keeps restart churn out of the user-abort metric.
-  // Both persist the partial turn identically; only the label differs.
   const interrupted = wasAborted && abortController.signal.reason === SHUTDOWN_ABORT_REASON;
-  const { roundUsage, lifecycle } = await deps.taskService.finalizeTurn(
-    taskId,
-    aiMessage,
-    wasAborted,
-    oldAssistantMessage,
-    interrupted ? "shutdown" : "user",
+
+  // Persist + settle the turn — the shared post-run tail lives in core's finalizeTaskTurn
+  // (abort cleanup → finalizeTurn → turn anchor → execution records → memory extraction).
+  // desktop's agent-handler calls the exact same function, so the sequence can't drift.
+  const { roundUsage, lifecycle } = await finalizeTaskTurn(
+    {
+      taskId,
+      userId,
+      assistantMessage: aiMessage,
+      oldAssistantMessage,
+      isAborted: wasAborted,
+      abortReason: interrupted ? "shutdown" : "user",
+      stepUsages,
+      subagentExecs,
+      messages,
+    },
+    {
+      taskService: deps.taskService,
+      jobQueue: deps.jobQueue,
+      memoryService,
+      compactionDeps,
+      compactionRepos,
+      log,
+    },
   );
   if (interrupted) log.info("assistant.interrupted", { taskId, messageId: aiMessage.id });
 
-  // 从 lifecycle 派生事件 kind ——
-  // 优先级:aborted > errored > hitl > completed(任意终态都先看是否中断)
+  // 从 lifecycle 派生事件 kind —— 优先级:aborted > errored > hitl > completed
   const errored = lifecycle.finishReason === "error";
   const awaiting = lifecycle.awaitingUserInputAt != null;
   const eventKind: "aborted" | "errored" | "hitl" | "completed" = wasAborted
@@ -371,22 +377,6 @@ async function finalizeExecution(
     finishReason: lifecycle.finishReason,
     ...(errored && session.error ? { errorMessage: session.error } : {}),
   });
-
-  // Turn-end compaction (background): writes the cross-turn real-usage anchor for the
-  // next turn's preflight. It NEVER writes task_message — no persist. Failure is logged, never fatal.
-  if (compactionDeps) {
-    await saveTurnAnchor({
-      ctx: {
-        assistantId: aiMessage.id,
-        finalUsage: stepUsages.at(-1)?.usage, // 跨 turn 真实锚(消息已落库)
-      },
-      deps: compactionDeps,
-      repos: compactionRepos,
-    }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
-  }
-
-  // Save execution records (token usage + subagent executions)
-  await deps.taskService.saveExecutionRecords(taskId, userId, aiMessage.id, stepUsages, subagentExecs);
 
   // Credit consumption (background)
   const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
@@ -410,32 +400,6 @@ async function finalizeExecution(
     () => indexSearchResources(aiMessage, userId, taskId, deps.resourceRepo, log),
     { jobId: `resource:${taskId}:${aiMessage.id}` },
   );
-
-  // Memory extraction (background)
-  if (memoryService && compactionDeps) {
-    const { createModel: compactionCreateModel, compactionModel } = compactionDeps;
-    const compactionModelId = compactionModel.id;
-    deps.jobQueue.enqueue(
-      "memory.extraction",
-      {
-        taskId,
-        userId,
-        assistantMessageId: aiMessage.id,
-        compactionModelId,
-        // BYOK 信号从 compactionDeps 的显式布尔取(userId 现恒为归属,不能再当 BYOK flag)。
-        compactionUseUserKey: compactionDeps.useUserKey ?? false,
-      },
-      () =>
-        extractMemories({
-          messages,
-          memoryService,
-          createModel: compactionCreateModel,
-          compactionModelId,
-          log,
-        }),
-      { jobId: `memory:${taskId}:${aiMessage.id}` },
-    );
-  }
 
   log.info("assistant.persisted", {
     taskId,
@@ -539,7 +503,7 @@ export async function startTaskUiStream(
         // tier/config/sandbox/memory resolution instead of serializing after it.
         // connectMcpTools swallows its own errors (returns undefined), so this
         // never rejects; awaited below at the consumption point.
-        const mcpToolsPromise = deps.agentRuntimeService.connectMcpTools(userId, taskId);
+        const mcpToolsPromise = deps.agentConfigService.connectMcpTools(userId, taskId);
 
         // Resolve agent setup (parallel: tier, keys, config, subagents, sandbox)
         writer.write({
@@ -646,7 +610,7 @@ export async function startTaskUiStream(
           type: "general",
         });
         const mcpTools = await mcpToolsPromise;
-        const mcpServerNames = await deps.agentRuntimeService.getMcpServerNames(taskId);
+        const mcpServerNames = await deps.agentConfigService.getMcpServerNames(taskId);
 
         tryAttachToolDiscovery(context, mcpTools, toolKeys, mcpServerNames);
 

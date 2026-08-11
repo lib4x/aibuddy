@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import { AppError } from "@aibuddy/backend";
+import { AppError } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";

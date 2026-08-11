@@ -55,7 +55,7 @@ that touches DB.
 | Drag / column reorder          | `KanbanBoard` + dnd-kit                                                                                                                                                                              | ✅ Generic                              |
 | Stage icon / color             | `SelectOption.icon` (kebab) + `option.color` (`FieldColor`) → resolved via `stage-icons.ts`                                                                                                          | ✅ Generic                              |
 | Agent integration              | `kanban_*` tools auto-discover schema; per-vertical guidance via skills                                                                                                                              | ✅ Generic                              |
-| **`onCardMoved` side effects** | `BoardHooksRegistry` in `@aibuddy/backend/services/kanban-hooks.ts`; per-template hooks register at composition root; shared `spawnAgentTask` helper for the common "transition → agent task" pattern | ✅ L3 extension point live (Sales + HR) |
+| **`onCardMoved` side effects** | `BoardHooksRegistry` in `@aibuddy/core/services/kanban-hooks.ts`; per-template hooks register at composition root; shared `spawnAgentTask` helper for the common "transition → agent task" pattern | ✅ L3 extension point live (Sales + HR) |
 
 ## L1 — Add a New Template
 
@@ -165,14 +165,14 @@ cents conversion transparently; display uses `Intl.NumberFormat` for `currency` 
 
 ## L3 — Add an `onCardMoved` Hook
 
-**Live.** Registry lives in `@aibuddy/backend/src/services/kanban-hooks.ts`; sample implementation for Sales Deal
+**Live.** Registry lives in `@aibuddy/core/src/services/kanban-hooks.ts`; sample implementation for Sales Deal
 Pipeline in `kanban-hooks-sales.ts`. Composition root on the server is `apps/server/src/routes/kanban.ts`; on the
 desktop it's `apps/desktop/src/main/handlers/index.ts`.
 
 The shape:
 
 ```ts
-// packages/backend/src/services/kanban-hooks.ts
+// packages/core/src/services/kanban-hooks.ts
 export interface CardMoveContext {
   board: KanbanBoard;
   card: KanbanCard; // post-move state

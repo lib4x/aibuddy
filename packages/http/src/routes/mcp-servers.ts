@@ -10,7 +10,7 @@ import {
   setMcpServerEnabledSchema,
   updateMcpServerSchema,
 } from "@aibuddy/common";
-import { AppError, type McpService } from "@aibuddy/backend";
+import { AppError, type McpService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

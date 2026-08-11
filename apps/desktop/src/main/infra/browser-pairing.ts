@@ -13,7 +13,7 @@
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { Logger } from "@aibuddy/backend";
+import type { Logger } from "@aibuddy/core";
 
 const TOKEN_FILENAME = "browser-bridge-token";
 

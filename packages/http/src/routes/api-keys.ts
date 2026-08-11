@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 import { createApiKeySchema, updateApiKeySchema, validateApiKeySchema } from "@aibuddy/common";
-import type { ApiKeyService } from "@aibuddy/backend";
+import type { ApiKeyService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

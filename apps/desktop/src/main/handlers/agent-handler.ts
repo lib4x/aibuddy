@@ -22,9 +22,7 @@ import {
   asUIMessages,
   DataPartEvent,
   extractContentForTitle,
-  INTERRUPTED_TOOL_ERROR_TEXT,
   receivedMessageSchema,
-  terminatePendingToolParts,
 } from "@aibuddy/common";
 import {
   addSetupReminders,
@@ -37,8 +35,7 @@ import {
   createUserMemoryService,
   describeContextLength,
   describeError,
-  extractMemories,
-  finalizeTurnCompaction,
+  finalizeTaskTurn,
   getSandboxWorkspace,
   initToolRegistry,
   injectUserSkills,
@@ -46,7 +43,7 @@ import {
   runAgentLoop,
   toAgentUIMessageStream,
   toStreamWriter,
-  type AgentRuntimeService,
+  type AgentConfigService,
   type ApiKeyService,
   type BrowserBridgePool,
   type CompactionDeps,
@@ -59,7 +56,7 @@ import {
   type StreamWriter,
   type TaskService,
   type TitleService,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { createTaskCompactionSnapshotRepository } from "../repositories/task-compaction-snapshot-repository";
@@ -117,7 +114,7 @@ export function registerAgentHandlers(
   taskService: TaskService,
   titleService: TitleService,
   apiKeyService: ApiKeyService,
-  agentRuntimeService: AgentRuntimeService,
+  agentConfigService: AgentConfigService,
   browserBridgePool: BrowserBridgePool,
   kanbanService: KanbanService,
   deliveryService: DeliveryService,
@@ -186,7 +183,7 @@ export function registerAgentHandlers(
         // Memory service: per-user persistent (fs-backed) store owned internally.
         const memoryService = createUserMemoryService({ userId: LOCAL_USER, log });
         const [agentConfig] = await Promise.all([
-          agentRuntimeService.buildRuntimeConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider, planningMode),
+          agentConfigService.buildRuntimeConfig(LOCAL_USER, desktopTier, modelSlug, modelProvider, planningMode),
           sandbox.ensureReady(),
         ]);
 
@@ -298,65 +295,24 @@ export function registerAgentHandlers(
 
               const assistantMessage = lastMessage as AppMessage;
 
-              // 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久 shimmer。
-              // 判定与 finalizeTurn 的中断判定同源(signal.aborted || isAborted)。
-              if ((abortController.signal.aborted || isAborted) && Array.isArray(assistantMessage.parts)) {
-                assistantMessage.parts = terminatePendingToolParts(assistantMessage.parts, INTERRUPTED_TOOL_ERROR_TEXT);
-              }
-
-              // Finalize round: persist message, accumulate usage, update task metadata
-              await taskService.finalizeTurn(
-                taskId,
-                assistantMessage,
-                abortController.signal.aborted || isAborted,
-                oldAssistantMessage,
-              );
-
-              // Turn-end compaction (background). The engine enqueues the summarization job
-              // Writes the cross-turn real-usage anchor for the next turn's preflight. It NEVER
-              // writes task_message. No snapshotRepo → finalizeTurn no-ops. Mirrors the server.
-              if (compactionDeps) {
-                await finalizeTurnCompaction({
-                  ctx: {
-                    assistantId: assistantMessage.id,
-                    finalUsage: stepUsagesRef.at(-1)?.usage, // 跨 turn 真实锚(消息已落库)
-                  },
-                  deps: compactionDeps,
-                  repos: compactionRepos,
-                }).catch((err) => log.error("compaction.finalize_turn_failed", { taskId, err }));
-              }
-
-              // Save execution records (token usage + subagent)
+              // Persist + settle the turn — the shared post-run tail lives in core's
+              // finalizeTaskTurn (abort cleanup → finalizeTurn → turn anchor → execution
+              // records → memory extraction). Desktop only injects its own impls; server
+              // calls the exact same function, so the sequence can't drift across hosts.
               const subagentExecs = contextRef?.subagentRecords ?? [];
-              await taskService.saveExecutionRecords(
-                taskId,
-                LOCAL_USER,
-                assistantMessage.id,
-                stepUsagesRef,
-                subagentExecs,
+              await finalizeTaskTurn(
+                {
+                  taskId,
+                  userId: LOCAL_USER,
+                  assistantMessage,
+                  oldAssistantMessage,
+                  isAborted: abortController.signal.aborted || isAborted,
+                  stepUsages: stepUsagesRef,
+                  subagentExecs,
+                  messages: messages as AppMessage[],
+                },
+                { taskService, jobQueue, memoryService, compactionDeps, compactionRepos, log },
               );
-
-              // Memory extraction (background) — uses the closure-scoped memoryService (rehomed off
-              // the runtime context, which no longer carries injected services).
-              if (memoryService && compactionDeps) {
-                jobQueue.enqueue(
-                  "memory.extraction",
-                  {
-                    taskId,
-                    userId: LOCAL_USER,
-                    assistantMessageId: assistantMessage.id,
-                    compactionModelId: compactionDeps.compactionModel.id,
-                  },
-                  () =>
-                    extractMemories({
-                      messages: messages as AppMessage[],
-                      memoryService,
-                      createModel: compactionDeps!.createModel,
-                      compactionModelId: compactionDeps!.compactionModel.id,
-                      log,
-                    }),
-                );
-              }
 
               log.info("assistant.persisted", {
                 taskId,

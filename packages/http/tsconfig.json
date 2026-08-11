@@ -8,8 +8,8 @@
     "paths": {
       "@aibuddy/common": ["../common/src/index.ts"],
       "@aibuddy/common/*": ["../common/src/*"],
-      "@aibuddy/backend": ["../backend/src/index.ts"],
-      "@aibuddy/backend/*": ["../backend/src/*"]
+      "@aibuddy/core": ["../core/src/index.ts"],
+      "@aibuddy/core/*": ["../core/src/*"]
     }
   },
   "include": ["src"]

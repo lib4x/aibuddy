@@ -10,6 +10,7 @@ import {
 } from "@aibuddy/app";
 
 import App from "./app";
+import { VaultGate } from "./vault-gate";
 import { createAgentClient } from "./ipc/agent";
 import { createAuthClient } from "./ipc/auth";
 import { createBrowserExtensionClient } from "./ipc/browser-extension";
@@ -67,6 +68,8 @@ function Root() {
 
 createRoot(document.getElementById("root")!).render(
   <HashRouter>
-    <Root />
+    <VaultGate>
+      <Root />
+    </VaultGate>
   </HashRouter>,
 );

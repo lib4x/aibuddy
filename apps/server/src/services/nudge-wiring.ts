@@ -2,7 +2,7 @@
  * Nudge subsystem wiring — boots the BullMQ Worker that drives the Nudge fire
  * handler. The scheduler itself is created up-front in index.ts and threaded
  * through chat-service (the arm side) — this module only manages the worker
- * (the fire side).
+ * (the fireside).
  *
  * start() / stop() are idempotent. No-op when Redis is missing — fire side is
  * disabled, arm side already noops via the null-scheduler path.

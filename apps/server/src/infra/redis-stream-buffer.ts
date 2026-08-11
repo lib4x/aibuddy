@@ -26,7 +26,7 @@
  * window; a crashed producer (no terminal) self-expires via the grace TTL.
  */
 
-import type { StreamBuffer, StreamStatus } from "@aibuddy/backend";
+import type { StreamBuffer, StreamStatus } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { getRedisClients, type RedisClients } from "@/lib/redis";

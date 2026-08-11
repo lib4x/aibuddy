@@ -1,1 +1,17 @@
 @import "tailwindcss";
+
+/*
+ * BUA-local design tokens. apps/bua can't import @aibuddy/app's token layer
+ * (dependency boundary — common only), so this is BUA's own minimal set.
+ *
+ * Unified LIGHT theme across popup / options / sidepanel / floating-ball /
+ * command-palette:
+ *   - white surfaces, ink primary CTA (matches the aibuddy icon tile #1c252e)
+ *   - emerald reserved for "active / success", red for "stop / danger"
+ * Use `bg-ink` / `hover:bg-ink-hover` for the single primary button style;
+ * don't reintroduce a second primary color (that is what caused the drift).
+ */
+@theme {
+  --color-ink: #1c252e;
+  --color-ink-hover: #2b3947;
+}

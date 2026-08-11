@@ -11,8 +11,8 @@
 
 import type { Job } from "bullmq";
 
-import type { JobPayloadMap } from "@aibuddy/backend";
-import { createInlineJobQueue } from "@aibuddy/backend";
+import type { JobPayloadMap } from "@aibuddy/core";
+import { createInlineJobQueue } from "@aibuddy/core";
 
 import { createLogger, logger } from "@/lib/logger";
 import { getQueues } from "@/lib/queues";
@@ -33,7 +33,7 @@ const jobQueue = queues ? createBullMQJobQueue(queues) : createInlineJobQueue(lo
 // just like the API — no separate binding needed.
 const deps = buildTaskRunDeps(db, jobQueue);
 
-/** Derived from the single source of truth in `@aibuddy/backend`'s `JobPayloadMap`. */
+/** Derived from the single source of truth in `@aibuddy/core`'s `JobPayloadMap`. */
 export type TaskRunPayload = JobPayloadMap["task.run"];
 
 export async function runTask(job: Job<TaskRunPayload>): Promise<void> {

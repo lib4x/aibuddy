@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 
-import type { ChatService } from "@aibuddy/backend";
+import type { ChatService } from "@aibuddy/core";
 
 const LOCAL_USER = "local-user";
 

@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 
 import type { FieldDef, FieldValue, KanbanBoard, KanbanCard } from "@aibuddy/common";
-import type { CardPositionUpdate, KanbanRepository, NewBoardData, NewCardData, UpdateCardPatch } from "@aibuddy/backend";
+import type { CardPositionUpdate, KanbanRepository, NewBoardData, NewCardData, UpdateCardPatch } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { kanbanBoard, kanbanCard } from "../db/schemas";

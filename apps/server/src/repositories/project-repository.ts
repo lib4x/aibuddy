@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import type { ProjectRepository } from "@aibuddy/backend";
+import type { ProjectRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { project } from "@/db/schemas";

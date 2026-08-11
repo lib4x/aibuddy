@@ -1,7 +1,7 @@
 import { ipcMain } from "electron";
 
-import type { McpTransportConfig } from "@aibuddy/common";
-import type { McpService } from "@aibuddy/backend";
+import type { McpToolPermission, McpTransportConfig } from "@aibuddy/common";
+import type { McpService } from "@aibuddy/core";
 
 const LOCAL_USER = "local-user";
 
@@ -66,7 +66,7 @@ export function registerMcpHandlers(mcpService: McpService) {
 
   ipcMain.handle(
     "mcp:updateToolSettings",
-    async (_event, serverId: string, settings: { toolName: string; permission: string }[]) => {
+    async (_event, serverId: string, settings: { toolName: string; permission: McpToolPermission }[]) => {
       return mcpService.updateToolSettings(LOCAL_USER, serverId, settings);
     },
   );

@@ -30,7 +30,7 @@ between platforms (PostgreSQL on server, SQLite on desktop).
 ```
 packages/
   common/    @aibuddy/common   — Pure types + schemas (zero behavior, shared by ALL)
-  backend/   @aibuddy/backend  — Shared backend: services, repositories, infra, agent, sandbox
+  core/      @aibuddy/core     — Shared core: services, repositories, infra, agent, sandbox
   app/       @aibuddy/app      — Client-only: contracts, API client, UI, hooks, context, i18n
 
 apps/
@@ -40,10 +40,10 @@ apps/
   bua/               @aibuddy/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): agent's remote-control appendage inside the employee's already-logged-in browser. Internal-only tool, UX-first (no consent UI; audit + kill switch + clean lifecycle instead)
 ```
 
-### Backend Package Structure
+### Core Package Structure
 
 ```
-packages/backend/src/
+packages/core/src/
   index.ts           — barrel export
   app-error.ts       — business error class (shared by server + desktop)
   logger.ts          — platform-agnostic logger interface
@@ -79,11 +79,11 @@ packages/app/src/
 ## Dependency Rules (STRICT)
 
 - `@aibuddy/common` — depended on by EVERYTHING
-- `@aibuddy/backend` — server and desktop only. **Web/app must NEVER depend on this.**
+- `@aibuddy/core` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@aibuddy/app` — web and desktop ONLY. **Server must NEVER depend on this.**
-- The marketing site + docs now live in a **separate repo** (`zapvol-marketing`, co-located at `../zapvol-marketing`),
+- The marketing site + docs now live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`),
   not in this monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
-- `apps/bua` — may depend on `@aibuddy/common` ONLY. **NEVER** depend on `@aibuddy/app`, `@aibuddy/backend`, or other apps.
+- `apps/bua` — may depend on `@aibuddy/common` ONLY. **NEVER** depend on `@aibuddy/app`, `@aibuddy/core`, or other apps.
   Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
 ## Where Things Go
@@ -92,10 +92,10 @@ packages/app/src/
 | ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | Pure types (User, Message)    | `@aibuddy/common/types/`                    | Shared by all                                                                                   |
 | Zod schemas                   | `@aibuddy/common/schemas/`                  | API boundary validation                                                                         |
-| Repository interfaces         | `@aibuddy/backend/repositories/`            | Data access contracts (PG/SQLite agnostic)                                                      |
-| Shared business logic         | `@aibuddy/backend/services/`                | Service logic shared by server + desktop                                                        |
-| Infra interfaces              | `@aibuddy/backend/infra/`                   | FileStorage, KeyEncryption, OAuth, Sandbox                                                      |
-| Agent execution logic         | `@aibuddy/backend/agent/`                   | AI streaming, tools, compaction, prompts                                                        |
+| Repository interfaces         | `@aibuddy/core/repositories/`            | Data access contracts (PG/SQLite agnostic)                                                      |
+| Shared business logic         | `@aibuddy/core/services/`                | Service logic shared by server + desktop                                                        |
+| Infra interfaces              | `@aibuddy/core/infra/`                   | FileStorage, KeyEncryption, OAuth, Sandbox                                                      |
+| Agent execution logic         | `@aibuddy/core/agent/`                   | AI streaming, tools, compaction, prompts                                                        |
 | Client behavior contracts     | `@aibuddy/app/contracts/`                   | Client-only                                                                                     |
 | API client modules            | `@aibuddy/app/api/modules/`                 | Method names MUST match contracts                                                               |
 | Shared React components       | `@aibuddy/app/components/`                  | Web + desktop                                                                                   |
@@ -116,12 +116,12 @@ packages/app/src/
 | Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`                | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
 | Extension shared modules      | `apps/bua/src/`                            | Contracts, services, context, hooks, CDP + WS clients — mirrors `@aibuddy/app`'s 5-layer pattern |
 | Browser-bridge protocol       | `@aibuddy/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
-| Documentation (Markdown)      | `zapvol-marketing` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages                                |
+| Documentation (Markdown)      | `aibuddy-web` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages                                |
 
 ### Documentation Conventions
 
-Project documentation (architecture guides, technical references) lives in the separate **`zapvol-marketing`** repo
-(co-located at `../zapvol-marketing`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions —
+Project documentation (architecture guides, technical references) lives in the separate **`aibuddy-web`** repo
+(co-located at `../aibuddy-web`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions —
 diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG, the
 no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live in
 that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
@@ -132,7 +132,7 @@ matching doc there (see the "Keep Code-Coupled Docs in Sync" rule above).
 Every `README.md` — root, `apps/*/README.md`, `packages/*/README.md` — follows 7 hard rules: (1) 30-second pitch with a
 one-line positioning + key-numbers table; (2) Why → What → How order; (3) architecture visualization required (text
 timing diagram or component graph — file trees alone don't count); (4) one end-to-end scenario beats a dictionary of
-features; (5) README is a 5-minute overview — deep content lives in the `zapvol-marketing` repo's docs and README links
+features; (5) README is a 5-minute overview — deep content lives in the `aibuddy-web` repo's docs and README links
 out; (6) a "does NOT do" section is mandatory; (7) concrete numbers over vague adjectives.
 
 Full rule, reference projects, and anti-patterns: [`.Codex/rules/readme.md`](.Codex/rules/readme.md).
@@ -143,10 +143,10 @@ Full rule, reference projects, and anti-patterns: [`.Codex/rules/readme.md`](.Co
 - **NEVER** use `class` with `implements` in app code — use factory functions (`createXxx()`)
 - **NEVER** use TypeScript enums, namespaces, or parameter properties (`erasableSyntaxOnly: true`)
 - **NEVER** call API client directly in hooks — go through contract via `useXxxService()` context
-- **NEVER** put behavior in `@aibuddy/common` — only pure types, schemas, helpers. Shared logic goes in `@aibuddy/backend`
+- **NEVER** put behavior in `@aibuddy/common` — only pure types, schemas, helpers. Shared logic goes in `@aibuddy/core`
 - **NEVER** hardcode text in components — use `useTranslation("namespace")`
 - **NEVER** write `fetch()` directly in service code — use `createRequest` / API client
-- **NEVER** write business logic in routes/handlers — all logic in `@aibuddy/backend` services
+- **NEVER** write business logic in routes/handlers — all logic in `@aibuddy/core` services
 - **NEVER** access DB directly in routes/handlers — go through repository → service
 - **NEVER** put infrastructure logic (encryption, file storage, OAuth) in repositories — use infra interfaces
 - **NEVER** call `ok()`/`err()` manually in route handlers — handled by `h()` and `globalErrorHandler`
@@ -155,8 +155,8 @@ Full rule, reference projects, and anti-patterns: [`.Codex/rules/readme.md`](.Co
   canonical dereference; for fetching / construction / selection / mapping use the matching verb from
   [Function Verb Choice](#function-verb-choice--names-must-speak-the-real-action) below
 - **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
-  `@aibuddy/backend`
-- **NEVER** import `@aibuddy/app` or `@aibuddy/backend` from `apps/bua` — the MV3 runtime has no Node APIs and the
+  `@aibuddy/core`
+- **NEVER** import `@aibuddy/app` or `@aibuddy/core` from `apps/bua` — the MV3 runtime has no Node APIs and the
   workspace bundle is incompatible with extension CSP/size constraints
 - **NEVER** open a WebSocket from a content script — the background service worker is the sole owner (content scripts
   are torn down on every navigation)

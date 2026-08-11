@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 
 import type { SkillSource } from "@aibuddy/common";
-import type { SkillEnabledRecord, SkillRepository } from "@aibuddy/backend";
+import type { SkillEnabledRecord, SkillRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { userSkillSetting } from "../db/schemas";

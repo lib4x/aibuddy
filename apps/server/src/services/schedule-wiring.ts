@@ -22,7 +22,7 @@ import {
   type Scheduler,
   type ScheduleService,
   type TaskService,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { getQueues } from "@/lib/queues";

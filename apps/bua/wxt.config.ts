@@ -20,7 +20,7 @@ export default defineConfig({
   manifest: {
     name: "Aibuddy Browser Bridge",
     description:
-      "Let your Aibuddy agent act inside your already-logged-in browser, under an explicit per-domain session.",
+      "Let your Aibuddy agent read information from your already-logged-in browser, with a full audit trail and one-click stop.",
     permissions: ["activeTab", "storage", "tabs", "scripting", "debugger", "sidePanel", "idle"],
     host_permissions: ["<all_urls>"],
     externally_connectable: {

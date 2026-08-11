@@ -9,8 +9,8 @@ Example: adding "API Key Management" feature.
 
 ## Phase 2: Shared Backend (repository interface + service)
 
-3. **Repository interface** — `@aibuddy/backend/src/repositories/api-key-repository.ts` → export from `index.ts`
-4. **Service** — `@aibuddy/backend/src/services/api-key-service.ts` (`createApiKeyService(repo)`) → export from
+3. **Repository interface** — `@aibuddy/core/src/repositories/api-key-repository.ts` → export from `index.ts`
+4. **Service** — `@aibuddy/core/src/services/api-key-service.ts` (`createApiKeyService(repo)`) → export from
    `index.ts`
 
 ## Phase 3: Server (PG repository + route)
@@ -54,9 +54,9 @@ Example: adding "API Key Management" feature.
 | ------------------------------------------------ | --------------------------- |
 | `common/types/{name}.ts`                         | new                         |
 | `common/schemas/{name}.ts`                       | new (if validation needed)  |
-| `backend/repositories/{name}-repository.ts`      | new (interface)             |
-| `backend/services/{name}-service.ts`             | new (shared logic)          |
-| `backend/index.ts`                               | export new types            |
+| `core/repositories/{name}-repository.ts`         | new (interface)             |
+| `core/services/{name}-service.ts`                | new (shared logic)          |
+| `core/index.ts`                                  | export new types            |
 | `server/mappers/{name}-mapper.ts`                | new                         |
 | `server/repositories/{name}-repository.ts`       | new (PG implementation)     |
 | `server/routes/{name}.ts`                        | new                         |

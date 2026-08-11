@@ -104,16 +104,13 @@ function Ball({ onClick, open }: { onClick: () => void; open: boolean }) {
 }
 
 function AibuddyMark() {
-  // Minimal inline mark — avoids loading /aibuddy.svg across shadow root (path resolution varies).
+  // The aibuddy mark — two overlapping circles (solid + ring), matching the toolbar
+  // icon and favicon. Inlined (not /aibuddy.svg) to avoid shadow-root path issues;
+  // literal ink hex (not a token var) so it resolves inside the content-script shadow DOM.
   return (
-    <svg viewBox="0 0 24 24" className="size-5 text-pink-600" fill="none" aria-hidden>
-      <path
-        d="M6 4h12l-8 10h8l-4 6"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
+    <svg viewBox="0 0 256 256" className="size-5" aria-hidden>
+      <circle cx="96" cy="128" r="54" fill="#1c252e" />
+      <circle cx="160" cy="128" r="54" fill="none" stroke="#1c252e" strokeWidth="13" />
     </svg>
   );
 }
@@ -288,13 +285,13 @@ function TaskPromptForm({ domain }: { domain: string }) {
           }
         }}
         placeholder="Additional instruction for the agent on this page"
-        className="w-full resize-none rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs text-neutral-800 outline-none placeholder:text-neutral-400 focus:border-pink-500"
+        className="w-full resize-none rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs text-neutral-800 outline-none placeholder:text-neutral-400 focus:border-neutral-500"
       />
       <button
         type="button"
         onClick={() => void handleSubmit()}
         disabled={!prompt.trim() || pending}
-        className="rounded-md bg-pink-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-pink-500 disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-md bg-[#1c252e] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#2b3947] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {pending ? (status ?? "Running…") : "Run"}
       </button>

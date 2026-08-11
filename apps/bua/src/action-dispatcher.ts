@@ -266,6 +266,14 @@ async function executeAction(
       return await ctl.screenshot(tabId, action.fullPage ?? false);
     case "extract":
       return await ctl.extract(tabId, action.selector);
+    case "collect":
+      return await ctl.collect(tabId, {
+        itemSelector: action.itemSelector,
+        fields: action.fields,
+        nextSelector: action.nextSelector,
+        maxPages: action.maxPages,
+        maxItems: action.maxItems,
+      });
     case "wait_for":
       await ctl.waitFor(tabId, buildTarget(action), action.timeoutMs ?? 0);
       return { ok: true };

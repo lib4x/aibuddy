@@ -121,7 +121,7 @@ export default function App() {
             onClick={() => {
               void submit();
             }}
-            className="rounded bg-gray-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded bg-[#1c252e] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#2b3947] disabled:opacity-50"
           >
             {busy ? "Sending…" : "Run task"}
           </button>

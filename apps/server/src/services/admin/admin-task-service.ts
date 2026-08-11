@@ -30,7 +30,7 @@ import {
   type CompactionInspection,
   type SnapshotEntry,
   type StepAddress,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";

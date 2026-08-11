@@ -15,7 +15,7 @@ import {
   type BrowserBridgeAck,
   type BrowserBridgeReject,
 } from "@aibuddy/common";
-import type { BrowserBridgePool, Logger } from "@aibuddy/backend";
+import type { BrowserBridgePool, Logger } from "@aibuddy/core";
 
 import type { BrowserPairingValidator } from "./browser-pairing";
 

@@ -28,7 +28,7 @@ const baseMetadataSchema = z.object({
  * 新 Claude → adaptive thinking、老 Claude → enabled+budget、OpenAI → o-series effort)。
  * `"none"` = 关(模型不 think);其余为开启并指定 effort;`"provider-default"` = 跟随模型默认。
  *
- * canonical 定义在此(pure type + schema);`@aibuddy/backend` 的 agent 层从这里 re-export,
+ * canonical 定义在此(pure type + schema);`@aibuddy/core` 的 agent 层从这里 re-export,
  * 保持依赖方向(backend → common)。
  */
 export const reasoningEffortSchema = z.enum(["provider-default", "none", "minimal", "low", "medium", "high", "xhigh"]);

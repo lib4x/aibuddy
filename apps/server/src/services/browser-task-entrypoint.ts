@@ -21,7 +21,7 @@
  */
 
 import type { AppMessage, BrowserBridgeEvent } from "@aibuddy/common";
-import type { BrowserBridgePool, Logger, TaskService } from "@aibuddy/backend";
+import type { BrowserBridgePool, Logger, TaskService } from "@aibuddy/core";
 
 import { buildSystemAuthUser, drainSseBody } from "@/lib/system-task";
 import { wsHub } from "@/lib/ws-hub";

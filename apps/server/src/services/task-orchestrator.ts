@@ -14,7 +14,7 @@
 import { createUIMessageStreamResponse } from "ai";
 
 import type { ReceivedMessageInput, WsServerMessage } from "@aibuddy/common";
-import type { JobQueue, StreamStatus } from "@aibuddy/backend";
+import type { JobQueue, StreamStatus } from "@aibuddy/core";
 
 import { clearAbortRequest, publishAbort } from "@/lib/abort-bus";
 import { abortManager } from "@/lib/abort-manager";

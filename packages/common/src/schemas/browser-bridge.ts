@@ -17,7 +17,12 @@ import { z } from "zod";
 //          `session_started` drops `expiresAt` (no TTL). `sessionEndReason` drops
 //          `"expired"`. Hard cut — internal-only deployment, coordinated server
 //          upgrade, no v3 back-compat shim.
-export const BROWSER_BRIDGE_PROTOCOL_VERSION = 4;
+// v4 → v5: adds the `collect` action — paginated, structured list extraction (the
+//          BUA information-retrieval flagship). Purely additive to the action union,
+//          but the handshake is strict-equality both ways, so bump forces a
+//          coordinated upgrade: a v4 extension can't receive a `collect` request it
+//          can't parse. Same hard-cut posture as v3 → v4 (internal-only deployment).
+export const BROWSER_BRIDGE_PROTOCOL_VERSION = 5;
 
 const messageIdSchema = z.string().min(1).max(64);
 const domainSchema = z.string().min(1).max(253);
@@ -92,6 +97,28 @@ export const browserActionSchema = z.discriminatedUnion("type", [
     })
     .describe(
       "Read the page. Returns { text, markdown, elements }: `markdown` is the page converted to Markdown (nav/footer/overlays stripped) and is cheap enough to read in bulk; `elements` is the accessibility tree's interactive nodes with a short `uid` (e0, e1, …) to use in subsequent click/type calls; `text` is the raw innerText fallback. Omit selector for the full page.",
+    ),
+  z
+    .object({
+      type: z.literal("collect"),
+      itemSelector: selectorSchema,
+      fields: z
+        .array(
+          z.object({
+            name: z.string().min(1).max(64),
+            selector: selectorSchema.optional(),
+            attr: z.string().min(1).max(64).optional(),
+          }),
+        )
+        .min(1)
+        .max(20),
+      nextSelector: selectorSchema.optional(),
+      maxPages: z.number().int().positive().max(20).default(5),
+      maxItems: z.number().int().positive().max(500).default(200),
+      tabId: tabIdSchema.optional(),
+    })
+    .describe(
+      "Extract a repeated list into structured rows, across pages — the information-retrieval workhorse. For every element matching `itemSelector`, pull `fields` (each field is a `name`, an optional `selector` relative to the item, and an optional `attr` to read instead of the text content). Paginates by clicking `nextSelector` until it disappears / `maxPages` / `maxItems`. Returns compact rows plus a `stoppedReason` — prefer this over paging a list with repeated extract calls. If a login wall appears mid-collection (e.g. the session expired), it stops early with `stoppedReason: \"obstacle\"` and the partial rows gathered so far.",
     ),
   z
     .object({
@@ -214,6 +241,43 @@ export interface BrowserObstacle {
   confidence: "low" | "high";
   /** Short human-readable reason string, for logging and agent-facing error surfacing. */
   message: string;
+}
+
+/** One field to pull from each `collect` item — a text/attr projection relative to the item element. */
+export interface BrowserCollectField {
+  /** Output key for this field in every row. */
+  name: string;
+  /** CSS selector relative to the item element; omit to read the item element itself. */
+  selector?: string;
+  /** Read this attribute (e.g. "href") instead of the element's text. */
+  attr?: string;
+}
+
+export type BrowserCollectStoppedReason =
+  /** No `nextSelector`, or the next control is gone / off-page — reached the natural end. */
+  | "no_next"
+  /** Hit the `maxPages` cap — more pages may exist (`truncated: true`). */
+  | "max_pages"
+  /** Hit the `maxItems` cap — more items may exist (`truncated: true`). */
+  | "max_items"
+  /** A page yielded zero items and a login wall / CAPTCHA was detected — see `obstacle`. */
+  | "obstacle"
+  /** A page yielded zero items with no obstacle — end of list, or `itemSelector` matched nothing. */
+  | "no_items";
+
+export interface BrowserCollectResult {
+  /** Number of pages visited (≥ 1). */
+  pages: number;
+  /** Collected rows; each row maps every requested field `name` to its value (null when the field was absent). */
+  items: Array<Record<string, string | null>>;
+  /** True when collection stopped at a cap (`max_pages` / `max_items`) — the result set may be incomplete. */
+  truncated: boolean;
+  /** Why collection stopped — lets the agent tell "done" from "capped" from "blocked". */
+  stoppedReason: BrowserCollectStoppedReason;
+  /** Present only when `stoppedReason === "obstacle"` — the login wall / CAPTCHA that halted collection. */
+  obstacle?: BrowserObstacle;
+  /** Fraction (0–1, 2dp) of field reads that came back empty — high values hint the field selectors are wrong. */
+  fieldMissRate?: number;
 }
 
 export interface BrowserEvaluateResult {

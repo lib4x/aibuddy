@@ -6,7 +6,7 @@ import {
   type SkillFile,
   type SkillScope,
 } from "@aibuddy/common";
-import { AppError, skillRegistry, type SkillRepository, type SystemSkillRecordInput } from "@aibuddy/backend";
+import { AppError, skillRegistry, type SkillRepository, type SystemSkillRecordInput } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 

@@ -16,7 +16,7 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 
 1. **Schemas** — `@aibuddy/common/src/schemas/{name}.ts` (input schemas for every tool name) → export from
    `schemas/index.ts`
-2. **Tool file** — `@aibuddy/backend/src/agent/tools/{name}.tool.ts`
+2. **Tool file** — `@aibuddy/core/src/agent/tools/{name}.tool.ts`
    - Export `{name}ServerConfig: ServerToolConfig` with `name` (= config key), `instructions()`, `createTools()`,
      optionally `compact()` / `toClientOutput()` / `requiredCapabilities`.
    - If tool depends on sandbox capability, early-return `{}` from `createTools()` when absent (see `memory.tool.ts`).
@@ -81,7 +81,7 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 ## Phase 6: Documentation
 
 13. **Architecture doc** — if the tool introduces a new concept (new sandbox type, new context field, new subsystem),
-    document it in the `zapvol-marketing` repo's docs (`src/content/docs/{en,zh-cn}/architecture/`). Simple additions
+    document it in the `aibuddy-web` repo's docs (`src/content/docs/{en,zh-cn}/architecture/`). Simple additions
     don't need new docs.
 
 ## Files touched — quick checklist
@@ -90,8 +90,8 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 | ------------------------------------- | -------------------------------------------------------------------- |
 | `common/schemas/{name}.ts`            | new input schemas                                                    |
 | `common/ai/constants.ts`              | `TOOL_NAME_*` constants, `ToolName` union, `TOOL_CONFIG_METAS` entry |
-| `backend/agent/tools/{name}.tool.ts`  | new `ServerToolConfig`                                               |
-| `backend/agent/tools/init-tools.ts`   | `toolRegistry.register()` + (maybe) `ALL_TOOL_KEYS`                  |
+| `core/agent/tools/{name}.tool.ts`     | new `ServerToolConfig`                                               |
+| `core/agent/tools/init-tools.ts`      | `toolRegistry.register()` + (maybe) `ALL_TOOL_KEYS`                  |
 | `app/tools/client-tool-configs.tsx`   | one entry per tool name (per action)                                 |
 | `app/tools/tool-icons.ts`             | one entry per config key (lucide-react component)                    |
 | `app/i18n/locales/{en,zh}/tools.json` | `items.<key>.{label,description}` — label stays English in zh        |
@@ -117,7 +117,7 @@ chain often runs 10–20 steps for one task. Exposing the raw tool to the main a
 loop, which multiplies token cost by main-conversation length.
 
 The project's solution is to wrap such tools in a **built-in subagent**: code-defined (not DB-backed) subagent types
-registered in `packages/backend/src/agent/subagents/`. The main agent reaches them via the standard `task` tool; the raw
+registered in `packages/core/src/agent/subagents/`. The main agent reaches them via the standard `task` tool; the raw
 loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY_TOOLS`.
 
 **Reach for this pattern when**:
@@ -134,7 +134,7 @@ loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY
 **Recipe** (roughly — see `browser-subagent.ts` as the reference implementation):
 
 1. Register the underlying tool in `init-tools.ts` as normal (Phase 2 above).
-2. Create `packages/backend/src/agent/subagents/{name}-subagent.ts` exporting:
+2. Create `packages/core/src/agent/subagents/{name}-subagent.ts` exporting:
    - `SUBAGENT_TYPE` slug (e.g. `"browser"`)
    - Factory `create{Name}Subagent(deps)` that returns a `SubagentDefinition | null`. The tier's `allowedTools` list is
      the gate — return null if the tier's gate tool is absent.

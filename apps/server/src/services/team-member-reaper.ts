@@ -16,7 +16,7 @@
  *     让正常路径处理 fail task + emit event
  */
 
-import { teamServicesRegistry, type Logger, type TeamCoordinator } from "@aibuddy/backend";
+import { teamServicesRegistry, type Logger, type TeamCoordinator } from "@aibuddy/core";
 
 /** 心跳过老于此阈值即视为 zombie。覆盖 ~4 个心跳周期(每 step 心跳 ~30s)。 */
 const STALE_THRESHOLD_MS = 120_000;

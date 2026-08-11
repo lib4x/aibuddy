@@ -19,7 +19,7 @@
 
 import type Redis from "ioredis";
 
-import type { Locker, LockHandle } from "@aibuddy/backend";
+import type { Locker, LockHandle } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 
@@ -180,7 +180,7 @@ export function createRedisLocker(options: RedisLockerOptions): Locker {
 
 /**
  * 退化路径：没有 Redis 时回退到 in-memory 等价实现，调用方不必判分支。
- * 实现是 `@aibuddy/backend` 的 `createInMemoryLocker` 的精简克隆 —— 没直接复用
+ * 实现是 `@aibuddy/core` 的 `createInMemoryLocker` 的精简克隆 —— 没直接复用
  * 是为了让日志里能统一带上 namespace 前缀，便于排查。
  */
 function createDegradedLocker(opts: { namespace: string; defaultTtlSec: number; defaultHeartbeatMs: number }): Locker {

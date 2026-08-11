@@ -18,7 +18,7 @@ import {
   type BrowserBridgeAck,
   type BrowserBridgeReject,
 } from "@aibuddy/common";
-import type { BrowserBridgePool } from "@aibuddy/backend";
+import type { BrowserBridgePool } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import type { AppEnv } from "@/lib/types";

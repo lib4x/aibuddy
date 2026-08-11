@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import type { McpServer, McpServerTool, McpToolPermission, McpToolSetting, McpTransportConfig } from "@aibuddy/common";
-import type { McpRepository } from "@aibuddy/backend";
+import type { McpRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { mcpServer, mcpServerTool, mcpToolSetting } from "../db/schemas";

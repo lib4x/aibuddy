@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 
 import { MODEL_TIERS, type ModelTier } from "@aibuddy/common";
-import type { CreditRepository } from "@aibuddy/backend";
+import type { CreditRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { creditBalance, creditLedger, userSubscription } from "@/db/schemas";

@@ -1,14 +1,71 @@
+import { existsSync, renameSync, rmSync } from "fs";
 import path from "path";
-import Database from "better-sqlite3";
+import Database from "better-sqlite3-multiple-ciphers";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { app } from "electron";
 
 import { checkSchemaConsistency } from "./assert-schema";
 import * as schema from "./schemas";
 
-export function initDatabase() {
+type Sqlite = InstanceType<typeof Database>;
+
+// Opens the encrypted database with `passphrase` (base64 of the vault DB key).
+// A fresh file is created encrypted; an already-encrypted file opens directly.
+// A legacy *plaintext* aibuddy.db (from before at-rest encryption landed) is
+// migrated in place on first encrypted boot — the old file is kept as a
+// `.plaintext.bak` sidecar rather than deleted.
+function openEncrypted(dbPath: string, passphrase: string): Sqlite {
+  const fresh = !existsSync(dbPath);
+  const db = new Database(dbPath);
+  // passphrase is base64 ([A-Za-z0-9+/=]) — no quote/backslash, safe to inline.
+  db.pragma(`key='${passphrase}'`);
+  try {
+    db.prepare("SELECT count(*) FROM sqlite_master").get();
+    return db;
+  } catch (err) {
+    db.close();
+    if (fresh) throw err;
+    return migratePlaintextToEncrypted(dbPath, passphrase);
+  }
+}
+
+function migratePlaintextToEncrypted(dbPath: string, passphrase: string): Sqlite {
+  // Confirm the existing file really is a readable plaintext DB before we touch
+  // it — otherwise it's a wrong-key/corrupt situation we must not silently eat.
+  const plain = new Database(dbPath);
+  try {
+    plain.prepare("SELECT count(*) FROM sqlite_master").get();
+  } catch (err) {
+    plain.close();
+    throw new Error(
+      `aibuddy.db exists but is neither plaintext nor openable with the current key: ${String(err)}`,
+    );
+  }
+
+  const encPath = `${dbPath}.enc`;
+  if (existsSync(encPath)) rmSync(encPath);
+  const escapedEnc = encPath.replace(/'/g, "''");
+  plain.exec(`ATTACH DATABASE '${escapedEnc}' AS enc KEY '${passphrase}'`);
+  plain.exec("SELECT sqlcipher_export('enc')");
+  plain.exec("DETACH DATABASE enc");
+  plain.close();
+
+  renameSync(dbPath, `${dbPath}.plaintext.bak`);
+  renameSync(encPath, dbPath);
+  for (const suffix of ["-wal", "-shm"]) {
+    const stale = `${dbPath}${suffix}`;
+    if (existsSync(stale)) rmSync(stale);
+  }
+
+  const db = new Database(dbPath);
+  db.pragma(`key='${passphrase}'`);
+  db.prepare("SELECT count(*) FROM sqlite_master").get();
+  return db;
+}
+
+export function initDatabase(passphrase: string) {
   const dbPath = path.join(app.getPath("userData"), "aibuddy.db");
-  const sqlite = new Database(dbPath);
+  const sqlite = openEncrypted(dbPath, passphrase);
 
   // Enable WAL mode for better concurrent performance
   sqlite.pragma("journal_mode = WAL");

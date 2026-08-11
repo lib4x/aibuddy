@@ -9,9 +9,9 @@ paths:
 
 ```
 routes/          → HTTP glue only: h() declaration + service call
-services/        → Shared business logic in @aibuddy/backend (repository-based)
+services/        → Shared business logic in @aibuddy/core (repository-based)
                    Server-only services in apps/server/src/services/ (execution, admin, etc.)
-repositories/    → PG implementations of @aibuddy/backend repository interfaces
+repositories/    → PG implementations of @aibuddy/core repository interfaces
 mappers/         → Pure functions: PG row ↔ API type (used inside repositories)
 ```
 
@@ -46,13 +46,13 @@ app.post(
 
 ## Service Pattern
 
-Shared services from `@aibuddy/backend`: `create{Domain}Service(repo)` — depends on repository interface, not DB
+Shared services from `@aibuddy/core`: `create{Domain}Service(repo)` — depends on repository interface, not DB
 directly.
 
 Route-local assembly (preferred for route-only services):
 
 ```typescript
-import { createProjectService } from "@aibuddy/backend";
+import { createProjectService } from "@aibuddy/core";
 
 import { createProjectRepository } from "@/repositories/project-repository";
 
@@ -64,14 +64,41 @@ Cross-route shared services (used by execution services) live in `service-regist
 Server-only services (execution, admin, title) still use: `create{Domain}Service(db, ...deps)` → file:
 `services/{domain}-service.ts`
 
+### Contract-first services (REQUIRED)
+
+`core` is the contract-based stable layer: every public surface it exports is an **authored interface**, declared
+before — and independently of — its implementation. Services are no part of the exception. Author
+`interface {Domain}Service`, then annotate the factory's return type with it so the compiler enforces conformance:
+
 ```typescript
-export function createTaskService(repo: TaskRepository) {
+// ① Contract — authored first. This is the reviewable, documented public surface.
+export interface TaskService {
+  /** Paginated task list, pinned-first then updatedAt desc. */
+  list(userId: string): Promise<Task[]>;
+  // … one entry per exposed method, with EXPLICIT return types (never inferred inline shapes)
+}
+
+// ② Implementation — the `: TaskService` annotation makes a missing/mismatched method a compile error.
+export function createTaskService(repo: TaskRepository): TaskService {
   return {
     async list(userId: string): Promise<Task[]> { ... },
   };
 }
-export type TaskService = ReturnType<typeof createTaskService>;
 ```
+
+- **Do NOT** use `export type TaskService = ReturnType<typeof createTaskService>` — that derives the "contract" from
+  the implementation, so the public surface changes silently and can't be reviewed or documented as a contract. It is
+  retired for all `core` services.
+- The `: TaskService` **return-type annotation** (not `satisfies`) is the enforcement mechanism: it widens the public
+  type to exactly the interface and fails the build the moment the impl drifts. Zero drift risk.
+- JSDoc lives on the **interface** (the contract), not scattered across the impl body.
+- Injected collaborator ports (`ApiKeyValidator`, `KnowledgeSummarizer`, `CredentialInjector`, …) and `{Name}Deps` /
+  `{Name}Options` bags are already authored interfaces — keep them that way.
+
+> **Tension with "never an indirection layer with one implementation" (CLAUDE.md core requirement):** that rule
+> targets **runtime** indirection — a delegating wrapper that adds a call hop. An authored service interface adds **no
+> runtime hop**; it is a pure type declaration. Its justification is not "swap implementations" (services have one) but
+> **an explicit, stable, reviewable public surface** — a first-class goal of the `core` layer. The two do not conflict.
 
 ### Factory function organization — three levels
 
@@ -164,12 +191,12 @@ apps/server/src/
   lib/                              → types, h(), AppError (re-export), error-handler, logger
   middleware/                        → auth, require-roles, request-context
   routes/{domain}.ts                → h() declarations, create repo+service inline or import from registry
-  repositories/{domain}-repository.ts → PG implementations of @aibuddy/backend interfaces
+  repositories/{domain}-repository.ts → PG implementations of @aibuddy/core interfaces
   services/{domain}-service.ts      → Server-only services (execution, admin, title)
   mappers/{domain}-mapper.ts        → PG row ↔ API type transforms (used by repositories)
 ```
 
 ## Path Aliases & Import Order
 
-`@/*` → `src/*`. Order: Node builtins → third-party → `@aibuddy/backend` → `@aibuddy/common` → `@/lib`, `@/middleware` →
+`@/*` → `src/*`. Order: Node builtins → third-party → `@aibuddy/core` → `@aibuddy/common` → `@/lib`, `@/middleware` →
 `@/db`, `@/repositories`, `@/services`, `@/mappers`

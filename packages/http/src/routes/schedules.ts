@@ -7,8 +7,8 @@ import {
   toggleScheduleSchema,
   updateScheduleSchema,
 } from "@aibuddy/common";
-import { AppError, getLogger, previewNextRuns, validateCron } from "@aibuddy/backend";
-import type { ScheduleFireHandler, ScheduleService } from "@aibuddy/backend";
+import { AppError, getLogger, previewNextRuns, validateCron } from "@aibuddy/core";
+import type { ScheduleFireHandler, ScheduleService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

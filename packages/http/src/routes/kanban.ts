@@ -8,7 +8,7 @@ import {
   updateBoardSchema,
   updateCardSchema,
 } from "@aibuddy/common";
-import type { KanbanService } from "@aibuddy/backend";
+import type { KanbanService } from "@aibuddy/core";
 
 import type { H } from "../h";
 import type { AppEnv } from "../types";

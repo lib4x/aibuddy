@@ -11,7 +11,7 @@ import {
 } from "@aibuddy/common";
 import type { KnowledgeDocument, KnowledgeScope } from "@aibuddy/common";
 import type { SearchDocsOutput } from "@aibuddy/common/tools/knowledge.tool";
-import { AppError, createGatewaySummarizer, createKnowledgeService, extractText } from "@aibuddy/backend";
+import { AppError, createGatewaySummarizer, createKnowledgeService, extractText } from "@aibuddy/core";
 
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";

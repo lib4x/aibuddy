@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 
 import type { ChatConversation, ChatMessageItem } from "@aibuddy/common";
-import { AppError, type ChatRepository } from "@aibuddy/backend";
+import { AppError, type ChatRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { chatConversation, chatMessage } from "../db/schemas";
@@ -25,6 +25,8 @@ function toConversation(row: typeof chatConversation.$inferSelect): ChatConversa
     lastMessageAt: row.lastMessageAt ? new Date(row.lastMessageAt).toISOString() : null,
     lastMessageSenderType: row.lastMessageSenderType as ChatConversation["lastMessageSenderType"],
     lastMessageSenderId: row.lastMessageSenderId,
+    // Single-user desktop doesn't track a creator; the field is nullable by contract.
+    createdBy: null,
     createdAt: new Date(row.createdAt).toISOString(),
     isMuted: false,
     isPinned: row.isPinned === 1,
@@ -54,6 +56,14 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
     },
 
     async get(_userId, conversationId) {
+      const row = db.select().from(chatConversation).where(eq(chatConversation.id, conversationId)).get();
+      if (!row) return null;
+      return toConversation(row);
+    },
+
+    async findConversationById(conversationId) {
+      // System-actor read (nudge / schedule fire): no membership check. Desktop is
+      // single-user, so this is identical to `get` minus the (already-ignored) userId.
       const row = db.select().from(chatConversation).where(eq(chatConversation.id, conversationId)).get();
       if (!row) return null;
       return toConversation(row);
@@ -254,6 +264,10 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
     },
     async addMember() {
       throw channelsUnsupported();
+    },
+    async ensureAgentMember() {
+      // No chat_member table on desktop — the agent lives as `agentId` on the
+      // conversation row, so there's no roster to idempotently insert into. No-op.
     },
     async removeMember() {
       throw channelsUnsupported();

@@ -8,8 +8,8 @@
 import type { Job } from "bullmq";
 
 import type { AppMessage } from "@aibuddy/common";
-import type { JobPayloadMap } from "@aibuddy/backend";
-import { createTaskService } from "@aibuddy/backend";
+import type { JobPayloadMap } from "@aibuddy/core";
+import { createTaskService } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { db } from "@/db";
@@ -21,7 +21,7 @@ const log = createLogger("job:resource");
 const taskService = createTaskService(createTaskRepository(db));
 const resourceRepo = createResourceRepository(db);
 
-/** Derived from the single source of truth in `@aibuddy/backend`'s `JobPayloadMap`. */
+/** Derived from the single source of truth in `@aibuddy/core`'s `JobPayloadMap`. */
 export type ResourceIndexPayload = JobPayloadMap["resource.index"];
 
 export async function indexResource(job: Job<ResourceIndexPayload>): Promise<void> {

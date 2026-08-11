@@ -1,5 +1,5 @@
 import type { ResolvedMcpServer } from "@aibuddy/common";
-import type { McpService, McpToolProvider } from "@aibuddy/backend";
+import type { McpService, McpToolProvider } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";

@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 const ALLOWED_INVOKE = [
+  // Vault (unlock gate — only surface available before unlock)
+  "vault:status",
+  "vault:setup",
+  "vault:unlock",
+  "vault:changePasscode",
   // Agent (stream)
   "agent:run",
   "agent:abort",

@@ -6,6 +6,9 @@ import { app, BrowserWindow, ipcMain, Menu } from "electron";
 import { initDatabase } from "./db";
 import { registerAllHandlers } from "./handlers";
 import { startLocalApiServer } from "./local-api-server";
+import { dbKeyToPassphrase } from "./security/db-key-vault";
+import { registerVaultHandlers } from "./security/vault-handlers";
+import { initAutoUpdater } from "./updater";
 
 // Load .env file from app root into process.env (dev only)
 if (is.dev) {
@@ -66,8 +69,13 @@ ipcMain.handle("window:isMaximized", () => mainWindow?.isMaximized() ?? false);
 
 Menu.setApplicationMenu(null);
 
-app.whenReady().then(() => {
-  const db = initDatabase();
+// Heavy init is deferred until the vault is unlocked: the DB key only exists
+// after the user supplies their passcode, so the database, IPC handlers, and
+// loopback API cannot be created at boot. This runs once, synchronously, inside
+// the vault:setup / vault:unlock handler — before the renderer leaves the
+// unlock screen — so every downstream IPC channel is registered in time.
+function initAfterUnlock(dbKey: Buffer): void {
+  const db = initDatabase(dbKeyToPassphrase(dbKey));
   const services = registerAllHandlers(db, () => mainWindow);
   // In-process HTTP layer on loopback — same createApp as the server, over
   // SQLite services. Additive alongside IPC; the renderer cuts over later.
@@ -77,7 +85,13 @@ app.whenReady().then(() => {
   } catch (err) {
     console.error("local-api.startup_failed", err);
   }
+}
+
+app.whenReady().then(() => {
+  // The vault gate is the only IPC surface available until unlock.
+  registerVaultHandlers(initAfterUnlock);
   createWindow();
+  initAutoUpdater();
 });
 
 app.on("window-all-closed", () => {

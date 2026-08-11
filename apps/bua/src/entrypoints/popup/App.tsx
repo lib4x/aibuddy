@@ -36,7 +36,7 @@ export default function App() {
   const tab = useCurrentTab();
 
   return (
-    <div className="flex min-h-[420px] w-[360px] flex-col gap-3 bg-neutral-950 p-4 text-sm text-neutral-100">
+    <div className="flex min-h-[420px] w-[360px] flex-col gap-3 bg-white p-4 text-sm text-neutral-800">
       <Header state={state} />
       <Body state={state} tab={tab} />
       <Footer />
@@ -53,7 +53,7 @@ function Header({ state }: { state: BridgeState | null }) {
       <img src="/aibuddy.svg" alt="" aria-hidden className="size-7 shrink-0" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <h1 className="text-sm leading-tight font-semibold">Aibuddy Browser Bridge</h1>
-        <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+        <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
           <span className={`inline-block size-1.5 rounded-full ${dotClass}`} aria-hidden />
           <span>{label}</span>
         </div>
@@ -64,7 +64,7 @@ function Header({ state }: { state: BridgeState | null }) {
 
 function Body({ state, tab }: { state: BridgeState | null; tab: CurrentTab | null }) {
   if (state === null)
-    return <div className="rounded border border-neutral-800 p-3 text-xs text-neutral-500">Loading…</div>;
+    return <div className="rounded border border-neutral-200 p-3 text-xs text-neutral-500">Loading…</div>;
 
   if (!state.hasConfig) return <NotConnectedPanel />;
 
@@ -99,7 +99,7 @@ function StopAllButton({ count }: { count: number }) {
   return (
     <button
       type="button"
-      className="rounded-md border border-red-500/40 bg-red-500/20 px-3 py-2.5 text-sm font-semibold text-red-200 transition hover:bg-red-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+      className="rounded-md border border-red-300 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
       onClick={handleStopAll}
       disabled={pending}
     >
@@ -116,22 +116,22 @@ function StopAllButton({ count }: { count: number }) {
 function BuaWindowStrip() {
   const svc = useBridgeService();
   return (
-    <section className="flex items-center justify-between gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs">
+    <section className="flex items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs">
       <div className="flex min-w-0 flex-col">
-        <span className="font-semibold text-sky-200">Agent is working in a side window</span>
-        <span className="text-[11px] text-sky-300/70">Hidden so it doesn't interrupt your main browser.</span>
+        <span className="font-semibold text-sky-800">Agent is working in a side window</span>
+        <span className="text-[11px] text-sky-600">Hidden so it doesn't interrupt your main browser.</span>
       </div>
       <div className="flex shrink-0 gap-1.5">
         <button
           type="button"
-          className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20"
+          className="rounded border border-sky-300 bg-sky-100 px-2 py-1 text-[11px] font-medium text-sky-800 hover:bg-sky-200"
           onClick={() => void svc.showBuaWindow()}
         >
           Show
         </button>
         <button
           type="button"
-          className="rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800"
+          className="rounded border border-neutral-300 px-2 py-1 text-[11px] text-neutral-600 hover:bg-neutral-100"
           onClick={() => void svc.hideBuaWindow()}
         >
           Hide
@@ -170,12 +170,12 @@ function describeTaskEvent(e: TaskEvent): string {
 
 function taskEventTone(e: TaskEvent): { container: string; dot: string } {
   if (e.type === "task_failed" || (e.type === "task_milestone" && !e.ok)) {
-    return { container: "border-red-900 bg-red-950/40 text-red-300", dot: "bg-red-500" };
+    return { container: "border-red-200 bg-red-50 text-red-700", dot: "bg-red-500" };
   }
   if (e.type === "task_completed") {
-    return { container: "border-emerald-900 bg-emerald-950/40 text-emerald-300", dot: "bg-emerald-500" };
+    return { container: "border-emerald-200 bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" };
   }
-  return { container: "border-amber-900 bg-amber-950/40 text-amber-300", dot: "bg-amber-400 animate-pulse" };
+  return { container: "border-amber-200 bg-amber-50 text-amber-700", dot: "bg-amber-500 animate-pulse" };
 }
 
 function NotConnectedPanel() {
@@ -193,14 +193,14 @@ function NotConnectedPanel() {
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-neutral-800 bg-neutral-900 p-4 text-xs">
+    <section className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-xs">
       <p className="text-sm font-medium">Not connected</p>
-      <p className="text-neutral-400">
-        Sign in to Aibuddy and authorize this Chrome to let the agent act on your behalf.
+      <p className="text-neutral-500">
+        Sign in to Aibuddy and authorize this Chrome to let the agent read pages on your behalf.
       </p>
       <button
         type="button"
-        className="rounded-md bg-pink-600 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-pink-500 disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-md bg-ink px-3 py-2.5 text-sm font-medium text-white transition hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-60"
         onClick={() => void handleConnect()}
         disabled={pending}
       >
@@ -208,7 +208,7 @@ function NotConnectedPanel() {
       </button>
       <button
         type="button"
-        className="self-start text-[10px] text-neutral-500 underline-offset-2 hover:text-neutral-400 hover:underline"
+        className="self-start text-[10px] text-neutral-500 underline-offset-2 hover:text-neutral-700 hover:underline"
         onClick={() => browser.runtime.openOptionsPage()}
       >
         Advanced: manual setup
@@ -220,15 +220,15 @@ function NotConnectedPanel() {
 function CurrentSiteCard({ state, tab }: { state: BridgeState; tab: CurrentTab | null }) {
   if (!tab) {
     return (
-      <section className="rounded-lg border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-400">
+      <section className="rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-xs text-neutral-500">
         Reading current tab…
       </section>
     );
   }
   if (!tab.domain) {
     return (
-      <section className="rounded-lg border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-400">
-        Aibuddy can only act on http(s) pages. This tab isn't supported.
+      <section className="rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-xs text-neutral-500">
+        Aibuddy can only read http(s) pages. This tab isn't supported.
       </section>
     );
   }
@@ -245,10 +245,10 @@ function CurrentSiteCard({ state, tab }: { state: BridgeState; tab: CurrentTab |
  */
 function IdleSiteCard({ tab }: { tab: CurrentTab & { domain: string } }) {
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-neutral-800 bg-neutral-900 p-4">
+    <section className="flex flex-col gap-2 rounded-lg border border-neutral-200 bg-neutral-50 p-4">
       <SiteRow tab={tab} />
-      <p className="text-xs text-neutral-400">
-        No active agent session on this tab. The agent will start one automatically when it needs to act here.
+      <p className="text-xs text-neutral-500">
+        No active agent session on this tab. The agent will start one automatically when it needs to read here.
       </p>
     </section>
   );
@@ -257,13 +257,13 @@ function IdleSiteCard({ tab }: { tab: CurrentTab & { domain: string } }) {
 function ActiveSessionCard({ tab, session }: { tab: CurrentTab; session: ActiveSession }) {
   const svc = useBridgeService();
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4">
-      <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-emerald-400 uppercase">
-        <span className="inline-block size-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden />
+    <section className="flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+      <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-emerald-700 uppercase">
+        <span className="inline-block size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
         Active on this site
       </div>
       <SiteRow tab={tab} />
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-neutral-300">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-neutral-700">
         <dt className="text-neutral-500">Started</dt>
         <dd className="font-mono">{formatElapsed(session.startedAt)}</dd>
         <dt className="text-neutral-500">Actions</dt>
@@ -271,7 +271,7 @@ function ActiveSessionCard({ tab, session }: { tab: CurrentTab; session: ActiveS
       </dl>
       <button
         type="button"
-        className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+        className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-100"
         onClick={() => {
           void svc.stopSession(session.tabId);
         }}
@@ -295,20 +295,20 @@ function OtherSessionsList({ state, currentTabId }: { state: BridgeState; curren
   );
   if (others.length === 0) return null;
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-neutral-800 bg-neutral-900 p-3">
-      <p className="text-[11px] font-semibold tracking-wide text-neutral-400 uppercase">Other active sessions</p>
+    <section className="flex flex-col gap-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+      <p className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase">Other active sessions</p>
       <ul className="flex flex-col gap-1">
         {others.map((s) => (
           <li key={s.tabId} className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate font-mono text-neutral-200">
+            <span className="truncate font-mono text-neutral-700">
               {s.domain}
-              <span className="ml-1 text-[10px] text-neutral-500">
+              <span className="ml-1 text-[10px] text-neutral-400">
                 · tab {s.tabId} · {s.actionCount} action{s.actionCount === 1 ? "" : "s"}
               </span>
             </span>
             <button
               type="button"
-              className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[10px] text-neutral-300 hover:bg-neutral-800"
+              className="shrink-0 rounded border border-neutral-300 px-1.5 py-0.5 text-[10px] text-neutral-600 hover:bg-neutral-100"
               onClick={() => {
                 void svc.stopSession(s.tabId);
               }}
@@ -324,13 +324,13 @@ function OtherSessionsList({ state, currentTabId }: { state: BridgeState; curren
 
 function SiteRow({ tab }: { tab: CurrentTab }) {
   return (
-    <div className="flex items-center gap-2 rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5">
+    <div className="flex items-center gap-2 rounded border border-neutral-200 bg-white px-2 py-1.5">
       {tab.favIconUrl ? (
         <img src={tab.favIconUrl} alt="" aria-hidden className="size-4 shrink-0 rounded-sm" />
       ) : (
-        <span className="inline-block size-4 shrink-0 rounded-sm bg-neutral-700" aria-hidden />
+        <span className="inline-block size-4 shrink-0 rounded-sm bg-neutral-300" aria-hidden />
       )}
-      <span className="truncate font-mono text-[11px] text-neutral-200">{tab.domain ?? tab.url}</span>
+      <span className="truncate font-mono text-[11px] text-neutral-700">{tab.domain ?? tab.url}</span>
     </div>
   );
 }
@@ -338,14 +338,15 @@ function SiteRow({ tab }: { tab: CurrentTab }) {
 function Footer() {
   const { entries } = useBlocklist();
   const count = entries?.length ?? 0;
+  const version = chrome.runtime.getManifest().version;
   return (
-    <footer className="mt-auto flex items-center justify-between border-t border-neutral-800 pt-2 text-[10px] text-neutral-500">
+    <footer className="mt-auto flex items-center justify-between border-t border-neutral-200 pt-2 text-[10px] text-neutral-500">
       <span>
-        v0.0.0 · {count} blocked {count === 1 ? "domain" : "domains"}
+        v{version} · {count} blocked {count === 1 ? "domain" : "domains"}
       </span>
       <button
         type="button"
-        className="underline-offset-2 hover:text-neutral-300 hover:underline"
+        className="underline-offset-2 hover:text-neutral-700 hover:underline"
         onClick={() => browser.runtime.openOptionsPage()}
       >
         Manage
@@ -355,10 +356,10 @@ function Footer() {
 }
 
 function dotClassFor(kind: BridgeState["wsState"]["kind"]): string {
-  if (kind === "connected") return "bg-emerald-400";
+  if (kind === "connected") return "bg-emerald-500";
   if (kind === "reconnecting" || kind === "connecting" || kind === "handshaking") return "bg-amber-400";
   if (kind === "fatal") return "bg-red-500";
-  return "bg-neutral-500";
+  return "bg-neutral-400";
 }
 
 function labelForWsState(kind: BridgeState["wsState"]["kind"]): string {

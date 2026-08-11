@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 
-import type { PreferenceRepository } from "@aibuddy/backend";
+import type { PreferenceRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { preference } from "@/db/schemas";

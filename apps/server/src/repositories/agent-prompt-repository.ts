@@ -1,6 +1,6 @@
 import { and, desc, eq, max } from "drizzle-orm";
 
-import type { AgentPromptRepository } from "@aibuddy/backend";
+import type { AgentPromptRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { agent, agentPrompt } from "@/db/schemas";

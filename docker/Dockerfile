@@ -28,7 +28,7 @@ WORKDIR /app
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY packages/common/package.json packages/common/
-COPY packages/backend/package.json packages/backend/
+COPY packages/core/package.json packages/core/
 COPY packages/http/package.json packages/http/
 COPY apps/server/package.json apps/server/
 RUN pnpm install --frozen-lockfile --filter=@aibuddy/server...
@@ -36,7 +36,7 @@ RUN pnpm install --frozen-lockfile --filter=@aibuddy/server...
 # ── Stage 3: Build ──
 FROM deps AS build
 COPY packages/common/ packages/common/
-COPY packages/backend/ packages/backend/
+COPY packages/core/ packages/core/
 COPY packages/http/ packages/http/
 COPY apps/server/ apps/server/
 COPY tsconfig.json ./
@@ -44,7 +44,7 @@ COPY tsconfig.json ./
 # dists exist only for esbuild to resolve the workspace packages' entry points
 # while bundling — nothing ships them. http needs no build, only to be present.
 RUN pnpm --filter=@aibuddy/common build && \
-    pnpm --filter=@aibuddy/backend build && \
+    pnpm --filter=@aibuddy/core build && \
     pnpm --filter=@aibuddy/server build
 
 # ── Stage 4: Production image ──

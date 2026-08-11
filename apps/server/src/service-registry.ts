@@ -42,7 +42,7 @@ import {
   createUserService,
   registerHrHooks,
   registerSalesHooks,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createR2Client } from "@/lib/r2";

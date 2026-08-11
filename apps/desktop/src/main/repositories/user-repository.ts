@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
-import type { UserProfile } from "@aibuddy/common";
-import type { UserRepository } from "@aibuddy/backend";
+import type { UserProfile, UserSearchResult } from "@aibuddy/common";
+import type { UserRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { userProfile } from "../db/schemas";
@@ -75,6 +75,11 @@ export function createUserRepository(db: DesktopDatabase): UserRepository {
         .where(eq(userProfile.id, LOCAL_USER_ID))
         .run();
       return { avatar };
+    },
+
+    async searchUsers(): Promise<UserSearchResult[]> {
+      // Single-user desktop: no directory to search. Web-only feature.
+      return [];
     },
   };
 }

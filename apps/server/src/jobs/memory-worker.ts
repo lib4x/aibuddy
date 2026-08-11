@@ -8,7 +8,7 @@
 import type { Job } from "bullmq";
 
 import type { AppMessage } from "@aibuddy/common";
-import type { JobPayloadMap } from "@aibuddy/backend";
+import type { JobPayloadMap } from "@aibuddy/core";
 import {
   createApiKeyService,
   createCompactionModelFactory,
@@ -16,7 +16,7 @@ import {
   createTaskService,
   createUserMemoryService,
   extractMemories,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { db } from "@/db";
@@ -26,7 +26,7 @@ import { createTaskRepository } from "@/repositories/task-repository";
 const log = createLogger("job:memory");
 const taskService = createTaskService(createTaskRepository(db));
 
-/** Derived from the single source of truth in `@aibuddy/backend`'s `JobPayloadMap`. */
+/** Derived from the single source of truth in `@aibuddy/core`'s `JobPayloadMap`. */
 export type MemoryExtractionPayload = JobPayloadMap["memory.extraction"];
 
 export async function extractMemory(job: Job<MemoryExtractionPayload>): Promise<void> {

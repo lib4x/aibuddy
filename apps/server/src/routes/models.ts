@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { reasoningEffortSchema } from "@aibuddy/common";
-import { AppError } from "@aibuddy/backend";
+import { AppError } from "@aibuddy/core";
 
 import { h } from "@/lib/h";
 import { lookupOpenRouterModel } from "@/lib/openrouter";

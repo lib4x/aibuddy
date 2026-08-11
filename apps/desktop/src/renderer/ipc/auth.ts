@@ -1,52 +1,41 @@
 import type { User } from "@aibuddy/common";
 import type { AuthClient } from "@aibuddy/app";
 
-function makeLocalUser(email: string, name?: string): User {
-  return {
-    id: "local-user",
-    email,
-    username: email.split("@")[0],
-    name: name || email.split("@")[0],
-    avatar: null,
-    isInvited: true,
-    isVerified: true,
-    roles: [],
-    primaryAuthMethod: "credentials",
-  };
-}
+// Desktop is single-user and local-first. The real access gate is the vault
+// passcode (see VaultGate + main/security) — by the time the app tree mounts,
+// the machine owner has already unlocked. So app-level auth is a no-op that
+// always reports the local user; there is no separate login screen.
+const LOCAL_USER: User = {
+  id: "local-user",
+  email: "local@aibuddy.app",
+  username: "local",
+  name: "You",
+  avatar: null,
+  isInvited: true,
+  isVerified: true,
+  roles: [],
+  primaryAuthMethod: "credentials",
+};
 
 export function createAuthClient(): AuthClient {
   return {
-    async login(credentials) {
-      // Desktop: validate locally or via API key
-      // TODO: implement proper local auth
-      const user = makeLocalUser(credentials.email);
-      localStorage.setItem("desktop-session", JSON.stringify(user));
-      return user;
+    async login() {
+      return LOCAL_USER;
     },
-
-    async register(input) {
-      const user = makeLocalUser(input.email, input.name);
-      localStorage.setItem("desktop-session", JSON.stringify(user));
-      return user;
+    async register() {
+      return LOCAL_USER;
     },
-
     async logout() {
-      localStorage.removeItem("desktop-session");
+      // No-op: the vault gate (restart to re-lock) is the real session boundary.
     },
-
     async getSession() {
-      const stored = localStorage.getItem("desktop-session");
-      if (!stored) return null;
-      return JSON.parse(stored) as User;
+      return LOCAL_USER;
     },
-
     async forgotPassword() {
-      // Desktop: no-op, password is local
+      // Desktop: passcode is managed by the vault, not here.
     },
-
     async resetPassword() {
-      // Desktop: no-op
+      // Desktop: passcode is managed by the vault, not here.
     },
   };
 }

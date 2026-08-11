@@ -30,7 +30,7 @@ import {
   AppError,
   buildAgentInstructions,
   buildCompactionDeps,
-  createAgentRuntimeService,
+  createAgentConfigService,
   createAgentService,
   createApiKeyService,
   createBrowserBridgeFromPool,
@@ -63,7 +63,7 @@ import {
   type AgentMemberInfo,
   type NudgeScheduler,
   type StepUsageData,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 
 import { SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { injectCredentials } from "@/lib/inject-credentials";
@@ -197,7 +197,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     snapshotRepo: createCompactionSnapshotRepository(db, "chat"),
     toolCompactionRepo: createCompactionToolRepository(db, "chat"),
   };
-  const agentRuntimeService = createAgentRuntimeService(
+  const agentConfigService = createAgentConfigService(
     modelService,
     agentService,
     createServerMcpToolProvider(mcpService),
@@ -289,14 +289,14 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       // userId + convId, so the network-bound connect overlaps config/sandbox/memory
       // resolution. connectMcpTools swallows its own errors (returns undefined), so
       // this never rejects; awaited below at the consumption point.
-      const mcpToolsPromise = agentRuntimeService.connectMcpTools(userId, convId);
+      const mcpToolsPromise = agentConfigService.connectMcpTools(userId, convId);
 
       // Resolve agent config + subagents in parallel (see task-orchestrator's
       // buildAgentSetup for reference). Uses the agent's own modelId pref.
       const userTier = await creditService.getUserTier(userId);
       const [agentConfig, subagentDefs] = await Promise.all([
-        agentRuntimeService.buildRuntimeConfig(userId, userTier, targetAgent.modelId ?? undefined),
-        agentRuntimeService.buildSubagentDefs(userId, userTier),
+        agentConfigService.buildRuntimeConfig(userId, userTier, targetAgent.modelId ?? undefined),
+        agentConfigService.buildSubagentDefs(userId, userTier),
       ]);
 
       // Compaction credential is decided in buildRuntimeConfig (BYOK → main model's key;
@@ -334,7 +334,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       const memoryIndex = await memoryService.loadIndex();
 
       const mcpTools = await mcpToolsPromise;
-      const mcpServerNames = await agentRuntimeService.getMcpServerNames(convId);
+      const mcpServerNames = await agentConfigService.getMcpServerNames(convId);
 
       // agentInstructions carries channel-level + per-agent customization only.
       // Cross-tool routing / quality rules are co-located with each tool's own

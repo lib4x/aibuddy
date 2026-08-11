@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { app } from "electron";
 
-import type { FileStorage } from "@aibuddy/backend";
+import type { FileStorage } from "@aibuddy/core";
 
 /**
  * Desktop file storage — local app-data directory (`userData/files/`).

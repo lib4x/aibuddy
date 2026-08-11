@@ -2,7 +2,7 @@ import { Hono } from "hono";
 
 import { deliveryListQuerySchema } from "@aibuddy/common";
 import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@aibuddy/common";
-import { createDeliveryService } from "@aibuddy/backend";
+import { createDeliveryService } from "@aibuddy/core";
 
 import { h } from "@/lib/h";
 import { createR2Client } from "@/lib/r2";

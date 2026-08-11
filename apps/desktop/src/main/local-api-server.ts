@@ -13,7 +13,7 @@ import {
   type ScheduleService,
   type SkillService,
   type UserService,
-} from "@aibuddy/backend";
+} from "@aibuddy/core";
 import { createApp, type AuthUser } from "@aibuddy/http";
 
 /**

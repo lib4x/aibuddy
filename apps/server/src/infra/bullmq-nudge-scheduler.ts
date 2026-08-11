@@ -12,7 +12,7 @@
 
 import type { Queue } from "bullmq";
 
-import type { NudgeScheduler } from "@aibuddy/backend";
+import type { NudgeScheduler } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 

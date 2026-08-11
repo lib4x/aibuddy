@@ -18,8 +18,8 @@
       "@aibuddy/app/*": ["packages/app/src/*"],
       "@aibuddy/common": ["packages/common/src/index.ts"],
       "@aibuddy/common/*": ["packages/common/src/*"],
-      "@aibuddy/backend": ["packages/backend/src/index.ts"],
-      "@aibuddy/backend/*": ["packages/backend/src/*"],
+      "@aibuddy/core": ["packages/core/src/index.ts"],
+      "@aibuddy/core/*": ["packages/core/src/*"],
       "@aibuddy/http": ["packages/http/src/index.ts"],
       "@aibuddy/http/*": ["packages/http/src/*"]
     }

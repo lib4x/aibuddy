@@ -1,6 +1,6 @@
 import { app, ipcMain } from "electron";
 
-import type { Logger } from "@aibuddy/backend";
+import type { Logger } from "@aibuddy/core";
 
 import { DEFAULT_BROWSER_BRIDGE_PORT } from "../infra/browser-bridge-server";
 import { ensureDesktopPairingToken } from "../infra/browser-pairing";

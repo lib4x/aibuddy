@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 
-import type { ResourceRepository } from "@aibuddy/backend";
+import type { ResourceRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { resourceCompany, resourcePerson } from "@/db/schemas";
