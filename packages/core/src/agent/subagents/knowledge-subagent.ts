@@ -23,7 +23,7 @@ import { isStepCount } from "ai";
 import { TOOL_NAME_COMPLETE, TOOL_NAME_KNOWLEDGE } from "@aibuddy/common";
 
 import { stopOnComplete } from "../tools";
-import type { SubagentDefinition } from "../types";
+import type { SubagentDefinition } from "@aibuddy/tool";
 import type { BuiltInSubagentDeps } from "./index";
 
 export const KNOWLEDGE_SUBAGENT_TYPE = "knowledge" as const;

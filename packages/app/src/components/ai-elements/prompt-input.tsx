@@ -985,17 +985,22 @@ export const PromptInputTools = ({ className, ...props }: PromptInputToolsProps)
 export type PromptInputButtonProps = ComponentProps<typeof InputGroupButton>;
 
 export const PromptInputButton = ({ variant = "ghost", className, size, ...props }: PromptInputButtonProps) => {
-  const newSize = size ?? (Children.count(props.children) > 1 ? "sm" : "icon-sm");
-  const isIcon = newSize === "icon-xs" || newSize === "icon-sm";
+  const isIconOnly = Children.count(props.children) <= 1;
+  const newSize = size ?? (isIconOnly ? "icon-sm" : "sm");
+  // Composer footer runs one size below the design token (28px vs the token's
+  // 32px). There's no 28px step in the size ladder, so override the icon-sm /
+  // sm height here rather than mint a bespoke variant. Skipped when a caller
+  // passes an explicit `size` (respect the intent).
+  const shrink = size ? "" : isIconOnly ? "size-7" : "h-7";
 
-  // Flat, borderless ghost controls — the composer footer reads as a single
-  // surface with the submit button (a filled circle) as the only grounded
-  // affordance. Icon triggers rely on hover, not an outline; their hover halo
-  // is a soft *circle* (rounded-full), not a rounded square. Soften the ghost
-  // hover from the default solid `bg-accent` so it doesn't read as too dark.
+  // Ghost controls — transparent at rest so the footer reads as one clean
+  // surface, filling to a soft `bg-accent/50` only on hover. Fully-rounded
+  // (pill) to match the capability + send controls — the whole footer row is
+  // pill-shaped. Sized to the submit button's height (28px) so the row lines
+  // up; the solid primary send circle stays the only grounded affordance.
   return (
     <InputGroupButton
-      className={cn("hover:bg-accent/50 cursor-pointer", isIcon && "rounded-full", className)}
+      className={cn("hover:bg-accent/50 cursor-pointer rounded-full", shrink, className)}
       size={newSize}
       type="button"
       variant={variant}
@@ -1012,7 +1017,7 @@ export type PromptInputActionMenuTriggerProps = PromptInputButtonProps;
 export const PromptInputActionMenuTrigger = ({ className, children, ...props }: PromptInputActionMenuTriggerProps) => (
   <DropdownMenuTrigger asChild>
     <PromptInputButton className={className} {...props}>
-      {children ?? <Plus className="size-4" />}
+      {children ?? <Plus className="size-3.5" />}
     </PromptInputButton>
   </DropdownMenuTrigger>
 );
@@ -1056,19 +1061,19 @@ export const PromptInputSubmit = ({
     if (!isGenerating) setStopping(false);
   }, [isGenerating]);
 
-  let SubmitIcon = <ArrowUp className="size-4" />;
+  let SubmitIcon = <ArrowUp className="size-3.5" />;
 
   if (stopping || status === "submitted") {
     // 转圈表达"提交中/连接中"(已发起但尚无输出)与"停止中"(等 stream 关闭)。
     // 二者都是短暂等待态。submitted 期仍可点击取消(见下方 disabled),stopping 期禁用 ——
     // 靠禁用置灰区分二者。connecting 可停是安全的:abort 有持久标记 / setup-abort 兜底,
     // 用户消息已落库,不留半成品。
-    SubmitIcon = <Loader2 className="size-4 animate-spin" />;
+    SubmitIcon = <Loader2 className="size-3.5 animate-spin" />;
   } else if (status === "streaming") {
     // 生成中 → Stop。
-    SubmitIcon = <Square className="size-4" />;
+    SubmitIcon = <Square className="size-3.5" />;
   } else if (status === "error") {
-    SubmitIcon = <XCircle className="size-4" />;
+    SubmitIcon = <XCircle className="size-3.5" />;
   }
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -1085,7 +1090,9 @@ export const PromptInputSubmit = ({
     <InputGroupButton
       aria-label={stopping ? "Stopping" : isGenerating ? "Stop" : "Submit"}
       className={cn(
-        "rounded-full",
+        // 28px send circle — one size below icon-sm (32px), matching the shrunk
+        // footer controls so the row stays flush.
+        "size-7 rounded-full",
         !isGenerating &&
           "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-primary/30 disabled:cursor-not-allowed",
         isGenerating && "cursor-pointer",

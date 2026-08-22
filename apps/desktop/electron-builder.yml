@@ -13,6 +13,18 @@ files:
   - out/**
   - package.json
 
+# Official / system skills — bundled read-only into the app's resources so a
+# PACKAGED app loads them from {resourcesPath}/skills (see skillRegistry.init
+# {kind:"system"} + systemSkillsDir in main/handlers/index.ts). In dev the repo's
+# ../../skills is read in place, so only packaging needs this copy. Raw .zip
+# artifacts are excluded — the loader reads the unpacked skill folders.
+extraResources:
+  - from: ../../skills
+    to: skills
+    filter:
+      - "**/*"
+      - "!*.zip"
+
 # better-sqlite3 is a native (.node) module — it cannot live inside the asar
 # archive or the loader can't dlopen it. Unpack it (and the encrypted-DB
 # drop-in, once added in Phase B) so it resolves from app.asar.unpacked.

@@ -1,9 +1,9 @@
 "use client";
 
-import type { ComponentProps, ElementType } from "react";
+import type { ComponentProps } from "react";
 import { Wrench } from "lucide-react";
 
-import { AppToolPart } from "@aibuddy/common";
+import type { AppToolPart } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 

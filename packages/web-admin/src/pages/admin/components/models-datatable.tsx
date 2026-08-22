@@ -1,8 +1,11 @@
 import { useCallback } from "react";
-import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import { ModelFormDialog, type LookupModelResult, type ModelFormValues } from "@aibuddy/app/components/model/model-form-dialog";
+import {
+  ModelFormDialog,
+  type LookupModelResult,
+  type ModelFormValues,
+} from "@aibuddy/app/components/model/model-form-dialog";
 import { DataTable } from "@aibuddy/app/components/table";
 import { useAdminCreateModel, useAdminLookupModel, useAdminModels } from "@aibuddy/web-admin/hooks/use-admin";
 
@@ -46,6 +49,9 @@ export function ModelsDatatable() {
       storageKey="admin-models-1"
       loading={isLoading}
       globalFilterFn={fuzzyFilter}
+      // Provider is merged into the name cell; the column stays alive (hidden) so its
+      // faceted filter + counts keep working.
+      hiddenDataColumns={["provider"]}
       renderToolbar={(table) => <Toolbar table={table} data={models} />}
       onRefetch={() => void refetch()}
     />
@@ -76,6 +82,8 @@ export function AddModelDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               maxOutput: data.maxOutput as number | undefined,
               inputPrice: data.inputPrice as number | undefined,
               outputPrice: data.outputPrice as number | undefined,
+              cacheWritePrice: data.cacheWritePrice as number | undefined,
+              cacheReadPrice: data.cacheReadPrice as number | undefined,
               threshold: data.threshold as number | undefined,
             }),
           onError: (err) => reject(err),

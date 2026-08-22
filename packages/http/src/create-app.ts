@@ -7,8 +7,9 @@ import type {
   ApiKeyService,
   ChatRepository,
   CreditService,
-  KanbanService,
+  DeliveryService,
   McpService,
+  ModelService,
   NudgeScheduler,
   PreferenceService,
   ProjectService,
@@ -17,6 +18,7 @@ import type {
   SkillService,
   UserService,
 } from "@aibuddy/core";
+import type { KnowledgeService } from "@aibuddy/knowledge";
 
 import { globalErrorHandler } from "./error-handler";
 import { makeH } from "./h";
@@ -26,8 +28,10 @@ import { createAgentsRoute } from "./routes/agents";
 import { createApiKeysRoute } from "./routes/api-keys";
 import { createChatsRoute } from "./routes/chats";
 import { createCreditsRoute } from "./routes/credits";
-import { createKanbanRoute } from "./routes/kanban";
+import { createDeliverablesRoute } from "./routes/deliverables";
+import { createKnowledgeRoute } from "./routes/knowledge";
 import { createMcpServersRoute, type McpClientBridge } from "./routes/mcp-servers";
+import { createModelsRoute } from "./routes/models";
 import { createProjectsRoute } from "./routes/projects";
 import { createSchedulesRoute } from "./routes/schedules";
 import { createSkillsRoute } from "./routes/skills";
@@ -45,8 +49,8 @@ export interface AppRouteDeps {
   userService: UserService;
   apiKeyService: ApiKeyService;
   creditService: CreditService;
-  kanbanService: KanbanService;
   agentService: AgentService;
+  modelService: ModelService;
   skillService: SkillService;
   chatRepo: ChatRepository;
   nudgeScheduler: NudgeScheduler | null;
@@ -57,11 +61,13 @@ export interface AppRouteDeps {
   // preference store / prompt versioning / MCP client / schedules / teams).
   preferenceService?: PreferenceService;
   agentPromptService?: AgentPromptService;
+  deliveryService?: DeliveryService;
   mcpService?: McpService;
   mcpClient?: McpClientBridge;
   scheduleService?: ScheduleService;
   scheduleFireHandler?: ScheduleFireHandler;
   getTeamSnapshot?: (teamId: string) => Promise<unknown>;
+  knowledgeService?: KnowledgeService;
 }
 
 export interface AppDeps {
@@ -69,8 +75,10 @@ export interface AppDeps {
   authenticate: Authenticate;
   /** Role lookup for role-gated routes. Omit on platforms that never hit them. */
   getUserRoles?: GetUserRoles;
-  /** Extra global middleware applied (in order) after the built-in request context —
-   * e.g. the app's logger middleware and CORS. */
+  /**
+   * Extra global middleware applied (in order) after the built-in request context —
+   * e.g. the app's logger middleware and CORS.
+   */
   middleware?: MiddlewareHandler<AppEnv>[];
   routes: AppRouteDeps;
 }
@@ -110,8 +118,16 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route("/api/users", createUsersRoute({ h, userService: r.userService, preferenceService: r.preferenceService }));
   app.route("/api/api-keys", createApiKeysRoute({ h, service: r.apiKeyService }));
   app.route("/api/credits", createCreditsRoute({ h, service: r.creditService }));
-  app.route("/api/kanban", createKanbanRoute({ h, service: r.kanbanService }));
-  app.route("/api/agents", createAgentsRoute({ h, service: r.agentService, promptService: r.agentPromptService }));
+  app.route(
+    "/api/agents",
+    createAgentsRoute({
+      h,
+      service: r.agentService,
+      promptService: r.agentPromptService,
+      getUserRoles: deps.getUserRoles,
+    }),
+  );
+  app.route("/api/models", createModelsRoute({ h, service: r.modelService }));
   app.route("/api/skills", createSkillsRoute({ h, requireAuth, service: r.skillService }));
   app.route(
     "/api/chats",
@@ -124,6 +140,9 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   );
 
   // Optional-capability routes — mounted only when the platform provides the dep.
+  if (r.deliveryService) {
+    app.route("/api/deliverables", createDeliverablesRoute({ h, requireAuth, service: r.deliveryService }));
+  }
   if (r.mcpService && r.mcpClient) {
     app.route("/api/mcp-servers", createMcpServersRoute({ h, service: r.mcpService, mcpClient: r.mcpClient }));
   }
@@ -135,6 +154,14 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   }
   if (r.getTeamSnapshot) {
     app.route("/api/teams", createTeamsRoute({ h, getTeamSnapshot: r.getTeamSnapshot }));
+  }
+  // Knowledge auth needs role lookup (system scope = admin) — only mount when the
+  // platform provides both the service and a role source.
+  if (r.knowledgeService && deps.getUserRoles) {
+    app.route(
+      "/api/knowledge",
+      createKnowledgeRoute({ h, requireAuth, service: r.knowledgeService, getUserRoles: deps.getUserRoles }),
+    );
   }
 
   return app;

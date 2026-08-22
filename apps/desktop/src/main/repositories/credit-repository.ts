@@ -19,7 +19,7 @@ export function createCreditRepository(): CreditRepository {
     async getSubscription() {
       return {
         id: "desktop",
-        tier: "pro",
+        tier: "ultra",
         source: "local",
         startedAt: new Date().toISOString(),
         expiresAt: null,
@@ -27,7 +27,8 @@ export function createCreditRepository(): CreditRepository {
     },
 
     async getUserTier(_userId: string, _defaultTier: ModelTier) {
-      return "pro" as ModelTier; // Desktop defaults to "pro" tier
+      // Desktop is BYOK + single-user — full ("ultra") access, no tiering.
+      return "ultra" as ModelTier;
     },
 
     async checkQuota() {

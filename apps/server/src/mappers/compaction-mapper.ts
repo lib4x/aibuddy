@@ -1,4 +1,4 @@
-import type { StoredToolCompaction } from "@aibuddy/core";
+import type { StoredToolCompaction } from "@aibuddy/compaction";
 
 import type { taskToolCompaction } from "@/db/schemas";
 

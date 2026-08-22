@@ -9,7 +9,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { useRouter } from "@/context/router-context";
 import { getModuleById } from "@/route-config";
-import { KanbanSidebar } from "@/pages/kanban/components/kanban-sidebar";
 
 import { ChatSidebar } from "./chat-sidebar";
 import { NavRail } from "./nav-rail";
@@ -18,7 +17,7 @@ import { NavRoot } from "./nav-root";
 import { NavUserMenu } from "./nav-user-menu";
 import { SettingSidebar } from "./setting-sidebar";
 
-export type DrillModule = "chats" | "kanban" | "workbench";
+export type DrillModule = "chats" | "workbench";
 
 type NavPanel =
   | { kind: "root" }
@@ -35,7 +34,6 @@ function derivePanel(pathname: string): NavPanel {
   if (pathname.startsWith("/admin")) return { kind: "section", section: "admin" };
   if (pathname.startsWith("/settings")) return { kind: "section", section: "settings" };
   if (pathname.startsWith("/teams")) return { kind: "drill", module: "chats" };
-  if (pathname.startsWith("/kanban")) return { kind: "drill", module: "kanban" };
   if (pathname.startsWith("/workbench")) return { kind: "drill", module: "workbench" };
   return { kind: "root" };
 }
@@ -117,7 +115,6 @@ export function NavSidebar() {
             <div className="min-h-0 flex-1 overflow-hidden">
               {panel.kind === "root" && <NavRoot onDrill={drillTo} />}
               {panel.kind === "drill" && panel.module === "chats" && <ChatSidebar onBack={goHome} />}
-              {panel.kind === "drill" && panel.module === "kanban" && <KanbanSidebar onBack={goHome} />}
               {panel.kind === "drill" && panel.module === "workbench" && <WorkbenchSidebar onBack={goHome} />}
               {panel.kind === "section" && panel.section === "admin" && AdminModuleSidebar && (
                 <AdminModuleSidebar onBack={goHome} />

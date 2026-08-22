@@ -62,18 +62,29 @@ export function ConfirmModal() {
   let title = "";
   let desc = "";
   let cta = "";
+  let claimCompany = "";
 
   if (isClaim) {
-    const o = OPPS.find((x) => x.id === modal.oppId);
-    if (!o) return null;
-    const vm = oppVM(scored(o), { density: "comfy" });
+    let company = modal.company;
+    let signalTitle = modal.title;
+    let score = modal.score;
+    if (company == null) {
+      // 旧 mock 商机：openModal 未携带摘要时从 OPPS 兜底
+      const o = OPPS.find((x) => x.id === modal.oppId);
+      if (!o) return null;
+      const vm = oppVM(scored(o), { density: "comfy" });
+      company = vm.company;
+      signalTitle = vm.title;
+      score = vm.score;
+    }
+    claimCompany = company ?? "";
     title = t("overlay.claim.title");
     desc = t("overlay.claim.desc");
     cta = t("overlay.claim.cta");
     rows = [
-      [t("overlay.field.company"), vm.company],
-      [t("overlay.field.signal"), vm.title],
-      [t("score.label"), String(vm.score)],
+      [t("overlay.field.company"), company ?? ""],
+      [t("overlay.field.signal"), signalTitle ?? ""],
+      [t("score.label"), String(score ?? "")],
       [t("overlay.field.owner"), t("overlay.field.me")],
     ];
   } else {
@@ -91,9 +102,8 @@ export function ConfirmModal() {
 
   const confirm = () => {
     if (isClaim) {
-      const o = OPPS.find((x) => x.id === modal.oppId)!;
-      claim(o.id, "me");
-      fire(t("overlay.claim.done", { name: COMPANIES[o.co].name }));
+      claim(modal.oppId, "me");
+      fire(t("overlay.claim.done", { name: claimCompany }));
     } else {
       fire(t("overlay.order.done", { title: JOBS[modal.jobId].title }));
     }

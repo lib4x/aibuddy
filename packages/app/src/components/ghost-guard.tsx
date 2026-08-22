@@ -13,7 +13,7 @@ interface GhostGuardProps {
  */
 export function GhostGuard({ children }: GhostGuardProps) {
   const { data: user, isLoading } = useSession();
-  const { navigate, pathname } = useRouter();
+  const { navigate } = useRouter();
 
   useEffect(() => {
     if (!isLoading && user) {

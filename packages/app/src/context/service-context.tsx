@@ -5,11 +5,9 @@ import type { AgentClient } from "@/contracts/agent.contract";
 import type { AITextClient } from "@/contracts/ai-text.contract";
 import type { ApiKeyClient } from "@/contracts/api-key.contract";
 import type { AuthClient } from "@/contracts/auth.contract";
-import type { BrowserExtensionClient } from "@/contracts/browser-extension.contract";
 import type { ChatClient } from "@/contracts/chat.contract";
 import type { CreditClient } from "@/contracts/credit.contract";
 import type { DeliverablesClient } from "@/contracts/deliverables.contract";
-import type { KanbanClient } from "@/contracts/kanban.contract";
 import type { KnowledgeClient } from "@/contracts/knowledge.contract";
 import type { McpClient } from "@/contracts/mcp.contract";
 import type { ModelClient } from "@/contracts/model.contract";
@@ -20,6 +18,7 @@ import type { TaskClient } from "@/contracts/task.contract";
 import type { TeamClient } from "@/contracts/team.contract";
 import type { UploadClient } from "@/contracts/upload.contract";
 import type { UserClient } from "@/contracts/user.contract";
+import type { WorkbenchClient } from "@/contracts/workbench.contract";
 
 interface Clients {
   auth: AuthClient;
@@ -29,7 +28,6 @@ interface Clients {
   chat: ChatClient;
   user: UserClient;
   apiKey: ApiKeyClient;
-  browserExtension?: BrowserExtensionClient;
   project: ProjectClient;
   schedule?: ScheduleClient; // web-only initially; desktop wiring lands in Phase 4
   task: TaskClient;
@@ -38,9 +36,9 @@ interface Clients {
   mcp: McpClient;
   skill: SkillClient;
   credit: CreditClient;
-  kanban: KanbanClient;
   knowledge?: KnowledgeClient; // web-only initially; desktop wiring deferred
   deliverables: DeliverablesClient;
+  workbench?: WorkbenchClient; // web-only initially; desktop wiring deferred (see north-star)
   upload?: UploadClient; // web-only (admin pages); not wired on desktop
   // Host-provided EXTENSION clients (web-only): the admin surface lives in
   // @aibuddy/web-admin, which owns their concrete types (AdminClient / RbacClient) and
@@ -82,11 +80,6 @@ export function useAgentPromptClient() {
 export const useChatClient = () => useClients().chat;
 export const useUserClient = () => useClients().user;
 export const useApiKeyClient = () => useClients().apiKey;
-export function useBrowserExtensionClient() {
-  const clients = useClients();
-  if (!clients.browserExtension) throw new Error("BrowserExtensionClient is not available on this platform");
-  return clients.browserExtension;
-}
 export const useProjectClient = () => useClients().project;
 export function useScheduleClient() {
   const clients = useClients();
@@ -103,15 +96,37 @@ export const useModelClient = () => useClients().model;
 export const useMcpClient = () => useClients().mcp;
 export const useSkillClient = () => useClients().skill;
 export const useCreditClient = () => useClients().credit;
-export const useKanbanClient = () => useClients().kanban;
 export function useKnowledgeClient() {
   const clients = useClients();
   if (!clients.knowledge) throw new Error("KnowledgeClient is not available on this platform");
   return clients.knowledge;
 }
+/**
+ * Knowledge client if the platform provides it (web), else `undefined` (desktop).
+ * For SHARED components that render on BOTH platforms (e.g. the composer's
+ * CapabilityBar). The throwing `useKnowledgeClient` above stays for the web-only
+ * knowledge surfaces; a shared component must use this and degrade when absent.
+ */
+export function useKnowledgeClientOptional() {
+  return useClients().knowledge;
+}
 export const useDeliverablesClient = () => useClients().deliverables;
+export function useWorkbenchClient() {
+  const clients = useClients();
+  if (!clients.workbench) throw new Error("WorkbenchClient is not available on this platform");
+  return clients.workbench;
+}
 export function useUploadClient() {
   const clients = useClients();
   if (!clients.upload) throw new Error("UploadClient is only available on web platform");
   return clients.upload;
+}
+/**
+ * Upload client if the platform provides it (web), else `undefined` (desktop).
+ * For SHARED components rendered on BOTH platforms (e.g. the expert editor's
+ * avatar uploader). Degrade to initials/gradient when absent; the throwing
+ * `useUploadClient` above stays for web-only surfaces.
+ */
+export function useUploadClientOptional() {
+  return useClients().upload;
 }

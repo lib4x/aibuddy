@@ -33,6 +33,7 @@
   --color-warning: var(--warning);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-well: var(--well);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-drawer: var(--drawer);
@@ -71,15 +72,16 @@
      注：serif 阅读体裁已退役；--font-prose / --font-heading 保留为语义别名，当前均指向 UI sans（Outfit），
      若日后重新引入阅读专用字面，只需改这里、无需动组件里的 font-prose class。 */
   --font-sans:
-    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-heading:
-    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-prose:
-    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-logo: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* 字号 —— 项目自定义最小档（badge / 计数 / chip / ALL-CAPS group header 专用）。

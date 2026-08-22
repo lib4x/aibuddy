@@ -91,12 +91,7 @@ function DocPreview({
       )}
 
       {isLoading ? (
-        <div className="flex flex-col gap-3 p-4">
-          <Skeleton className="h-5 w-2/5" />
-          <Skeleton className="h-3.5 w-full" />
-          <Skeleton className="h-3.5 w-11/12" />
-          <Skeleton className="h-3.5 w-4/5" />
-        </div>
+        <PreviewSkeleton kind="document" />
       ) : isError ? (
         <Placeholder icon={FileWarning} tone="destructive" title={t("workspace.artifact.loadFailed")} subtext={name}>
           <PlaceholderAction icon={RefreshCw} label={t("workspace.artifact.retry")} onClick={() => void refetch()} />
@@ -178,10 +173,51 @@ function ImagePreview({ artifact }: { artifact: DeliveryArtifactListItem }) {
         {url ? (
           <img src={url} alt={name} className="max-w-full rounded-md object-contain shadow-sm" />
         ) : (
-          <Skeleton className="h-48 w-72 max-w-full rounded-md" />
+          <PreviewSkeleton kind="image" />
         )}
       </div>
     </MaskScrollArea>
+  );
+}
+
+function PreviewSkeleton({ kind }: { kind: "document" | "image" }) {
+  if (kind === "image") {
+    return (
+      <div className="flex h-full w-full flex-col gap-4 p-6">
+        <Skeleton className="h-8 w-40 rounded-sm" />
+        <Skeleton className="min-h-0 flex-1 rounded-md" />
+        <div className="flex gap-2">
+          <Skeleton className="h-2 w-24 rounded-sm" />
+          <Skeleton className="h-2 w-16 rounded-sm" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full w-full flex-col gap-5 p-6">
+      <div className="border-border/60 bg-card min-h-0 flex-1 rounded-lg border p-5">
+        <Skeleton className="h-6 w-2/5 rounded-sm" />
+        <div className="mt-5 space-y-3">
+          <Skeleton className="h-3.5 w-full rounded-sm" />
+          <Skeleton className="h-3.5 w-11/12 rounded-sm" />
+          <Skeleton className="h-3.5 w-4/5 rounded-sm" />
+        </div>
+        <div className="mt-7 grid gap-3 sm:grid-cols-2">
+          <Skeleton className="h-24 rounded-md" />
+          <Skeleton className="h-24 rounded-md" />
+        </div>
+        <div className="mt-6 space-y-3">
+          <Skeleton className="h-3.5 w-full rounded-sm" />
+          <Skeleton className="h-3.5 w-10/12 rounded-sm" />
+          <Skeleton className="h-3.5 w-7/12 rounded-sm" />
+        </div>
+        <div className="mt-7 space-y-3">
+          <Skeleton className="h-3.5 w-11/12 rounded-sm" />
+          <Skeleton className="h-3.5 w-9/12 rounded-sm" />
+        </div>
+      </div>
+    </div>
   );
 }
 

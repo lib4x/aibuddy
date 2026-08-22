@@ -21,7 +21,7 @@
     "NO_PROXY"
   ],
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", "out/**"] },
     "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true },
     // Separate task rather than backgrounding the worker inside `dev`, so turbo
     // owns both processes: one Ctrl-C stops them together and neither is left

@@ -88,20 +88,14 @@ export function TaskNewPage() {
   return (
     <div className="relative flex flex-1 flex-col overflow-hidden">
       <NavPanelHeader />
-      {/* Faint graph-paper grid behind the hero — fades out from center via a
-          radial mask. Confined below the header bar so the chrome stays clean. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-14 bottom-0 z-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] opacity-60 [background-size:32px_32px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_35%,black,transparent)] dark:opacity-40"
-      />
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-10">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-10 pb-3">
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center">
           <TaskGuidance onSelect={handleSuggestionSelect} onViewAllSkills={() => navigate("/settings/skills")}>
             <TaskInput onSend={handleSend} status={createTask.isPending ? "submitted" : "ready"} />
           </TaskGuidance>
         </div>
-        <div className="text-muted-foreground mt-10 flex items-center justify-center gap-1.5 text-xs">
-          <ShieldCheck className="size-3.5" aria-hidden />
+        <div className="text-muted-foreground mt-auto flex items-center justify-center gap-1.5 pt-6 text-xs">
+          <ShieldCheck className="size-3.5 text-emerald-500" aria-hidden />
           {t("guidance.privacyNote")}
         </div>
       </div>

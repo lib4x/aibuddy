@@ -1,6 +1,16 @@
 {
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["../../packages/app/src/*"],
+      "@aibuddy/app": ["../../packages/app/src/index.ts"],
+      "@aibuddy/app/*": ["../../packages/app/src/*"],
+      "@aibuddy/web-admin": ["../../packages/web-admin/src/index.ts"],
+      "@aibuddy/web-admin/*": ["../../packages/web-admin/src/*"],
+      "@aibuddy/common": ["../../packages/common/src/index.ts"],
+      "@aibuddy/common/*": ["../../packages/common/src/*"]
+    },
     "target": "ES2023",
     "useDefineForClassFields": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],

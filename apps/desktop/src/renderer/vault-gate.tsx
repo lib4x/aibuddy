@@ -7,7 +7,7 @@ import { Loader2, Lock, Minus, ShieldCheck, X } from "lucide-react";
 // and blocks it entirely until `vault:setup` / `vault:unlock` succeeds.
 //
 // Strings are local (bilingual by navigator.language) — the gate lives outside
-// the app's i18n provider, mirroring the BUA extension's local-strings pattern.
+// the app's i18n provider, so it carries its own inline strings.
 
 type VaultStatus = "uninitialized" | "locked";
 type GateState = "loading" | VaultStatus | "unlocked";

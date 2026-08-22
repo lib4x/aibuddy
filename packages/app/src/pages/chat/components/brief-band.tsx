@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -49,7 +47,9 @@ export function BriefBand({ member, task, handoffFrom }: BriefBandProps) {
           // inline-flex + max-w-full (not w-full): the row is content-width, so the
           // trailing chevron hugs the text instead of floating at the far edge — the
           // tool rows' hug-content convention (see collapsible-tool-line.tsx).
-          "text-muted-foreground inline-flex max-w-full items-center gap-1.5 text-left text-xs transition-colors",
+          // text-sm matches the deliverable body + main-view message text; hierarchy is
+          // carried by color (muted label vs foreground title), not a smaller size.
+          "text-muted-foreground inline-flex max-w-full items-center gap-1.5 text-left text-sm transition-colors",
           expandable && "hover:text-foreground cursor-pointer",
         )}
       >
@@ -63,9 +63,9 @@ export function BriefBand({ member, task, handoffFrom }: BriefBandProps) {
           </span>
         )}
         {/* 展开箭头紧随内容行尾（右侧、贴着文字），不再抢占标签前的左缘 —— 点开是次级动作，交付标题才是主体。 */}
-        {expandable && <Chevron className="size-3 shrink-0" />}
+        {expandable && <Chevron className="size-3.5 shrink-0" />}
       </button>
-      {open && body && <p className="text-muted-foreground mt-1 text-xs leading-relaxed whitespace-pre-wrap">{body}</p>}
+      {open && body && <p className="text-muted-foreground mt-1 text-sm leading-relaxed whitespace-pre-wrap">{body}</p>}
     </div>
   );
 }

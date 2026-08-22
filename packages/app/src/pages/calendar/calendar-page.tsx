@@ -140,9 +140,11 @@ export function CalendarPage() {
     return merged;
   }, [userEvents, visibleSources, visibleVariants, scheduleList.data, tSchedule]);
 
+  // Toolbar click → drive schedule-x. The resulting view change flows back into
+  // `activeView` via CalendarView's onActiveViewChange (schedule-x's view signal
+  // is the single source of truth), so we don't set it here.
   const handleViewChange = useCallback(
     (view: CalendarViewName) => {
-      setActiveView(view);
       controls.setView(view);
     },
     [controls],
@@ -234,6 +236,7 @@ export function CalendarPage() {
           views={["week", "day", "month-grid", "month-agenda"]}
           defaultView={DEFAULT_VIEW}
           activeView={activeView}
+          onActiveViewChange={setActiveView}
           controls={controls}
           onEventClick={handleEventClick}
           onClickEmpty={openCreate}

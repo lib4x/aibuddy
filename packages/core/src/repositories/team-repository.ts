@@ -70,7 +70,7 @@ export interface TeamRepository {
     teamId: string,
     input: SpawnMemberInput,
     modelId: string,
-    role: "coordinator" | "worker",
+    role: "coordinator" | "member",
   ): Promise<TeamMember>;
   getMember(memberId: string): Promise<TeamMember | null>;
   getMemberByName(teamId: string, name: string): Promise<TeamMember | null>;

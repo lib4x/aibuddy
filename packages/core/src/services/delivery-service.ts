@@ -14,11 +14,13 @@ import { basename, extname } from "node:path";
 
 import type { ArtifactContent, Delivery, DeliveryArtifact, DeliveryArtifactListItem } from "@aibuddy/common";
 
-import { AppError } from "../app-error";
+import { AppError } from "@aibuddy/errors";
 import type { FileStorage } from "../infra/file-storage";
-import type { ISandbox } from "../infra/sandbox";
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { DeliveryRepository } from "../repositories/delivery-repository";
+// Delivery input contracts are owned by the tool layer (complete.tool's port) —
+// see agent/tools/ports.ts. Direction: service → tools (DIP).
+import type { RecordDeliveryInput } from "@aibuddy/tool";
 
 const log = getLogger("delivery-service");
 
@@ -53,23 +55,6 @@ const MEDIA_TYPES: Record<string, string> = {
 function guessMediaType(path: string): string | null {
   const ext = extname(path).slice(1).toLowerCase();
   return MEDIA_TYPES[ext] ?? null;
-}
-
-/** One validated artifact from a `complete` call. */
-export interface RecordDeliveryArtifactInput {
-  path: string;
-  size: number;
-  fsType: "file" | "directory" | "symlink";
-}
-
-export interface RecordDeliveryInput {
-  hostId: string;
-  userId: string;
-  summary: string;
-  artifacts: RecordDeliveryArtifactInput[];
-  /** The live sandbox the files were delivered from — read once to copy bytes out. */
-  sandbox: ISandbox;
-  signal?: AbortSignal;
 }
 
 export interface DeliveryService {

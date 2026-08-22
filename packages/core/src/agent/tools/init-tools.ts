@@ -8,7 +8,6 @@
 import { TOOL_CONFIG_METAS, TOOL_NAME_TO_KEY } from "@aibuddy/common";
 
 import { askUserQuestionServerConfig } from "./ask-user-question.tool";
-import { browserServerConfig } from "./browser.tool";
 import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
 import { draftScheduleServerConfig } from "./draft-schedule.tool";
@@ -16,9 +15,8 @@ import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa
 import { filesystemServerConfig } from "./filesystem.tool";
 import { gateServerConfig } from "./gate.tool";
 import { inheritContextServerConfig } from "./inherit-context.tool";
-import { kanbanServerConfig } from "./kanban.tool";
-import { knowledgeServerConfig } from "./knowledge.tool";
-import { memoryServerConfig } from "./memory.tool";
+import { knowledgeServerConfig } from "@aibuddy/knowledge";
+import { memoryServerConfig } from "@aibuddy/memory";
 import { planServerConfig } from "./plan.tool";
 import { reflectServerConfig } from "./reflect.tool";
 import { shellServerConfig } from "./shell.tool";
@@ -27,9 +25,10 @@ import { tavilySearchServerConfig } from "./tavily-search.tool";
 import { teamServerConfig } from "./team.tool";
 import { toolRegistry } from "./tool-registry";
 import { toolSearchServerConfig } from "./tool-search.tool";
-import { viewSkillServerConfig } from "./view-skill.tool";
+import { viewSkillServerConfig } from "@aibuddy/skill";
 import { viewToolCallServerConfig } from "./view-tool-call.tool";
 import { waitAndResumeServerConfig } from "./wait-and-resume.tool";
+import { workbenchServerConfig } from "@aibuddy/workbench";
 import { writeTodosServerConfig } from "./write-todos.tool";
 
 /**
@@ -55,7 +54,6 @@ export function initToolRegistry() {
   toolRegistry.register(exaCompanySearchServerConfig);
   toolRegistry.register(toolSearchServerConfig);
   toolRegistry.register(knowledgeServerConfig);
-  toolRegistry.register(browserServerConfig);
 
   // Advanced tools — higher-level reasoning / execution
   toolRegistry.register(reflectServerConfig);
@@ -64,7 +62,7 @@ export function initToolRegistry() {
   toolRegistry.register(viewToolCallServerConfig);
   toolRegistry.register(memoryServerConfig);
   toolRegistry.register(inheritContextServerConfig);
-  toolRegistry.register(kanbanServerConfig);
+  toolRegistry.register(workbenchServerConfig);
   toolRegistry.register(teamServerConfig);
   toolRegistry.register(waitAndResumeServerConfig);
   toolRegistry.register(draftScheduleServerConfig);
@@ -102,6 +100,7 @@ export const ALL_TOOL_KEYS = [
   "view_tool_call",
   "memory",
   "inherit_context",
+  "workbench",
 ] as const;
 
 /**

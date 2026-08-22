@@ -3,11 +3,12 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { RailGroup, RailItem } from "@/components/layout/nav-rail";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
+import { PanelCard } from "@/components/layout/panel-card";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePlatform } from "@/context/platform-context";
 import { useSkillList } from "@/hooks/queries/use-skill";
 
 import { SkillDetailPanel } from "./components/skill-detail-panel";
@@ -23,12 +24,12 @@ import { useSkillStore } from "./store/skill-store";
 export function SkillsPage() {
   const { t } = useTranslation("toolkit");
   const { t: ts } = useTranslation("settings");
-  const platform = usePlatform();
   const uploadOpen = useSkillStore((s) => s.uploadOpen);
   const setUploadOpen = useSkillStore((s) => s.setUploadOpen);
 
-  // Upload is web-only for v1 — desktop's IPC + file-pick UX is a follow-up.
-  const showUpload = platform === "web";
+  // Skill upload is a standard multipart POST to /api/skills/upload, served over
+  // the loopback on desktop too (fs skill storage) — so it works on both platforms.
+  const showUpload = true;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -47,16 +48,14 @@ export function SkillsPage() {
           ) : undefined
         }
       />
-      <div className="min-h-0 flex-1 px-5 pb-4">
-        <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
-          <div className="flex w-64 shrink-0 flex-col border-r">
-            <SkillList />
-          </div>
-          <div className="min-w-0 flex-1">
-            <SkillDetailPanel />
-          </div>
+      <PanelCard>
+        <div className="flex w-60 shrink-0 flex-col border-r">
+          <SkillList />
         </div>
-      </div>
+        <div className="min-w-0 flex-1">
+          <SkillDetailPanel />
+        </div>
+      </PanelCard>
       {showUpload && <SkillUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />}
     </div>
   );
@@ -86,37 +85,39 @@ function SkillList() {
     );
   }
 
-  // Flat list, user then system.
-  const skills = [...(data?.user ?? []), ...(data?.system ?? [])];
-  if (skills.length === 0) {
+  const userSkills = data?.user ?? [];
+  const systemSkills = data?.system ?? [];
+
+  const renderRow = (skill: (typeof userSkills)[number]) => {
+    const isActive = selectedSkill?.name === skill.name && selectedSkill?.source === skill.source;
     return (
-      <div className="flex h-40 flex-col items-center justify-center px-3 text-center">
-        <p className="text-muted-foreground text-xs">{t("skills.noCustomSkills")}</p>
-      </div>
+      <RailItem
+        key={`${skill.source}:${skill.name}`}
+        active={isActive}
+        onClick={() => selectSkill(skill.name, skill.source)}
+        leading={<FileText className="text-muted-foreground size-4 shrink-0" />}
+        trailing={<StatusDot on={skill.enabled} />}
+      >
+        {skill.name}
+      </RailItem>
     );
-  }
+  };
 
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <div className="space-y-0.5 p-2">
-        {skills.map((skill) => {
-          const isActive = selectedSkill?.name === skill.name && selectedSkill?.source === skill.source;
-          return (
-            <button
-              key={`${skill.source}:${skill.name}`}
-              type="button"
-              onClick={() => selectSkill(skill.name, skill.source)}
-              className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
-                isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
-              )}
-            >
-              <FileText className="text-muted-foreground size-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{skill.name}</span>
-              <StatusDot on={skill.enabled} />
-            </button>
-          );
-        })}
+      <div className="flex flex-col gap-4 px-3 py-6">
+        {/* Always render the "my skills" group so the section stays discoverable
+            (paired with the Upload button) even before the first upload. */}
+        <RailGroup label={t("skills.mySkills")}>
+          {userSkills.length > 0 ? (
+            userSkills.map(renderRow)
+          ) : (
+            <p className="text-muted-foreground px-2 py-1.5 text-xs">{t("skills.noCustomSkills")}</p>
+          )}
+        </RailGroup>
+        {systemSkills.length > 0 && (
+          <RailGroup label={t("skills.systemSkills")}>{systemSkills.map(renderRow)}</RailGroup>
+        )}
       </div>
     </ScrollArea>
   );

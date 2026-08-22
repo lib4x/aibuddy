@@ -22,9 +22,9 @@ import {
   searchPeopleInputSchema,
 } from "@aibuddy/common/tools/exa-search.tool";
 
-import { defineTool } from "./define-tool";
-import { compacted } from "./tool-compact-helpers";
-import type { ServerToolConfig } from "./types";
+import { defineTool } from "@aibuddy/tool";
+import { compacted } from "@aibuddy/tool";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 // ── Shared Exa client ──
 

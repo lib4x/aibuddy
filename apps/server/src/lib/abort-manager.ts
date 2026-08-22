@@ -4,7 +4,7 @@ const log = createLogger("abort-manager");
 
 /**
  * Reason passed to `controller.abort()` when the process is shutting down, as
- * opposed to a user-initiated Stop (`"user_cancelled"`) or cross-process relay
+ * opposed to a user-initiated Stop (`"user_canceled"`) or cross-process relay
  * (`"remote_stop"`). The finalize path reads `signal.reason` to record the
  * terminal verdict as `interrupted` rather than `aborted`, so rolling-restart
  * churn doesn't pollute the user-abort metric.
@@ -85,7 +85,7 @@ export const abortManager = {
    * (via `remove()`), and `onEnd` only fires once the run's output stream is
    * consumed to completion. If an abort doesn't drive the stream to a clean end
    * (e.g. the underlying reader never unblocks), `settled` would hang forever and
-   * take shutdown down with it. On timeout we log what didn't drain and let the
+   * take shutdown down with it. On timeout, we log what didn't drain and let the
    * caller proceed to exit; the reconciler cleans up any left-behind zombie.
    */
   async abortAll(reason: string, timeoutMs = 8_000): Promise<void> {

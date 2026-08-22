@@ -17,13 +17,11 @@
 import type { AppMessage } from "@aibuddy/common";
 import { INTERRUPTED_TOOL_ERROR_TEXT, terminatePendingToolParts } from "@aibuddy/common";
 
-import type { StepUsageData, SubagentRecord } from "../../agent";
-import { saveTurnAnchor } from "../../agent/compaction/engine";
-import type { CompactionDeps, CompactionRepos } from "../../agent/compaction/types";
-import { extractMemories } from "../../agent/memory/memory-extraction";
-import type { MemoryService } from "../../agent/memory/memory-service";
+import type { CompactionDeps, CompactionRepos, StepUsageData, SubagentRecord } from "../../agent";
+import { saveTurnAnchor } from "../../agent";
+import { extractMemories, type MemoryService } from "@aibuddy/memory";
 import type { JobQueue } from "../../infra/job-queue";
-import type { Logger } from "../../logger";
+import type { Logger } from "@aibuddy/logger";
 import type { TaskService } from "../task-service";
 
 export interface FinalizeTaskTurnParams {
@@ -32,7 +30,7 @@ export interface FinalizeTaskTurnParams {
   userId: string;
   /** The finalized assistant message for this turn (mutated in place on abort cleanup). */
   assistantMessage: AppMessage;
-  /** Previous assistant message on a resume turn — lets `finalizeTurn` accumulate usage. */
+  /** Previous assistant message on a turn — lets `finalizeTurn` accumulate usage. */
   oldAssistantMessage?: AppMessage;
   /** True when the turn was aborted (user Stop or server shutdown). */
   isAborted: boolean;
@@ -72,8 +70,17 @@ export async function finalizeTaskTurn(
   params: FinalizeTaskTurnParams,
   deps: FinalizeTaskTurnDeps,
 ): Promise<FinalizeTaskTurnResult> {
-  const { taskId, userId, assistantMessage, oldAssistantMessage, isAborted, abortReason, stepUsages, subagentExecs, messages } =
-    params;
+  const {
+    taskId,
+    userId,
+    assistantMessage,
+    oldAssistantMessage,
+    isAborted,
+    abortReason,
+    stepUsages,
+    subagentExecs,
+    messages,
+  } = params;
   const { taskService, jobQueue, memoryService, compactionDeps, compactionRepos, log } = deps;
 
   // 1. 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久 shimmer。

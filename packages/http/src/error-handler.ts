@@ -1,7 +1,8 @@
 import type { ErrorHandler } from "hono";
 
 import { err } from "@aibuddy/common";
-import { AppError, getLogger } from "@aibuddy/core";
+import { AppError } from "@aibuddy/core";
+import { getLogger } from "@aibuddy/logger";
 
 const log = getLogger("error-handler");
 

@@ -11,6 +11,8 @@ export const model = sqliteTable("model", {
   maxOutput: integer("max_output").default(4096).notNull(),
   inputPrice: real("input_price").default(0).notNull(),
   outputPrice: real("output_price").default(0).notNull(),
+  cacheWritePrice: real("cache_write_price").default(0).notNull(),
+  cacheReadPrice: real("cache_read_price").default(0).notNull(),
   threshold: real("threshold").default(0.8).notNull(),
   minTier: text("min_tier").default("pro").notNull(),
   capabilities: text("capabilities").default("{}").notNull(),

@@ -1,129 +1,46 @@
 import type { AgentTransport } from "@aibuddy/app";
 
-export function createAgentTransport(): AgentTransport {
-  return {
-    send({ messages, chatId, abortSignal }) {
-      const stream = new ReadableStream({
-        start(controller) {
-          const encoder = new TextEncoder();
-
-          function cleanup() {
-            window.electron.off("agent:chunk", onChunk);
-            window.electron.off("agent:done", onDone);
-            window.electron.off("agent:error", onError);
-          }
-
-          function onChunk(chunk: string) {
-            controller.enqueue(encoder.encode(chunk));
-          }
-
-          function onDone() {
-            cleanup();
-            controller.close();
-          }
-
-          function onError(payload: { error: string }) {
-            cleanup();
-            controller.error(new Error(payload.error));
-          }
-
-          window.electron.on("agent:chunk", onChunk);
-          window.electron.on("agent:done", onDone);
-          window.electron.on("agent:error", onError);
-
-          void window.electron.invoke("agent:run", { messages, chatId });
-
-          abortSignal?.addEventListener("abort", () => {
-            cleanup();
-            void window.electron.invoke("agent:abort", chatId);
-            controller.close();
-          });
-        },
-      });
-
-      return Promise.resolve(
-        new Response(stream, {
-          headers: { "Content-Type": "text/event-stream" },
-        }),
-      );
-    },
-
-    customFetch: createIpcFetch(),
-  };
-}
+/** Desktop loopback HTTP base — the in-process createApp server (see main/local-api-server.ts). */
+const LOOPBACK = "http://localhost:8003";
 
 /**
- * Custom fetch that intercepts task API calls and routes them through IPC.
- *
- * - POST /api/tasks/:id/messages → agent:run via IPC (streaming SSE response)
- * - GET  /api/tasks/:id/stream  → 204 (no resume support on desktop)
- * - GET  /api/tasks/:id/messages → task:getMessages via IPC
+ * Rewrite an app API request (relative `/api/*`, or one bound to the renderer
+ * origin) onto the desktop loopback server, then fetch it. Non-API URLs pass
+ * through untouched. This is what lets the renderer's `DefaultChatTransport`
+ * (which POSTs `/api/tasks/:id/messages`) reach the loopback and consume its SSE
+ * response — exactly the transport the web renderer uses.
  */
-function createIpcFetch(): typeof globalThis.fetch {
-  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const method = init?.method?.toUpperCase() ?? "GET";
+function toLoopbackFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  let apiPath: string | null = null;
+  try {
+    const u = new URL(raw, LOOPBACK);
+    if (u.pathname.startsWith("/api/")) apiPath = u.pathname + u.search;
+  } catch {
+    // Non-URL input — fall through to a passthrough fetch.
+  }
+  if (!apiPath) return globalThis.fetch(input, init);
+  const target = LOOPBACK + apiPath;
+  if (typeof input === "string" || input instanceof URL) return globalThis.fetch(target, init);
+  // Request object — rebind it onto the loopback URL (preserves method/body/headers/signal).
+  return globalThis.fetch(new Request(target, input), init);
+}
 
-    // POST /api/tasks/:id/messages → agent:run (streaming)
-    const messagesMatch = url.match(/\/api\/tasks\/([^/]+)\/messages$/);
-    if (messagesMatch && method === "POST") {
-      const taskId = messagesMatch[1];
-      const body = JSON.parse(init?.body as string);
-
-      // Extract modelId from user message metadata if present
-      const modelId = body?.message?.metadata?.modelId;
-
-      const stream = new ReadableStream({
-        start(controller) {
-          const encoder = new TextEncoder();
-
-          function cleanup() {
-            window.electron.off("agent:chunk", onChunk);
-            window.electron.off("agent:done", onDone);
-            window.electron.off("agent:error", onError);
-          }
-
-          function onChunk(chunk: string) {
-            controller.enqueue(encoder.encode(chunk));
-          }
-
-          function onDone() {
-            cleanup();
-            controller.close();
-          }
-
-          function onError(payload: { error: string }) {
-            cleanup();
-            controller.error(new Error(payload.error));
-          }
-
-          window.electron.on("agent:chunk", onChunk);
-          window.electron.on("agent:done", onDone);
-          window.electron.on("agent:error", onError);
-
-          void window.electron.invoke("agent:run", { message: body, chatId: taskId, modelId });
-
-          init?.signal?.addEventListener("abort", () => {
-            cleanup();
-            void window.electron.invoke("agent:abort", taskId);
-            controller.close();
-          });
-        },
+export function createAgentTransport(): AgentTransport {
+  return {
+    // `send` (agent/chat path, POST /api/agent) points at the loopback too; desktop
+    // chat is not wired yet, so this is currently unused but kept consistent with web.
+    send({ messages, chatId, abortSignal }) {
+      return fetch(`${LOOPBACK}/api/agent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, chatId }),
+        signal: abortSignal,
       });
+    },
 
-      return new Response(stream, {
-        status: 200,
-        headers: { "Content-Type": "text/event-stream" },
-      });
-    }
-
-    // GET /api/tasks/:id/stream → 204 (no resume on desktop)
-    const streamMatch = url.match(/\/api\/tasks\/([^/]+)\/stream$/);
-    if (streamMatch) {
-      return new Response(null, { status: 204 });
-    }
-
-    // Fallback to real fetch
-    return globalThis.fetch(input, init);
-  }) as typeof globalThis.fetch;
+    // Task streaming: DefaultChatTransport's POST /api/tasks/:id/messages flows through
+    // here → the loopback SSE route. No IPC, no bespoke desktop stream plumbing.
+    customFetch: toLoopbackFetch as typeof globalThis.fetch,
+  };
 }

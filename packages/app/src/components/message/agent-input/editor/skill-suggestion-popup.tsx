@@ -46,9 +46,8 @@ export interface SkillSuggestionPopupProps {
 
 export const SkillSuggestionPopup = forwardRef<SkillSuggestionPopupRef, SkillSuggestionPopupProps>(
   function SkillSuggestionPopup({ query, onCommand }, ref) {
-    const { t, i18n } = useTranslation("task");
+    const { t } = useTranslation("task");
     const { list: skills } = useAvailableSkills();
-    const isZh = i18n.language.startsWith("zh");
 
     const matches = useMemo(() => rankSkills(skills, query), [skills, query]);
 

@@ -65,6 +65,15 @@ export interface ChatMessageItem {
   conversationId: string;
   senderType: MemberType;
   senderId: string | null;
+  /**
+   * Owning team id, when this message is a team member's delivery (senderId is a
+   * team_member id). Null for user messages and non-member agents. Resolved at read
+   * time via chat_message.senderId → team_member.teamId, so each row self-describes
+   * its team — the client hydrates the team from THIS field, not from the (possibly
+   * out-of-window) `team_create` tool part. Keeps member identity + shortcut resolving
+   * under history pagination.
+   */
+  teamId?: string | null;
   parts: unknown[];
   metadata?: Record<string, unknown> | null;
   status: MessageStatus;

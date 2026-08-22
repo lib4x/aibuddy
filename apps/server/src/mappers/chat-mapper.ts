@@ -68,12 +68,19 @@ export function toConversationSystem(conv: ConversationRow): ChatConversation {
   };
 }
 
-export function toChatMessage(row: MessageRow): ChatMessageItem {
+/**
+ * `teamId` is joined in by the caller (chat_message.senderId → team_member.teamId) and
+ * is non-null only for team member deliveries; it stays `null` for user + non-member
+ * agent messages. Kept out of `MessageRow` because chat_message has no teamId column —
+ * it's a read-time join, not a stored field.
+ */
+export function toChatMessage(row: MessageRow, teamId: string | null = null): ChatMessageItem {
   return {
     id: row.id,
     conversationId: row.conversationId,
     senderType: row.senderType as ChatMessageItem["senderType"],
     senderId: row.senderId,
+    teamId,
     parts: row.parts as unknown[],
     metadata: row.metadata as Record<string, unknown> | null,
     status: row.status as ChatMessageItem["status"],

@@ -3,8 +3,8 @@ import type { z } from "zod";
 import type { AITextAction, AITextContextType } from "@aibuddy/common";
 import { promptEvaluationSchema } from "@aibuddy/common";
 
-import { aiGenerateText, aiStreamStructured, aiStreamText } from "../agent";
-import { getLogger } from "../logger";
+import { aiGenerateText, aiStreamStructured, aiStreamText } from "@aibuddy/ai";
+import { getLogger } from "@aibuddy/logger";
 
 /** Capable model for complex tasks */
 const MODEL_CAPABLE = "anthropic/claude-sonnet-4.6";

@@ -2,20 +2,19 @@
   "sidebar": {
     "title": "设置",
     "groups": {
-      "account": "账户",
+      "account": "个人",
       "agent": "Agent 能力"
     },
     "general": "通用",
-    "preferences": "偏好",
+    "preferences": "个性化",
     "appearance": "外观",
     "notifications": "通知",
     "sessions": "会话",
     "billing": "账单",
-    "browserExtension": "浏览器扩展",
     "skills": "技能",
     "knowledge": "知识库",
-    "apiKeys": "API 密钥",
-    "mcp": "MCP"
+    "apiKeys": "密钥",
+    "mcp": "连接器"
   },
   "preferences": {
     "description": "你设定的常驻偏好，会在每个任务和对话中被 agent 遵循。",
@@ -49,20 +48,6 @@
     "resetToDefaults": "恢复默认",
     "buttonLabel": "对话偏好"
   },
-  "browserExtension": {
-    "title": "浏览器扩展",
-    "description": "配对 aibuddy 浏览器扩展，agent 即可在你已登录的浏览器中执行操作。每次授权按域名限定、有时效。",
-    "loading": "加载中…",
-    "serverUrl": "服务器地址",
-    "serverUrlHint": "粘贴到扩展的 Options → Connection → Server URL。",
-    "pairingToken": "配对令牌",
-    "pairingTokenHint": "粘贴到扩展的 Options → Connection → Pairing token。不要分享——持有者可让 agent 进入你登录中的浏览器。",
-    "howTo": "配对步骤",
-    "step1": "在 Chrome 中安装 aibuddy 浏览器扩展。",
-    "step2": "打开扩展的 Options 页。",
-    "step3": "把上方的 Server URL 与 Pairing token 粘贴到对应字段，点 Save。",
-    "step4": "扩展 popup 应在一秒内变为 Connected 状态。"
-  },
   "theme": {
     "light": "浅色",
     "dark": "深色",
@@ -71,9 +56,9 @@
   "general": {
     "title": "通用",
     "profile": "个人资料",
+    "profileDesc": "您的账户身份 —— 名称、头像与邮箱。",
     "description": "更新您的账户设置。",
     "email": "邮箱",
-    "emailHint": "邮箱不可更改",
     "username": "用户名",
     "usernamePlaceholder": "输入用户名",
     "displayName": "显示名称",
@@ -174,6 +159,7 @@
     "newPassword": "新密码",
     "confirmPassword": "确认新密码",
     "passwordPlaceholder": "至少 6 个字符",
+    "togglePassword": "显示或隐藏密码",
     "updatePassword": "更新密码",
     "updating": "更新中...",
     "activeTitle": "活跃会话",
@@ -185,30 +171,13 @@
   "billing": {
     "title": "账单",
     "plan": "套餐",
-    "description": "在此管理您的账单和支付。",
+    "description": "您当前的订阅套餐与用量。",
+    "currentPlan": "当前套餐",
     "noExpiration": "无到期时间",
-    "period": "周期",
+    "expires": "到期 {{date}}",
+    "period": "计费周期",
     "daysLeft": "剩余 {{days}} 天",
     "credits": "额度",
-    "remaining": "剩余 {{count}}",
-    "paymentMethods": "支付方式",
-    "paymentMethodsDesc": "在此管理您的支付方式。",
-    "newMethod": "添加方式",
-    "primary": "主要",
-    "expires": "到期 {{date}}",
-    "addCard": "添加卡片",
-    "cardHolder": "持卡人姓名",
-    "cardHolderPlaceholder": "输入持卡人姓名",
-    "cardNumber": "卡号",
-    "expiresLabel": "有效期",
-    "cancel": "取消",
-    "save": "保存",
-    "invoices": "发票",
-    "invoicesDesc": "发票列表，您可以在此查看和下载。",
-    "invoice": "发票",
-    "date": "日期",
-    "dueDate": "到期日",
-    "amount": "金额",
-    "status": "状态"
+    "remaining": "剩余"
   }
 }

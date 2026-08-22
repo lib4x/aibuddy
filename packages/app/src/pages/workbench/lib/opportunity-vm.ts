@@ -1,14 +1,23 @@
+import { scoreOpportunity } from "@aibuddy/common";
+
 import { cn } from "@/lib/utils";
 
 import { COMPANIES, JOB_TITLES, OPPS, SIG, type Company, type Density, type Fresh, type Opp, type SigKey } from "../data";
 import { SIG_TONE } from "../styles";
 
-/** 综合分 = 信号强度 40% + 时效 25% + 业务匹配 35%（设计稿模型 v3.2） */
-export function scored(o: Opp): Opp & { total: number; coId: string; coData: Company; company: string } {
-  const coData = COMPANIES[o.co];
+/**
+ * 综合分 = 信号强度 40% + 时效 25% + 业务匹配 35%（v3.2）—— 复用 @aibuddy/common
+ * 的 `scoreOpportunity`，与后端 agent 侧算分同一实现。`companiesById` 默认走
+ * mock 常量；接后端时页面传入拉取并适配后的 map。
+ */
+export function scored(
+  o: Opp,
+  companiesById: Record<string, Company> = COMPANIES,
+): Opp & { total: number; coId: string; coData: Company; company: string } {
+  const coData = companiesById[o.co];
   return {
     ...o,
-    total: Math.round(o.s * 0.4 + o.f * 0.25 + o.fit * 0.35),
+    total: scoreOpportunity({ signalStrength: o.s, freshness: o.f, fit: o.fit, fitPending: o.fitPending }),
     coId: o.co,
     coData,
     company: coData.name,
@@ -26,9 +35,14 @@ export interface FilterInput {
   showReverseSignals?: boolean;
 }
 
-export function filterOpps(f: FilterInput): ScoredOpp[] {
+export function filterOpps(
+  f: FilterInput,
+  opps: Opp[] = OPPS,
+  companiesById: Record<string, Company> = COMPANIES,
+): ScoredOpp[] {
   const q = f.q.trim();
-  return OPPS.map(scored)
+  return opps
+    .map((o) => scored(o, companiesById))
     .filter((o) => {
       if (f.industry !== "all" && !o.coData.industry.includes(f.industry)) return false;
       if (f.sigs.length && !f.sigs.includes(o.sig)) return false;

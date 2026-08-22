@@ -1,6 +1,6 @@
-import { AppError } from "../app-error";
+import { AppError } from "@aibuddy/errors";
 import { sandboxUploadPath, type UploadStaging } from "../infra/upload-staging";
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { UploadRecord, UploadRepository } from "../repositories/upload-repository";
 
 /**

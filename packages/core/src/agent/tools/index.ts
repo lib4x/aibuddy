@@ -22,7 +22,7 @@ export type {
   ToolCompactParams,
   ToolCompactedResult,
   ToolNormalizeParams,
-} from "./types";
+} from "@aibuddy/tool";
 
 // Initialization & constants
 export { initToolRegistry, CORE_TOOL_KEYS, ALL_TOOL_KEYS, EXPERIMENTAL_TOOL_KEYS } from "./init-tools";

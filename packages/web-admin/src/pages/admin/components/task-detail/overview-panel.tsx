@@ -23,7 +23,7 @@ function Tile({
 }) {
   return (
     <div className="border-border flex items-center gap-3 rounded-xl border p-4">
-      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", bg)}>
+      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-md", bg)}>
         <Icon className={cn("size-5", color)} />
       </div>
       <div className="min-w-0">

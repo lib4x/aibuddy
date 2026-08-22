@@ -16,7 +16,7 @@ browser automation layer, auth system, UI shell, and deployment pipeline from sc
 | Surfaces         | 3 — Web (`:8000`) · Desktop (Electron, `:8002`) · Chrome extension (BUA)             |
 | Shared packages  | 4 — `common` · `core` · `http` · `app`                                              |
 | Sandbox backends | 3 — Node · Daytona · E2B                                                            |
-| Agent tools      | 20+ — filesystem · shell · web/people/company search · browser · kanban · memory … |
+| Agent tools      | 18+ — filesystem · shell · web/people/company search · memory · workbench … |
 | Tiers            | Lite / Pro / Ultra                                                                  |
 | Storage          | PostgreSQL (server) · SQLite (desktop)                                              |
 | Languages        | English · 简体中文                                                                  |
@@ -27,7 +27,7 @@ browser automation layer, auth system, UI shell, and deployment pipeline from sc
 | ------------------- | ---------------------------------------------------------------------------------- |
 | User apps           | Web app, Electron desktop app, Chrome MV3 browser-use extension                    |
 | Agent runtime       | Multi-step planning loop, tool calling, reflection, human gates, task completion   |
-| Tools               | Filesystem, sandboxed shell, web search, people/company search, browser, kanban    |
+| Tools               | Filesystem, sandboxed shell, web search, people/company search, memory, workbench    |
 | Extensibility       | Skills, MCP servers, model/provider configuration, tool registry                   |
 | Production basics   | Auth, admin console, billing tiers, i18n, worker process, Docker image             |
 | Platform adapters   | HTTP for server, IPC for desktop, PostgreSQL for server, SQLite for desktop        |
@@ -153,7 +153,7 @@ The model calls one tool per step. Capabilities, grouped:
 | Web & research    | `tavily_search` · `exa_people_search` · `exa_company_search`                 |
 | Browser (BUA)     | `browser` — drives the user's logged-in Chrome via CDP (runs as a subagent)  |
 | Orchestration     | `task` (subtasks) · `plan` · `reflect` · `write_todos` · `gate` / `confirm`  |
-| Work surfaces     | `kanban` · `memory` · `team`                                                 |
+| Work surfaces     | `workbench` · `memory` · `team`                                              |
 | Knowledge         | `view_skill` · `knowledge`                                                    |
 | Human-in-the-loop | `ask_user_question`                                                          |
 | Lifecycle         | `complete`                                                                    |

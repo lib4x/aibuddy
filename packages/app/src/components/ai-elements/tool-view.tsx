@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CircleAlert, CircleX, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
@@ -675,7 +675,7 @@ function buildFallbackContent(state: AppToolPart["state"], displayMode: ToolDisp
         <ToolContent stretch>
           <Empty>
             <EmptyHeader>
-              <EmptyMedia variant="icon" className="surface-elevated-soft bg-primary/10 size-14 rounded-2xl">
+              <EmptyMedia variant="icon" className="surface-elevated-soft bg-primary/10 size-14 rounded-md">
                 <CircleAlert className="text-primary size-6" strokeWidth={1.5} />
               </EmptyMedia>
               <EmptyTitle>No result</EmptyTitle>
@@ -797,7 +797,7 @@ export function ToolErrorEmpty({ part, title, description }: ToolErrorEmptyProps
     return (
       <Empty>
         <EmptyHeader>
-          <EmptyMedia variant="icon" className="surface-elevated-soft bg-destructive/10 size-14 rounded-2xl">
+          <EmptyMedia variant="icon" className="surface-elevated-soft bg-destructive/10 size-14 rounded-md">
             <CircleX className="text-destructive size-6" strokeWidth={1.5} />
           </EmptyMedia>
           <EmptyTitle>{title}</EmptyTitle>

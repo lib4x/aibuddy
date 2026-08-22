@@ -53,6 +53,12 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
     compatMode: "openai-compatible",
   },
+  {
+    id: "doubao",
+    name: "Doubao",
+    defaultBaseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+    compatMode: "openai-compatible",
+  },
 ];
 
 /** Provider id set (for Zod enum validation) */

@@ -18,9 +18,9 @@ import fsp from "node:fs/promises";
 import nodePath from "node:path";
 
 import type { SkillScope, SkillTreeNode } from "@aibuddy/common";
+import { isUnderRoot } from "@aibuddy/sandbox";
 
-import { isUnderRoot } from "./sandbox/sandbox-utils";
-import type { SkillRawEntry, SkillStorage } from "./skill-storage";
+import type { SkillRawEntry, SkillStorage } from "@aibuddy/skill";
 
 const isWin = process.platform === "win32";
 const SEP = nodePath.sep;

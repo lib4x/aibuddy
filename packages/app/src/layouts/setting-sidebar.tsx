@@ -39,7 +39,9 @@ export function SettingSidebar({ onBack }: { onBack?: () => void }) {
           if (items.length === 0) return null;
           return (
             <SidebarGroup key={group}>
-              <SidebarGroupLabel>{t(`sidebar.groups.${group}`, group)}</SidebarGroupLabel>
+              <SidebarGroupLabel className="cursor-default font-semibold uppercase tracking-wider text-sidebar-foreground/60 select-none">
+                {t(`sidebar.groups.${group}`, group)}
+              </SidebarGroupLabel>
               <SidebarMenu>
                 {items.map((item) => {
                   const isActive =

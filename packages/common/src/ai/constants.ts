@@ -94,6 +94,25 @@ export const TOOL_NAME_SEARCH_DOCS = "search_docs" as const;
 /** Read one bounded unit (section / subsection / page). */
 export const TOOL_NAME_READ_SECTION = "read_section" as const;
 
+// ============================================================================
+// 工作台采集工具（Workbench — one config key, 3 tool names; signal → auto-file 闭环）
+// ============================================================================
+
+/** Config key (tier allowedTools / TOOL_CONFIG_METAS). */
+export const TOOL_NAME_WORKBENCH = "workbench" as const;
+/** S2: look up existing companies by credit-code / domain / name to dedupe before creating. */
+export const TOOL_NAME_WORKBENCH_FIND_COMPANY = "workbench_find_company" as const;
+/** Create or update a company record (Tier A identity). */
+export const TOOL_NAME_WORKBENCH_UPSERT_COMPANY = "workbench_upsert_company" as const;
+/** S4: attach a dated signal (idempotent) — auto-spawns an opportunity + rescore. */
+export const TOOL_NAME_WORKBENCH_RECORD_SIGNAL = "workbench_record_signal" as const;
+/** Enrichment: save PUBLIC research (verdict / pitch / culture) into a company's dossier. */
+export const TOOL_NAME_WORKBENCH_SAVE_RESEARCH = "workbench_save_research" as const;
+/** Read a company's full 360 (identity + signals + dossier) — read-before-write. */
+export const TOOL_NAME_WORKBENCH_GET_COMPANY = "workbench_get_company" as const;
+/** Deep enrichment: save deep dossier sections (org / hiring / reputation) — the targeted (careers-site / manual) pass. */
+export const TOOL_NAME_WORKBENCH_SAVE_DOSSIER = "workbench_save_dossier_section" as const;
+
 // ============================================================
 // 记忆工具（Memory Tools）
 // ============================================================
@@ -106,25 +125,6 @@ export const TOOL_NAME_RECALL_MEMORY = "recall_memory" as const;
 
 /** Config key + tool name — judge which conclusions survive question drift, persist the ones that travel. */
 export const TOOL_NAME_INHERIT_CONTEXT = "inherit_context" as const;
-
-// ============================================================
-// 看板工具（Kanban — single config key, 5 tool names）
-// ============================================================
-
-/** Config key (tier allowedTools / TOOL_CONFIG_METAS) */
-export const TOOL_NAME_KANBAN = "kanban" as const;
-export const TOOL_NAME_KANBAN_LIST_BOARDS = "kanban_list_boards" as const;
-export const TOOL_NAME_KANBAN_GET_BOARD = "kanban_get_board" as const;
-export const TOOL_NAME_KANBAN_CREATE_CARD = "kanban_create_card" as const;
-export const TOOL_NAME_KANBAN_UPDATE_CARD = "kanban_update_card" as const;
-export const TOOL_NAME_KANBAN_MOVE_CARD = "kanban_move_card" as const;
-
-// ============================================================
-// 浏览器工具（Browser Use — single tool with action discriminated union）
-// ============================================================
-
-/** Config key and tool name — single tool, action enum carries per-call intent */
-export const TOOL_NAME_BROWSER = "browser" as const;
 
 // ============================================================
 // 等待续跑工具（Wait-and-Resume Tool — Case C, agent 调用以延后续跑同一 task）
@@ -213,17 +213,17 @@ export type ToolName =
   | typeof TOOL_NAME_READ_DOC
   | typeof TOOL_NAME_SEARCH_DOCS
   | typeof TOOL_NAME_READ_SECTION
+  | typeof TOOL_NAME_WORKBENCH
+  | typeof TOOL_NAME_WORKBENCH_FIND_COMPANY
+  | typeof TOOL_NAME_WORKBENCH_UPSERT_COMPANY
+  | typeof TOOL_NAME_WORKBENCH_RECORD_SIGNAL
+  | typeof TOOL_NAME_WORKBENCH_SAVE_RESEARCH
+  | typeof TOOL_NAME_WORKBENCH_GET_COMPANY
+  | typeof TOOL_NAME_WORKBENCH_SAVE_DOSSIER
   | typeof TOOL_NAME_MEMORY
   | typeof TOOL_NAME_SAVE_MEMORY
   | typeof TOOL_NAME_RECALL_MEMORY
   | typeof TOOL_NAME_INHERIT_CONTEXT
-  | typeof TOOL_NAME_BROWSER
-  | typeof TOOL_NAME_KANBAN
-  | typeof TOOL_NAME_KANBAN_LIST_BOARDS
-  | typeof TOOL_NAME_KANBAN_GET_BOARD
-  | typeof TOOL_NAME_KANBAN_CREATE_CARD
-  | typeof TOOL_NAME_KANBAN_UPDATE_CARD
-  | typeof TOOL_NAME_KANBAN_MOVE_CARD
   | typeof TOOL_NAME_TEAM
   | typeof TOOL_NAME_TEAM_CREATE
   | typeof TOOL_NAME_TEAM_DISSOLVE
@@ -282,8 +282,6 @@ export const TEAM_MEMBER_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME_TASK,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
-  // gate is HITL like confirm — only the Conductor (channel owner) opens gates; a
-  // member has no user dialogue channel, so exclude it here too.
   TOOL_NAME_GATE,
 ]);
 
@@ -433,6 +431,13 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "library",
   },
   {
+    key: TOOL_NAME_WORKBENCH,
+    label: "Workbench Ingestion",
+    description: "File companies from market signals — dedupe, upsert company records, and record dated signals",
+    group: "advanced",
+    icon: "radar",
+  },
+  {
     key: TOOL_NAME_REFLECT,
     label: "Self-Reflection",
     description: "Pause to evaluate the current approach and adjust the plan",
@@ -474,21 +479,6 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     description: "Judge which conclusions survive a change of question, and persist the ones that travel",
     group: "advanced",
     icon: "git-branch",
-  },
-  {
-    key: TOOL_NAME_KANBAN,
-    label: "Kanban Boards",
-    description: "Read and write typed-field kanban boards — list, create, update, and move cards",
-    group: "advanced",
-    icon: "kanban",
-  },
-  {
-    key: TOOL_NAME_BROWSER,
-    label: "Browser Use (BUA)",
-    description: "Drive the user's logged-in Chrome via a built-in subagent — allowlisted and consent-gated",
-    group: "system",
-    icon: "app-window",
-    riskLevel: "high",
   },
   {
     key: TOOL_NAME_TEAM,
@@ -569,6 +559,14 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_TOOL_SEARCH]: [TOOL_NAME_TOOL_SEARCH],
   // Knowledge — 3 tool names → 1 config key (agentic search over Markdown)
   [TOOL_NAME_KNOWLEDGE]: [TOOL_NAME_READ_DOC, TOOL_NAME_SEARCH_DOCS, TOOL_NAME_READ_SECTION],
+  [TOOL_NAME_WORKBENCH]: [
+    TOOL_NAME_WORKBENCH_FIND_COMPANY,
+    TOOL_NAME_WORKBENCH_UPSERT_COMPANY,
+    TOOL_NAME_WORKBENCH_RECORD_SIGNAL,
+    TOOL_NAME_WORKBENCH_SAVE_RESEARCH,
+    TOOL_NAME_WORKBENCH_GET_COMPANY,
+    TOOL_NAME_WORKBENCH_SAVE_DOSSIER,
+  ],
   // Advanced
   [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
   [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
@@ -576,15 +574,6 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
   [TOOL_NAME_VIEW_TOOL_CALL]: [TOOL_NAME_VIEW_TOOL_CALL],
   [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
   [TOOL_NAME_INHERIT_CONTEXT]: [TOOL_NAME_INHERIT_CONTEXT],
-  [TOOL_NAME_BROWSER]: [TOOL_NAME_BROWSER],
-  // Kanban — 5 tool names → 1 config key
-  [TOOL_NAME_KANBAN]: [
-    TOOL_NAME_KANBAN_LIST_BOARDS,
-    TOOL_NAME_KANBAN_GET_BOARD,
-    TOOL_NAME_KANBAN_CREATE_CARD,
-    TOOL_NAME_KANBAN_UPDATE_CARD,
-    TOOL_NAME_KANBAN_MOVE_CARD,
-  ],
   // Agent Team — 5 tool names → 1 config key. Same set for Lead and Member;
   // role enforcement is via throws inside each tool's execute. Member-facing
   // delivery uses the generic `complete` tool (branched on ctx.team?.memberId),

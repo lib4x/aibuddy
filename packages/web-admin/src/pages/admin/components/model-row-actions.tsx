@@ -1,10 +1,14 @@
 import { useCallback, useState } from "react";
 import { Icon } from "@iconify/react";
-import { Row } from "@tanstack/react-table";
+import type { Row } from "@tanstack/react-table";
 import { SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ModelFormDialog, type LookupModelResult, type ModelFormValues } from "@aibuddy/app/components/model/model-form-dialog";
+import {
+  ModelFormDialog,
+  type LookupModelResult,
+  type ModelFormValues,
+} from "@aibuddy/app/components/model/model-form-dialog";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
   Dialog,
@@ -93,6 +97,8 @@ function EditModelDialog({
               maxOutput: data.maxOutput as number | undefined,
               inputPrice: data.inputPrice as number | undefined,
               outputPrice: data.outputPrice as number | undefined,
+              cacheWritePrice: data.cacheWritePrice as number | undefined,
+              cacheReadPrice: data.cacheReadPrice as number | undefined,
             }),
           onError: (err) => reject(err),
         });
@@ -131,6 +137,8 @@ function EditModelDialog({
         maxOutput: model.maxOutput,
         inputPrice: model.inputPrice,
         outputPrice: model.outputPrice,
+        cacheWritePrice: model.cacheWritePrice,
+        cacheReadPrice: model.cacheReadPrice,
         threshold: model.threshold,
         minTier: model.minTier,
         reasoningEffort: model.reasoningEffort,

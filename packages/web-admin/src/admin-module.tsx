@@ -1,15 +1,17 @@
 import { ShieldCheck } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 
 import type { ModuleConfig } from "@aibuddy/app";
 import { TeamDemoPage } from "@aibuddy/app/pages/dev/team-demo-page";
+import { ExpertEditorPage } from "@aibuddy/app/pages/experts/expert-editor-page";
 import { KnowledgeDetailPage } from "@aibuddy/app/pages/knowledge/knowledge-detail-page";
 
 import { AdminSidebar } from "./layouts/admin-sidebar";
 import { AccessPage } from "./pages/admin/access/access-page";
-import { AgentEditPage } from "./pages/admin/agent-edit-page";
 import { AgentsPage } from "./pages/admin/agents-page";
 import { AnalyticsPage } from "./pages/admin/analytics-page";
+import { EvaluationPage } from "./pages/admin/evaluations/evaluation-page";
 import { KnowledgeAdminPage } from "./pages/admin/knowledge-admin-page";
 import { McpAdminPage } from "./pages/admin/mcp-admin-page";
 import { ModelsPage } from "./pages/admin/models-page";
@@ -32,10 +34,19 @@ function UserEditRoute() {
   return <UserEditPage id={id} />;
 }
 
+// Admin create AND edit both reuse the shared ExpertEditorPage — one wizard for
+// experts everywhere (user surface + admin). Admin creates system experts; the
+// server decides ownership by role.
+function AgentCreateRoute() {
+  const { t } = useTranslation("admin");
+  return <ExpertEditorPage returnTo={{ href: "/admin/agents", label: t("sidebar.agents") }} />;
+}
+
 function AgentEditRoute() {
+  const { t } = useTranslation("admin");
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
-  return <AgentEditPage id={id} />;
+  return <ExpertEditorPage id={id} returnTo={{ href: "/admin/agents", label: t("sidebar.agents") }} />;
 }
 
 function AdminTaskDetailRoute() {
@@ -69,6 +80,7 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/users/:id", element: <UserEditRoute /> },
     { path: "/admin/access", element: <AccessPage /> },
     { path: "/admin/agents", element: <AgentsPage /> },
+    { path: "/admin/agents/new", element: <AgentCreateRoute /> },
     { path: "/admin/agents/:id", element: <AgentEditRoute /> },
     { path: "/admin/models", element: <ModelsPage /> },
     { path: "/admin/mcp", element: <McpAdminPage /> },
@@ -80,6 +92,7 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/tasks", element: <AdminTasksPage /> },
     { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
     { path: "/admin/analytics", element: <AnalyticsPage /> },
+    { path: "/admin/evaluations", element: <EvaluationPage /> },
     { path: "/admin/monitoring", element: <MonitoringPage /> },
     { path: "/admin/table-users", element: <TableUsersPage /> },
     { path: "/admin/table-courses", element: <TableCoursesPage /> },

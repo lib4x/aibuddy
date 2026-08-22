@@ -8,14 +8,11 @@
  *   - ScheduleFireHandler with desktop-flavored runAction
  *
  * Desktop runAction (auto-run):
- *   Persists a new task with the prompt as the first user message, then sends a
- *   `schedule:auto-run` event to the renderer. The renderer subscribes once at
- *   startup and dispatches `agent:run` for the new task — completing the loop
- *   without user intervention. If the window is hidden / closed, the task still
- *   exists in the list and can be opened manually.
+ *   Persists a new task with the prompt as the first user message, then runs the
+ *   turn directly in the main process via the injected `runInBackground` (which
+ *   drains its own stream). No renderer round-trip — the run completes whether or
+ *   not a window is open, and its result shows up in the task list.
  */
-
-import type { BrowserWindow } from "electron";
 
 import {
   createScheduleFireHandler,
@@ -26,6 +23,7 @@ import {
   type ScheduleService,
   type TaskService,
 } from "@aibuddy/core";
+import type { ReceivedMessageInput } from "@aibuddy/common";
 
 import type { DesktopDatabase } from "../db";
 import { createIntervalScheduler } from "../infra/interval-scheduler";
@@ -42,18 +40,10 @@ export interface DesktopScheduleSubsystem {
   stop(): Promise<void>;
 }
 
-export interface ScheduleAutoRunPayload {
-  scheduleId: string;
-  taskId: string;
-  messageId: string;
-  prompt: string;
-  modelSlug: string | null;
-}
-
 export function buildDesktopScheduleSubsystem(
   db: DesktopDatabase,
   taskService: TaskService,
-  getWindow: () => BrowserWindow | null,
+  runInBackground: (taskId: string, body: ReceivedMessageInput) => void,
 ): DesktopScheduleSubsystem {
   const log = createDesktopLogger("schedule");
   const repo = createScheduleRepository(db);
@@ -76,29 +66,15 @@ export function buildDesktopScheduleSubsystem(
     runAction: async (input) => {
       const { targetTaskId, message } = await pickScheduleFireTarget(taskService, input);
 
-      // Notify renderer to dispatch agent:run for the target task.
-      const win = getWindow();
-      if (win && !win.isDestroyed()) {
-        const payload: ScheduleAutoRunPayload = {
-          scheduleId: input.scheduleId,
-          taskId: targetTaskId,
-          messageId: message.id,
-          prompt: input.prompt,
-          modelSlug: input.modelSlug,
-        };
-        win.webContents.send("schedule:auto-run", payload);
-        log.info("schedule.auto_run_dispatched", {
-          taskId: targetTaskId,
-          scheduleId: input.scheduleId,
-          kind: input.kind,
-        });
-      } else {
-        log.info("schedule.task_created_no_window", {
-          taskId: targetTaskId,
-          scheduleId: input.scheduleId,
-          kind: input.kind,
-        });
-      }
+      // Run the fired task directly in the main process (fire-and-forget; it drains
+      // its own stream). `message` is the UIMessage; wrap it in the ReceivedMessageInput
+      // envelope the turn engine expects.
+      runInBackground(targetTaskId, { id: message.id, message });
+      log.info("schedule.auto_run_dispatched", {
+        taskId: targetTaskId,
+        scheduleId: input.scheduleId,
+        kind: input.kind,
+      });
 
       return { taskId: targetTaskId };
     },

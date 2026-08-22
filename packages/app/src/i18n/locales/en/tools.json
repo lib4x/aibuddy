@@ -61,6 +61,10 @@
       "label": "Knowledge Base",
       "description": "Navigate the internal knowledge base — open documents, grep, and read sections"
     },
+    "workbench": {
+      "label": "Workbench Ingestion",
+      "description": "File companies from market signals — dedupe, upsert company records, and record dated signals"
+    },
     "reflect": {
       "label": "Self-Reflection",
       "description": "Pause to evaluate the current approach and adjust the plan"
@@ -84,14 +88,6 @@
     "memory": {
       "label": "Persistent Memory",
       "description": "Save and recall memory across sessions"
-    },
-    "kanban": {
-      "label": "Kanban Boards",
-      "description": "Read and write typed-field kanban boards — list, create, update, and move cards"
-    },
-    "browser": {
-      "label": "Browser Use (BUA)",
-      "description": "Drive the user's logged-in Chrome via a built-in subagent — allowlisted and consent-gated"
     },
     "team": {
       "label": "Agent Team",

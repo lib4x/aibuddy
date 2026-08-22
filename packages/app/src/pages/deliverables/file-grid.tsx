@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { Download, Eye } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { useDeliverablesClient } from "@/context/service-context";
+import { downloadDeliverable } from "@/tools/components/artifact-preview";
 
-import { FILE_TYPE_CONFIG, formatBytes, StorageFile } from "./data";
+import { FILE_TYPE_CONFIG, formatBytes, relativeTimeKey } from "./data";
+import type { StorageFile } from "./data";
 
 interface FileGridProps {
   files: StorageFile[];
@@ -28,7 +33,7 @@ export function FileGrid({ files, selectedFileId, onSelectFile }: FileGridProps)
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {files.map((file) => (
         <GalleryCard
           key={file.id}
@@ -42,47 +47,119 @@ export function FileGrid({ files, selectedFileId, onSelectFile }: FileGridProps)
 }
 
 function GalleryCard({ file, selected, onSelect }: { file: StorageFile; selected: boolean; onSelect: () => void }) {
+  const { t } = useTranslation("deliverables");
+  const client = useDeliverablesClient();
   const cfg = FILE_TYPE_CONFIG[file.fileType];
   const ext = file.name.split(".").pop();
   const showExt = Boolean(ext) && ext !== file.name;
+  const rel = relativeTimeKey(file.updatedAt, Date.now());
+  const source = file.source || t("group.badgeUnknown");
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
       className={cn(
-        "bg-card group flex flex-col overflow-hidden rounded-xl border text-left transition-all hover:-translate-y-0.5",
-        selected ? "border-primary" : "border-border/60 hover:border-border",
+        "bg-card group flex cursor-pointer flex-col overflow-hidden rounded-lg border text-left transition-all hover:-translate-y-0.5 hover:shadow-sm",
+        selected ? "border-primary ring-primary/15 ring-2" : "border-border/60 hover:border-border",
       )}
     >
-      {/* preview */}
-      <div className="bg-muted/50 border-border/50 relative flex h-28 items-center justify-center overflow-hidden border-b">
+      <div className="bg-muted/45 border-border/50 relative flex aspect-[4/3] items-center justify-center overflow-hidden border-b">
         {file.fileType === "image" ? (
           <ImageThumb id={file.id} name={file.name} fallback={<cfg.icon className={cn("size-9", cfg.className)} />} />
         ) : (
-          <cfg.icon className={cn("size-9", cfg.className)} />
+          <TypePreview
+            fileType={file.fileType}
+            size={file.size}
+            icon={<cfg.icon className={cn("size-10", cfg.className)} />}
+          />
         )}
         {showExt && (
-          <span className="border-border/60 bg-card text-muted-foreground text-2xs absolute top-2 left-2 rounded border px-1.5 py-px font-mono font-semibold tracking-wide uppercase">
+          <span className="border-border/60 bg-card text-muted-foreground text-2xs absolute top-2 left-2 rounded-sm border px-1.5 py-px font-mono font-semibold tracking-wide uppercase">
             {ext}
           </span>
         )}
-      </div>
-      {/* meta */}
-      <div className="min-w-0 px-3 py-2.5">
-        <div className="truncate font-mono text-xs">{file.name}</div>
-        <div className="mt-1 flex items-center justify-between gap-2">
-          {file.source ? (
-            <span className="text-muted-foreground text-2xs min-w-0 truncate">{file.source}</span>
-          ) : (
-            <span />
-          )}
-          <span className="text-muted-foreground/70 text-2xs shrink-0 font-mono tabular-nums">
-            {formatBytes(file.size)}
+        <button
+          type="button"
+          aria-label={t("sheet.download")}
+          title={t("sheet.download")}
+          onClick={(e) => {
+            e.stopPropagation();
+            void downloadDeliverable(client, file.id, file.name).catch(() => toast.error(t("sheet.downloadFailed")));
+          }}
+          className="bg-background/90 text-muted-foreground hover:text-foreground hover:bg-background border-border/70 absolute top-2 right-2 flex size-7 cursor-pointer items-center justify-center rounded-sm border opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <Download className="size-3.5" />
+        </button>
+        <div className="absolute inset-x-0 bottom-0 flex translate-y-2 justify-center pb-3 opacity-0 transition-all group-hover:translate-y-0 group-hover:opacity-100">
+          <span className="bg-primary text-primary-foreground inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-xs font-medium shadow-sm">
+            <Eye className="size-3.5" />
+            {t("group.previewResult")}
           </span>
         </div>
       </div>
-    </button>
+
+      <div className="min-w-0 px-3.5 py-3">
+        <div className="line-clamp-2 min-h-8 font-mono text-xs leading-4 font-medium">{file.name}</div>
+        <div className="text-muted-foreground text-2xs mt-2 flex items-center gap-2">
+          <span className="border-border/60 bg-muted/45 rounded-sm border px-1.5 py-px">
+            {t(`fileType.${file.fileType}`)}
+          </span>
+          <span className="font-mono tabular-nums">{formatBytes(file.size)}</span>
+          <span className="ml-auto tabular-nums">{t(`relativeTime.${rel.key}`, { count: rel.count })}</span>
+        </div>
+        <div className="border-border/50 mt-3 flex items-center gap-2 border-t pt-2.5">
+          <span className="bg-success size-1.5 shrink-0 rounded-full" />
+          <span className="text-muted-foreground min-w-0 truncate text-xs">{source}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TypePreview({ fileType, size, icon }: { fileType: StorageFile["fileType"]; size: number; icon: ReactNode }) {
+  if (fileType === "code") {
+    return (
+      <div className="flex w-3/4 max-w-52 flex-col gap-2">
+        <div className="bg-foreground/15 h-2 w-2/3 rounded-sm" />
+        <div className="bg-foreground/10 h-2 w-full rounded-sm" />
+        <div className="bg-foreground/10 h-2 w-5/6 rounded-sm" />
+        <div className="bg-foreground/15 h-2 w-1/2 rounded-sm" />
+      </div>
+    );
+  }
+
+  if (fileType === "document") {
+    return (
+      <div className="border-border/70 bg-card flex h-28 w-20 flex-col gap-2 rounded-sm border p-3 shadow-sm">
+        <div className="mb-1 flex justify-center">{icon}</div>
+        <div className="bg-foreground/10 h-1.5 w-full rounded-sm" />
+        <div className="bg-foreground/10 h-1.5 w-4/5 rounded-sm" />
+        <div className="bg-foreground/10 h-1.5 w-2/3 rounded-sm" />
+      </div>
+    );
+  }
+
+  if (fileType === "archive") {
+    return (
+      <div className="border-border/70 bg-card flex h-24 w-24 flex-col items-center justify-center gap-2 rounded-sm border shadow-sm">
+        {icon}
+        <div className="text-muted-foreground text-2xs font-mono">{formatBytes(size)}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-border/70 bg-card flex size-24 items-center justify-center rounded-sm border shadow-sm">
+      {icon}
+    </div>
   );
 }
 
@@ -91,7 +168,7 @@ function GalleryCard({ file, selected, onSelect }: { file: StorageFile; selected
  * so switching to the gallery doesn't fire dozens of parallel reads. Revokes the object URL on
  * unmount. Falls back to the typed icon while loading or on error.
  */
-function ImageThumb({ id, name, fallback }: { id: string; name: string; fallback: React.ReactNode }) {
+function ImageThumb({ id, name, fallback }: { id: string; name: string; fallback: ReactNode }) {
   const client = useDeliverablesClient();
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);

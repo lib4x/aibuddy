@@ -19,7 +19,7 @@ export function CoursesDemoToolbar({ table }: { table: Table<DemoCourse> }) {
   const filterCount = table.getState().columnFilters.length;
 
   return (
-    <div className="flex items-center justify-between gap-4 px-4 pt-3">
+    <div className="flex items-center justify-between gap-4">
       {/* Left: Search + Filters */}
       <div className="flex items-center gap-2">
         <InputGroup className="h-8 w-auto max-w-56">

@@ -27,9 +27,8 @@ import {
   createAIService,
   createApiKeyService,
   createAttachmentService,
-  createBoardHooksRegistry,
   createCreditService,
-  createKanbanService,
+  createDeliveryService,
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
@@ -40,8 +39,6 @@ import {
   createTaskService,
   createUploadService,
   createUserService,
-  registerHrHooks,
-  registerSalesHooks,
 } from "@aibuddy/core";
 
 import { injectCredentials } from "@/lib/inject-credentials";
@@ -55,7 +52,7 @@ import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
-import { createKanbanRepository } from "@/repositories/kanban-repository";
+import { createDeliveryRepository } from "@/repositories/delivery-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
@@ -86,7 +83,6 @@ const agentPromptRepo = memo(() => createAgentPromptRepository(db));
 const apiKeyRepo = memo(() => createApiKeyRepository(db));
 const chatRepo = memo(() => createChatRepository(db));
 const creditRepo = memo(() => createCreditRepository(db));
-const kanbanRepo = memo(() => createKanbanRepository(db));
 const mcpRepo = memo(() => createMcpRepository(db));
 const modelRepo = memo(() => createModelRepository(db));
 const preferenceRepo = memo(() => createPreferenceRepository(db));
@@ -105,6 +101,8 @@ const aiService = memo(() => createAIService());
 const apiKeyService = memo(() => createApiKeyService(apiKeyRepo(), createPlaintextKeyEncryption()));
 const attachmentService = memo(() => createAttachmentService(uploadRepo(), uploadStaging));
 const creditService = memo(() => createCreditService(creditRepo()));
+// Read-only deliverables surface — serves bytes from R2 (materialized at `complete`).
+const deliveryService = memo(() => createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client())));
 const mcpService = memo(() => createMcpService(mcpRepo(), createServerOAuthTokenRefresher(), injectCredentials));
 const modelService = memo(() => createModelService(modelRepo(), apiKeyService()));
 const preferenceService = memo(() => createPreferenceService(preferenceRepo()));
@@ -123,16 +121,6 @@ const taskService = memo(() =>
   }),
 );
 
-// Kanban service carries per-template `onCardMoved` hooks — this is their
-// composition root. Add new vertical hooks with one register{Vertical}Hooks
-// call each (Sales closed_won / HR placed spawn agent tasks; losses log only).
-const kanbanService = memo(() => {
-  const hooks = createBoardHooksRegistry();
-  registerSalesHooks(hooks, { taskService: taskService() });
-  registerHrHooks(hooks, { taskService: taskService() });
-  return createKanbanService(kanbanRepo(), hooks);
-});
-
 export const serverRepos = {
   get agent() {
     return agentRepo();
@@ -148,9 +136,6 @@ export const serverRepos = {
   },
   get credit() {
     return creditRepo();
-  },
-  get kanban() {
-    return kanbanRepo();
   },
   get mcp() {
     return mcpRepo();
@@ -200,8 +185,8 @@ export const serverServices = {
   get credit() {
     return creditService();
   },
-  get kanban() {
-    return kanbanService();
+  get delivery() {
+    return deliveryService();
   },
   get mcp() {
     return mcpService();

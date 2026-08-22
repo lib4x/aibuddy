@@ -24,7 +24,7 @@ export function AppearancePage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-4xl">
             <ThemeSettingsContent
               themeMode={theme.themeMode}
               setThemeMode={theme.setThemeMode}

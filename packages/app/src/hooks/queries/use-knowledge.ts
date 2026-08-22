@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import type { ImportKnowledgeDocumentInput, KnowledgeScope, ReviewKnowledgeDocumentInput } from "@aibuddy/common";
 
-import { useKnowledgeClient } from "../../context/service-context";
+import { useKnowledgeClient, useKnowledgeClientOptional } from "../../context/service-context";
 import { isProcessing } from "../../lib/knowledge";
 
 /**
@@ -20,10 +20,13 @@ function scheduleSummaryRefetch(queryClient: QueryClient) {
 }
 
 export function useKnowledgeDocuments(scope?: KnowledgeScope) {
-  const knowledge = useKnowledgeClient();
+  // Shared hook (used by the composer's CapabilityBar on both platforms). Desktop
+  // has no knowledge client → the query is disabled and yields []; web runs as before.
+  const knowledge = useKnowledgeClientOptional();
   return useQuery({
     queryKey: ["knowledge", "documents", scope ?? "personal"],
-    queryFn: () => knowledge.listDocuments(scope),
+    queryFn: async () => (knowledge ? knowledge.listDocuments(scope) : []),
+    enabled: Boolean(knowledge),
     refetchInterval: (query) => (query.state.data?.some(isProcessing) ? 3000 : false),
   });
 }

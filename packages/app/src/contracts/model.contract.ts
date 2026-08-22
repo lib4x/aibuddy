@@ -1,25 +1,9 @@
-import type { Model, ReasoningEffort } from "@aibuddy/common";
+import type { CreateUserModelInput, Model, UpdateUserModelInput } from "@aibuddy/common";
 
-export interface CreateUserModelInput {
-  provider: string;
-  modelId: string;
-  displayName: string;
-  contextWindow: number;
-  maxOutput: number;
-  inputPrice: number;
-  outputPrice: number;
-  reasoningEffort?: ReasoningEffort;
-}
-
-export interface UpdateUserModelInput {
-  modelId?: string;
-  displayName?: string;
-  contextWindow?: number;
-  maxOutput?: number;
-  inputPrice?: number;
-  outputPrice?: number;
-  reasoningEffort?: ReasoningEffort;
-}
+// Re-exported so existing consumers can keep importing these from the contract /
+// @aibuddy/app. The canonical definitions now live in @aibuddy/common so that
+// @aibuddy/core's ModelService can reference the same input shapes.
+export type { CreateUserModelInput, UpdateUserModelInput };
 
 export interface ModelLookupResult {
   slug?: string;
@@ -31,6 +15,8 @@ export interface ModelLookupResult {
   maxOutput?: number;
   inputPrice?: number;
   outputPrice?: number;
+  cacheWritePrice?: number;
+  cacheReadPrice?: number;
   threshold?: number;
 }
 

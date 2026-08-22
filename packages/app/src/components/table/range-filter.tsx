@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Icon } from "@iconify/react";
 import type { Column } from "@tanstack/react-table";
 

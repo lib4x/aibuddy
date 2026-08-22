@@ -51,13 +51,14 @@ import {
   type TeamStatusOutput,
 } from "@aibuddy/common/tools/team.tool";
 
-import { AppError } from "../../app-error";
-import { getLogger } from "../../logger";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import { teamServicesRegistry } from "../../services/team/team-registry";
-import type { TeamContext, ToolContext } from "../context";
-import { defineTool } from "./define-tool";
-import { compacted, skipCompaction } from "./tool-compact-helpers";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import type { TeamContext, ToolContext } from "@aibuddy/tool";
+import { defineTool } from "@aibuddy/tool";
+import { compacted, skipCompaction } from "@aibuddy/tool";
+import type { ServerToolConfig } from "@aibuddy/tool";
+import type { SubagentDefinition } from "@aibuddy/tool";
 
 const log = getLogger("team-tool");
 
@@ -112,8 +113,8 @@ a dependency between them, that's a team; one specialist with one delivery is a 
 // Member-facing tool guidance — the two team tools a member may call (Coordinator-only
 // orchestration tools reject members at execute time). HOW to call them lives
 // here (self-describing tool layer); WHEN to end a turn / lifecycle stays in the
-// TEAM_WORKER_INSTRUCTIONS system prompt.
-const TEAM_WORKER_TOOL_INSTRUCTIONS = `### Agent Team — Member Role
+// TEAM_MEMBER_INSTRUCTIONS system prompt.
+const TEAM_MEMBER_TOOL_INSTRUCTIONS = `### Agent Team — Member Role
 
 You're one member of a running team. Two team tools are yours (the Coordinator-only orchestration tools reject you):
 
@@ -239,15 +240,15 @@ function topoSortAndValidate(decls: NewMemberDecl[], existingNames: Set<string>)
 const placeholderInputSchema = teamCreateInputSchema;
 type PlaceholderInputSchema = typeof placeholderInputSchema;
 
-export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown> = {
+export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown, { subagentDefs?: SubagentDefinition[] }> = {
   name: TOOL_NAME_TEAM,
 
-  instructions: async (deps: ToolBuildDeps) => {
+  instructions: async (deps) => {
     if (!deps.teamRole) return "";
 
     // Members get their own tool block (send_message + status). They don't need
     // the agent-type roster — that's a Coordinator concern (choosing whom to spawn).
-    if (deps.teamRole === "member") return TEAM_WORKER_TOOL_INSTRUCTIONS;
+    if (deps.teamRole === "member") return TEAM_MEMBER_TOOL_INSTRUCTIONS;
 
     const defs = deps.subagentDefs ?? [];
     if (defs.length === 0) return "";
@@ -255,7 +256,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
     return `${TEAM_COORDINATOR_TOOL_INSTRUCTIONS}\n\nAvailable agent types for members:\n${memberDescriptions}`;
   },
 
-  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+  createTools: async (deps): Promise<ToolSet> => {
     if (!deps.teamRole) return {};
 
     const { coordinator, execution } = teamServicesRegistry.get();
@@ -734,7 +735,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
           const members = await coordinator.listMembers(teamId);
 
           // Resolve sender: member uses its own memberId; Coordinator uses its coordinator-member row id.
-          // A worker run carries teamCtx.memberId; the Coordinator (main chat agent) does not.
+          // A member run carries teamCtx.memberId; the Coordinator (main chat agent) does not.
           const fromRole: TeamSendMessageOutput["fromRole"] = teamCtx.memberId ? "member" : "coordinator";
           let fromId: string;
           if (teamCtx.memberId) {
@@ -805,7 +806,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown>
             // by name (never by teamId): they are the join key + birth time the
             // FRONTEND needs to rehydrate the whole team from the snapshot on a
             // cold-open of a compacted conversation. Dropping teamId made the team
-            // unresolvable client-side (roster/DAG gone, workers fell back to
+            // unresolvable client-side (roster/DAG gone, members fell back to
             // "Agent"); both fields are tiny and don't defeat compaction.
             teamId: out.teamId,
             name: out.name,

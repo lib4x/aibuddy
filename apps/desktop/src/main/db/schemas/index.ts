@@ -1,7 +1,6 @@
 export * from "./agent";
 export * from "./api-key";
 export * from "./chat";
-export * from "./kanban";
 export * from "./mcp";
 export * from "./model";
 export * from "./project";
@@ -11,3 +10,4 @@ export * from "./task";
 export * from "./user";
 export * from "./compaction";
 export * from "./delivery";
+export * from "./knowledge";

@@ -48,3 +48,8 @@ tmp/
 
 # Desktop devtools capture artifacts (mirror of apps/server/.devtools/)
 apps/desktop/.devtools/
+
+# Skills — the unpacked skill folders under skills/ ARE the source (committed +
+# bundled into the desktop app via electron-builder extraResources). The .zip
+# artifacts are just build/upload output — never commit them.
+skills/*.zip

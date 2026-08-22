@@ -1,15 +1,35 @@
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
+import { isTextUIPart } from "ai";
 import { useTranslation } from "react-i18next";
 
 import type { AppMessage, AppMessagePart, MessageData, ToolComponentProps } from "@aibuddy/common";
 
 import { Message, MessageBranch, MessageBranchContent, MessageCopyButton } from "@/components/ai-elements/message";
-import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
+import {
+  computeProcessStats,
+  findStageChainEnd,
+  findStageChainStart,
+  useAgentMessage,
+} from "@/hooks/use-agent-message";
 
 import { AgentThinkingIndicator } from "./agent-thinking-indicator";
 import { MessageBody } from "./message-body";
 import { MessageFooter } from "./message-footer";
 import { MessageStatusBlock } from "./message-status-block";
+import { hasLeadingSkill, SkillText } from "./skill-text";
+
+/**
+ * Custom part renderer that paints a user message's leading `/skill` tokens as
+ * chips (SkillText) instead of raw slash prose — the task-stream analog of how
+ * chat's MessageRow substitutes `<MentionText>` for `@mention` text. Only user
+ * text parts that begin with a slash are touched; everything else falls back to
+ * the default `MessagePart` rendering. Same-layer factory (no hook) so both the
+ * live and legacy message views can share it.
+ */
+function skillTextRenderer(role: "user" | "assistant") {
+  return (part: AppMessagePart) =>
+    role === "user" && isTextUIPart(part) && hasLeadingSkill(part.text) ? <SkillText text={part.text} /> : null;
+}
 
 // ============================================================================
 // AgentMessage — 渲染单条消息
@@ -126,6 +146,25 @@ function AgentMessageView({
   const terminal = metadata?.finishReason !== undefined;
   const chainEnd = useMemo(() => findStageChainEnd(parts, terminal), [parts, terminal]);
 
+  // Process fold — collapse this turn's process into a summary header once it's terminal.
+  // `wasStreamingRef` distinguishes "just finished live" (open then auto-collapse) from
+  // "loaded from history" (mount collapsed, no flash). Metrics come from the RAW parts, not
+  // the merged `parts` (folded stage parts hide the real tool calls inside subparts).
+  const wasStreamingRef = useRef(false);
+  useEffect(() => {
+    if (isActiveStream) wasStreamingRef.current = true;
+  }, [isActiveStream]);
+  const processStats = useMemo(() => {
+    if (message.role !== "assistant") return undefined;
+    const stats = computeProcessStats(message.parts as AppMessagePart[]);
+    const completedAt = metadata?.completedAt;
+    const createdAt = metadata?.createdAt;
+    const durationMs =
+      typeof completedAt === "number" && typeof createdAt === "number" ? completedAt - createdAt : undefined;
+    return { ...stats, durationMs };
+  }, [message.role, message.parts, metadata?.completedAt, metadata?.createdAt]);
+  const autoCollapse = wasStreamingRef.current && terminal;
+
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
       <MessageBranchContent>
@@ -139,6 +178,10 @@ function AgentMessageView({
               isStreaming={isActiveStream}
               addToolOutput={addToolOutput}
               addToolApprovalResponse={addToolApprovalResponse}
+              renderPart={skillTextRenderer(message.role as "user" | "assistant")}
+              terminal={terminal}
+              autoCollapse={autoCollapse}
+              processStats={processStats}
             />
             {message.role === "assistant" && thinkingBetween && (
               <AgentThinkingIndicator taskId={taskId ?? null} compact className="mt-1" />
@@ -166,6 +209,7 @@ function LegacyMessageView({ message }: { message: MessageData }) {
           parts={message.parts as AppMessagePart[]}
           chainStart={-1}
           role={message.role as "user" | "assistant"}
+          renderPart={skillTextRenderer(message.role as "user" | "assistant")}
         />
         {message.role === "assistant" && <AssistantTerminalStatus metadata={metadata} />}
       </div>

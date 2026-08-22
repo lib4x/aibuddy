@@ -16,7 +16,8 @@ import "./bootstrap/worker-log";
 import { Worker, type Job } from "bullmq";
 import Redis from "ioredis";
 
-import { setLogger, type JobName, type JobPayloadMap } from "@aibuddy/core";
+import type { JobName, JobPayloadMap } from "@aibuddy/core";
+import { setLogger } from "@aibuddy/logger";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
@@ -29,11 +30,11 @@ import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { consumeCredit } from "./jobs/credit-consumer";
 import { extractMemory } from "./jobs/memory-worker";
 import { indexResource } from "./jobs/resource-indexer";
-import { runTask } from "./jobs/task-run";
+import { runTaskJob } from "./jobs/task-run";
 
 const log = createLogger("worker");
 
-// Install the ambient logger for @aibuddy/core. The worker is a separate
+// Install the ambient logger (@aibuddy/logger). The worker is a separate
 // process from the API server, so it must install its own — job processors
 // build backend modules that log via getLogger("module").
 setLogger(logger);
@@ -69,7 +70,7 @@ const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
 type JobProcessors = { [K in JobName]: (job: Job<JobPayloadMap[K]>) => Promise<void> };
 
 const JOB_PROCESSORS: JobProcessors = {
-  "task.run": runTask,
+  "task.run": runTaskJob,
   "credit.consume": consumeCredit,
   "memory.extraction": extractMemory,
   "resource.index": indexResource,

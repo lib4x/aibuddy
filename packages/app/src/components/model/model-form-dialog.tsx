@@ -33,6 +33,8 @@ export interface ModelFormValues {
   maxOutput: number;
   inputPrice: number;
   outputPrice: number;
+  cacheWritePrice: number;
+  cacheReadPrice: number;
   threshold: number;
   minTier: "lite" | "pro" | "ultra";
   reasoningEffort: ReasoningEffort;
@@ -48,6 +50,8 @@ export const EMPTY_MODEL_FORM: ModelFormValues = {
   maxOutput: 4096,
   inputPrice: 0,
   outputPrice: 0,
+  cacheWritePrice: 0,
+  cacheReadPrice: 0,
   threshold: 0.8,
   minTier: "pro",
   reasoningEffort: "none",
@@ -65,6 +69,8 @@ export interface LookupModelResult {
   maxOutput?: number;
   inputPrice?: number;
   outputPrice?: number;
+  cacheWritePrice?: number;
+  cacheReadPrice?: number;
   threshold?: number;
 }
 
@@ -185,19 +191,6 @@ function ModelFormFields({ form, set, mode }: ModelFormFieldsProps) {
                 onChange={(e) => set("provider", e.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">{t("minTier")}</Label>
-              <Select value={form.minTier} onValueChange={(v) => set("minTier", v)}>
-                <SelectTrigger className="w-24">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent matchTriggerWidth>
-                  <SelectItem value="lite">Lite</SelectItem>
-                  <SelectItem value="pro">Pro</SelectItem>
-                  <SelectItem value="ultra">Ultra</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
           </div>
         </div>
       )}
@@ -256,6 +249,28 @@ function ModelFormFields({ form, set, mode }: ModelFormFieldsProps) {
               step="0.01"
               value={form.outputPrice}
               onChange={(e) => set("outputPrice", Number(e.target.value))}
+            />
+          </div>
+          {/* 缓存定价 —— 命中缓存(读)通常远低于输入价,写入(创建)略高于输入价。留 0 表示未设置,
+              成本计算(computeCost)会回退到 input 价的倍数默认。 */}
+          <div className="space-y-1.5">
+            <Label className="text-xs">{t("cacheWritePrice")}</Label>
+            <Input
+              aria-label={t("cacheWritePrice")}
+              type="number"
+              step="0.01"
+              value={form.cacheWritePrice}
+              onChange={(e) => set("cacheWritePrice", Number(e.target.value))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">{t("cacheReadPrice")}</Label>
+            <Input
+              aria-label={t("cacheReadPrice")}
+              type="number"
+              step="0.01"
+              value={form.cacheReadPrice}
+              onChange={(e) => set("cacheReadPrice", Number(e.target.value))}
             />
           </div>
           {/* 思考档位 —— 模型属性。"none" = 不思考;"provider-default" = 跟随模型默认;其余指定 effort。 */}
@@ -366,6 +381,8 @@ export function ModelFormDialog({
         maxOutput: data.maxOutput ?? prev.maxOutput,
         inputPrice: data.inputPrice ?? prev.inputPrice,
         outputPrice: data.outputPrice ?? prev.outputPrice,
+        cacheWritePrice: data.cacheWritePrice ?? prev.cacheWritePrice,
+        cacheReadPrice: data.cacheReadPrice ?? prev.cacheReadPrice,
         threshold: data.threshold ?? prev.threshold,
       }));
     } catch (err) {

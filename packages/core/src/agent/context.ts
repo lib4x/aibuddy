@@ -4,9 +4,17 @@ import type { DataPartEventType, DataParts } from "@aibuddy/common";
 import type { PlanState } from "@aibuddy/common/tools/plan.tool";
 import type { TodoItem } from "@aibuddy/common/tools/write-todos.tool";
 
-import type { ISandbox } from "../infra/sandbox";
-import type { ToolDiscoveryPool } from "./tool-discovery";
-import type { SubagentRecord } from "./types";
+import type { ISandbox } from "@aibuddy/sandbox";
+// Tool-facing contract types (ToolContext + its team/run-scope/subagent shapes) + tool-discovery
+// live in @aibuddy/tool now; RuntimeContext (below) structurally satisfies ToolContext.
+import type {
+  RunScope,
+  SubagentRecord,
+  TeamContext,
+  ToolContext,
+  ToolDiscoveryPool,
+} from "@aibuddy/tool";
+import type { NativeDeferral } from "./tool-defer";
 
 // ============================================================================
 // StreamWriter — transport-agnostic event output interface
@@ -41,94 +49,16 @@ export function wrapTaskReminder(body: string): string {
 }
 
 // ============================================================================
-// TeamContext — Agent Team identity (services live in team-registry, not here)
+// RuntimeContext schema — validates input & injects methods
 // ============================================================================
+//
+// The tool-facing contract types it references (ToolContext, TeamContext, RunScope,
+// SubagentRecord) live in @aibuddy/tool; this schema produces RuntimeContext, which
+// structurally satisfies ToolContext (see the `satisfies` guard below).
+//
+// Lives in the backend agent module (not common) because it contains behavior (methods).
+// Business layer creates via runtimeContextSchema.parse({ taskId, userId, sandbox, writer }).
 
-/**
- * Per-call team identity carried on RuntimeContext.
- *
- * Existence of `ctx.team` ⇔ team feature is enabled for this agent run.
- * Coordinator context: `{}` (no memberId/teamId yet; coordinatorAgentId may be set)
- * Member context: `{ memberId, teamId, memberName }`
- * After Coordinator invokes team_create: `spawnToolCallId` is set so team-execution can
- * route per-member status events back to the same client card.
- *
- * Service instances (coordinator, execution) are NOT here — they're process-wide
- * singletons resolved via `teamServicesRegistry.get()` from the team-registry. Mixing
- * per-call identity with singleton service references was the old design's mistake.
- *
- * Note on workspace: all members of a team share the Coordinator's sandbox and
- * workspace path 1:1 — no per-member subdirectory wrapping. Coordination
- * happens by filename (the Coordinator's task brief should specify the output
- * filename for each member). Cross-member reads work directly: any
- * artifact path emitted by `complete` is a workspace-absolute path the
- * receiving member can read_file verbatim, with no translation hop.
- *
- * Rationale: when C dependsOn [A, B], C needs to read both upstream
- * deliverables. Per-member subdirectories would force C to juggle two
- * different UUID-bearing paths just to do its work — LLMs lose on this
- * (mistyped paths, prompt-bloat with N members). Flat workspace +
- * filename discipline is simpler for the LLM to reason about.
- */
-export interface TeamContext {
-  /** Member ID — set for member agents, absent for Coordinator */
-  memberId?: string;
-  /** Team ID — set for member agents, absent for Coordinator */
-  teamId?: string;
-  /**
-   * Member name — set for member agents. Used by prompt injection and as the
-   * human-readable identifier in messages / audit. Distinct from memberId
-   * which is the DB UUID.
-   */
-  memberName?: string;
-  /**
-   * Coordinator agent ID — set for Coordinator context only. Carried into team_create so
-   * the team row records which conversation agent is the Coordinator, enabling the
-   * team-wake-bridge to address the right agent when waking. Absent for
-   * Member context.
-   */
-  coordinatorAgentId?: string;
-  /** team_create toolCallId — set when Coordinator invokes team_create, used by execution to route events */
-  spawnToolCallId?: string;
-  /**
-   * Per-run counter of `team_status` invocations.
-   *
-   * AI SDK keeps the same `tools` map across every step within one
-   * `runAgentLoop` / `streamText` call. Without a runtime cap the model can
-   * sit in a `status → step → status → step` loop until `stopWhen` fires —
-   * observed in the wild as 30+ identical `team_status` cards in a single
-   * Coordinator wake turn. The team_status execute increments this and throws on
-   * the second+ call so the LLM is forced to either take an action or end
-   * the turn. Reset is implicit: a new run creates a new TeamContext.
-   */
-  statusCallsThisRun?: number;
-  /**
-   * Side effects accumulated during a Coordinator turn to run at TURN COMMIT
-   * rather than mid-turn, so nothing the Coordinator dispatches starts before it
-   * has finished its turn:
-   *   - team_create / team_replan: member-stream launch thunks (members must not
-   *     start streaming while the Coordinator is still talking);
-   *   - team_send_message: the `message_sent` emit that wakes the addressed
-   *     member (the @-mentioned member starts only after the Coordinator commits).
-   * DB rows (team / task / inbox) are still written immediately during the turn
-   * (state + validation stay live); only the launch / wake is deferred. The turn
-   * owner (chat-orchestrator) flushes these on any non-aborted turn exit.
-   */
-  deferredActions?: Array<() => void>;
-}
-
-// ============================================================================
-// RuntimeContext schemas — validates input & injects methods
-// ============================================================================
-
-/**
- * RuntimeContext schemas — the runtime context for agent execution.
- *
- * Lives in the backend agent module (not common) because it contains behavior (methods).
- * Business layer creates via runtimeContextSchema.parse({ taskId, userId, sandbox, writer }).
- *
- * Used by: agent-loop, tools, instructions-builder.
- */
 export const runtimeContextSchema = z
   .object({
     // ════════════════════════════════════════════════════════════════════════
@@ -189,6 +119,14 @@ export const runtimeContextSchema = z
       .custom<ToolDiscoveryPool>()
       .optional()
       .describe("MCP tool discovery pool — tracks which MCP tools have been discovered via tool_search"),
+    nativeDeferral: z
+      .custom<NativeDeferral>()
+      .optional()
+      .describe(
+        "Native tool-deferral descriptor (provider strategy + deferred MCP tool names) — set at setup for " +
+          "providers with a native tool-search surface (e.g. Anthropic); consumed by buildAgentInputs. " +
+          "Mutually exclusive with toolDiscovery (the activeTools fallback).",
+      ),
 
     // ════════════════════════════════════════════════════════════════════════
     // ⑥ Feature surfaces / flags —— 按 tier 或 feature flag 启用。
@@ -203,6 +141,16 @@ export const runtimeContextSchema = z
       .optional()
       .describe(
         "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
+      ),
+
+    // Run-scoped metadata — a per-run binding a spawn path sets so tools default to
+    // it instead of the model having to carry ids through prose. In-memory (rides the
+    // run/job invocation, NOT persisted like task.model_slug); absent for normal runs.
+    runScope: z
+      .custom<RunScope>()
+      .optional()
+      .describe(
+        "Per-run scope bindings (e.g. the workbench company a background enrich run targets). Tools read it as a default so ids need not be threaded through the model. Set by the spawn path; undefined for ordinary user runs.",
       ),
   })
   .transform((ctx) => {
@@ -255,47 +203,13 @@ export type RuntimeContext = z.infer<typeof runtimeContextSchema>;
  * `runtimeContext`(后者只流到 prepareStep / onStepEnd / onToolExecutionEnd)。
  *
  * 工具不需要、也不该看到完整 `RuntimeContext`:reminders / writer / toolDiscovery 是循环内部件;注入的
- * 服务(memoryService / browserBridge / kanbanService / subagentDefs)由各工具 `createTools(deps)` 的
+ * 服务(memoryService / workbenchService / subagentDefs)由各工具 `createTools(deps)` 的
  * 闭包在**构造期**拿。本类型只暴露工具确实在**运行期**访问的字段。
  *
  * 运行期传的就是同一个 `RuntimeContext` 对象(见下方编译期护栏);故对 `todos` / `subagentRecords` 的
  * 写回会被循环其余部分读到 —— ToolContext 是**视图**,不是拷贝。用 `type`(非 `interface`):ai@7 的
  * `Context` 约束是 `Record<string, unknown>`,对象字面量别名可结构赋值,interface 缺隐式索引签名会被拒。
  */
-export type ToolContext = {
-  /** Task / conversation id —— task / browser / complete 读。 */
-  readonly taskId: string;
-  /** 归属用户 id —— task 生成子 context 时透传。 */
-  readonly userId: string;
-  /** Workspace 根路径(sandbox.ensureReady 后解析)。 */
-  readonly workspace: string;
-  /** 用户时区。 */
-  readonly timezone: string;
-  /** 沙箱实例 —— filesystem / shell / task / complete 用。 */
-  readonly sandbox: ISandbox;
-  /** 待办 —— 经典 write_todos 覆写,complete / stop-conditions 读。schema 里 optional(未用时缺省)。 */
-  todos?: TodoItem[];
-  /** 执行计划 —— plan/advance 维护,complete / stop-conditions 读。schema 里 optional(未规划时缺省)。 */
-  plan?: PlanState;
-  /** 子 agent 运行记录 —— task push,循环末尾读(数组内容可变)。 */
-  readonly subagentRecords: SubagentRecord[];
-  /** Team 身份 —— team / complete 分支用;非 team 场景为 undefined。 */
-  readonly team?: TeamContext;
-  /**
-   * Upsert a keyed, per-step reminder (injected into the last user message each step, outside
-   * the cache prefix — NOT persisted into the tool result). Use for model-facing guidance/events
-   * a tool wants the model to see WITHOUT polluting the persisted output. Prefix the key with
-   * `once:` for a one-shot (prepareStep injects it once, then clears it). Re-setting a key replaces
-   * its value; different keys coexist. Tools own their own keys (e.g. advance → `once:plan`).
-   */
-  setReminder(key: string, reminder: string): void;
-  /** Remove a keyed reminder this tool set earlier. */
-  clearReminder(key: string): void;
-  /** 事件推送:`transient` 缺省 false → 持久化到 message parts;true → 瞬时不落库。 */
-  write<T extends DataPartEventType>(event: T, data: DataParts[T], transient?: boolean): void;
-  /** 瞬时事件推送(shell 流式输出、task 子 agent 进度)—— 等价 `write(event, data, true)`。 */
-  writeTransient<T extends DataPartEventType>(event: T, data: DataParts[T]): void;
-};
 
 // 编译期护栏:RuntimeContext 必须结构满足 ToolContext(工具运行期从 options.context 看到的收窄面)。
 // 若有人从 schema 删了 ToolContext 依赖的字段(sandbox / todos / writeTransient …),这里立刻编译红。

@@ -45,7 +45,7 @@ export const teamMember = pgTable(
       .references(() => team.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 60 }).notNull(),
     agentType: varchar("agent_type", { length: 60 }).notNull(),
-    role: varchar("role", { length: 20 }).notNull().default("worker"),
+    role: varchar("role", { length: 20 }).notNull().default("member"),
     status: varchar("status", { length: 20 }).notNull().default("spawning"),
     modelId: varchar("model_id", { length: 100 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

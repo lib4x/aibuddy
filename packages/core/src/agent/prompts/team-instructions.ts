@@ -1,14 +1,14 @@
 /**
  * Team system prompts — team-channel roles.
  *
- * TEAM_WORKER_INSTRUCTIONS (kind: "worker") — a team worker is the TEAM execution
- *   mode of the shared worker constitution (worker-constitution.ts): a worker in a
+ * TEAM_MEMBER_INSTRUCTIONS (kind: "member") — a team member is the TEAM execution
+ *   mode of the shared agent base instructions (base-instructions.ts): a member in a
  *   live team with a real-time channel to the lead / peers, persistent across runs.
  *   This file contributes just that mode block; the body is shared with the `task`
  *   subagent.
  *
- * TEAM_LEAD_OVERLAY — NOT a standalone constitution. The channel lead uses the shared
- *   MAIN constitution as its base (it is a capable doer, same as the task main agent —
+ * TEAM_LEAD_OVERLAY — NOT a standalone base. The channel lead uses the shared
+ *   MAIN instructions as its base (it is a capable doer, same as the task main agent —
  *   see the lead-agent redesign, D8) and this OVERLAY is APPENDED only when the lead
  *   has a team to marshal (its channel has other members). It adds exactly one thing
  *   MAIN lacks: how to escalate to a team and coordinate it — delegation is an
@@ -17,11 +17,11 @@
  *
  * Both leave "how to call the team tools" to the tool-layer blocks in team.tool.ts.
  */
-import { buildWorkerInstructions, type WorkerMode } from "./worker-constitution";
+import { buildBaseInstructions, type AgentMode } from "./base-instructions";
 
-const TEAM_MODE: WorkerMode = {
-  role: `You're a team worker agent — an autonomous worker focused on one task at a time inside a live team led
-by a channel lead, alongside peer workers, with the same safety and compliance standards as the main agent.`,
+const TEAM_MODE: AgentMode = {
+  role: `You're a team member — an autonomous agent focused on one task at a time inside a live team led
+by a channel lead, alongside peer members, with the same safety and compliance standards as the main agent.`,
   execution: `- **Principal**: the lead of this channel.
 - **Channel**: live. Use \`team_send_message\` to reach the lead or a peer at any time; refer to everyone by name, never
   by id. Anything you would escalate — a blocker, a decision only a human can make, a question — goes to the **lead in
@@ -35,10 +35,10 @@ by a channel lead, alongside peer workers, with the same safety and compliance s
   deliverable itself still goes through \`complete\`, not prose.`,
 };
 
-export const TEAM_WORKER_INSTRUCTIONS = buildWorkerInstructions(TEAM_MODE);
+export const TEAM_MEMBER_INSTRUCTIONS = buildBaseInstructions(TEAM_MODE);
 
 /**
- * Appended to the lead's MAIN constitution when it has a team to marshal. Everything
+ * Appended to the lead's MAIN instructions when it has a team to marshal. Everything
  * in the core instructions still holds — the lead is a capable doer first; this only
  * adds the team-leadership capability. Not a replacement identity.
  */

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { ArrowLeft, BugPlay, Loader2 } from "lucide-react";
+import { ArrowLeft, BugPlay, Loader2, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer, McpTransportConfig } from "@aibuddy/common";
@@ -7,6 +7,7 @@ import type { McpServer, McpTransportConfig } from "@aibuddy/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SaveButton } from "@/components/ui/save-button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useMcpClient } from "@/context/service-context";
 
@@ -220,28 +221,35 @@ function TestConnectionButton({
   disabled,
   onTest,
   testing,
-  testResult,
 }: {
   disabled: boolean;
   onTest: () => void;
   testing: boolean;
-  testResult: { success: boolean; tools?: string[]; error?: string } | null;
 }) {
   const { t } = useTranslation("toolkit");
   return (
-    <div className="flex items-center gap-2">
-      <Button variant="outline" size="sm" onClick={onTest} disabled={testing || disabled}>
-        {testing ? <Loader2 className="size-4 animate-spin" /> : <BugPlay className="size-4" />}
-        {t("mcpForm.test")}
-      </Button>
-      {testResult?.success && (
-        <span className="text-xs text-green-500">
-          {t("mcpForm.toolsFound", { count: testResult.tools?.length ?? 0 })}
-        </span>
-      )}
-      {testResult && !testResult.success && <span className="text-destructive text-xs">{testResult.error}</span>}
-    </div>
+    <Button variant="outline" size="sm" onClick={onTest} disabled={testing || disabled}>
+      {testing ? <Loader2 className="size-4 animate-spin" /> : <BugPlay className="size-4" />}
+      {t("mcpForm.test")}
+    </Button>
   );
+}
+
+function TestConnectionResult({
+  testResult,
+}: {
+  testResult: { success: boolean; tools?: string[]; error?: string } | null;
+}) {
+  const { t } = useTranslation("toolkit");
+  if (!testResult) return null;
+  if (testResult.success) {
+    return (
+      <span className="mr-auto text-xs text-green-500">
+        {t("mcpForm.toolsFound", { count: testResult.tools?.length ?? 0 })}
+      </span>
+    );
+  }
+  return <span className="text-destructive mr-auto text-xs">{testResult.error}</span>;
 }
 
 // ============================================================================
@@ -397,17 +405,23 @@ export function McpAddServerForm({
             <TransportFields form={transportForm} disabled={readOnly} />
           </div>
           {!readOnly && (
-            <div className="mt-5 flex items-center justify-between">
-              <TestConnectionButton
-                disabled={!transportForm.canSubmitTransport}
-                onTest={() => test(transportForm.buildTransport())}
-                testing={testing}
-                testResult={testResult}
-              />
-              <Button onClick={handleFormSave} disabled={!canSubmitForm || saving}>
-                {saving && <Loader2 className="size-3.5 animate-spin" />}
-                {isEditing ? t("mcpForm.update") : t("mcpForm.save")}
-              </Button>
+            <div className="mt-5 flex items-center justify-end gap-3">
+              <TestConnectionResult testResult={testResult} />
+              <div className="flex items-center gap-2">
+                <TestConnectionButton
+                  disabled={!transportForm.canSubmitTransport}
+                  onTest={() => test(transportForm.buildTransport())}
+                  testing={testing}
+                />
+                <SaveButton
+                  size="sm"
+                  pending={saving}
+                  disabled={!canSubmitForm}
+                  icon={Save}
+                  label={isEditing ? t("mcpForm.update") : t("mcpForm.save")}
+                  onClick={handleFormSave}
+                />
+              </div>
             </div>
           )}
         </>
@@ -471,20 +485,26 @@ export function McpAddServerForm({
             </div>
           </div>
           {!readOnly && (
-            <div className="mt-5 flex items-center justify-between">
-              <TestConnectionButton
-                disabled={!canSubmitJson}
-                onTest={() => {
-                  const parsed = parseJson();
-                  if (parsed) jsonTest(parsed);
-                }}
-                testing={jsonTesting}
-                testResult={jsonTestResult}
-              />
-              <Button onClick={handleJsonSave} disabled={!canSubmitJson || saving}>
-                {saving && <Loader2 className="size-3.5 animate-spin" />}
-                {isEditing ? t("mcpForm.update") : t("mcpForm.save")}
-              </Button>
+            <div className="mt-5 flex items-center justify-end gap-3">
+              <TestConnectionResult testResult={jsonTestResult} />
+              <div className="flex items-center gap-2">
+                <TestConnectionButton
+                  disabled={!canSubmitJson}
+                  onTest={() => {
+                    const parsed = parseJson();
+                    if (parsed) jsonTest(parsed);
+                  }}
+                  testing={jsonTesting}
+                />
+                <SaveButton
+                  size="sm"
+                  pending={saving}
+                  disabled={!canSubmitJson}
+                  icon={Save}
+                  label={isEditing ? t("mcpForm.update") : t("mcpForm.save")}
+                  onClick={handleJsonSave}
+                />
+              </div>
             </div>
           )}
         </>

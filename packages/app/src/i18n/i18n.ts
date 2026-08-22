@@ -7,7 +7,7 @@ import enCalendar from "./locales/en/calendar.json";
 import enChat from "./locales/en/chat.json";
 import enCommon from "./locales/en/common.json";
 import enDeliverables from "./locales/en/deliverables.json";
-import enKanban from "./locales/en/kanban.json";
+import enEvaluation from "./locales/en/evaluation.json";
 import enKnowledge from "./locales/en/knowledge.json";
 import enMenu from "./locales/en/menu.json";
 import enModel from "./locales/en/model.json";
@@ -26,7 +26,7 @@ import zhCalendar from "./locales/zh/calendar.json";
 import zhChat from "./locales/zh/chat.json";
 import zhCommon from "./locales/zh/common.json";
 import zhDeliverables from "./locales/zh/deliverables.json";
-import zhKanban from "./locales/zh/kanban.json";
+import zhEvaluation from "./locales/zh/evaluation.json";
 import zhKnowledge from "./locales/zh/knowledge.json";
 import zhMenu from "./locales/zh/menu.json";
 import zhModel from "./locales/zh/model.json";
@@ -52,9 +52,9 @@ export const namespaces = [
   "toolkit",
   "tools",
   "admin",
-  "kanban",
   "knowledge",
   "deliverables",
+  "evaluation",
   "model",
   "schedule",
   "calendar",
@@ -77,9 +77,9 @@ const resources = {
     toolkit: enToolkit,
     tools: enTools,
     admin: enAdmin,
-    kanban: enKanban,
     knowledge: enKnowledge,
     deliverables: enDeliverables,
+    evaluation: enEvaluation,
     model: enModel,
     schedule: enSchedule,
     calendar: enCalendar,
@@ -98,9 +98,9 @@ const resources = {
     toolkit: zhToolkit,
     tools: zhTools,
     admin: zhAdmin,
-    kanban: zhKanban,
     knowledge: zhKnowledge,
     deliverables: zhDeliverables,
+    evaluation: zhEvaluation,
     model: zhModel,
     schedule: zhSchedule,
     calendar: zhCalendar,

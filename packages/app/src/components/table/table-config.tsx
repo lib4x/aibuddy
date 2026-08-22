@@ -1,7 +1,6 @@
 import type { Table } from "@tanstack/react-table";
 import { Columns3, Pin, PinOff } from "lucide-react";
 
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

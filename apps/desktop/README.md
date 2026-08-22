@@ -40,7 +40,7 @@ main process
 
 - **为什么 DB/handlers 要等解锁**:DB 密钥在用户输 passcode 之前根本不存在,所以数据库、IPC、loopback API 全部**推迟到解锁后**同步装配,再让渲染层进入 App
 - **为什么 agent 内联跑**:桌面单进程单用户,不需要 server 的 Redis 队列 + 分布式锁;一条消息进、一路流式出
-- **为什么 IPC + HTTP 双层**:流式 / 实时(agent、task、window)走 IPC;纯 CRUD(project、kanban、schedule…)走 loopback HTTP,与 web 复用同一契约
+- **为什么 IPC + HTTP 双层**:流式 / 实时(agent、task、window)走 IPC;纯 CRUD(project、schedule…)走 loopback HTTP,与 web 复用同一契约
 
 ## 为什么要有桌面版(而不是只有 Web / 远程)
 
@@ -58,7 +58,7 @@ main process
 - ❌ **不做跨设备同步** —— 数据留在本机是**特性**,不是缺陷;要多端就用 Web/server 版
 - ❌ **passcode 无法找回** —— 忘记密码 = 数据不可解密。设计如此(见"安全模型")
 - ❌ **不代管模型 / key** —— 纯 BYOK,catalog 初始为空,由用户自己添加
-- ❌ **不做浏览器自动化本身** —— 那是 BUA 扩展([`apps/bua`](../bua/README.md));桌面只作为它的 bridge server 宿主
+- ❌ **不内置浏览器自动化** —— 浏览器能力由用户自装的 chrome-devtools MCP 提供(桌面端专属),不随应用打包
 
 ## 安全模型(本地优先 · 三层 + 边界)
 
@@ -79,9 +79,9 @@ main process
 ```
 security/          vault gate:db-key-vault(scrypt+AES-GCM)+ vault-handlers(IPC)
 db/                加密 SQLite:init(PRAGMA key + 明文→加密一次性迁移)+ schemas
-repositories/      @aibuddy/core 各接口的 SQLite 实现(task / chat / agent / kanban / …)
+repositories/      @aibuddy/core 各接口的 SQLite 实现(task / chat / agent / workbench / …)
 handlers/          IPC glue:ipcMain.handle → @aibuddy/core service(类比 server 的 routes)
-infra/             safe-storage 加密 · 本地文件存储 · browser-bridge WS · interval 调度
+infra/             safe-storage 加密 · 本地文件存储 · interval 调度
 local-api-server   loopback :8003,与 server 同一 createApp,over SQLite services
 updater.ts         electron-updater:打包版启动时检查 GitHub Releases
 ```

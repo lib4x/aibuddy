@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 
-import type { SnapshotEntry, SnapshotRepository } from "@aibuddy/core";
+import type { SnapshotEntry, SnapshotRepository } from "@aibuddy/compaction";
 
 import type { Database } from "@/db";
 import { taskCompactionSnapshot } from "@/db/schemas";

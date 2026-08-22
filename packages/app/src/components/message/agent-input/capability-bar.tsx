@@ -23,15 +23,26 @@ import { ResourcePicker } from "./resource-picker";
 
 const CapButton = forwardRef<
   HTMLButtonElement,
-  ComponentProps<"button"> & { icon: React.ReactNode; label: string; active?: boolean; count?: number }
->(({ icon, label, active = false, count, className, ...props }, ref) => (
+  ComponentProps<"button"> & {
+    icon: React.ReactNode;
+    label: string;
+    active?: boolean;
+    count?: number;
+    /**
+     * Icon-only always — never expand to show the label, even above the
+     * `@xl/bar` breakpoint. For capabilities whose icon is self-explanatory
+     * (attachments = paperclip); the `title` still surfaces the label on hover.
+     */
+    iconOnly?: boolean;
+  }
+>(({ icon, label, active = false, count, iconOnly = false, className, ...props }, ref) => (
   <button
     ref={ref}
     type="button"
     title={label}
     className={cn(
-      "relative inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-0 text-xs font-medium whitespace-nowrap transition-colors",
-      "@xl/bar:w-auto @xl/bar:justify-start @xl/bar:px-2.5",
+      "relative inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-0 text-xs font-medium whitespace-nowrap transition-colors",
+      !iconOnly && "@xl/bar:w-auto @xl/bar:justify-start @xl/bar:px-2",
       active
         ? "bg-accent text-accent-foreground"
         : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
@@ -39,12 +50,12 @@ const CapButton = forwardRef<
     )}
     {...props}
   >
-    <span className="[&>svg]:size-4 [&>svg]:shrink-0">{icon}</span>
-    <span className="hidden @xl/bar:inline">{label}</span>
+    <span className="[&>svg]:size-3.5 [&>svg]:shrink-0">{icon}</span>
+    {!iconOnly && <span className="hidden @xl/bar:inline">{label}</span>}
     {/* Count is an absolute corner badge in BOTH modes — kept out of the flex flow so it
         never widens the button or compresses the label into a wrap. */}
     {count != null && count > 0 && (
-      <span className="bg-primary text-primary-foreground text-2xs ring-background absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded px-1 font-semibold tabular-nums ring-2">
+      <span className="bg-primary text-primary-foreground text-2xs ring-background absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-semibold tabular-nums ring-2">
         {count}
       </span>
     )}
@@ -116,6 +127,7 @@ export function CapabilityBar({
           label={t("capability.attachments")}
           count={attachments.files.length}
           active={attachments.files.length > 0}
+          iconOnly
           onClick={() => attachments.openFileDialog()}
         />
       )}

@@ -18,7 +18,7 @@
 import type Redis from "ioredis";
 
 import type { SkillScope } from "@aibuddy/common";
-import type { SkillMetaCache, SkillMetadata } from "@aibuddy/core";
+import type { SkillMetaCache, SkillMetadata } from "@aibuddy/skill";
 
 import { createLogger } from "@/lib/logger";
 

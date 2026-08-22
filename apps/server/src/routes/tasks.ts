@@ -12,7 +12,8 @@ import {
   updateTaskSchema,
 } from "@aibuddy/common";
 import type { ArtifactContent } from "@aibuddy/common";
-import { createInlineJobQueue, createSandbox } from "@aibuddy/core";
+import { createInlineJobQueue } from "@aibuddy/core";
+import { createSandbox } from "@aibuddy/sandbox";
 
 import { h } from "@/lib/h";
 import { createLogger } from "@/lib/logger";

@@ -1,412 +1,137 @@
-import { useMemo, useState } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
-import { CalendarClock, CreditCard, Diamond, Download, Plus, Settings, Sparkle, User, Zap } from "lucide-react";
+import { CalendarClock, CircleDollarSign, Diamond, Star, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+import type { ModelTier } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
-import { DataTable } from "@/components/table";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Label } from "@/components/ui/label";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCreditBalance, useSubscription } from "@/hooks/queries/use-credit";
 
 import { SettingsSection } from "./settings-ui";
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-
-type ModelTier = "lite" | "pro" | "ultra";
-type InvoiceStatus = "unfunded" | "pending" | "paid";
-
-interface Invoice {
-  id: string;
-  invoice_name: string;
-  invoice_date: string;
-  due_date: string;
-  amount: number;
-  status: InvoiceStatus;
-}
-
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const TIER_META: Record<
-  ModelTier,
-  {
-    label: string;
-    icon: LucideIcon;
-    cardBg: string;
-    iconBg: string;
-    progressBar: string;
-    progressTrack: string;
-    accent: string;
-    badgeBg: string;
-  }
-> = {
-  lite: {
-    label: "Lite",
-    icon: Zap,
-    cardBg: "bg-emerald-500/5 dark:bg-emerald-500/10",
-    iconBg: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-    progressBar: "bg-emerald-500",
-    progressTrack: "bg-emerald-500/15",
-    accent: "text-emerald-600 dark:text-emerald-400",
-    badgeBg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  },
-  pro: {
-    label: "Pro",
-    icon: Sparkle,
-    cardBg: "bg-blue-500/5 dark:bg-blue-500/10",
-    iconBg: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
-    progressBar: "bg-blue-500",
-    progressTrack: "bg-blue-500/15",
-    accent: "text-blue-600 dark:text-blue-400",
-    badgeBg: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  },
-  ultra: {
-    label: "Ultra",
-    icon: Diamond,
-    cardBg: "bg-violet-500/5 dark:bg-violet-500/10",
-    iconBg: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
-    progressBar: "bg-violet-500",
-    progressTrack: "bg-violet-500/15",
-    accent: "text-violet-600 dark:text-violet-400",
-    badgeBg: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-  },
+// Icon is tinted per tier on a neutral chip — matches the admin TierConfigPanel
+// convention (green / blue / purple). The tint lives on the icon only, never the card.
+const TIER_META: Record<ModelTier, { label: string; icon: LucideIcon; color: string }> = {
+  lite: { label: "Lite", icon: Zap, color: "text-green-600 dark:text-green-500" },
+  pro: { label: "Pro", icon: Star, color: "text-blue-600 dark:text-blue-500" },
+  ultra: { label: "Ultra", icon: Diamond, color: "text-purple-600 dark:text-purple-500" },
 };
 
-const SAMPLE_CARDS = [
-  { name: "Travis Fuller", last4: "6988", expires: "02/2024", gradient: "from-amber-400 to-orange-600", primary: true },
-  {
-    name: "Samantha Shelton",
-    last4: "6988",
-    expires: "02/2024",
-    gradient: "from-blue-400 to-blue-600",
-    primary: false,
-  },
-];
-
-const SAMPLE_INVOICES: Invoice[] = [
-  {
-    id: "1",
-    invoice_name: "DCL Solutions",
-    invoice_date: "1658343600000",
-    due_date: "1665082800000",
-    amount: 31.8,
-    status: "unfunded",
-  },
-  {
-    id: "2",
-    invoice_name: "Google Cloud Hosting",
-    invoice_date: "1684177200000",
-    due_date: "1674586800000",
-    amount: 5.69,
-    status: "unfunded",
-  },
-  {
-    id: "3",
-    invoice_name: "Anna Clarke - Employer",
-    invoice_date: "1660071600000",
-    due_date: "1681844400000",
-    amount: 20.87,
-    status: "pending",
-  },
-  {
-    id: "4",
-    invoice_name: "Google Cloud Hosting",
-    invoice_date: "1658602800000",
-    due_date: "1665169200000",
-    amount: 4.11,
-    status: "pending",
-  },
-  {
-    id: "5",
-    invoice_name: "AWS Service",
-    invoice_date: "1685732400000",
-    due_date: "1681671600000",
-    amount: 44.53,
-    status: "pending",
-  },
-  {
-    id: "6",
-    invoice_name: "Delta Tech",
-    invoice_date: "1686769200000",
-    due_date: "1667502000000",
-    amount: 7.22,
-    status: "paid",
-  },
-  {
-    id: "7",
-    invoice_name: "Anna Clarke - Employer",
-    invoice_date: "1676055600000",
-    due_date: "1677092400000",
-    amount: 12.01,
-    status: "paid",
-  },
-  {
-    id: "8",
-    invoice_name: "Delta Tech",
-    invoice_date: "1682449200000",
-    due_date: "1663268400000",
-    amount: 18.48,
-    status: "paid",
-  },
-  {
-    id: "9",
-    invoice_name: "Domain Registration",
-    invoice_date: "1678734000000",
-    due_date: "1687114800000",
-    amount: 23.34,
-    status: "unfunded",
-  },
-  {
-    id: "10",
-    invoice_name: "Anna Clarke - Employer",
-    invoice_date: "1676228400000",
-    due_date: "1676746800000",
-    amount: 32.14,
-    status: "unfunded",
-  },
-];
-
-const STATUS_VARIANT: Record<InvoiceStatus, "default" | "secondary" | "outline"> = {
-  paid: "default",
-  pending: "secondary",
-  unfunded: "outline",
-};
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function formatDate(ts: string) {
-  return new Date(Number(ts)).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
-}
-
-function formatAmount(amount: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
-}
+const DAY_MS = 86_400_000;
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-function TierProgressBar({ value, barClass, trackClass }: { value: number; barClass: string; trackClass: string }) {
+/** A single stat tile (period / credits) — a heading, a headline value, optional bar. */
+function StatTile({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={`h-1.5 w-full overflow-hidden rounded-full ${trackClass}`}>
-      <div
-        className={`h-full rounded-full transition-all duration-500 ${barClass}`}
-        style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
-      />
+    <div className="bg-muted/40 rounded-md border p-4">
+      <div className="mb-2 flex items-center gap-1.5">
+        <Icon className="text-muted-foreground size-3.5" />
+        <span className="text-muted-foreground text-xs font-medium">{label}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function PlanCardSkeleton() {
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-10 rounded-md" />
+        <div className="space-y-1.5">
+          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-3 w-24" />
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Skeleton className="h-24 rounded-md" />
+        <Skeleton className="h-24 rounded-md" />
+      </div>
     </div>
   );
 }
 
 function PlanCard() {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
+  const { data: subscription, isLoading: subLoading } = useSubscription();
+  const { data: balance, isLoading: balanceLoading } = useCreditBalance();
 
-  // TODO: fetch from API
-  const tier: ModelTier = "pro";
-  const meta = TIER_META[tier];
-  const daysLeft = 18;
-  const totalDays = 30;
-  const periodProgress = Math.round(((totalDays - daysLeft) / totalDays) * 100);
-  const creditsRemaining = 6800;
-  const creditsTotal = 10000;
-  const creditsUsed = creditsTotal - creditsRemaining;
-  const creditsProgress = Math.round((creditsUsed / creditsTotal) * 100);
+  if (subLoading || balanceLoading || !subscription || !balance) {
+    return <PlanCardSkeleton />;
+  }
+
+  const meta = TIER_META[subscription.tier];
+  const Icon = meta.icon;
+
+  const expiresLabel = subscription.expiresAt
+    ? t("billing.expires", "Expires {{date}}", {
+        date: new Date(subscription.expiresAt).toLocaleDateString(i18n.language, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        }),
+      })
+    : t("billing.noExpiration", "No expiration");
+
+  const now = Date.now();
+  const start = new Date(balance.periodStart).getTime();
+  const end = new Date(balance.periodEnd).getTime();
+  const span = end - start;
+  const periodProgress = span > 0 ? Math.min(100, Math.max(0, ((now - start) / span) * 100)) : 0;
+  const daysLeft = Math.max(0, Math.ceil((end - now) / DAY_MS));
 
   return (
-    <div className={cn("rounded-xl px-5 py-4", meta.cardBg)}>
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className={cn("flex size-10 items-center justify-center rounded-lg", meta.iconBg)}>
-            <meta.icon className="size-5" />
+          <div className="bg-muted flex size-10 items-center justify-center rounded-md">
+            <Icon className={cn("size-5", meta.color)} />
           </div>
-          <div>
-            <h3 className="text-base font-semibold">{meta.label}</h3>
-            <p className="text-muted-foreground text-xs">{t("billing.noExpiration", "No expiration")}</p>
+          <div className="min-w-0">
+            <h3 className="text-base leading-tight font-semibold">{meta.label}</h3>
+            <p className="text-muted-foreground text-xs">{expiresLabel}</p>
           </div>
         </div>
-        <span className={cn("text-2xs rounded-full px-2.5 py-1 font-medium", meta.badgeBg)}>
-          {t("billing.currentPlan", "Current Plan")}
-        </span>
+        <Badge variant="secondary">{t("billing.currentPlan", "Current Plan")}</Badge>
       </div>
 
       {/* Stats */}
-      <div className="divide-foreground/5 mt-4 grid gap-0 divide-y">
-        <div className="py-3.5">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <CalendarClock className="text-muted-foreground size-3.5" />
-              <span className="text-muted-foreground text-xs">{t("billing.period", "Period")}</span>
-            </div>
-            <span className={cn("text-xs font-medium", meta.accent)}>
-              {t("billing.daysLeft", "{{days}} days left", { days: daysLeft })}
-            </span>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatTile icon={CalendarClock} label={t("billing.period", "Billing period")}>
+          <p className="text-lg font-semibold">{t("billing.daysLeft", "{{days}} days left", { days: daysLeft })}</p>
+          <div className="bg-muted mt-3 h-1.5 w-full overflow-hidden rounded-full">
+            <div
+              className="bg-primary h-full rounded-full transition-all duration-500"
+              style={{ width: `${periodProgress}%` }}
+            />
           </div>
-          <TierProgressBar value={periodProgress} barClass={meta.progressBar} trackClass={meta.progressTrack} />
-        </div>
+        </StatTile>
 
-        <div className="py-3.5">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <Zap className="text-muted-foreground size-3.5" />
-              <span className="text-muted-foreground text-xs">{t("billing.credits", "Credits")}</span>
-            </div>
-            <span className={cn("text-xs font-medium", meta.accent)}>
-              {t("billing.remaining", "{{count}} remaining", { count: creditsRemaining })}
-            </span>
-          </div>
-          <TierProgressBar value={creditsProgress} barClass={meta.progressBar} trackClass={meta.progressTrack} />
-        </div>
+        <StatTile icon={CircleDollarSign} label={t("billing.credits", "Credits")}>
+          <p className="text-lg font-semibold">
+            {balance.credits.toLocaleString(i18n.language)}{" "}
+            <span className="text-muted-foreground text-xs font-normal">{t("billing.remaining", "remaining")}</span>
+          </p>
+        </StatTile>
       </div>
     </div>
-  );
-}
-
-function PaymentCards() {
-  const { t } = useTranslation("settings");
-
-  return (
-    <div className="-mx-5 flex gap-3 overflow-x-auto px-5 [&::-webkit-scrollbar]:hidden">
-      {SAMPLE_CARDS.map((card) => (
-        <div key={card.name} className={cn("w-72 shrink-0 rounded-lg bg-gradient-to-br p-[3px]", card.gradient)}>
-          <div className="bg-card rounded-lg p-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="bg-muted h-5 w-12 rounded" />
-                <p className="mt-2 font-medium">{card.name}</p>
-                <p className="text-muted-foreground text-xs">•••• {card.last4}</p>
-              </div>
-              {card.primary && (
-                <Badge className="rounded-full text-xs uppercase">{t("billing.primary", "Primary")}</Badge>
-              )}
-            </div>
-            <div className="mt-4 flex items-end justify-between">
-              <p className="text-muted-foreground text-xs">
-                {t("billing.expires", "Expires {{date}}", { date: card.expires })}
-              </p>
-              <Button variant="ghost" size="sm" className="-mr-1 -mb-1 size-7 rounded-full p-0">
-                <Settings className="size-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function AddCardDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { t } = useTranslation("settings");
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("billing.addCard", "Add Card")}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>{t("billing.cardHolder", "Card Holder Name")}</Label>
-            <InputGroup>
-              <InputGroupAddon>
-                <User className="size-4" />
-              </InputGroupAddon>
-              <InputGroupInput placeholder={t("billing.cardHolderPlaceholder", "Enter Card Holder Name")} />
-            </InputGroup>
-          </div>
-          <div className="space-y-1.5">
-            <Label>{t("billing.cardNumber", "Card Number")}</Label>
-            <InputGroup>
-              <InputGroupAddon>
-                <CreditCard className="size-4" />
-              </InputGroupAddon>
-              <InputGroupInput placeholder="4444 4444 4444 4444" />
-            </InputGroup>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label>{t("billing.expiresLabel", "Expires")}</Label>
-              <Input placeholder="mm/yy" />
-            </div>
-            <div className="space-y-1.5">
-              <Label>CVC</Label>
-              <Input placeholder="•••" type="password" maxLength={3} />
-            </div>
-          </div>
-        </div>
-        <div className="flex justify-end gap-3 pt-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t("billing.cancel", "Cancel")}
-          </Button>
-          <Button onClick={() => onOpenChange(false)}>{t("billing.save", "Save")}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function useInvoiceColumns(): ColumnDef<Invoice>[] {
-  const { t } = useTranslation("settings");
-
-  return useMemo(
-    () => [
-      {
-        id: "invoice_name",
-        accessorKey: "invoice_name",
-        header: t("billing.invoice", "Invoice"),
-        cell: ({ row }) => <span className="font-medium">{row.original.invoice_name}</span>,
-      },
-      {
-        id: "invoice_date",
-        accessorKey: "invoice_date",
-        header: t("billing.date", "Date"),
-        cell: ({ row }) => <span className="text-muted-foreground">{formatDate(row.original.invoice_date)}</span>,
-      },
-      {
-        id: "due_date",
-        accessorKey: "due_date",
-        header: t("billing.dueDate", "Due Date"),
-        cell: ({ row }) => <span className="text-muted-foreground">{formatDate(row.original.due_date)}</span>,
-      },
-      {
-        id: "amount",
-        accessorKey: "amount",
-        header: t("billing.amount", "Amount"),
-        cell: ({ row }) => formatAmount(row.original.amount),
-      },
-      {
-        id: "status",
-        accessorKey: "status",
-        header: t("billing.status", "Status"),
-        cell: ({ row }) => (
-          <Badge variant={STATUS_VARIANT[row.original.status]} className="capitalize">
-            {row.original.status}
-          </Badge>
-        ),
-        filterFn: (row, _columnId, value: string[]) => {
-          if (!value || value.length === 0) return true;
-          return value.includes(row.original.status);
-        },
-      },
-      {
-        id: "actions",
-        header: "",
-        enableSorting: false,
-        enableHiding: false,
-        cell: () => (
-          <Button variant="ghost" size="sm" className="size-8 p-0" asChild>
-            <a href="#" download>
-              <Download className="size-4" />
-            </a>
-          </Button>
-        ),
-      },
-    ],
-    [t],
   );
 }
 
@@ -414,8 +139,6 @@ function useInvoiceColumns(): ColumnDef<Invoice>[] {
 
 export function BillingPage() {
   const { t } = useTranslation("settings");
-  const [addCardOpen, setAddCardOpen] = useState(false);
-  const columns = useInvoiceColumns();
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -431,43 +154,16 @@ export function BillingPage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl space-y-4">
-
-            {/* ── Plan ───────────────────────────────────────────── */}
+          <div className="mx-auto max-w-4xl space-y-4">
             <SettingsSection
               title={t("billing.plan", "Plan")}
-              description={t("billing.description", "Manage your billing and payments from here.")}
+              description={t("billing.description", "Your current subscription plan and usage.")}
             >
               <PlanCard />
             </SettingsSection>
-
-            {/* ── Payment Methods ─────────────────────────────────── */}
-            <SettingsSection
-              title={t("billing.paymentMethods", "Payment Methods")}
-              description={t("billing.paymentMethodsDesc", "Manage your payment methods from here.")}
-              action={
-                <Button size="sm" variant="outline" onClick={() => setAddCardOpen(true)}>
-                  <Plus className="size-4" />
-                  {t("billing.newMethod", "New Method")}
-                </Button>
-              }
-            >
-              <PaymentCards />
-            </SettingsSection>
-
-            {/* ── Invoices ────────────────────────────────────────── */}
-            <SettingsSection
-              title={t("billing.invoices", "Invoices")}
-              description={t("billing.invoicesDesc", "List of invoices. You can view and download them from here.")}
-            >
-              <DataTable<Invoice> columns={columns} data={SAMPLE_INVOICES} storageKey="billing-invoices" noPadding />
-            </SettingsSection>
-
           </div>
         </div>
       </ScrollAreaShadow>
-
-      <AddCardDialog open={addCardOpen} onOpenChange={setAddCardOpen} />
     </div>
   );
 }

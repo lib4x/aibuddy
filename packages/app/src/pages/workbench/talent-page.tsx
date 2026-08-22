@@ -822,7 +822,6 @@ function PayRow({ label, value, pct, strong, faint }: { label: string; value: st
 }
 
 function NoteRow({ note }: { note: Note }) {
-  const { t } = useTranslation("workbench");
   return (
     <div className="flex items-start gap-2.5">
       <span className="bg-muted text-muted-foreground text-2xs mt-px flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full font-semibold">

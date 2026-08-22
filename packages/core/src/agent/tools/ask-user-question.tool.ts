@@ -6,7 +6,7 @@ import {
   type AskUserQuestionOutput,
 } from "@aibuddy/common/tools/ask-user-question.tool";
 
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 const ASK_USER_QUESTION_INSTRUCTIONS = `### Clarification: \`ask_user_question\`
 

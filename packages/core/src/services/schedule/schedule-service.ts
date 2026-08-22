@@ -1,8 +1,8 @@
 import type { CreateScheduleInput, Schedule, ScheduleRun, UpdateScheduleInput } from "@aibuddy/common";
 
-import { AppError } from "../../app-error";
+import { AppError } from "@aibuddy/errors";
 import type { Scheduler } from "../../infra/scheduler";
-import { getLogger } from "../../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { ScheduleRepository } from "../../repositories/schedule-repository";
 import { computeNextRun, validateCron } from "../../utils/cron-next";
 

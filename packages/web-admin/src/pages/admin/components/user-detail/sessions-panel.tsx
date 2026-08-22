@@ -177,7 +177,7 @@ function SessionRow({
 
   return (
     <li className="flex items-center gap-4 py-3">
-      <div className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-lg">
+      <div className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-md">
         <DeviceIcon os={os} />
       </div>
       <div className="min-w-0 flex-1 space-y-0.5">

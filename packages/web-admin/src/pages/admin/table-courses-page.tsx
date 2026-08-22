@@ -65,7 +65,7 @@ export function TableCoursesPage() {
         left={<PageBreadcrumb items={[{ label: "Admin", href: "/admin/users" }, { label: "Table Courses Demo" }]} />}
         right={<HeaderActions />}
       />
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col px-4 pt-0 pb-2">
         <DataTable
           columns={columns}
           data={data}

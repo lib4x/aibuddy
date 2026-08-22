@@ -1,9 +1,15 @@
-import type { Model, ModelTier, ReasoningEffort } from "@aibuddy/common";
+import type {
+  CreateUserModelInput,
+  Model,
+  ModelTier,
+  ReasoningEffort,
+  UpdateUserModelInput,
+} from "@aibuddy/common";
 import { isTierAccessible } from "@aibuddy/common";
 
-import type { ProviderKey } from "../agent/model";
-import { AppError } from "../app-error";
-import { getLogger } from "../logger";
+import type { ProviderKey } from "@aibuddy/ai";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import type { ModelRepository, TierConfigData } from "../repositories/model-repository";
 import type { ApiKeyService } from "./api-key-service";
 
@@ -30,6 +36,14 @@ export interface ModelService {
   getDefaultTier(): Promise<ModelTier>;
   /** Resolve model slug + provider to a concrete gateway model ID (platform catalog or BYOK). */
   resolveModel(userId: string, tier: ModelTier, modelSlug: string, modelProvider: string): Promise<ResolvedModel>;
+  /** List the caller's BYOK models. */
+  listUserModels(userId: string): Promise<Model[]>;
+  /** Create (or upsert) a BYOK model for the caller. */
+  addUserModel(userId: string, input: CreateUserModelInput): Promise<Model>;
+  /** Update a BYOK model the caller owns. Throws NOT_FOUND when it doesn't exist. */
+  updateUserModel(userId: string, id: string, input: UpdateUserModelInput): Promise<Model>;
+  /** Remove a BYOK model the caller owns. */
+  removeUserModel(userId: string, id: string): Promise<void>;
 }
 
 export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyService): ModelService {
@@ -132,6 +146,24 @@ export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyS
       }
 
       throw AppError.notFound(`Unknown model: ${modelSlug} (provider: ${modelProvider})`);
+    },
+
+    async listUserModels(userId: string): Promise<Model[]> {
+      return repo.listUserModels(userId);
+    },
+
+    async addUserModel(userId: string, input: CreateUserModelInput): Promise<Model> {
+      return repo.addUserModel(userId, input);
+    },
+
+    async updateUserModel(userId: string, id: string, input: UpdateUserModelInput): Promise<Model> {
+      const updated = await repo.updateUserModel(userId, id, input);
+      if (!updated) throw AppError.notFound("User model not found");
+      return updated;
+    },
+
+    async removeUserModel(userId: string, id: string): Promise<void> {
+      await repo.removeUserModel(userId, id);
     },
   };
 }

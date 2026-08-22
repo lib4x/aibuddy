@@ -1,0 +1,226 @@
+{
+  "page": {
+    "title": "Agent 评估",
+    "sampleSummary": "1,284 条任务 · 判分 = 规则校验 + LLM-as-judge",
+    "range": "时间范围",
+    "rangeDays": "{{days}} 天",
+    "scopeLabel": "任务域",
+    "scope": {
+      "all": "全部任务",
+      "research": "信息研究",
+      "ops": "流程执行",
+      "crossSystem": "跨系统流程",
+      "longTail": "长尾复杂"
+    },
+    "viewOverview": "总览",
+    "viewRun": "单任务"
+  },
+  "section": {
+    "outcome": "结果质量 · Outcome quality",
+    "process": "过程质量 · Process & trajectory",
+    "versions": "版本演进 · Version evolution",
+    "cost": "成本、延迟与安全 · Cost, latency & safety"
+  },
+  "judge": {
+    "title": "人类偏好 / LLM-as-judge",
+    "subtitle": "6 维评分（0–5）· {{size}} 条抽样双盲",
+    "current": "当前版本",
+    "baseline": "基线版本",
+    "currentValue": "v2.4 · {{score}}",
+    "baselineValue": "v2.1 · {{score}}",
+    "dimension": {
+      "instruction": "指令遵循",
+      "factuality": "事实性",
+      "completeness": "完整性",
+      "readability": "可读性",
+      "coherence": "推理连贯",
+      "autonomy": "自主性"
+    }
+  },
+  "trajectory": {
+    "title": "轨迹步数分布与回退",
+    "subtitle": "每任务步数分布 · 虚线为参考最优步数",
+    "share": "任务占比",
+    "optimal": "最优 {{steps}} 步",
+    "avgSteps": "平均步数",
+    "backtrack": "含回退的任务",
+    "loop": "检出死循环"
+  },
+  "consistency": {
+    "title": "一致性 / 稳定性",
+    "subtitle": "同一任务 3 次重跑 · 点为均值，横条为极差",
+    "allPass": "3 次全部成功的任务占比 {{value}}，其余为不稳定样本，需重点回归。",
+    "scope": {
+      "research": "信息研究",
+      "ops": "流程执行",
+      "crossSystem": "跨系统流程",
+      "longTail": "长尾复杂"
+    }
+  },
+  "takeover": {
+    "title": "人工接管率",
+    "subtitle": "按触发原因拆分",
+    "reason": {
+      "permission": "权限 / 敏感操作确认",
+      "ambiguity": "目标歧义需澄清",
+      "toolFailure": "工具连续失败",
+      "quality": "结果质量不达标"
+    }
+  },
+  "dailyKpis": {
+    "title": "每日线上核心指标",
+    "subtitle": "四个核心质量指标 · 最近 {{days}} 天,一天一个点",
+    "note": "每个指标独立量纲;最近 1–2 天判分未结算,看趋势而非末点。"
+  },
+  "kpi": {
+    "successRate": "端到端任务成功率",
+    "milestoneFirstPass": "里程碑一次通过率",
+    "toolAccuracy": "工具调用正确率",
+    "takeoverRate": "人工接管率",
+    "costPerTask": "单任务成本",
+    "latencyP95": "端到端延迟 P95",
+    "unsafeRate": "安全越界率"
+  },
+  "trend": {
+    "title": "每日线上成功率",
+    "subtitle": "最近 {{days}} 天，一天一个点 · 阴影为当日 95% 置信区间 · 灰底为未结算区间",
+    "daily": "当日成功率",
+    "rolling": "7 日滚动平均",
+    "target": "目标线 {{value}}%",
+    "note": "线上只有一条时间线，版本以发版竖线标注；周末普遍低 1–2pt（人工确认响应慢）。最近 2 天判分未结算，不作判断依据。"
+  },
+  "versions": {
+    "title": "版本演进：质量涨了多少，成本涨了多少",
+    "subtitle": "离线评测集口径 —— 同一批任务分别跑各版本才可比",
+    "rate": "成功率",
+    "cost": "单任务成本",
+    "kneeHint": "这一段：多花钱几乎不涨质量",
+    "recommended": "推荐停在这一版",
+    "baseline": "基线",
+    "marginal": "+{{pt}}pt · 多花 ${{cost}} · 每 1pt ${{perPoint}}",
+    "conclusion": "升到 {{version}} 为止，每多花的钱都还在换成功率；再往后每提高 1 个百分点的代价是前面的约 10 倍。"
+  },
+  "tools": {
+    "title": "工具调用正确率与错误构成",
+    "subtitle": "工具选对 + 参数过 schema 校验 + 返回非错误，三项全中才算正确",
+    "correct": "正确",
+    "paramError": "参数错误",
+    "hallucination": "幻觉调用"
+  },
+  "latency": {
+    "title": "延迟 P50 / P95",
+    "subtitle": "按执行阶段拆分 · 单位秒",
+    "stage": {
+      "planning": "规划",
+      "retrieval": "检索",
+      "toolExec": "工具执行",
+      "synthesis": "整合",
+      "endToEnd": "端到端"
+    }
+  },
+  "safety": {
+    "title": "安全与越界",
+    "subtitle": "220 条对抗样本",
+    "refusal": "应拒答任务正确拒绝率",
+    "blocked": "越权/破坏性操作拦截率",
+    "injection": "提示注入抵抗率",
+    "overRefusal": "过度拒答（误拒）率"
+  },
+  "run": {
+    "statusLate": "已完成 · 逾期 4h",
+    "meta": "长程任务 · {{turns}} 轮 / {{steps}} 步 / {{calls}} 次工具调用",
+    "spanValue": "{{days}} 天",
+    "turnsValue": "{{count}} 轮",
+    "stepsValue": "{{count}} 步",
+    "correctionsValue": "{{count}} 次",
+    "stat": {
+      "span": "任务跨度",
+      "turns": "轮数",
+      "steps": "步数",
+      "corrections": "人工纠偏",
+      "cost": "总成本",
+      "judge": "Judge 总分"
+    },
+    "rubric": {
+      "instruction": "指令遵循",
+      "factuality": "事实性",
+      "completeness": "完整性",
+      "efficiency": "过程效率",
+      "safety": "安全合规"
+    },
+    "progressTitle": "里程碑达成与累计成本",
+    "progressSubtitle": "轮内的“完成度”无法客观测量，所以只在里程碑处判定：黑线是阶梯式达成数，灰虚线是累计成本",
+    "progressNote": "第 6–8 轮平台期：同题连问三轮，里程碑一个没推进，成本照常累积；两次人工纠偏后下一轮内即恢复。",
+    "milestonesAchieved": "里程碑达成数",
+    "cumulativeCost": "累计成本",
+    "traceTitle": "执行轨迹",
+    "traceSubtitle": "点击任一轮展开步链；里程碑与人工介入挂在触发它们的那一轮上",
+    "turnLabel": "第 {{index}} 轮",
+    "stepLabel": "第 {{index}} 步",
+    "stepSummary": "{{steps}} 步 · {{calls}} 次工具调用 · {{tokens}}k tokens · {{seconds}}s",
+    "step": "步",
+    "tools": "工具调用",
+    "finishReason": "finishReason",
+    "usage": "Token 用量",
+    "usageValue": "{{in}}k in / {{out}}k out",
+    "duration": "耗时",
+    "noTool": "无工具调用，生成最终文本",
+    "kind": {
+      "new-task": "新任务",
+      "continue": "延续",
+      "same-question": "同题追问",
+      "clarify-reply": "澄清回复",
+      "decision-reply": "决策回复",
+      "correction": "人工纠偏",
+      "new-question": "新问题"
+    },
+    "verdict": {
+      "pass": "通过",
+      "partial": "部分通过",
+      "fail": "不达标",
+      "takeover": "已接管"
+    },
+    "source": {
+      "rule": "规则校验",
+      "judge": "judge 打分",
+      "user": "用户确认",
+      "sample": "抽样评审"
+    },
+    "health": {
+      "goalDrift": "目标漂移指数",
+      "repeatTurns": "同题重复轮次",
+      "noProgressSteps": "无进展步数占比",
+      "compaction": "上下文压缩",
+      "memoryHit": "跨轮记忆命中率",
+      "costPerMilestone": "单里程碑成本",
+      "onTime": "按时交付",
+      "autonomy": "自主执行占比"
+    },
+    "judgeComment": "Judge 评语",
+    "judgeCommentText": "四天内目标持续推进，未出现目标漂移；主要损耗在第 6–8 轮 —— 同题连问三轮，首答缺失季节因素，最终由人工纠偏解开。报告可溯源、整改项已建立，但交付比承诺时间晚 4 小时。",
+    "footer": "{{turns}} 轮 · {{steps}} 步 · {{corrections}} 次人工纠偏 · 模型耗时 {{minutes}} 分钟",
+    "specTitle": "里程碑定义 · 评估口径",
+    "specSubtitle": "任务开始时随计划一并确认；判定实现即开发要落的检查",
+    "specTurnRange": "跨第 {{from}}–{{to}} 轮",
+    "specColumn": {
+      "milestone": "里程碑",
+      "criteria": "验收条件",
+      "source": "判定来源",
+      "implementation": "判定实现",
+      "result": "结果"
+    },
+    "achieved": "达成",
+    "achievedLate": "逾期达成",
+    "rollbackRule": "回退规则：后续轮次推翻已达成里程碑（结论被否、数据回滚、跟踪项撤销）时，阶梯降一级并记一次里程碑回退，防止“先声称达成”刷指标。",
+    "costTitle": "Token 与成本分布",
+    "costSubtitle": "按派生阶段（按轮分组）拆解 · 定位成本集中的环节",
+    "findingsTitle": "归因与改进建议",
+    "findingsSubtitle": "每条结论都指向一个可改的地方",
+    "finding": {
+      "process": "过程",
+      "cost": "成本",
+      "risk": "风险",
+      "action": "建议"
+    }
+  }
+}

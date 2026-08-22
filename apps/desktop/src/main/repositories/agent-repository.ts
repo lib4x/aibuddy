@@ -1,10 +1,10 @@
-import { eq, or } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import type { Agent, AgentConfig, AgentDetail } from "@aibuddy/common";
 import type { AgentRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
-import { agent } from "../db/schemas";
+import { agent, chatMember } from "../db/schemas";
 
 type AgentRow = typeof agent.$inferSelect;
 
@@ -26,6 +26,7 @@ function toAgent(row: AgentRow): Agent {
     mcpCount: config?.mcpServerIds?.length ?? 0,
     teamCount: 0, // channels are web-only; desktop agents have no team memberships
     modelId: row.modelId,
+    ownerId: row.ownerId,
     isBuiltin: row.isBuiltin === 1,
     isActive: row.isActive === 1,
     createdAt: new Date(row.createdAt).toISOString(),
@@ -49,8 +50,16 @@ function resolveWhere(idOrSlug: string) {
 
 export function createAgentRepository(db: DesktopDatabase): AgentRepository {
   return {
-    async list() {
-      return db.select().from(agent).where(eq(agent.isActive, 1)).orderBy(agent.name).all().map(toAgent);
+    async list(viewerId: string) {
+      // System experts (owner null) + the viewer's own. On single-user desktop the
+      // local user is admin, so its experts are system (null) and all are visible.
+      return db
+        .select()
+        .from(agent)
+        .where(and(eq(agent.isActive, 1), or(isNull(agent.ownerId), eq(agent.ownerId, viewerId))))
+        .orderBy(agent.name)
+        .all()
+        .map(toAgent);
     },
 
     async listDetails() {
@@ -89,6 +98,7 @@ export function createAgentRepository(db: DesktopDatabase): AgentRepository {
           instructions: data.instructions ?? null,
           tools: data.tools ? JSON.stringify(data.tools) : null,
           config: data.config ? JSON.stringify(data.config) : null,
+          ownerId: data.ownerId ?? null,
           isBuiltin: 0,
           isActive: 1,
           createdAt: now,
@@ -119,6 +129,15 @@ export function createAgentRepository(db: DesktopDatabase): AgentRepository {
         .run();
 
       return toAgentDetail(db.select().from(agent).where(eq(agent.id, id)).get()!);
+    },
+
+    async isInUse(id) {
+      const row = db
+        .select({ n: sql<number>`count(*)` })
+        .from(chatMember)
+        .where(eq(chatMember.agentId, id))
+        .get();
+      return Number(row?.n ?? 0) > 0;
     },
 
     async remove(id) {

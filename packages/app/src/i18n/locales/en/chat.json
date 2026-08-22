@@ -25,6 +25,274 @@
       "none": "None configured",
       "starters": "Try asking",
       "instructions": "Has custom instructions defining its role and boundaries (internal — not shown)."
+    },
+    "new": "New expert",
+    "edit": "Edit",
+    "personal": "Personal",
+    "editor": {
+      "newTitle": "New expert",
+      "editTitle": "Edit expert",
+      "notFound": "Expert not found.",
+      "loading": "Loading expert…",
+      "back": "Back",
+      "next": "Next",
+      "create": "Create expert",
+      "save": "Save",
+      "saving": "Saving…",
+      "stepCounter": "Step {{current}} of {{total}}",
+      "createdToast": "{{name}} created",
+      "savedToast": "Changes saved",
+      "slugFallback": "this-expert",
+      "blockTerminator": ".",
+      "step": {
+        "identity": {
+          "title": "Name & description",
+          "sub": "How the lead agent picks it",
+          "eyebrow": "01 — Name & description",
+          "lead": "What the lead agent sees",
+          "body": "The lead agent loads only the handle and description, and routes on them — write the description as a matching condition, not a bio."
+        },
+        "instructions": {
+          "title": "Instructions",
+          "sub": "Its system prompt",
+          "eyebrow": "02 — Instructions",
+          "lead": "How it should work",
+          "body": "Its system prompt — the only part that decides behaviour. The panel flags what's missing; the wording stays yours."
+        },
+        "capabilities": {
+          "title": "Tools",
+          "sub": "What it may call",
+          "eyebrow": "03 — Tools",
+          "lead": "What it can reach",
+          "body": "Turn on only the tools the instructions actually use. The platform owns each tool's definition; you just select."
+        },
+        "preflight": {
+          "title": "Pre-flight",
+          "sub": "What it will do",
+          "eyebrow": "04 — Pre-flight",
+          "lead": "What this configuration will do",
+          "body": "A static check of what you configured — no model is called. Anything unresolved links back to the step that owns it."
+        }
+      },
+      "rail": {
+        "label": "Configuration steps",
+        "done": "complete",
+        "completion": "Completeness",
+        "ready": "All parts in place — run the pre-flight.",
+        "missing": "Still missing: {{parts}}",
+        "separator": ", "
+      },
+      "group": {
+        "human": "For people — never sent to the model",
+        "agent": "Read by the lead agent"
+      },
+      "field": {
+        "name": "Display name",
+        "nameHint": "Used in task lists and handoff records. The avatar takes its first letter.",
+        "namePlaceholder": "Technical screener",
+        "avatarUpload": "Upload avatar",
+        "avatarRemove": "Remove avatar",
+        "category": "Category",
+        "model": "Model",
+        "modelDefault": "Workspace default",
+        "modelSearch": "Search models…",
+        "modelEmpty": "No models found",
+        "handle": "Handle",
+        "handleHint": "The lead agent calls it by this name; it also appears in logs. Lowercase and hyphens.",
+        "handleLocked": "The handle can't change after creation.",
+        "description": "Description",
+        "descriptionHint": "Say the action and domain, the material it works on, what it hands back, and when it applies. Keep the internal method for step 02.",
+        "descriptionPlaceholder": "Screens candidates for backend and infrastructure roles against a JD: reads a batch of résumés, assesses each, hands back a shortlist with evidence. Use when a batch of résumés needs narrowing to interviewable people.",
+        "descriptionCount": "{{count}} characters · aim for under {{max}}",
+        "skills": "Skills",
+        "mcp": "MCP servers"
+      },
+      "descCheck": {
+        "listLabel": "Description checks",
+        "length": {
+          "ok": "Length is workable ({{count}} characters)",
+          "fail": "Length works against routing ({{count}} characters)",
+          "hint": "It sits in the lead agent's context beside every other expert's description, so short and specific wins."
+        },
+        "distinct": {
+          "ok": "Distinct from its siblings",
+          "fail": "Reads too close to {{slug}}",
+          "hint": "Same shape, different domain is the good pattern. Above ~{{threshold}}% overlap the router starts guessing."
+        },
+        "deliverable": {
+          "ok": "Says what it hands back",
+          "fail": "Doesn't say what it hands back",
+          "hint": "The lead agent uses this to predict what it gets from delegating."
+        },
+        "trigger": {
+          "ok": "Hints at when it applies",
+          "fail": "No hint about when it applies",
+          "hint": "Not a rule for the lead agent — just the wording that makes a match obvious."
+        }
+      },
+      "routing": {
+        "title": "Routing probe",
+        "hint": "The only real test of a description",
+        "queryLabel": "A request in the user's own words",
+        "queryPlaceholder": "Pick a few people worth interviewing from this batch",
+        "clear": "Clear",
+        "wouldGoTo": "Would be handed to",
+        "idle": "—",
+        "idleNote": "Type a request to see which expert the lead agent would pick.",
+        "noMatch": "No clear match",
+        "noMatchNote": "No description covers this request. Either it isn't this expert's job, or the wording users type is missing from the description.",
+        "ambiguousNote": "Almost tied with {{slug}} — the lead agent will waver. Make the domain words on each side more different.",
+        "selfNote": "Matched this expert. Try a couple of other phrasings to be sure it wasn't luck.",
+        "otherNote": "This request goes to another expert. If it should land here, the description needs the words users actually type."
+      },
+      "instructions": {
+        "docLabel": "System prompt",
+        "insertSkeleton": "Insert skeleton",
+        "charCount": "{{count}} characters",
+        "undo": "Undo",
+        "placeholder": "You are a senior technical recruiter responsible for screening backend and infrastructure candidates.",
+        "hint": "Selected tools are appended by the platform in a fixed format at run time — you don't write that part."
+      },
+      "skeleton": "You are (who), responsible for (what, in which domain).\n\nContext: (team situation and judgement calls it needs up front)\n\nHow you work:\n1. \n2. \n3. \nWhen information is insufficient or you cannot judge, stop and report what's missing to the lead agent instead of assuming.\n\nNever:\n- \n\nOutput:\nFormat: (table / shortlist / JSON)\n- Fields: ",
+      "gap": {
+        "title": "One part still open",
+        "remaining": "{{count}} left",
+        "propose": "Propose a block",
+        "skip": "Skip",
+        "role": {
+          "question": "Who is it, and in which domain does it work?",
+          "why": "One or two sentences is enough — the role sets the default stance for every judgement.",
+          "placeholder": "a senior technical recruiter covering backend and infrastructure roles"
+        },
+        "steps": {
+          "question": "What does it do first, and then?",
+          "why": "A goal without steps behaves differently on every run.",
+          "placeholder": "read the JD and split hard requirements from nice-to-haves, search and dedupe, score each with evidence"
+        },
+        "guard": {
+          "question": "What must it never do?",
+          "why": "Write forbidden actions, not wishes like \"be objective\".",
+          "placeholder": "infer experience that isn't in the résumé, promise compensation"
+        },
+        "output": {
+          "question": "What should it hand back?",
+          "why": "Pin the return shape so the lead agent can use the result directly.",
+          "placeholder": "a table: name, match score, three pieces of evidence, one risk"
+        },
+        "fallback": {
+          "question": "What should it do when the material isn't enough?",
+          "why": "Without this rule it fills gaps by inventing.",
+          "placeholder": "stop and report what's missing instead of assuming"
+        }
+      },
+      "blockHeading": {
+        "role": "Role",
+        "steps": "How you work:",
+        "guard": "Never:",
+        "output": "Output:",
+        "fallback": "Fallback"
+      },
+      "blockPrefix": {
+        "role": "You are ",
+        "steps": "",
+        "guard": "Never ",
+        "output": "Format: ",
+        "fallback": "When information is insufficient or you cannot judge, "
+      },
+      "proposal": {
+        "title": "Proposed change",
+        "diffLabel": "Lines that will be added",
+        "accept": "Write it in",
+        "discard": "Discard",
+        "fromAnswer": "From your answer to \"{{question}}\""
+      },
+      "partCheck": {
+        "title": "Structure check",
+        "score": "{{score}} of {{total}} parts in place",
+        "role": {
+          "ok": "Opens with a role",
+          "fail": "No role stated",
+          "hint": "One or two sentences: who it is, which domain."
+        },
+        "steps": {
+          "ok": "Has executable steps",
+          "fail": "Goal only, no steps",
+          "hint": "Numbered steps a reader could follow and check."
+        },
+        "guard": {
+          "ok": "States constraints",
+          "fail": "No constraints",
+          "hint": "Forbidden actions, not aspirations."
+        },
+        "output": {
+          "ok": "Pins the output shape",
+          "fail": "Output shape not pinned",
+          "hint": "Format plus the fields each item carries."
+        },
+        "fallback": {
+          "ok": "Covers insufficient information",
+          "fail": "No fallback rule",
+          "hint": "Without it, missing material gets invented."
+        },
+        "length": {
+          "empty": "Nothing written yet",
+          "short": "Short — possibly still an empty skeleton",
+          "long": "Long — consider trimming",
+          "ok": "Length is reasonable",
+          "hint": "The best prompt is the least structure that gets the job done reliably, not the longest."
+        }
+      },
+      "tools": {
+        "summary": "{{count}} tools selected",
+        "riskOn": "{{count}} high-risk tools on — the run will ask you before each use",
+        "riskOff": "No high-risk tools selected",
+        "highRisk": "High risk",
+        "required": "Required",
+        "noteTitle": "Why so few",
+        "note": "Every extra tool is another thing it will try at run time. Selecting only what the steps use keeps runs fast and predictable.",
+        "allToolsHint": "Everything the platform offers, including tools added later"
+      },
+      "preflight": {
+        "title": "What this configuration will do",
+        "allReady": "Nothing left open",
+        "openCount": "{{count}} left open",
+        "fixIn": "Fix in {{step}}",
+        "identity": {
+          "ready": "Works under the role you set.",
+          "risk": "No role set — it will answer in a generic assistant voice."
+        },
+        "procedure": {
+          "ready": "Follows the steps you wrote, in order.",
+          "risk": "No steps — it will choose its own order and vary run to run."
+        },
+        "reach": {
+          "ready": "Can reach the tools you selected.",
+          "risk": "No tools — it can only use material passed into the conversation."
+        },
+        "fallback": {
+          "ready": "Stops and reports when information is insufficient.",
+          "risk": "No fallback rule — it will infer past missing information without telling you."
+        },
+        "handoff": {
+          "ready": "Hands back the shape you pinned.",
+          "risk": "No output shape — it returns free text the lead agent can't use directly."
+        },
+        "noteLabel": "Next",
+        "note": "This step reports only, it never edits. Use the link on a finding to go back to the step that owns it — the instruction document has exactly one place it can change."
+      },
+      "allTools": "All tools",
+      "err": {
+        "slug": "2–50 characters, lowercase letters, numbers and hyphens."
+      },
+      "skills": {
+        "hint": "Attaching a skill turns on view_skill automatically",
+        "empty": "No skills available in this workspace yet.",
+        "noDescription": "No description"
+      },
+      "mcp": {
+        "hint": "Servers already connected in this workspace",
+        "empty": "No MCP servers connected yet."
+      }
     }
   },
   "newChat": "New Chat",
@@ -32,7 +300,10 @@
   "placeholder": "Type a message...",
   "history": "Chat History",
   "empty": "No messages yet",
-  "dateDivider": { "today": "Today", "yesterday": "Yesterday" },
+  "dateDivider": {
+    "today": "Today",
+    "yesterday": "Yesterday"
+  },
   "sidebar": {
     "title": "Teams",
     "allChats": "All chats",
@@ -61,6 +332,21 @@
     "create": "Create",
     "creating": "Creating...",
     "cancel": "Cancel",
+    "wizard": {
+      "step1": "Basics",
+      "step2": "Members",
+      "subtitle": "A lead coordinates the work and delegates to the specialists you add.",
+      "next": "Next",
+      "back": "Back",
+      "stepN": "Step {{n}}",
+      "nextIs": "Next: {{label}}",
+      "finalStep": "Final step",
+      "slugOk": "Looks good",
+      "leadBadge": "Lead",
+      "leadSection": "Always included",
+      "leadRole": "Team lead — coordinates and delegates to members",
+      "specialists": "Specialists"
+    },
     "injbar": {
       "running": "An agent is working — you can still send. Your message won't be dropped; it's folded into the ongoing work."
     },
@@ -228,24 +514,46 @@
   "landing": {
     "createChannel": "Create a channel",
     "buildTeam": {
-      "title": "Build your AI team",
-      "subtitle": "An all-in-one AI workspace — you direct, expert agents execute, strategy to delivery.",
+      "title": "You direct. A full AI team delivers.",
+      "subtitle": "Aibuddy breaks goals into executable work, dispatches research, analysis, and writing experts in parallel, then brings the process, dependencies, and outcome back into one workspace.",
       "add": "Create an AI team",
       "learn": "Browse AI experts"
     },
+    "benefits": {
+      "parallel": {
+        "title": "Parallel work",
+        "desc": "Experts move at once"
+      },
+      "expert": {
+        "title": "Expert roles",
+        "desc": "Matched to the task"
+      },
+      "delivery": {
+        "title": "Clear delivery",
+        "desc": "Trace every handoff"
+      }
+    },
     "recommended": {
-      "title": "Recommended teams",
-      "hint": "Recommended for your workspace",
-      "action": "Build & start"
+      "title": "Start from a template",
+      "hint": "For common workflows",
+      "action": "Use template"
     },
     "privacyNote": "Enterprise protection on · Only data you have access to",
     "showcase": {
+      "label": "AI team collaboration flow",
+      "title": "Live team execution map",
+      "badge": "Plan · Parallel · Deliver",
       "t1name": "Researcher",
       "t1title": "Research the market",
       "t2name": "Analyst",
       "t2title": "Compile the data",
       "t3name": "Lead",
-      "t3title": "Synthesize & deliver"
+      "t3title": "Synthesize & deliver",
+      "metrics": {
+        "plan": "Auto task breakdown",
+        "parallel": "Experts work in parallel",
+        "handoff": "Lead delivers the result"
+      }
     },
     "teams": {
       "research": {
@@ -286,6 +594,13 @@
   "status": {
     "error": "Agent response failed.",
     "cancelled": "Cancelled."
+  },
+  "process": {
+    "processed": "Processed",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "tools_one": "{{count}} tool",
+    "tools_other": "{{count}} tools"
   },
   "input": {
     "writeMessage": "Write a message...",

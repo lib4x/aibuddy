@@ -1,30 +1,32 @@
-import type { ChatConversation, ChatConversationDetail, ChatMessageItem, Preferences } from "@aibuddy/common";
+import type { Preferences } from "@aibuddy/common";
 import type { ChatClient } from "@aibuddy/app";
 
-const channelsUnsupported = () => Promise.reject(new Error("Channels are not supported on desktop"));
-
-export function createChatClient(): ChatClient {
+/**
+ * Desktop chat client — delegates to the loopback HTTP module (`api.chat`), whose
+ * `/api/chats/*` route is mounted over SQLite. Channels (agent teams) now work on
+ * desktop: the SQLite chat repo implements the member roster + the team subsystem
+ * runs coordination in-process, so the channel/member methods pass straight
+ * through. Only per-conversation preferences stay local (no preferenceService
+ * injected on desktop → null / no-op so the shared detail panel renders).
+ */
+export function createChatClient(api: ChatClient): ChatClient {
   return {
-    listChats: (): Promise<ChatConversation[]> => window.electron.invoke("chat:list"),
-    getChat: (id: string): Promise<ChatConversationDetail> => window.electron.invoke("chat:get", id),
-    createChat: (data): Promise<string> => window.electron.invoke("chat:create", data),
-    deleteChat: (id: string): Promise<void> => window.electron.invoke("chat:delete", id),
-    getHistory: (chatId: string, limit?: number): Promise<ChatMessageItem[]> =>
-      window.electron.invoke("chat:getHistory", chatId, limit),
-    sendMessage: (chatId: string, content: string): Promise<ChatMessageItem> =>
-      window.electron.invoke("chat:sendMessage", chatId, content),
+    listChats: api.listChats,
+    getChat: api.getChat,
+    createChat: api.createChat,
+    deleteChat: api.deleteChat,
+    getHistory: api.getHistory,
+    sendMessage: api.sendMessage,
 
-    // Channels are web-only
-    createChannel: () => channelsUnsupported(),
-    updateChannel: () => channelsUnsupported(),
-    listMembers: () => channelsUnsupported(),
-    addMember: () => channelsUnsupported(),
-    removeUserMember: () => channelsUnsupported(),
-    removeAgentMember: () => channelsUnsupported(),
+    // Channels / agent teams — served by the loopback over SQLite.
+    createChannel: api.createChannel,
+    updateChannel: api.updateChannel,
+    listMembers: api.listMembers,
+    addMember: api.addMember,
+    removeUserMember: api.removeUserMember,
+    removeAgentMember: api.removeAgentMember,
 
-    // Per-conversation preferences: web-only persistence for now. Desktop returns
-    // defaults (null) + no-op save until a SQLite-backed handler lands, so the
-    // shared chat detail panel renders without crashing.
+    // Per-conversation preferences: web-only persistence for now.
     getConversationPreferences: (): Promise<Preferences | null> => Promise.resolve(null),
     saveConversationPreferences: (): Promise<void> => Promise.resolve(),
   };

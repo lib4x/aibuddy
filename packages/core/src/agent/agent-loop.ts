@@ -19,7 +19,7 @@ import {
   type ModelRef,
 } from "@aibuddy/common";
 
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
 import {
   COMPACTION_SUMMARIZE_TIMEOUT_MS,
@@ -29,16 +29,20 @@ import {
   type CompactionDeps,
   type CompactionEngine,
   type StepCompactor,
-} from "./compaction";
-import { type BudgetPolicy } from "./compaction/budget";
-import type { RuntimeContext, ToolContext } from "./context";
+} from "@aibuddy/compaction";
+import { type BudgetPolicy } from "@aibuddy/compaction";
+import type { RuntimeContext } from "./context";
+import type { ToolContext } from "@aibuddy/tool";
 import { instructionsBuilder } from "./instructions-builder";
-import { createCompactionModelFactory, createModel, markPrefixCacheBoundary, usesAnthropicProtocol } from "./model";
-import { aiTelemetry } from "./telemetry";
+import { createCompactionModelFactory, createModel, markPrefixCacheBoundary, usesAnthropicProtocol } from "@aibuddy/ai";
+import { aiTelemetry } from "@aibuddy/ai";
+import { applyNativeDeferral } from "./tool-defer";
+import { referencedDeferredToolNames } from "@aibuddy/tool";
 import { toolRegistry } from "./tools";
-import type { ToolBuildDeps } from "./tools/types";
+import type { ToolBuildDeps } from "@aibuddy/tool";
 import {
   type AgentLoopParams,
+  type AgentToolServices,
   type ReasoningEffort,
   type RuntimeConfig,
   type RuntimeControl,
@@ -191,6 +195,11 @@ function createPrepareStep(
     }
 
     const pool = ctx.toolDiscovery;
+    // Seed the discovery pool from history so `activeTools` never shrinks below what the sent messages
+    // reference (cross-turn correctness: prior-turn tool_use of a now-reset deferred tool). Idempotent
+    // + monotonic — mid-turn it finds nothing new (the model can only call already-discovered tools),
+    // so it only fires at a turn boundary and adds no extra cache churn.
+    if (pool?.active) pool.discover(referencedDeferredToolNames(preparedMessages, pool));
     const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
     carry.activeToolCount = activeTools?.length;
 
@@ -325,7 +334,7 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
   // Provider-key-aware model factory for tool-side side-queries (recall_memory picks its own cheap
   // model id from it). Built once; instantiates a model lazily only when a tool actually calls it.
   const createSideModel = createCompactionModelFactory({ providerKeys: config.compactionProviderKeys });
-  const deps: ToolBuildDeps = {
+  const deps: ToolBuildDeps & AgentToolServices = {
     ...toolServices,
     toolCompactionRepo: compactionRepos?.toolCompactionRepo,
     userId: context.userId,
@@ -347,7 +356,11 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
     ],
     { ms: AGENT_SETUP_TIMEOUT_MS, signal: control?.abortSignal, label: "agent-setup" },
   );
-  const tools = mcpTools ? { ...coreTools, ...mcpTools } : coreTools;
+  const baseTools = mcpTools ? { ...coreTools, ...mcpTools } : coreTools;
+  // Native tool-search path (set at setup for capable providers): flag deferred MCP tools with
+  // `deferLoading` and inject the provider's server-executed search tool. Absent → tools unchanged
+  // (activeTools fallback narrows via prepareStep's `activeTools`, or no deferral at all).
+  const tools = context.nativeDeferral ? applyNativeDeferral(baseTools, context.nativeDeferral) : baseTools;
 
   return { model, instructions, tools };
 }
@@ -370,6 +383,8 @@ export function buildCompactionDeps(config: RuntimeConfig, context: RuntimeConte
     createModel: createCompactionModelFactory({ providerKeys: config.compactionProviderKeys }),
     contextWindow: config.model.contextWindow,
     compactionModel: config.compactionModel,
+    // 组合根在此把具体 registry 注入为 ToolHookProvider —— compaction 只认接口。
+    toolHooks: toolRegistry,
   });
 }
 

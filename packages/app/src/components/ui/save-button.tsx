@@ -36,10 +36,27 @@ interface SaveButtonProps extends Omit<ComponentProps<typeof Button>, "children"
  *
  * Pair with a success toast for confirmation. Shared across save flows.
  */
-export function SaveButton({ pending, disabled, label, savingLabel, icon: Icon, ...props }: SaveButtonProps) {
+export function SaveButton({
+  pending,
+  disabled,
+  label,
+  savingLabel,
+  icon: Icon,
+  className,
+  ...props
+}: SaveButtonProps) {
   const busyLabel = savingLabel ?? label;
   return (
-    <Button disabled={pending || disabled} aria-busy={pending} {...props}>
+    <Button
+      disabled={pending || disabled}
+      aria-busy={pending}
+      // Neutral high-contrast primary action — near-black in light, near-white in
+      // dark. Overrides the accent (`bg-primary`) so the save CTA blends with muted
+      // cards while still outranking an outline Cancel. Callers can override via
+      // className (twMerge keeps the later class).
+      className={cn("bg-foreground text-background hover:bg-foreground/90", className)}
+      {...props}
+    >
       <span className="grid">
         <span
           aria-hidden={pending}

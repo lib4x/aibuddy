@@ -1,10 +1,9 @@
 import { useMemo } from "react";
-import { Table } from "@tanstack/react-table";
+import type { Table } from "@tanstack/react-table";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formatProviderName } from "@aibuddy/common";
-
 import { FacetedFilter, TableConfig } from "@aibuddy/app/components/table";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@aibuddy/app/components/ui/input-group";
 
@@ -24,12 +23,6 @@ export function Toolbar({ table, data }: { table: Table<AdminModel>; data: Admin
     return opts.sort((a, b) => a.label.localeCompare(b.label));
   }, [data]);
 
-  const tierOptions = [
-    { value: "lite", label: t("models.tierLite") },
-    { value: "pro", label: t("models.tierPro") },
-    { value: "ultra", label: t("models.tierUltra") },
-  ];
-
   const statusOptions = [
     { value: "enabled", label: t("models.statusEnabled") },
     { value: "disabled", label: t("models.statusDisabled") },
@@ -38,7 +31,7 @@ export function Toolbar({ table, data }: { table: Table<AdminModel>; data: Admin
   const isFiltered = table.getState().columnFilters.length > 0;
 
   return (
-    <div className="flex items-center justify-between gap-4 px-4 pt-3">
+    <div className="flex items-center justify-between gap-4">
       <div className="flex items-center gap-2">
         <InputGroup className="h-8 w-auto max-w-56 shrink-0">
           <InputGroupAddon>
@@ -61,15 +54,6 @@ export function Toolbar({ table, data }: { table: Table<AdminModel>; data: Admin
           />
         )}
 
-        {table.getColumn("minTier") && (
-          <FacetedFilter
-            column={table.getColumn("minTier")!}
-            title={t("models.filterTier")}
-            options={tierOptions}
-            icon="mdi:diamond-outline"
-          />
-        )}
-
         {table.getColumn("enabled") && (
           <FacetedFilter
             column={table.getColumn("enabled")!}
@@ -89,7 +73,7 @@ export function Toolbar({ table, data }: { table: Table<AdminModel>; data: Admin
         )}
       </div>
 
-      <TableConfig table={table} excludeColumns={["select", "actions"]} />
+      <TableConfig table={table} excludeColumns={["select", "actions", "provider"]} />
     </div>
   );
 }

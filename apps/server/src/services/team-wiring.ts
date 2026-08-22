@@ -6,7 +6,7 @@
  *
  * Why so much here:
  *   The wake runtime factory needs everything chat-execution uses for
- *   resolving an agent — sandbox + subagent-def resolution + kanban — but
+ *   resolving an agent — sandbox + subagent-def resolution — but
  *   we don't want core/ to depend on PG repos / chat conversation
  *   tables directly. The server is the right home: it has the db handle
  *   and knows how to assemble all the per-call services.
@@ -23,22 +23,20 @@ import {
   createApiKeyService,
   createCreditService,
   createInMemoryTeamEventBus,
-  createKanbanService,
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
-  createSandbox,
   createTeamCoordinator,
   createTeamExecutionService,
   teamServicesRegistry,
   type AgentConfigService,
   type CreditService,
-  type KanbanService,
   type MemberChatSink,
   type MemberWakeRuntime,
   type RuntimeContext,
   type TeamCoordinator,
 } from "@aibuddy/core";
+import { createSandbox } from "@aibuddy/sandbox";
 
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
@@ -60,7 +58,6 @@ import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
-import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createTeamRepository } from "@/repositories/team-repository";
@@ -82,7 +79,6 @@ function buildWakeRuntimeFactory(deps: {
   coordinator: TeamCoordinator;
   creditService: CreditService;
   agentConfigService: AgentConfigService;
-  kanbanService: KanbanService;
 }) {
   return async function buildWakeRuntime(teamId: string, member: TeamMember): Promise<MemberWakeRuntime | null> {
     const team = await deps.coordinator.getTeam(teamId);
@@ -271,22 +267,17 @@ function ensureRegistered(db: Database): void {
     agentService,
     createServerMcpToolProvider(mcpService),
   );
-  const kanbanService = createKanbanService(createKanbanRepository(db));
 
   const buildWakeRuntime = buildWakeRuntimeFactory({
     db,
     coordinator,
     creditService,
     agentConfigService,
-    kanbanService,
   });
 
   const execution = createTeamExecutionService({
     coordinator,
     creditService,
-    // 构造期注入 —— launchMember 的 parentContext 已收窄成 ToolContext(无 toolDeps),
-    // member 运行时的 kanbanService 从这里取,不再从父 context 读。
-    kanbanService,
     buildWakeRuntime,
     broadcastMemberPart: ({ convId, teamId, memberId, parts }) => {
       wsHub.broadcast(convId, { type: "team:member-part", teamId, memberId, parts });

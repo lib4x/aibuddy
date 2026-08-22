@@ -10,9 +10,12 @@ import type { ToolSet, UIMessageStreamWriter } from "ai";
 
 import { TOOL_KEY_TO_NAMES, type AppMessage } from "@aibuddy/common";
 
-import type { ISandbox } from "../infra/sandbox";
+import type { ISandbox } from "@aibuddy/sandbox";
 import { runtimeContextSchema, type RuntimeContext, type StreamWriter } from "./context";
-import { createToolDiscovery } from "./tool-discovery";
+import type { RunScope } from "@aibuddy/tool";
+import type { ProviderKey } from "@aibuddy/ai";
+import { resolveDeferralStrategy } from "./tool-defer";
+import { createToolDiscovery, pickDeferredMcpTools } from "@aibuddy/tool";
 
 const BASELINE_REMINDER = "Never use emojis or special symbols in the output.";
 
@@ -30,6 +33,8 @@ export interface RuntimeContextParams {
    */
   writer?: StreamWriter;
   timezone?: string;
+  /** Per-run scope bindings (e.g. workbench companyId). Set by spawn paths; tools read as default. */
+  runScope?: RunScope;
 }
 
 /**
@@ -60,6 +65,7 @@ export function createRuntimeContext(params: RuntimeContextParams): RuntimeConte
     sandbox: params.sandbox,
     writer: params.writer,
     ...(params.timezone !== undefined ? { timezone: params.timezone } : {}),
+    ...(params.runScope !== undefined ? { runScope: params.runScope } : {}),
   });
 }
 
@@ -104,17 +110,33 @@ export function addSetupReminders(context: RuntimeContext, extras?: readonly str
 }
 
 /**
- * 当连接的 MCP 工具数超过阈值时,构建 tool-discovery pool 并挂到 context(延迟加载 + tool_search)。
+ * 当连接的 MCP 工具数超过阈值时,按 provider 能力选择延迟加载策略并挂到 context。
  *
- * mcpTools 缺省 / 为空时本函数 no-op。判定(工具数阈值)在 createToolDiscovery 内部,不够阈值返回 null,本函数也跳过。
+ * "要不要延迟"(阈值判定,`pickDeferredMcpTools`)provider-无关、单一来源;"怎么延迟"按模型分叉:
+ *  - 有 native tool-search 的 provider(Anthropic 非 Haiku)→ 记 `context.nativeDeferral`,
+ *    实际标记 + 注入搜索工具由 `buildAgentInputs` 完成(tools 数组恒定,不 churn 缓存);
+ *  - 其余(OpenAI Chat / Gemini / DeepSeek / xAI …)→ 可移植兜底:挂 activeTools 的 discovery pool。
+ *
+ * mcpTools 缺省 / 为空、或不够延迟阈值时本函数 no-op。两条路径互斥(要么 nativeDeferral,要么 toolDiscovery)。
  */
 export function tryAttachToolDiscovery(
   context: RuntimeContext,
   mcpTools: ToolSet | undefined,
   toolKeys: readonly string[],
   mcpServerNames: string[],
+  modelId: string,
+  providerKey?: ProviderKey,
 ): void {
   if (!mcpTools || Object.keys(mcpTools).length === 0) return;
+  const deferredNames = pickDeferredMcpTools(mcpTools, mcpServerNames);
+  if (deferredNames.size === 0) return;
+
+  const strategy = resolveDeferralStrategy(modelId, providerKey);
+  if (strategy !== "activeTools") {
+    context.nativeDeferral = { strategy, deferredNames };
+    return;
+  }
+
   const coreToolNames = toolKeys.flatMap((key) => TOOL_KEY_TO_NAMES[key] ?? [key]);
   const pool = createToolDiscovery(mcpTools, coreToolNames, mcpServerNames);
   if (pool) context.toolDiscovery = pool;

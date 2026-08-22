@@ -28,7 +28,7 @@ export function UsersPage() {
           </Button>
         }
       />
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col px-4 pt-0 pb-2">
         <UsersDatatable />
       </div>
     </div>

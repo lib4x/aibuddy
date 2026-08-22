@@ -55,7 +55,7 @@ export interface TaskHeaderProps {
   scheduleTrigger?: ScheduleTriggerInfo | null;
 }
 
-export function TaskHeader({ taskId, title, isActive, isStreaming, usage, scheduleTrigger }: TaskHeaderProps) {
+export function TaskHeader({ taskId, title, isStreaming, usage, scheduleTrigger }: TaskHeaderProps) {
   const { t } = useTranslation("task");
   const { t: tSchedule } = useTranslation("schedule");
   const { navigate } = useRouter();
@@ -145,7 +145,15 @@ export function TaskHeader({ taskId, title, isActive, isStreaming, usage, schedu
           usedTokens={usage?.totalTokens ?? 0}
           // Authoritative cost from our own model pricing (falls back to the tokenlens catalog if absent).
           pricing={
-            selectedModel ? { inputPrice: selectedModel.inputPrice, outputPrice: selectedModel.outputPrice } : undefined
+            selectedModel
+              ? {
+                  inputPrice: selectedModel.inputPrice,
+                  outputPrice: selectedModel.outputPrice,
+                  // 0 = unset → let computeCost fall back to its input-price multiple defaults.
+                  cacheWritePrice: selectedModel.cacheWritePrice || undefined,
+                  cacheReadPrice: selectedModel.cacheReadPrice || undefined,
+                }
+              : undefined
           }
         >
           <ContextTrigger />

@@ -15,6 +15,7 @@ import {
   JobsCard,
   NeedInput,
   PeopleCard,
+  SectionState,
   TimelineCard,
   TrackBar,
 } from "./shared";
@@ -205,7 +206,9 @@ export function SignalsTab({ co }: { co: CompanyVM }) {
 export function OrgTab({ co }: { co: CompanyVM }) {
   const { t } = useTranslation("workbench");
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <>
+      <SectionState status={co.sectionStatus?.org} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card className="col-span-full p-5">
         <div className="mb-4.5 flex items-baseline gap-3">
           <span className="text-sm font-semibold">{t("company.org.headcount")}</span>
@@ -276,7 +279,8 @@ export function OrgTab({ co }: { co: CompanyVM }) {
         <CardTitle title={t("company.org.outflow")} sub={t("company.org.outflowSub")} />
         <FlowList rows={co.outflow} fillClass="bg-muted-foreground" />
       </Card>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -301,7 +305,9 @@ function FlowList({ rows, fillClass }: { rows: { name: string; value: string; pc
 export function HiringTab({ co }: { co: CompanyVM }) {
   const { t } = useTranslation("workbench");
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <>
+      <SectionState status={co.sectionStatus?.hiring} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card className="col-span-full p-5">
         <div className="mb-4.5 flex items-baseline gap-3">
           <span className="text-sm font-semibold">{t("company.hiring.rhythm")}</span>
@@ -382,7 +388,8 @@ export function HiringTab({ co }: { co: CompanyVM }) {
           ))}
         </div>
       </Card>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -390,7 +397,9 @@ export function HiringTab({ co }: { co: CompanyVM }) {
 export function RiskTab({ co }: { co: CompanyVM }) {
   const { t } = useTranslation("workbench");
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <>
+      <SectionState status={co.sectionStatus?.reputation} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card>
         <CardTitle title={t("company.risk.title")} sub={t("company.risk.sub")} />
         <div className="flex flex-col gap-3">
@@ -447,7 +456,8 @@ export function RiskTab({ co }: { co: CompanyVM }) {
       </Card>
 
       <HistoryCard co={co} className="col-span-full" />
-    </div>
+      </div>
+    </>
   );
 }
 

@@ -1,13 +1,6 @@
-interface ElectronAPI {
-  invoke(channel: string, ...args: any[]): Promise<any>;
-  on(channel: string, callback: (...args: any[]) => void): void;
-  off(channel: string, callback: (...args: any[]) => void): void;
-}
+/// <reference types="vite/client" />
 
-declare global {
-  interface Window {
-    electron: ElectronAPI;
-  }
-}
-
-export {};
+// The `window.electron` contextBridge surface is declared once, in
+// @aibuddy/app's desktop-title-bar.tsx (an imported module whose `declare
+// global` reaches both web and desktop). Keeping a second declaration here
+// would conflict, so it lives there as the single source of truth.

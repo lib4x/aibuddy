@@ -6,7 +6,8 @@ import {
   type SkillFile,
   type SkillScope,
 } from "@aibuddy/common";
-import { AppError, skillRegistry, type SkillRepository, type SystemSkillRecordInput } from "@aibuddy/core";
+import { AppError, type SkillRepository, type SystemSkillRecordInput } from "@aibuddy/core";
+import { skillRegistry } from "@aibuddy/skill";
 
 import { createLogger } from "@/lib/logger";
 
@@ -106,14 +107,16 @@ export function createAdminSkillService(repo: SkillRepository) {
       tree,
       metadata: meta.metadata,
       compatibility: meta.compatibility,
+      version: meta.version,
     };
   }
 
   async function upload(name: string, files: SkillFile[], uploadedBy: string): Promise<{ name: string }> {
     // Write R2 first — registry validates the SKILL.md frontmatter and
-    // throws on shape errors. If R2 fails, DB is untouched.
+    // throws on shape errors. If R2 fails, DB is untouched. Auto-bumps the
+    // `.version` revision so uploaded system skills carry a version too.
     try {
-      await skillRegistry.writeSkill(SYSTEM_SCOPE, name, files);
+      await skillRegistry.writeSkillWithVersion(SYSTEM_SCOPE, name, files);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Invalid skill payload";
       throw AppError.validation(message);

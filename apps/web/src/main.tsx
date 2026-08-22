@@ -35,7 +35,6 @@ const clients = {
   chat: api.chat,
   user: api.user,
   apiKey: api.apiKey,
-  browserExtension: api.browserExtension,
   project: api.project,
   schedule: api.schedule,
   task: api.task,
@@ -44,14 +43,15 @@ const clients = {
   mcp: api.mcp,
   skill: api.skill,
   credit: api.credit,
-  kanban: api.kanban,
   knowledge: api.knowledge,
   deliverables: api.deliverables,
+  workbench: api.workbench,
   upload: api.upload,
   admin: adminApi.admin,
   rbac: adminApi.rbac,
 };
 
+// eslint-disable-next-line react-refresh/only-export-components -- entry file: Root is the app root, not a HMR'd component
 function Root() {
   const router = useReactRouterAdapter();
 

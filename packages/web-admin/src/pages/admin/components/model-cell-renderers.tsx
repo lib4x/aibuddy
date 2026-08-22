@@ -1,31 +1,24 @@
-import { Row } from "@tanstack/react-table";
+import type { Row } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 
 import { formatProviderName } from "@aibuddy/common";
-
 import { ProviderIcon } from "@aibuddy/app/components/provider-icon";
-import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Switch } from "@aibuddy/app/components/ui/switch";
+import { cn } from "@aibuddy/app/lib/utils";
 import { useAdminUpdateModel } from "@aibuddy/web-admin/hooks/use-admin";
 
 import type { AdminModel } from "./model-types";
-
-const TIER_COLORS: Record<string, string> = {
-  lite: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
-  pro: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
-  ultra: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300",
-};
 
 export function NameCell({ row }: { row: Row<AdminModel> }) {
   const model = row.original;
 
   return (
     <div className="flex items-center gap-3">
-      <ProviderIcon provider={model.provider} size="default" />
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium">{model.name}</p>
-        <p className="text-muted-foreground truncate text-xs">{model.slug}</p>
-      </div>
+      <ProviderIcon provider={model.provider} size="default" bare />
+      <p className="min-w-0 truncate text-sm font-medium">
+        <span className="text-muted-foreground font-normal">{formatProviderName(model.provider)}: </span>
+        {model.slug}
+      </p>
     </div>
   );
 }
@@ -34,27 +27,41 @@ export function ProviderCell({ row }: { row: Row<AdminModel> }) {
   return <span className="text-sm">{formatProviderName(row.original.provider)}</span>;
 }
 
-export function TierCell({ row }: { row: Row<AdminModel> }) {
-  const tier = row.original.minTier;
-  return (
-    <Badge variant="secondary" className={TIER_COLORS[tier] ?? ""}>
-      {tier.charAt(0).toUpperCase() + tier.slice(1)}
-    </Badge>
-  );
-}
-
 export function ContextCell({ row }: { row: Row<AdminModel> }) {
   const ctx = row.original.contextWindow;
   return <span className="text-sm tabular-nums">{(ctx / 1000).toFixed(0)}K</span>;
 }
 
-export function PriceCell({ row }: { row: Row<AdminModel> }) {
-  const { inputPrice, outputPrice } = row.original;
+/** One USD/1M price, always 2 decimals → `$3.00`, `$0.50`. null when unpriced (0). */
+function fmtUsd(n: number): string | null {
+  if (!n) return null;
+  return `$${n.toFixed(2)}`;
+}
+
+/** Right-aligned price value — faint em-dash when unpriced; `muted` dims secondary (cache). */
+function Price({ value, muted }: { value: string | null; muted?: boolean }) {
   return (
-    <span className="text-sm tabular-nums">
-      ${inputPrice} / ${outputPrice}
+    <span className={cn("text-sm tabular-nums", value ? muted && "text-muted-foreground" : "text-muted-foreground/40")}>
+      {value ?? "—"}
     </span>
   );
+}
+
+export function InputPriceCell({ row }: { row: Row<AdminModel> }) {
+  return <Price value={fmtUsd(row.original.inputPrice)} />;
+}
+
+export function OutputPriceCell({ row }: { row: Row<AdminModel> }) {
+  return <Price value={fmtUsd(row.original.outputPrice)} />;
+}
+
+export function CachePriceCell({ row }: { row: Row<AdminModel> }) {
+  const { cacheWritePrice, cacheReadPrice } = row.original;
+  const w = fmtUsd(cacheWritePrice);
+  const r = fmtUsd(cacheReadPrice);
+  // Pairs write/read; whole cell is an em-dash when neither is priced.
+  const cache = w || r ? `${w ?? "—"} / ${r ?? "—"}` : null;
+  return <Price value={cache} muted />;
 }
 
 export function EnabledCell({ row }: { row: Row<AdminModel> }) {

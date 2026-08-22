@@ -20,7 +20,7 @@
  * 的 handle，所以调用方不需要分支判断有没有 Redis。
  */
 
-import type { Logger } from "../logger";
+import type { Logger } from "@aibuddy/logger";
 
 export interface LockHandle {
   /** 锁的 key —— 仅供日志识别，业务无关。 */

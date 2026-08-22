@@ -69,8 +69,6 @@ export interface DataTableProps<TData> {
   renderToolbar?: (table: Table<TData>) => ReactNode;
   renderSelectedActions?: (table: Table<TData>) => ReactNode;
   renderEmpty?: () => ReactNode;
-  /** Remove outer padding around the table card. */
-  noPadding?: boolean;
   /** Row click handler. Ignored on interactive elements (buttons, checkboxes, links). */
   onRowClick?: (row: Row<TData>) => void;
   /** Optional per-row className — use for state-based row decorations (e.g. status rail). */
@@ -126,7 +124,6 @@ export function DataTable<TData>({
   renderToolbar,
   renderSelectedActions,
   renderEmpty,
-  noPadding = false,
   onRowClick,
   getRowClassName,
   onDeleteRow,
@@ -240,18 +237,16 @@ export function DataTable<TData>({
     <div
       className={cn(
         "flex min-h-0 w-full flex-1 flex-col",
-        tableSettings.enableFullScreen && "bg-background fixed inset-0 z-40 pt-3",
+        // Fullscreen detaches from the page frame (fixed inset-0), so it must
+        // supply its own outer padding. In normal flow the page frame owns the
+        // outer margin (px / top / bottom); the component only owns the internal
+        // toolbar↔table gap (the pt-3 on the wrapper below).
+        tableSettings.enableFullScreen && "bg-background fixed inset-0 z-40 px-4 pt-3 pb-2",
       )}
     >
       {renderToolbar?.(table)}
 
-      <div
-        className={cn(
-          "flex min-h-0 flex-1 flex-col",
-          !noPadding && "pt-3 pb-2",
-          !noPadding && !tableSettings.enableFullScreen && "px-4",
-        )}
-      >
+      <div className="flex min-h-0 flex-1 flex-col pt-3">
         <div className="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
           {/* Fixed header */}
           <TableUI className={cn(tableClassName, "shrink-0")} data-dense={isDense || undefined}>

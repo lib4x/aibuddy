@@ -4,12 +4,14 @@ import { useTranslation } from "react-i18next";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { useRouter } from "@/context/router-context";
+import { useCompanies, useOpportunities, useReviewQueue } from "@/hooks/queries/use-workbench";
 
 import { OpportunityFeedCard } from "./components/opportunity-feed-card";
 import { WorkbenchOverlays } from "./components/overlays";
 import { WorkbenchHeader } from "./components/workbench-header";
 import { WorkbenchToast } from "./components/workbench-toast";
 import { ROLES, SIG, type Density, type Fresh, type SigKey } from "./data";
+import { toMockCompanyMap, toMockOpp } from "./lib/from-backend";
 import { filterOpps, oppVM, type OppVM } from "./lib/opportunity-vm";
 import { useWorkbenchUIStore } from "./store/workbench-store";
 
@@ -40,12 +42,21 @@ export function WorkbenchPage() {
   const { t } = useTranslation("workbench");
   const { navigate } = useRouter();
   const s = useWorkbenchUIStore();
+
+  const { data: companies = [] } = useCompanies();
+  const { data: opps = [] } = useOpportunities();
+  const { data: reviewItems = [] } = useReviewQueue();
+  const companiesById = useMemo(() => toMockCompanyMap(companies), [companies]);
+  const mockOpps = useMemo(() => opps.map(toMockOpp), [opps]);
+
   const list = useMemo(
     () =>
-      filterOpps({ q: s.q, industry: s.industry, sigs: s.sigs, minScore: s.minScore, fresh: s.fresh }).map((o) =>
-        oppVM(o, { density: s.density, claimedBy: s.claimed[o.id] }),
-      ),
-    [s.q, s.industry, s.sigs, s.minScore, s.fresh, s.density, s.claimed],
+      filterOpps(
+        { q: s.q, industry: s.industry, sigs: s.sigs, minScore: s.minScore, fresh: s.fresh },
+        mockOpps,
+        companiesById,
+      ).map((o) => oppVM(o, { density: s.density, claimedBy: s.claimed[o.id] })),
+    [s.q, s.industry, s.sigs, s.minScore, s.fresh, s.density, s.claimed, mockOpps, companiesById],
   );
 
   const prioCols = useMemo(() => {
@@ -64,7 +75,7 @@ export function WorkbenchPage() {
   // 设计稿：认领先弹确认框（费率、负责人、跟进备注），确认后才入库
   const onClaim = (vm: OppVM) => {
     if (vm.claimed) return;
-    s.openModal({ type: "claim", oppId: vm.id });
+    s.openModal({ type: "claim", oppId: vm.id, company: vm.company, title: vm.title, score: vm.score });
   };
 
   const strip = ROLES[s.role].strip;
@@ -81,6 +92,15 @@ export function WorkbenchPage() {
               <div className="text-muted-foreground text-sm">{t("radar.summary", { count: list.length })}</div>
             </div>
             <div className="flex gap-2">
+              {reviewItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/workbench/review")}
+                  className="border-warning/40 bg-warning/10 text-warning inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border px-3 text-xs font-medium"
+                >
+                  {t("review.badge", { count: reviewItems.length })}
+                </button>
+              )}
               <div className="bg-muted flex gap-0.5 rounded-md p-[3px]">
                 <button type="button" onClick={() => s.setHomeMode("feed")} className={segClass(s.homeMode === "feed")}>
                   {t("radar.mode.feed")}

@@ -1,4 +1,4 @@
-import { Row } from "@tanstack/react-table";
+import type { Row } from "@tanstack/react-table";
 import dayjs from "dayjs";
 import { Check, SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";

@@ -25,11 +25,14 @@ import { taskBaseConfig, type TaskOutput } from "@aibuddy/common/tools/task.tool
 import { runAgentLoop } from "../agent-loop";
 import { buildKickoffMessage } from "../agent-setup";
 import { runtimeContextSchema } from "../context";
-import { buildAgentInstructions } from "../prompts/constitution";
-import { defineTool } from "./define-tool";
-import { compacted } from "./tool-compact-helpers";
+import { buildAgentInstructions } from "../prompts/agent-instructions";
+import { TASK_INSTRUCTIONS } from "../prompts/task-instructions";
+import { defineTool } from "@aibuddy/tool";
+import { compacted } from "@aibuddy/tool";
 import { emitHeartbeatsUntil } from "./tool-heartbeat";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import type { ServerToolConfig } from "@aibuddy/tool";
+import type { KnowledgeAccess } from "@aibuddy/tool";
+import type { SubagentDefinition } from "@aibuddy/tool";
 
 // INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
 // Operational how-to (lifecycle, parallelization, BAD/GOOD examples,
@@ -147,24 +150,24 @@ function extractCompleteCall(
   return { summary, output };
 }
 
-export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutput> = {
+export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutput, { knowledgeService?: KnowledgeAccess; subagentDefs?: SubagentDefinition[] }> = {
   ...taskBaseConfig,
 
-  instructions: async (deps: ToolBuildDeps) => {
+  instructions: async (deps) => {
     const definitions = deps.subagentDefs ?? [];
     if (definitions.length === 0) return "";
 
-    const subagentDescriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
-    return `${TASK_TOOL_INSTRUCTIONS}\n\nAvailable agent types:\n${subagentDescriptions}`;
+    const descriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
+    return `${TASK_TOOL_INSTRUCTIONS}\n\nAvailable agent types:\n${descriptions}`;
   },
 
-  createTools: async (deps: ToolBuildDeps) => {
+  createTools: async (deps) => {
     const definitions = deps.subagentDefs ?? [];
     if (definitions.length === 0) return {};
 
     // 生成子 agent 所需的注入服务在**构造期**从 deps 闭包捕获(不再经运行期 context.toolDeps 拿) ——
     // 这样工具运行期看到的 ToolContext 只装每轮状态,注入的服务不从 context 漏出。
-    const { browserBridge, kanbanService, knowledgeService } = deps;
+    const { knowledgeService } = deps;
 
     const agentTypes = definitions.map((d) => d.type);
     const descriptions = definitions.map((d) => `- "${d.type}": ${d.description}`).join("\n");
@@ -224,7 +227,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
             input: {
               kind: "subagent",
               messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
-              instructions: buildAgentInstructions({ kind: "subagent", agentInstructions: def.instructions }),
+              instructions: buildAgentInstructions(TASK_INSTRUCTIONS, def.instructions),
             },
             // subagent 的稳定 turn id = toolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。
             assistantId: toolCallId,
@@ -233,7 +236,7 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
             // construction; passed here instead of riding the child runtime context.
             // knowledgeService is the task-scoped instance, so the knowledge subagent
             // only ever sees the documents attached to this task.
-            toolServices: { browserBridge, kanbanService, knowledgeService },
+            toolServices: { knowledgeService },
           });
 
           // The subagent IS a full agent, so its execution is a standard UIMessage — not a

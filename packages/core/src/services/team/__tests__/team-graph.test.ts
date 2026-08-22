@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_COORDINATOR, TEAM_ROLE_WORKER } from "@aibuddy/common";
+import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_COORDINATOR, TEAM_ROLE_MEMBER } from "@aibuddy/common";
 import type { TeamMember, TeamRole, TeamTask } from "@aibuddy/common";
 
 import type { TeamChangeEvent } from "../team-event-bus";
@@ -9,7 +9,7 @@ import { computeWakePlan, findMemberByName, type TeamGraphSnapshot } from "../te
 // ── Fixtures ───────────────────────────────────────────────────────────────
 // A linear-ish team: Coordinator + two upstream researchers feeding a synthesizer.
 
-function member(id: string, name: string, role: TeamRole = TEAM_ROLE_WORKER): TeamMember {
+function member(id: string, name: string, role: TeamRole = TEAM_ROLE_MEMBER): TeamMember {
   return { id, teamId: "t", name, agentType: "x", role, status: "idle", modelId: "m", createdAt: 0 };
 }
 function task(id: string, assignedTo: string, status: TeamTask["status"], dependencies: string[] = []): TeamTask {

@@ -2,7 +2,7 @@ import { toUIMessageStream, type StreamTextResult, type TextStreamPart, type Too
 
 import { AgentStateKey, asUIMessages, DataPartEvent, type AssistantMetadata } from "@aibuddy/common";
 
-import { describeError, formatErrorLine } from "../utils/error-utils";
+import { describeError, formatErrorLine } from "@aibuddy/errors";
 import type { RuntimeContext } from "./context";
 import type { UIStreamParams } from "./types";
 

@@ -30,15 +30,16 @@ import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@aibuddy/common/
 
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";
-import { runtimeContextSchema, type RuntimeContext, type ToolContext } from "../../agent/context";
-import { buildAgentInstructions } from "../../agent/prompts/constitution";
+import { runtimeContextSchema, type RuntimeContext } from "../../agent/context";
+import type { ToolContext } from "@aibuddy/tool";
+import { buildAgentInstructions } from "../../agent/prompts/agent-instructions";
+import { TEAM_MEMBER_INSTRUCTIONS } from "../../agent/prompts/team-instructions";
 import { loadoutStopConditions } from "../../agent/tools";
-import type { SubagentDefinition } from "../../agent/types";
+import type { SubagentDefinition } from "@aibuddy/tool";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
-import { getLogger } from "../../logger";
-import { describeError } from "../../utils/error-utils";
+import { getLogger } from "@aibuddy/logger";
+import { describeError } from "@aibuddy/errors";
 import type { CreditService } from "../credit-service";
-import type { KanbanService } from "../kanban-service";
 import type { TeamCoordinator } from "./team-coordinator";
 
 const log = getLogger("team-execution");
@@ -122,13 +123,6 @@ export type MemberWakeRuntimeFactory = (teamId: string, member: TeamMember) => P
 
 export interface TeamExecutionDeps {
   coordinator: TeamCoordinator;
-  /**
-   * Kanban service for member runtimes (spawn path). Injected at construction so
-   * `launchMember` doesn't need the parent's full RuntimeContext — its `parentContext`
-   * param is the narrowed `ToolContext`. Passed to each member's runAgentLoop as `toolServices`.
-   * Optional: environments without kanban wiring skip it (members just lack the kanban tool).
-   */
-  kanbanService?: KanbanService;
   /**
    * Credit service for billing member execution tokens. Each completed
    * stream is charged to the user that owns the host conversation, with
@@ -584,9 +578,9 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
           compactionModel: rt.def.compactionModel,
         },
         input: {
-          kind: "worker",
+          kind: "member",
           messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
-          instructions: buildAgentInstructions({ kind: "worker", agentInstructions: rt.def.instructions }),
+          instructions: buildAgentInstructions(TEAM_MEMBER_INSTRUCTIONS, rt.def.instructions),
         },
         // 稳定 turn id = spawnToolCallId(同 kickoff 消息 id);隔离路径无 snapshotRepo,位置戳丢弃无害。
         assistantId: rt.spawnToolCallId,
@@ -594,8 +588,8 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
           abortSignal: abortController.signal,
           beforeStep: buildMemberBeforeStep(teamId, member.id, member.name, coordinatorId, rt.memberContext),
         },
-        // Member tool-build services — kanban injected at construction, not via runtime context.
-        toolServices: { kanbanService: deps.kanbanService },
+        // Member tool-build services injected at construction, not via runtime context.
+        toolServices: {},
       });
 
       const uiStream = toUIMessageStream({

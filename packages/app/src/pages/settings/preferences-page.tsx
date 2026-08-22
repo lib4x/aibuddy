@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Save, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -42,7 +42,7 @@ export function PreferencesPage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-4xl">
             <SettingsSection
               title={t("preferences.quickSetup")}
               description={t("preferences.description")}
@@ -58,11 +58,11 @@ export function PreferencesPage() {
                     </Button>
                     <SaveButton
                       type="button"
+                      icon={Save}
                       pending={savePrefs.isPending}
                       disabled={!draft.dirty}
                       onClick={handleSave}
                       label={t("preferences.save")}
-                      savingLabel={t("preferences.saving")}
                     />
                   </div>
                 </div>

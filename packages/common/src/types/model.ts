@@ -38,6 +38,10 @@ export interface Model {
   maxOutput: number;
   inputPrice: number;
   outputPrice: number;
+  /** Price per 1M cache-write (creation) tokens. 0 = unset → cost falls back to a multiple of inputPrice. */
+  cacheWritePrice: number;
+  /** Price per 1M cache-read (hit) tokens. 0 = unset → cost falls back to a multiple of inputPrice. */
+  cacheReadPrice: number;
   threshold: number;
   minTier: ModelTier;
   capabilities: Record<string, boolean>;
@@ -49,6 +53,33 @@ export interface Model {
   reasoningEffort: ReasoningEffort;
   enabled: boolean;
   source: ModelSource;
+}
+
+/** Input for creating (or upserting) a user's BYOK model. */
+export interface CreateUserModelInput {
+  provider: string;
+  modelId: string;
+  displayName: string;
+  contextWindow: number;
+  maxOutput: number;
+  inputPrice: number;
+  outputPrice: number;
+  cacheWritePrice?: number;
+  cacheReadPrice?: number;
+  reasoningEffort?: ReasoningEffort;
+}
+
+/** Input for updating a user's BYOK model — every field optional (partial patch). */
+export interface UpdateUserModelInput {
+  modelId?: string;
+  displayName?: string;
+  contextWindow?: number;
+  maxOutput?: number;
+  inputPrice?: number;
+  outputPrice?: number;
+  cacheWritePrice?: number;
+  cacheReadPrice?: number;
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface TierConfig {

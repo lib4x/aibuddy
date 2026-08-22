@@ -2,8 +2,8 @@ import { tool, zodSchema } from "ai";
 
 import { reflectBaseConfig, reflectInputSchema, type ReflectOutput } from "@aibuddy/common/tools/reflect.tool";
 
-import { dropCompaction } from "./tool-compact-helpers";
-import type { ServerToolConfig } from "./types";
+import { dropCompaction } from "@aibuddy/tool";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 const REFLECT_TOOL_DESCRIPTION = `Pause to reflect on your current progress, assess whether you are on the right track, and decide on the best next step. The reflection is recorded but not shown to the user — it is a private thinking space.
 

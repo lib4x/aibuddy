@@ -33,6 +33,7 @@ import "./calendar-view.css";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/theme/theme-provider";
 
+import { subscribeCalendarView } from "./controls";
 import { toScheduleXEvent } from "./event-mapping";
 import { DateGridEventTile, MonthGridEventTile, TimeGridEventTile } from "./event-tile";
 import type { CalendarEvent, CalendarViewName } from "./types";
@@ -195,6 +196,14 @@ export interface CalendarViewProps {
    * exposed reactively to React, so the parent has to mirror it.
    */
   activeView?: CalendarViewName;
+  /**
+   * Fired whenever schedule-x's own view changes — including the responsive
+   * small-screen auto-switch on mount (below 700px it forces `day` regardless
+   * of `defaultView`). Mirror this into the state you pass back as `activeView`
+   * so the toolbar's active tab always matches the rendered grid. Requires
+   * `controls` (the signal lives on the controls plugin's `$app`).
+   */
+  onActiveViewChange?: (view: CalendarViewName) => void;
   onEventClick?: (event: CalendarEvent) => void;
   /**
    * Fired when the user clicks an empty time cell (week/day view) or empty
@@ -216,6 +225,7 @@ export function CalendarView({
   views = ["month-grid", "week"],
   defaultView,
   activeView,
+  onActiveViewChange,
   onEventClick,
   onClickEmpty,
   controls,
@@ -293,6 +303,15 @@ export function CalendarView({
     if (!calendarApp || !controls) return;
     controls.setLocale(i18n.language === "zh" ? "zh-CN" : "en-US");
   }, [calendarApp, controls, i18n.language]);
+
+  // Mirror schedule-x's actual view into the parent. Fires immediately with the
+  // current view, so the parent's `activeView` is corrected even when schedule-x
+  // auto-switches to `day` on a sub-700px container (otherwise the toolbar would
+  // keep highlighting the seeded `defaultView` while the grid shows day).
+  useEffect(() => {
+    if (!calendarApp || !controls || !onActiveViewChange) return;
+    return subscribeCalendarView(controls, (view) => onActiveViewChange(view as CalendarViewName));
+  }, [calendarApp, controls, onActiveViewChange]);
 
   return (
     <div className={cn("calendar-view", isDark && "is-dark", className)}>

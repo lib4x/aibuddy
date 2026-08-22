@@ -41,16 +41,10 @@ export function DeliverablePreviewSheet({ files, activeId, onNavigate, onClose }
 
   return (
     <Dialog open={Boolean(activeId)} onOpenChange={(open) => !open && onClose()}>
-      {/*
-        Content-adaptive, not full-screen: a large *bounded* centered panel (keeps the base
-        centered positioning). Roomy enough for reports / tables / images, but hugs content on big
-        screens so short deliverables don't float in a full-screen void. `max-w-6xl sm:max-w-6xl`
-        overrides the base modal cap; content fills this panel's width (no inner centered column).
-      */}
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="flex h-[85vh] w-[90vw] max-w-6xl flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-6xl"
+        className="flex h-[calc(100vh-24px)] w-[calc(100vw-24px)] max-w-none flex-col gap-0 overflow-hidden rounded-lg p-0 sm:max-w-none"
       >
         {selected && kind && Icon ? (
           <>
@@ -70,16 +64,8 @@ export function DeliverablePreviewSheet({ files, activeId, onNavigate, onClose }
               )}
               <span className="flex-1" />
               {files.length > 1 && (
-                <span className="flex items-center gap-0.5">
-                  <SheetIconBtn label={t("sheet.prev")} onClick={() => goRelative(-1)}>
-                    <ChevronLeft className="size-4" />
-                  </SheetIconBtn>
-                  <span className="text-muted-foreground/70 px-1 text-xs tabular-nums">
-                    {index + 1} / {files.length}
-                  </span>
-                  <SheetIconBtn label={t("sheet.next")} onClick={() => goRelative(1)}>
-                    <ChevronRight className="size-4" />
-                  </SheetIconBtn>
+                <span className="text-muted-foreground/70 px-1 text-xs tabular-nums">
+                  {index + 1} / {files.length}
                 </span>
               )}
               <SheetIconBtn
@@ -98,9 +84,19 @@ export function DeliverablePreviewSheet({ files, activeId, onNavigate, onClose }
               </SheetIconBtn>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="relative min-h-0 flex-1 overflow-hidden">
               {/* No summary here — it lives on the list card; the top bar already carries file + task. */}
               <ArtifactPreview key={selected.id} artifact={selected} kind={kind} sourceSummary={null} />
+              {files.length > 1 && (
+                <>
+                  <PreviewNavButton side="left" label={t("sheet.prev")} onClick={() => goRelative(-1)}>
+                    <ChevronLeft className="size-5" />
+                  </PreviewNavButton>
+                  <PreviewNavButton side="right" label={t("sheet.next")} onClick={() => goRelative(1)}>
+                    <ChevronRight className="size-5" />
+                  </PreviewNavButton>
+                </>
+              )}
             </div>
 
             <div className="border-border/60 text-muted-foreground flex h-9 shrink-0 items-center gap-3 border-t px-4 text-xs tabular-nums">
@@ -135,10 +131,37 @@ function SheetIconBtn({
       title={label}
       onClick={onClick}
       className={cn(
-        "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors",
+        "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors",
         variant === "primary"
           ? "bg-primary text-primary-foreground hover:bg-primary/90"
           : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function PreviewNavButton({
+  side,
+  label,
+  onClick,
+  children,
+}: {
+  side: "left" | "right";
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        "bg-background/90 text-muted-foreground hover:text-foreground hover:bg-background border-border/70 absolute top-1/2 z-10 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm border shadow-sm backdrop-blur transition-colors",
+        side === "left" ? "left-4" : "right-4",
       )}
     >
       {children}

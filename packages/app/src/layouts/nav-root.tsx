@@ -30,7 +30,7 @@ import type { DrillModule } from "./nav-sidebar";
  * Composition mirrors the agreed model:
  *   - "New task" pinned at top (Tasks module quick-create; root only).
  *   - Module entries: direct items (schedules / calendar) navigate; drill
- *     items (agents / kanban / toolkit) replace the panel via `onDrill`.
+ *     items (agents / toolkit) replace the panel via `onDrill`.
  *   - Task list below — the Tasks module is the home surface, so its list
  *     lives at root rather than behind a drill.
  */

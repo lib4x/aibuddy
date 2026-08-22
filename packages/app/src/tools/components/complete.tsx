@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Download, Package } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { ChevronRight, Download, Package } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -83,48 +83,16 @@ const ArtifactPill = ({
 };
 
 /**
- * Deliverable summary, clamped to two lines with an expand toggle. A `complete`
- * summary should read as a short conclusion (the tool description asks for 1-2
- * sentences, full write-up in the file), but a worker that over-writes would
- * otherwise flood the chat timeline — and N stacked members compound it. Clamping
- * to two lines keeps every delivery scannable as a headline; the full text is one
- * tap away. Only shows the toggle when the text actually overflows the clamp.
- * Handles streaming growth (re-measures as the text arrives).
+ * Deliverable summary — rendered in full. The `complete` summary IS the turn's
+ * conclusion, so it stays fully visible; the "don't flood the timeline" concern is
+ * now handled one level up by the process fold (message-body's ProcessCollapsible),
+ * which collapses the whole process into a header and keeps only the conclusion
+ * expanded — so a second, inner clamp here would just double-hide the delivery.
+ * Streams in during input-streaming (the div grows as text arrives).
  */
-const ClampedSummary = ({ text }: { text: string }) => {
-  const { t } = useTranslation("task");
-  const ref = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-
-  useLayoutEffect(() => {
-    // Measure against the clamped box; once overflowing, keep the flag so the
-    // toggle persists while expanded. Skip measuring when expanded (unclamped).
-    if (expanded) return;
-    const el = ref.current;
-    if (el) setOverflowing(el.scrollHeight - el.clientHeight > 1);
-  }, [text, expanded]);
-
-  return (
-    <div className="flex flex-col">
-      <div ref={ref} className={cn("text-foreground wrap-break-word whitespace-pre-wrap", !expanded && "line-clamp-2")}>
-        {text}
-      </div>
-      {overflowing && (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="text-muted-foreground hover:text-foreground mt-1 flex w-fit cursor-pointer items-center gap-1 text-xs transition-colors"
-        >
-          {/* Chevron makes 展开/收起 read as a control (not body text) and matches the
-              brief band's expand affordance — right=collapsed, down=expanded. */}
-          {expanded ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
-          {expanded ? t("workspace.deliverables.showLess") : t("workspace.deliverables.showMore")}
-        </button>
-      )}
-    </div>
-  );
-};
+const DeliverySummary = ({ text }: { text: string }) => (
+  <div className="text-foreground wrap-break-word whitespace-pre-wrap">{text}</div>
+);
 
 /** 单个骨架 pill —— input 阶段占位,形态与真实 chip 一致 */
 const PillSkeleton = () => (
@@ -237,10 +205,10 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   // 文字既不可点,也不再显 pointer 光标;pill 自带 pointer + onOpen。
   return (
     <div className="flex cursor-auto flex-col" onClick={(e) => e.stopPropagation()}>
-      {/* Summary — clamped to a few lines (expand for full) so a long member
-          write-up doesn't flood the timeline; streams in during input-streaming. */}
+      {/* Summary — the turn's conclusion, shown in full; streams in during
+          input-streaming. Timeline-length concern is handled by the process fold above. */}
       <div className="py-1 text-sm leading-relaxed">
-        {!input.summary ? <CompleteSkeleton /> : <ClampedSummary text={input.summary} />}
+        {!input.summary ? <CompleteSkeleton /> : <DeliverySummary text={input.summary} />}
       </div>
 
       {/* Skipped paths — 仅 output 阶段 */}

@@ -23,8 +23,8 @@ import {
   TOOL_NAME_WRITE_FILE,
 } from "@aibuddy/common/ai/constants";
 
-import { compacted, skipCompaction } from "./tool-compact-helpers";
-import type { ToolCompactParams } from "./types";
+import { compacted, skipCompaction } from "@aibuddy/tool";
+import type { ToolCompactParams } from "@aibuddy/tool";
 
 // 首尾保留的行数 —— 一瞥用(顶部 imports/定义 + 尾部收尾),细节 read_file 重读。
 const HEAD_LINES = 50;

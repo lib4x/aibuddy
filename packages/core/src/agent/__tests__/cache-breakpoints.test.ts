@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { markPrefixCacheBoundary, markTaskContextAnchor } from "../model";
+import { markPrefixCacheBoundary, markTaskContextAnchor } from "@aibuddy/ai";
 
 const ANTHROPIC = "anthropic/claude-haiku-4-5";
 const OPENAI = "openai/gpt-4o";

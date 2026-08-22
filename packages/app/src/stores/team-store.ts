@@ -347,7 +347,7 @@ export function useActiveTeams(): TeamState[] {
  * All teams regardless of status. Use this to resolve a message sender's team
  * identity — a completed/aborted team's members are still the authors of their
  * past timeline messages, so identity lookup must NOT be gated on `active`
- * (that's what made finished workers fall back to the generic "Agent" name).
+ * (that's what made finished members fall back to the generic "Agent" name).
  */
 export function useAllTeams(): TeamState[] {
   return useTeamStore(useShallow((s) => Object.values(s.teams)));

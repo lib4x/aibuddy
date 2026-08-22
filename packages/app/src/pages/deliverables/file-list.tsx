@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 
-import { FILE_TYPE_CONFIG, formatBytes, StorageFile } from "./data";
+import { FILE_TYPE_CONFIG, formatBytes, type StorageFile } from "./data";
 
 interface FileListProps {
   files: StorageFile[];

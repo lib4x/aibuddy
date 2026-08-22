@@ -2,11 +2,33 @@ import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
 import type { AppMessage, ModelRef, ReasoningEffort } from "@aibuddy/common";
 
-import type { SnapshotRepository, ToolCompactionRepository } from "../repositories/compaction-repository";
+import type { SnapshotRepository, ToolCompactionRepository } from "@aibuddy/compaction";
 import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
 import type { RuntimeContext } from "./context";
-import type { ProviderKey } from "./model";
-import type { AgentToolServices } from "./tools/types";
+import type { ProviderKey } from "@aibuddy/ai";
+import type { MemoryService } from "@aibuddy/memory";
+import type {
+  DeliverySink,
+  KnowledgeAccess,
+  SubagentDefinition,
+  WorkbenchAccess,
+} from "@aibuddy/tool";
+
+/**
+ * Injected tool-service bag — the full set of capabilities the composition root wires up
+ * and passes via `runAgentLoop({ toolServices })`. Lives here (wiring layer), NOT in the
+ * tool contract: `tools/types.ts`'s `ToolBuildDeps` is capability-free by design. Each tool
+ * declares the slice it needs as its own `ServerToolConfig<…, TExtra>`; this bag is their union.
+ * "presence enables the tool": a tier without a capability leaves that field undefined.
+ */
+export interface AgentToolServices {
+  memoryService?: MemoryService;
+  knowledgeService?: KnowledgeAccess;
+  workbenchService?: WorkbenchAccess;
+  deliveryService?: DeliverySink;
+  waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>;
+  subagentDefs?: SubagentDefinition[];
+}
 
 /**
  * 压缩子系统的 per-run 仓 —— composition root 建好、经 runAgentLoop **注入**(刻意不挂 `context`)。
@@ -20,10 +42,10 @@ export interface AgentCompactionRepos {
 }
 
 /**
- * Agent turn 类型 —— 供 `buildAgentInstructions` 选核心系统段,也用于 logging /
- * observability 区分。三家共用 `agentLoop` 这一个 kernel。
+ * Agent turn 类型 —— 仅用于 logging / observability 区分(telemetry span 命名)。三家共用
+ * `agentLoop` 这一个 kernel。**不参与提示词选段**:base 帧由调用方直接传给 `buildAgentInstructions`。
  */
-export type AgentKind = "main" | "subagent" | "worker";
+export type AgentKind = "main" | "subagent" | "member";
 
 /**
  * agentLoop 的入参,按角色分组:
@@ -53,7 +75,7 @@ export interface AgentLoopParams {
    */
   compactionRepos?: AgentCompactionRepos;
   /**
-   * 注入的工具服务(memoryService / browserBridge / kanbanService / waitAndResume / subagentDefs)——
+   * 注入的工具服务(memoryService / workbenchService / waitAndResume / subagentDefs)——
    * 构造期喂给 `buildAgentInputs` 组装 `ToolBuildDeps`,**不挂运行时 context**(服务是构造期 concern,
    * 工具在 createTools/prompt 里捕获;运行时状态才走 context)。省略 → 对应工具组不注册。
    */
@@ -64,12 +86,12 @@ export interface AgentLoopParams {
 export interface TurnInput {
   messages: AppMessage[];
   /**
-   * 本轮 agent 类型 —— 仅用于 logging / observability(见 `AgentKind`)。默认 `"main"`。
-   * 核心段的选择已下沉到调用方的 `buildAgentInstructions`,不再由此驱动。
+   * 本轮 agent 类型 —— 仅用于 logging / observability(telemetry span 命名,见 `AgentKind`)。默认 `"main"`。
+   * 不影响提示词:base 帧由调用方直接选定并传给 `buildAgentInstructions`。
    */
   kind?: AgentKind;
   mcpTools?: ToolSet;
-  /** agent 的完整宪法(调用方经 `buildAgentInstructions` 拼好)。见 instructions-builder。 */
+  /** agent 的完整 instructions(调用方经 `buildAgentInstructions` 拼好 base 帧 + 自身特化)。见 instructions-builder。 */
   instructions: string;
   memory?: string;
 }
@@ -104,44 +126,8 @@ export interface UIStreamParams {
   messages: AppMessage[];
 }
 
-// ============================================================================
-// Subagent 类型 —— task 工具用来 spawn subagent
-// ============================================================================
-
-/**
- * 完全解析后的 subagent 定义 —— agentLoop() 所需的全部。
- * 业务层从 DB agent 记录 + tier 配置解析后注入 context。字段序与 `RuntimeConfig` 对齐。
- */
-export interface SubagentDefinition {
-  /** Agent slug(如 "general" / "coding")—— 作为工具 schema 里的 enum 值。 */
-  type: string;
-  /** 人类可读描述 —— LLM 据此选 spawn 哪个 subagent。 */
-  description: string;
-  /** 对话模型 + 其 window(`ModelRef`,与 `compactionModel` 同型)。window 驱动压缩阈值。 */
-  model: ModelRef;
-  /** 步数上限。 */
-  maxSteps: number;
-  /** 可用工具 config keys。 */
-  toolKeys: string[];
-  /** 停止条件(业务层解析)。 */
-  stopConditions: StopCondition<ToolSet>[];
-  /** 压缩模型 + 其 window —— 随 tier 继承(同 tier 各轮用同一便宜模型);subagent 长 ReAct loop 也需压缩防 OOM。 */
-  compactionModel: ModelRef;
-  /** Agent 专属 instructions(来自 DB agent 记录)。 */
-  instructions?: string;
-}
-
-/** 单次 subagent 运行的执行记录。 */
-export interface SubagentRecord {
-  def: SubagentDefinition;
-  toolCallId: string;
-  description: string;
-  steps: number;
-  usage: LanguageModelUsage;
-  status: "completed" | "error" | "aborted";
-  startedAt: number;
-  completedAt: number;
-}
+// SubagentDefinition + SubagentRecord moved to @aibuddy/tool (tool-facing contracts);
+// imported at the top. This file keeps the engine-only agent types below.
 
 /** Step 级 usage 数据,用于 token 追踪。 */
 export interface StepUsageData {

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { isTextUIPart, isToolUIPart, type ChatAddToolOutputFunction } from "ai";
 import { View } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -8,14 +8,21 @@ import type { AppMessage, AppMessagePart, AppToolPart, AppUIMessage, ChatMessage
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
-import { StepMeter } from "@/components/step-meter";
 import { MessageBody } from "@/components/message/message-body";
 import { MessagePart } from "@/components/message/message-part";
 import { MessageStatusBlock } from "@/components/message/message-status-block";
 import { RelativeTime } from "@/components/relative-time";
+import { StepMeter } from "@/components/step-meter";
 import { useAgentList } from "@/hooks/queries/use-agent";
-import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
+import { useTeamSnapshot } from "@/hooks/queries/use-team";
+import {
+  computeProcessStats,
+  findStageChainEnd,
+  findStageChainStart,
+  useAgentMessage,
+} from "@/hooks/use-agent-message";
 import { useSession } from "@/hooks/use-auth";
+import { resolveMemberFromSnapshot } from "@/hooks/use-team-hydration";
 import { useAllTeams, useTeamActions } from "@/stores/team-store";
 import { useToolActions } from "@/stores/tool-store";
 
@@ -90,15 +97,13 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
   const { data: allAgents } = useAgentList();
   const { selectMember } = useTeamActions();
   const { setActiveToolCallId } = useToolActions();
-  const teamCtx = useMemo(() => {
+  // Live path — resolve the member from the team store (populated by WS while running, or by a
+  // prior hydration). memberParts = this member's full execution trace; the timeline "process"
+  // (step count + latest step) reads from HERE, not the chat message (which carries only delivery).
+  const liveCtx = useMemo(() => {
     if (!isAgent || !message.senderId) return null;
     for (const team of teams) {
       const m = team.members.find((mm) => mm.id === message.senderId);
-      // memberParts = this member's full execution trace, live from the team store
-      // (team:member-part while running, snapshot on cold-open). The timeline
-      // "process" (step count + latest step) reads from HERE, not the chat message
-      // — the chat message carries only the delivery (see bodyParts). Separating
-      // execution (team store / team_member_message) from delivery (chat_message).
       if (m)
         return {
           member: m,
@@ -114,6 +119,28 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     }
     return null;
   }, [teams, isAgent, message.senderId]);
+
+  // Cold-open path — a member row self-resolves from its own team snapshot (keyed by the message's
+  // `teamId`), so identity + shortcut render WITHOUT waiting on anyone to hydrate the store. Only
+  // fetches when the live store can't resolve it (settled/historical teams), and the message
+  // carries a teamId. React Query dedups the fetch across all rows of the same team.
+  const needSnapshot = isAgent && Boolean(message.senderId) && Boolean(message.teamId) && !liveCtx;
+  const { data: snapshot } = useTeamSnapshot(message.teamId ?? undefined, needSnapshot);
+  const teamCtx = useMemo(() => {
+    if (liveCtx) return liveCtx;
+    if (!snapshot || !message.senderId || !message.teamId) return null;
+    const resolved = resolveMemberFromSnapshot(snapshot, message.senderId);
+    if (!resolved) return null;
+    return {
+      member: resolved.member,
+      teamId: message.teamId,
+      // No team_create toolCallId on the cold path — the store apply (via useTeamSnapshot) still
+      // makes the workspace panel resolvable; the spawn-tool pin is a best-effort extra.
+      spawnToolCallId: undefined as string | undefined,
+      memberParts: resolved.memberParts as AppMessagePart[],
+      task: resolved.task,
+    };
+  }, [liveCtx, snapshot, message.senderId, message.teamId]);
   const teamMember = teamCtx?.member ?? null;
   const memberTrace = teamCtx?.memberParts ?? EMPTY_PARTS;
   const teamMemberAvatar = useMemo(
@@ -226,6 +253,26 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     [bodyParts, isAgent, terminal],
   );
 
+  // Process fold — same collapse as the task pipeline (see components/message/agent-message.tsx).
+  // Only non-member agent turns fold: a team member's body is already just its `complete` delivery
+  // (its process lives in `processRegion` + the panel), so `findDeliveryStart` finds nothing to fold.
+  // `wasStreamingRef` separates "just finished live" (open → auto-collapse) from history (mount closed).
+  const wasStreamingRef = useRef(false);
+  useEffect(() => {
+    if (isStreaming) wasStreamingRef.current = true;
+  }, [isStreaming]);
+  const processStats = useMemo(() => {
+    if (!isAgent || teamMember) return undefined;
+    const stats = computeProcessStats((message.parts ?? []) as AppMessagePart[]);
+    const meta = message.metadata as { completedAt?: number; createdAt?: number } | null | undefined;
+    const durationMs =
+      typeof meta?.completedAt === "number" && typeof meta?.createdAt === "number"
+        ? meta.completedAt - meta.createdAt
+        : undefined;
+    return { ...stats, durationMs };
+  }, [isAgent, teamMember, message.parts, message.metadata]);
+  const autoCollapse = wasStreamingRef.current && terminal;
+
   const isError = message.status === "error";
   const isCancelled = message.status === "cancelled";
 
@@ -253,7 +300,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
         <button
           type="button"
           onClick={openMemberStream}
-          className="text-muted-foreground hover:text-foreground hover:bg-accent -ml-1.5 flex w-fit cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs transition-colors"
+          className="text-muted-foreground hover:text-foreground hover:bg-accent -ml-1.5 flex w-fit cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm transition-colors"
         >
           <View className="size-3.5 shrink-0" />
           <span>{showStreaming ? t("channel.member.working") : t("channel.member.viewProcess")}</span>
@@ -304,6 +351,9 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
             isStreaming={isStreaming}
             addToolOutput={addToolOutput}
             renderPart={renderPart}
+            terminal={terminal}
+            autoCollapse={autoCollapse}
+            processStats={processStats}
           />
         )}
         {isError && <MessageStatusBlock variant="error" />}

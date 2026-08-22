@@ -1,15 +1,19 @@
 import { useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Camera, Link2, Loader2, Mail, User as UserIcon } from "lucide-react";
+import { Camera, Eye, EyeOff, Link2, Loader2, Lock, Mail, Save, User as UserIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { SaveButton } from "@/components/ui/save-button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
@@ -23,6 +27,49 @@ const LINKED_ACCOUNTS: Array<{ name: string; icon: string }> = [
   { name: "GitHub", icon: "logos:github-icon" },
 ];
 
+/** Password field styled to match the Profile inputs (icon addon + reveal toggle). */
+function PasswordField({
+  id,
+  label,
+  placeholder,
+  autoComplete,
+  show,
+  onToggleShow,
+  toggleLabel,
+}: {
+  id: string;
+  label: string;
+  placeholder?: string;
+  autoComplete: string;
+  show: boolean;
+  onToggleShow: () => void;
+  toggleLabel: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <InputGroup>
+        <InputGroupAddon>
+          <Lock className="size-4" />
+        </InputGroupAddon>
+        <InputGroupInput
+          id={id}
+          name={id}
+          type={show ? "text" : "password"}
+          required
+          autoComplete={autoComplete}
+          placeholder={placeholder}
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton type="button" size="icon-xs" aria-label={toggleLabel} onClick={onToggleShow}>
+            {show ? <EyeOff /> : <Eye />}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+    </div>
+  );
+}
+
 export function GeneralPage() {
   const { t } = useTranslation("settings");
   const { data: user } = useSession();
@@ -35,6 +82,7 @@ export function GeneralPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [isChanging, setIsChanging] = useState(false);
+  const [showPasswords, setShowPasswords] = useState(false);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -62,12 +110,9 @@ export function GeneralPage() {
     setIsDirty(false);
   };
 
-  const handlePasswordChange = async (formData: FormData) => {
+  const handlePasswordChange = async (_formData: FormData) => {
     setIsChanging(true);
-    const _current = formData.get("currentPassword") as string;
-    const _newPass = formData.get("newPassword") as string;
-    const _confirm = formData.get("confirmPassword") as string;
-    // TODO: call password change API
+    // TODO: call password change API using _formData (currentPassword/newPassword/confirmPassword)
     setIsChanging(false);
   };
 
@@ -85,11 +130,12 @@ export function GeneralPage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl space-y-4">
+          <div className="mx-auto max-w-4xl space-y-4">
 
             {/* ── Profile ─────────────────────────────────────────── */}
             <SettingsSection
               title={t("general.profile", "Profile")}
+              description={t("general.profileDesc", "Your account identity — name, avatar, and email.")}
               footer={
                 <div className="flex justify-end gap-3">
                   <Button type="button" variant="outline" disabled={!isDirty} onClick={handleReset}>
@@ -97,11 +143,11 @@ export function GeneralPage() {
                   </Button>
                   <SaveButton
                     type="button"
+                    icon={Save}
                     pending={isSaving}
                     disabled={!isDirty}
                     onClick={handleProfileSave}
                     label={t("general.save", "Save")}
-                    savingLabel={t("general.saving", "Saving...")}
                   />
                 </div>
               }
@@ -179,7 +225,6 @@ export function GeneralPage() {
                       </InputGroupAddon>
                       <InputGroupInput value={user?.email ?? ""} disabled type="email" />
                     </InputGroup>
-                    <p className="text-muted-foreground text-xs">{t("general.emailHint", "Email cannot be changed")}</p>
                   </div>
                 </div>
               </div>
@@ -190,16 +235,19 @@ export function GeneralPage() {
               title={t("general.linkedAccounts", "Linked Accounts")}
               description={t("general.linkedAccountsDesc", "Manage your linked accounts and their permissions.")}
             >
-              <div className="space-y-3">
+              <div className="divide-y">
                 {LINKED_ACCOUNTS.map((acct) => (
-                  <div key={acct.name} className="flex items-center justify-between gap-3">
+                  <div
+                    key={acct.name}
+                    className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="bg-muted flex size-9 shrink-0 items-center justify-center rounded-md">
+                      <div className="bg-background flex size-9 shrink-0 items-center justify-center rounded-lg border">
                         <Icon icon={acct.icon} className="size-4.5" />
                       </div>
-                      <p className="truncate text-sm font-medium">Sign in with {acct.name}</p>
+                      <p className="truncate text-sm font-medium">{acct.name}</p>
                     </div>
-                    <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-full">
+                    <Button type="button" variant="outline" size="sm" className="shrink-0">
                       <Link2 className="size-3.5" />
                       {t("general.connect", "Connect")}
                     </Button>
@@ -213,43 +261,37 @@ export function GeneralPage() {
               title={t("sessions.passwordTitle", "Change Password")}
               description={t("sessions.passwordDescription", "Update your account password")}
             >
-              <form action={handlePasswordChange} className="max-w-md space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="currentPassword">{t("sessions.currentPassword", "Current Password")}</Label>
-                  <Input
-                    id="currentPassword"
-                    name="currentPassword"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="newPassword">{t("sessions.newPassword", "New Password")}</Label>
-                  <Input
-                    id="newPassword"
-                    name="newPassword"
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                    placeholder={t("sessions.passwordPlaceholder", "At least 6 characters")}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">{t("sessions.confirmPassword", "Confirm New Password")}</Label>
-                  <Input
-                    id="confirmPassword"
-                    name="confirmPassword"
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                  />
-                </div>
+              <form action={handlePasswordChange} className="space-y-4">
+                <PasswordField
+                  id="currentPassword"
+                  label={t("sessions.currentPassword", "Current Password")}
+                  autoComplete="current-password"
+                  show={showPasswords}
+                  onToggleShow={() => setShowPasswords((v) => !v)}
+                  toggleLabel={t("sessions.togglePassword", "Show or hide password")}
+                />
+                <PasswordField
+                  id="newPassword"
+                  label={t("sessions.newPassword", "New Password")}
+                  placeholder={t("sessions.passwordPlaceholder", "At least 6 characters")}
+                  autoComplete="new-password"
+                  show={showPasswords}
+                  onToggleShow={() => setShowPasswords((v) => !v)}
+                  toggleLabel={t("sessions.togglePassword", "Show or hide password")}
+                />
+                <PasswordField
+                  id="confirmPassword"
+                  label={t("sessions.confirmPassword", "Confirm New Password")}
+                  autoComplete="new-password"
+                  show={showPasswords}
+                  onToggleShow={() => setShowPasswords((v) => !v)}
+                  toggleLabel={t("sessions.togglePassword", "Show or hide password")}
+                />
                 <SaveButton
                   type="submit"
+                  icon={Save}
                   pending={isChanging}
                   label={t("sessions.updatePassword", "Update Password")}
-                  savingLabel={t("sessions.updating", "Updating...")}
                 />
               </form>
             </SettingsSection>

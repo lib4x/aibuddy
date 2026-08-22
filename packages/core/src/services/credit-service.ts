@@ -1,6 +1,6 @@
 import type { ModelTier } from "@aibuddy/common";
 
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { CreditBalance, CreditRepository, LedgerEntry, Subscription } from "../repositories/credit-repository";
 
 const log = getLogger("credit-service");

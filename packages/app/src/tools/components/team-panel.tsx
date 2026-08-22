@@ -562,18 +562,18 @@ function MemberStreamPane({ member, team, t }: { member: TeamMemberState; team: 
           into the workspace header by TeamCreateComponent (MemberHeaderContent).
           The panel is a single focused stream. */}
       {!hasContent ? (
-        <div className="text-muted-foreground/70 flex flex-1 items-center justify-center px-6 text-center text-xs">
+        <div className="text-muted-foreground/70 flex flex-1 items-center justify-center px-6 text-center text-sm">
           {t("noMemberActivity", { name: member.name })}
         </div>
       ) : (
-        <MaskScrollArea className="min-h-0 flex-1 text-xs">
+        <MaskScrollArea className="min-h-0 flex-1 text-sm">
           <div className="flex flex-col gap-3 px-4 py-3">
             {memberTasks.map((task) => (
               <Message from="user" key={task.id}>
                 <MessageContent>
                   <div className="leading-snug font-medium">{task.title}</div>
                   {task.prompt && (
-                    <div className="text-muted-foreground/90 mt-1.5 line-clamp-6 text-xs whitespace-pre-wrap">
+                    <div className="text-muted-foreground/90 mt-1.5 line-clamp-6 text-sm whitespace-pre-wrap">
                       {task.prompt}
                     </div>
                   )}
@@ -589,6 +589,7 @@ function MemberStreamPane({ member, team, t }: { member: TeamMemberState; team: 
                     chainEnd={chainEnd}
                     role="assistant"
                     isStreaming={isStreaming}
+                    enableProcessFold={false}
                   />
                 </div>
               </Message>

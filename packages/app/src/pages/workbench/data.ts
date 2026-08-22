@@ -791,6 +791,8 @@ export interface Opp {
   f: number;
   /** 业务匹配 35% */
   fit: number;
+  /** true = 匹配度尚无数据（自家人才池未接），算分时按已有权重归一化 */
+  fitPending?: boolean;
   jobs: string[];
   fee: string;
   owner: string;

@@ -23,7 +23,8 @@
 import { z } from "zod";
 
 import type { AgentDetail, ChatConversation, ChatMessageItem } from "@aibuddy/common";
-import { aiGenerateStructured, createAgentService } from "@aibuddy/core";
+import { createAgentService } from "@aibuddy/core";
+import { aiGenerateStructured } from "@aibuddy/ai";
 
 import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";

@@ -22,13 +22,7 @@ interface TaskToolModalProps {
  *
  * Renders tools with displayMode="modal" in a centered Dialog overlay.
  */
-export function TaskToolModal({
-  toolParts,
-  toolIndexById,
-  messages,
-  addToolOutput,
-  addToolApprovalResponse,
-}: TaskToolModalProps) {
+export function TaskToolModal({ toolParts, toolIndexById, messages }: TaskToolModalProps) {
   const { t } = useTranslation("task");
   const activeToolCallId = useActiveToolCallId();
   const { setActiveToolCallId } = useToolActions();

@@ -44,7 +44,7 @@ const memberDeclarationSchema = z.object({
     ),
   agentType: z
     .string()
-    .describe("SubagentDefinition.type — which agent role to spawn (e.g. 'code-reviewer', 'browser')."),
+    .describe("SubagentDefinition.type — which agent role to spawn (e.g. 'code-reviewer')."),
   title: z
     .string()
     .max(120)

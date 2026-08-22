@@ -13,6 +13,10 @@
   --card: var(--color-slate-50);
   --card-foreground: var(--color-slate-900);
 
+  /* 下沉画布：比 card 暗一档，给 DAG / 图表这类需要凹底承托的区域。系统只建模了抬升
+     (surface-elevated 向上)，well 是唯一的"向下"档——同色的卡片得以在其上浮起。 */
+  --well: var(--color-slate-100);
+
   --popover: var(--color-slate-50);
   --popover-foreground: var(--color-slate-900);
 
@@ -60,6 +64,7 @@ html[data-theme-gray="gray"]:not(.dark) {
   --foreground: var(--color-gray-900);
   --card: var(--color-gray-50);
   --card-foreground: var(--color-gray-900);
+  --well: var(--color-gray-100);
   --popover: var(--color-gray-50);
   --popover-foreground: var(--color-gray-900);
   --drawer: var(--color-gray-100);
@@ -96,6 +101,7 @@ html[data-theme-gray="neutral"]:not(.dark) {
   --foreground: var(--color-neutral-900);
   --card: var(--color-neutral-50);
   --card-foreground: var(--color-neutral-900);
+  --well: var(--color-neutral-100);
   --popover: var(--color-neutral-50);
   --popover-foreground: var(--color-neutral-900);
   --drawer: var(--color-neutral-100);
@@ -147,6 +153,9 @@ html[data-theme-gray="neutral"]:not(.dark) {
   --foreground: var(--token-dark-100);
   --card: var(--token-dark-850);
   --card-foreground: var(--token-dark-100);
+  /* 比 card(850) 暗两档、也比 background(900) 更暗 → 真正凹下去的画布。各暗色变体都重定义
+     了 --token-dark-950，此处引用即随变体解析，无需逐个变体声明。 */
+  --well: var(--token-dark-950);
   --popover: var(--token-dark-800);
   --popover-foreground: var(--token-dark-100);
   --drawer: var(--token-dark-700);

@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Icon } from "@iconify/react";
 import type { Column } from "@tanstack/react-table";
 

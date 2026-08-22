@@ -23,14 +23,14 @@ import type {
   TaskFinishReason,
   TaskLoadout,
 } from "@aibuddy/common";
+import { AppError } from "@aibuddy/core";
 import {
-  AppError,
   inspectCompaction,
   streamCompactionEval as streamJudge,
   type CompactionInspection,
   type SnapshotEntry,
   type StepAddress,
-} from "@aibuddy/core";
+} from "@aibuddy/compaction";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";

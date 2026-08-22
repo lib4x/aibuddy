@@ -14,7 +14,7 @@
 import { createUIMessageStreamResponse } from "ai";
 
 import type { ReceivedMessageInput, WsServerMessage } from "@aibuddy/common";
-import type { JobQueue, StreamStatus } from "@aibuddy/core";
+import type { JobQueue, RunScope, StreamStatus } from "@aibuddy/core";
 
 import { clearAbortRequest, publishAbort } from "@/lib/abort-bus";
 import { abortManager } from "@/lib/abort-manager";
@@ -40,7 +40,12 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
      * Produces into the Redis stream buffer, then responds by reading it back —
      * so the live response and a reconnect share one read core.
      */
-    async execute(taskId: string, user: AuthUser, body: ReceivedMessageInput): Promise<Response> {
+    async execute(
+      taskId: string,
+      user: AuthUser,
+      body: ReceivedMessageInput,
+      runScope?: RunScope,
+    ): Promise<Response> {
       const userId = user.id;
       const streamBuffer = getStreamBuffer();
 
@@ -61,7 +66,7 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       // No Redis (dev/desktop without REDIS_URL) — run inline in this process and
       // stream directly. No store, no background, no resume (unchanged fallback).
       if (!streamBuffer) {
-        const uiStream = await startTaskUiStream(deps, taskId, userId, body);
+        const uiStream = await startTaskUiStream(deps, taskId, userId, body, runScope);
         return withSseKeepalive(createUIMessageStreamResponse({ stream: uiStream }));
       }
 
@@ -74,7 +79,9 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
 
       // Enqueue the agent run: BullMQ → worker (true background), inline → this
       // process. Both produce into the Redis stream buffer keyed by taskId.
-      deps.jobQueue.enqueue("task.run", { taskId, userId, body }, () => runTaskToStore(deps, { taskId, userId, body }));
+      deps.jobQueue.enqueue("task.run", { taskId, userId, body, runScope }, () =>
+        runTaskToStore(deps, { taskId, userId, body, runScope }),
+      );
 
       // Respond by reading the buffer back — identical to the reconnect path
       // (`resumeStream`), independent of where the producer runs.

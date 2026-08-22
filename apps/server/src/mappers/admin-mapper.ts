@@ -64,6 +64,8 @@ export function toAdminModel(row: ModelRow) {
     maxOutput: row.maxOutput,
     inputPrice: row.inputPrice,
     outputPrice: row.outputPrice,
+    cacheWritePrice: row.cacheWritePrice,
+    cacheReadPrice: row.cacheReadPrice,
     threshold: row.threshold,
     minTier: row.minTier,
     capabilities: row.capabilities,

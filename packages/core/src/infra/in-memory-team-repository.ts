@@ -93,7 +93,7 @@ export function createInMemoryTeamRepository(): TeamRepository {
       teamId: string,
       input: SpawnMemberInput,
       modelId: string,
-      role: "coordinator" | "worker",
+      role: "coordinator" | "member",
     ): Promise<TeamMember> {
       const member: TeamMember = {
         id: randomUUID(),

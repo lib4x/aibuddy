@@ -76,7 +76,7 @@ export function BoardPage() {
   const initial = useMemo(() => {
     const claimed = useWorkbenchUIStore.getState().claimed;
     const now = Date.now();
-    return OPPS.map(scored).map((o, i) => {
+    return OPPS.map((o) => scored(o)).map((o, i) => {
       const stageIdx = claimed[o.id] ? 1 : [0, 0, 2, 1, 0, 3, 2, 0, 4][i % 9];
       const seat = o.id.charCodeAt(1) % 4;
       const ownerName = stageIdx === 0 ? t("board.unassigned") : OWNERS[seat];

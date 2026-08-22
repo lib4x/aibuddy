@@ -61,6 +61,10 @@
       "label": "Knowledge Base",
       "description": "在内部知识库中导航 —— 打开文档、grep、阅读章节"
     },
+    "workbench": {
+      "label": "Workbench Ingestion",
+      "description": "从市场信号建档公司 —— 查重、建/更公司档案、记录带日期的信号"
+    },
     "reflect": {
       "label": "Self-Reflection",
       "description": "暂停以评估当前思路并调整计划"
@@ -84,14 +88,6 @@
     "memory": {
       "label": "Persistent Memory",
       "description": "跨会话保存和召回记忆"
-    },
-    "kanban": {
-      "label": "Kanban Boards",
-      "description": "读写带字段类型的看板 —— 列出、创建、更新、移动卡片"
-    },
-    "browser": {
-      "label": "Browser Use (BUA)",
-      "description": "通过内置 subagent 操控用户已登录的 Chrome —— 按域名白名单、需显式同意"
     },
     "team": {
       "label": "Agent Team",

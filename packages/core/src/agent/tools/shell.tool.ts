@@ -14,10 +14,10 @@ import {
   type ShellOutput,
 } from "@aibuddy/common/tools/shell.tool";
 
-import { defineTool } from "./define-tool";
-import { compacted } from "./tool-compact-helpers";
+import { defineTool } from "@aibuddy/tool";
+import { compacted } from "@aibuddy/tool";
 import { emitHeartbeatsUntil } from "./tool-heartbeat";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 /** sandbox 内 bash 的 timeout 加多少给网络往返 / sandbox 调度,作为 JS-side hard wall。
  *  正常路径不会触发;触发 = 远程 sandbox 网络断 / SDK 不响应 signal,模型立刻拿到 tool-error,

@@ -34,8 +34,8 @@ export interface Team {
 // ============================================================================
 
 export const TEAM_ROLE_COORDINATOR = "coordinator" as const;
-export const TEAM_ROLE_WORKER = "worker" as const;
-export type TeamRole = typeof TEAM_ROLE_COORDINATOR | typeof TEAM_ROLE_WORKER;
+export const TEAM_ROLE_MEMBER = "member" as const;
+export type TeamRole = typeof TEAM_ROLE_COORDINATOR | typeof TEAM_ROLE_MEMBER;
 
 /** Sentinel `to` value for fan-out messages to every non-sender member. */
 export const TEAM_MESSAGE_BROADCAST = "broadcast" as const;

@@ -22,7 +22,8 @@ export type ViewSkillErrorCode =
   | "skill_not_found"
   | "skill_file_not_found"
   | "skill_loop_aborted"
-  | "skill_path_invalid";
+  | "skill_path_invalid"
+  | "skill_copy_failed";
 
 export type ViewSkillError = {
   code: ViewSkillErrorCode;
@@ -33,6 +34,10 @@ export type ViewSkillOutput = {
   skillName: string;
   path: string;
   content: string;
+  /** Version tag (SKILL.md content hash) of the loaded skill. Absent on error.
+   *  Lets the agent detect a mid-task edit — if the Available Skills list later
+   *  shows a different version, the definition changed; reload with view_skill. */
+  version?: string;
   error?: ViewSkillError;
 };
 

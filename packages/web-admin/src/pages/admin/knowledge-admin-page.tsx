@@ -8,11 +8,12 @@ import type { KnowledgeDocumentStatus } from "@aibuddy/common";
 import { isProcessing, statusCounts } from "@aibuddy/app/lib/knowledge";
 import { cn } from "@aibuddy/app/lib/utils";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
+import { RailGroup, RailItem } from "@aibuddy/app/components/layout/nav-rail";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { ScrollArea } from "@aibuddy/app/components/ui/scroll-area";
 import { useAllKnowledgeDocuments, useReviewKnowledgeDocument } from "@aibuddy/app/hooks/queries/use-knowledge";
 
-import { RailGroup, RailItem, StatusBadge } from "@aibuddy/app/pages/knowledge/knowledge-list-page";
+import { StatusBadge } from "@aibuddy/app/pages/knowledge/knowledge-list-page";
 
 type Filter = "all" | KnowledgeDocumentStatus;
 const STATUS_FILTERS: Filter[] = ["all", "pending", "ready", "rejected"];
@@ -54,12 +55,17 @@ export function KnowledgeAdminPage() {
         }
       />
 
-      <div className="min-h-0 flex-1 px-5 pb-4">
+      <div className="min-h-0 flex-1 px-4 pt-0 pb-2">
         <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
-          <aside className="border-border/70 w-52 shrink-0 overflow-y-auto border-r px-3 py-6">
+          <aside className="border-border/70 w-60 shrink-0 overflow-y-auto border-r px-3 py-6">
             <RailGroup label={t("table.status")}>
               {STATUS_FILTERS.map((s) => (
-                <RailItem key={s} active={filter === s} count={counts[s]} onClick={() => setFilter(s)}>
+                <RailItem
+                  key={s}
+                  active={filter === s}
+                  trailing={<span className="text-muted-foreground/50 text-xs tabular-nums">{counts[s]}</span>}
+                  onClick={() => setFilter(s)}
+                >
                   {s === "all" ? t("admin.all") : t(`status.${s}`)}
                 </RailItem>
               ))}

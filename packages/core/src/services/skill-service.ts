@@ -9,9 +9,9 @@ import {
   type SkillSource,
 } from "@aibuddy/common";
 
-import { skillRegistry, type SkillMetadata } from "../agent/skill";
-import { AppError } from "../app-error";
-import { getLogger } from "../logger";
+import { skillRegistry, type SkillMetadata } from "@aibuddy/skill";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import type { SkillEnabledRecord, SkillRepository } from "../repositories/skill-repository";
 
 /**
@@ -168,15 +168,16 @@ export function createSkillService(repo: SkillRepository): SkillService {
      */
     async uploadSkill(userId: string, name: string, files: SkillFile[]): Promise<{ name: string }> {
       const scope: SkillScope = { kind: "user", userId };
+      let version: string;
       try {
-        await skillRegistry.writeSkill(scope, name, files);
+        version = await skillRegistry.writeSkillWithVersion(scope, name, files);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Invalid skill payload";
         throw AppError.validation(message);
       }
 
       await repo.toggleEnabled(userId, name, "user", true);
-      log.info("skill.uploaded", { name, userId });
+      log.info("skill.uploaded", { name, userId, version });
       return { name };
     },
 

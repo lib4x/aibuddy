@@ -2,7 +2,7 @@ import { tool, zodSchema } from "ai";
 
 import { confirmBaseConfig, confirmInputSchema, type ConfirmOutput } from "@aibuddy/common/tools/confirm.tool";
 
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 const CONFIRM_TOOL_INSTRUCTIONS = `### Safety: \`confirm\`
 

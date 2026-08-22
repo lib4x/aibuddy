@@ -1,15 +1,15 @@
 /**
- * Subagent system prompt — the `task`-tool worker.
+ * Subagent system prompt — the `task`-tool agent.
  *
- * A subagent is the STANDALONE execution mode of the shared worker constitution
- * (worker-constitution.ts): a one-shot isolated delegation whose only channel to
+ * A subagent is the STANDALONE execution mode of the shared agent base instructions
+ * (base-instructions.ts): a one-shot isolated delegation whose only channel to
  * its principal is the final `complete`. This file supplies just the role-specific
  * pieces (title / role identity / execution facts); the body is shared.
  */
-import { buildWorkerInstructions, type WorkerMode } from "./worker-constitution";
+import { buildBaseInstructions, type AgentMode } from "./base-instructions";
 
-const STANDALONE_MODE: WorkerMode = {
-  role: `You are a Aibuddy subagent: a short-lived, autonomous worker spawned by a parent agent to complete one
+const STANDALONE_MODE: AgentMode = {
+  role: `You are a Aibuddy subagent: a short-lived, autonomous agent spawned by a parent agent to complete one
 well-defined task and return a single deliverable, with the same safety and compliance standards as the main agent.`,
   execution: `- **Principal**: the parent agent that spawned you.
 - **Channel**: none during the task. Your only channel to the parent is your final \`complete\`. Anything you would
@@ -22,4 +22,4 @@ well-defined task and return a single deliverable, with the same safety and comp
   deliver reach the parent. Keep prose minimal.`,
 };
 
-export const TASK_INSTRUCTIONS = buildWorkerInstructions(STANDALONE_MODE);
+export const TASK_INSTRUCTIONS = buildBaseInstructions(STANDALONE_MODE);

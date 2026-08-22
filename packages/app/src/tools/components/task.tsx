@@ -12,11 +12,17 @@ import {
 import { LibraryBig, Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AgentStreamChunk, AppMessage, AppMessagePart, ToolComponentProps, ToolStreamChunk } from "@aibuddy/common";
+import type {
+  AgentStreamChunk,
+  AppMessage,
+  AppMessagePart,
+  ToolComponentProps,
+  ToolStreamChunk,
+} from "@aibuddy/common";
 import { TOOL_NAME_TO_KEY } from "@aibuddy/common";
 import type { TaskInput, TaskOutput } from "@aibuddy/common/tools/task.tool";
 
-import { cn, getToolStatus, truncate } from "@/lib/utils";
+import { getToolStatus, truncate } from "@/lib/utils";
 import { Message } from "@/components/ai-elements/message";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { buildVerbWithTarget, ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
@@ -174,7 +180,7 @@ export const TaskResultBlock = ({ part }: ToolComponentProps<TaskOutput>) => {
 };
 
 // ─── TaskPanel — workspace right-panel (execution process) ─────────────────────
-// The analog of the team worker's MemberStreamPane: the header projects the subagent
+// The analog of the team member's MemberStreamPane: the header projects the subagent
 // identity; the body shows the delegated prompt then the subagent's COMPLETE standard
 // UIMessage — text, tool calls (inputs + outputs), reasoning, and the final `complete`
 // delivery — rendered by the same MessageBody + useAgentMessage pipeline the chat uses.
@@ -234,6 +240,7 @@ export const TaskPanel = ({ part }: ToolComponentProps<TaskOutput>) => {
                   chainEnd={chainEnd}
                   role="assistant"
                   isStreaming={isStreaming}
+                  enableProcessFold={false}
                 />
               </div>
             </Message>

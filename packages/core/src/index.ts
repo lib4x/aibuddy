@@ -1,6 +1,7 @@
 // Core
-export { AppError } from "./app-error";
-export { noopLogger, setLogger, getLogger, type Logger } from "./logger";
+// AppError now lives in @aibuddy/errors (shared error primitive); re-exported here
+// for back-compat — existing `import { AppError } from "@aibuddy/core"` keeps working.
+export { AppError } from "@aibuddy/errors";
 
 // ── Repository interfaces ──
 
@@ -50,49 +51,12 @@ export type {
   MarkRunData,
   UpdateRunData,
 } from "./repositories/schedule-repository";
-export type {
-  KanbanRepository,
-  NewBoardData,
-  NewCardData,
-  UpdateCardPatch,
-  CardPositionUpdate,
-} from "./repositories/kanban-repository";
+// Workbench subsystem (service, repo port, tool) moved to @aibuddy/workbench — import directly from there.
 export type { TaskBudgetRepository, TaskBudgetWrite } from "./repositories/task-budget-repository";
-export type {
-  ToolCompactionRepository,
-  StoredToolCompaction,
-  SnapshotRepository,
-} from "./repositories/compaction-repository";
-export type {
-  SnapshotEntry,
-  PartSnapshot,
-  SummarySnapshot,
-  CompactionMethod,
-  StepAddress,
-} from "./agent/compaction/snapshot/snapshot-store";
-export { createToolCompactor } from "./agent/compaction/tool/tool-compactor";
-export type { ToolCompactor } from "./agent/compaction/tool/tool-compactor";
-// Compaction read-only inspection — powers the admin task-detail Context tab.
-export { inspectCompaction } from "./agent/compaction/inspect";
-export type {
-  CompactionInspection,
-  CompactionInspectPart,
-  CompactionPartState,
-  CompactionSummaryGen,
-  CompactionToolReduction,
-  InspectCompactionOptions,
-} from "./agent/compaction/inspect";
-// Compaction quality evaluation (LLM-as-judge, streamed) — the Context tab's per-part evaluate action.
-export { streamCompactionEval } from "./agent/compaction/evaluate";
-export type { CompactionEvalInput } from "./agent/compaction/evaluate";
+// Compaction subsystem (engine, snapshot model, repo ports, tool-hooks, inspect/eval,
+// token estimation) moved to @aibuddy/compaction — import directly from there.
 export type { PreferenceRepository } from "./repositories/preference-repository";
 export type { DeliveryRepository } from "./repositories/delivery-repository";
-export type {
-  KnowledgeRepository,
-  KnowledgeDocumentInsert,
-  KnowledgeDocumentPatch,
-  KnowledgeListFilter,
-} from "./repositories/knowledge-repository";
 export type {
   RbacRepository,
   RbacRoleRow,
@@ -106,24 +70,17 @@ export type { JobQueue, JobEnqueueOptions, JobPayloadMap, JobName } from "./infr
 export { createInlineJobQueue } from "./infra/job-queue";
 export type { Scheduler } from "./infra/scheduler";
 export type { NudgeScheduler } from "./infra/nudge-scheduler";
-export type { FileStorage, FileStorageResult } from "./infra/file-storage";
-export type { SkillStorage, SkillRawEntry } from "./infra/skill-storage";
-export type { SkillMetaCache } from "./infra/skill-meta-cache";
-export { createInMemorySkillMetaCache } from "./infra/skill-meta-cache";
+export {
+  createLocalFileStorage,
+  type FileStorage,
+  type FileStorageResult,
+  type LocalFileStorageOptions,
+} from "./infra/file-storage";
 export { createFsSkillStorage, type FsSkillStorageOptions } from "./infra/fs-skill-storage";
 export type { KeyEncryption } from "./infra/key-encryption";
 export { createPlaintextKeyEncryption } from "./infra/key-encryption";
 export type { OAuthTokenRefresher, OAuthTokens, OAuthRefreshResult } from "./infra/oauth-token-refresher";
 export { createNoOpOAuthTokenRefresher } from "./infra/oauth-token-refresher";
-export type { BrowserBridge, BrowserBridgeActionResult } from "./infra/browser-bridge";
-export { createBrowserBridgeFromPool, createNoOpBrowserBridge } from "./infra/browser-bridge";
-export type {
-  BrowserBridgePool,
-  BrowserBridgePoolOptions,
-  BrowserBridgeSocket,
-  UserTaskTriggerHandler,
-} from "./infra/browser-bridge-pool";
-export { createBrowserBridgePool } from "./infra/browser-bridge-pool";
 export type { CredentialInjector } from "./services/mcp-service";
 export type { TaskLock } from "./infra/task-lock";
 export { createInMemoryTaskLock } from "./infra/task-lock";
@@ -135,60 +92,19 @@ export type { AbortRegistry } from "./infra/abort-registry";
 export { createInMemoryAbortRegistry } from "./infra/abort-registry";
 export { createInMemoryTeamRepository } from "./infra/in-memory-team-repository";
 export {
-  createSandbox,
-  DEFAULT_BASE_CONFIG,
-  getDefaultSandboxType,
-  resolvePath,
-  getNodeWorkspace,
-  getNodeSkillsDir,
-  getMemoryDir,
-  getUploadStagingDir,
-  getE2BWorkspace,
-  getE2BSkillsDir,
-  getDaytonaWorkspace,
-  getDaytonaSkillsDir,
-} from "./infra/sandbox";
-export {
   createLocalUploadStaging,
   sandboxUploadPath,
   seedUploadsIntoSandbox,
   type UploadStaging,
   type StagingRef,
 } from "./infra/upload-staging";
-export type {
-  ISandbox,
-  SandboxType,
-  SandboxSummary,
-  SandboxResources,
-  SandboxConfig,
-  BaseSandboxConfig,
-  DaytonaSandboxConfig,
-  E2BSandboxConfig,
-  NodeSandboxConfig,
-  CreateSandboxOptions,
-} from "./infra/sandbox";
 
 // ── Services ──
 
 export { createTaskService, type TaskService } from "./services/task-service";
-export {
-  createDeliveryService,
-  type DeliveryService,
-  type RecordDeliveryInput,
-  type RecordDeliveryArtifactInput,
-} from "./services/delivery-service";
-export { createKanbanService, type KanbanService } from "./services/kanban-service";
-export {
-  createBoardHooksRegistry,
-  spawnAgentTask,
-  type BoardHooks,
-  type BoardHooksRegistry,
-  type CardMoveContext,
-  type HookDeps,
-  type SpawnAgentTaskInput,
-} from "./services/kanban-hooks";
-export { registerSalesHooks } from "./services/kanban-hooks-sales";
-export { registerHrHooks } from "./services/kanban-hooks-hr";
+export { createDeliveryService, type DeliveryService } from "./services/delivery-service";
+// Delivery input contracts are owned by the tool-port layer (DIP).
+export type { RecordDeliveryInput, RecordDeliveryArtifactInput } from "@aibuddy/tool";
 export {
   createScheduleService,
   type ScheduleService,
@@ -208,7 +124,6 @@ export {
 
 export { mergeUsage, mergeAdjacentUserMessages } from "./utils/message-utils";
 export { computeNextRun, previewNextRuns, validateCron } from "./utils/cron-next";
-export { describeError, formatErrorLine, type ErrorDetail } from "./utils/error-utils";
 export { createProjectService, type ProjectService } from "./services/project-service";
 export { createPreferenceService, type PreferenceService } from "./services/preference-service";
 export { createAgentService, type AgentService } from "./services/agent/agent-service";
@@ -221,21 +136,23 @@ export {
   type ApiKeyValidateInput,
 } from "./services/api-key-service";
 export { createModelService, type ModelService } from "./services/model-service";
+export { lookupOpenRouterModel, type OpenRouterLookupResult } from "./services/openrouter";
+export { attributeMemberDelivery, buildChannelInstructions } from "./services/agent/chat-turn-helpers";
+export {
+  runChatTurn,
+  type RunChatTurnParams,
+  type RunChatTurnDeps,
+  type ChatTurnHandle,
+  type ChatTurnFinal,
+  type ChatTurnStatus,
+} from "./services/agent/run-chat-turn";
 export { createMcpService, type McpService } from "./services/mcp-service";
 export { createCreditService, type CreditService } from "./services/credit-service";
 export { createRbacService, type RbacService } from "./services/rbac-service";
 export { createSkillService, type SkillService } from "./services/skill-service";
 export { createAgentPromptService, type AgentPromptService } from "./services/agent/agent-prompt";
 export { createUploadService, type UploadService, type UploadResult } from "./services/upload-service";
-export {
-  createKnowledgeService,
-  createScopedKnowledgeService,
-  type KnowledgeService,
-  type KnowledgeServiceDeps,
-  type KnowledgeSummarizer,
-} from "./services/knowledge-service";
-export { createGatewaySummarizer } from "./services/knowledge-summarizer";
-export { extractText } from "./services/knowledge-extract";
+// Knowledge subsystem moved to @aibuddy/knowledge — import directly from there.
 export { createAttachmentService, type AttachmentService, type AttachmentResult } from "./services/attachment-service";
 export { createTitleService, type TitleService } from "./services/title-service";
 export { createTeamCoordinator, type TeamCoordinator } from "./services/team/team-coordinator";
@@ -260,8 +177,9 @@ export {
   type MemberWakeRuntimeFactory,
 } from "./services/team/team-execution";
 export { teamServicesRegistry, type TeamServices } from "./services/team/team-registry";
-// Note: createMemoryService lives in agent/memory/ (not services/) because it's
-// an agent-internal module operating on a MemoryStore port, not a business service with a repo.
+export { installTeamWakeRouter, type TeamWakeRouterDeps, type TeamHostContext } from "./services/team/team-wake-router";
+// Note: memory (createMemoryService etc.) lives in @aibuddy/memory — an agent-internal
+// leaf module over a MemoryStore port, not a business service with a repo. Import it directly.
 export { createAgentConfigService, type AgentConfigService } from "./services/agent/agent-config-service";
 export {
   finalizeTaskTurn,
@@ -269,10 +187,23 @@ export {
   type FinalizeTaskTurnDeps,
   type FinalizeTaskTurnResult,
 } from "./services/agent/finalize-task-turn";
+export {
+  runTaskTurn,
+  type RunTaskTurnParams,
+  type RunTaskTurnDeps,
+  type RunTaskTurnOptions,
+  type TurnAbortRegistry,
+  type RemoteAbortPort,
+  type TaskTurnEventKind,
+  type TaskTurnFinalizedInfo,
+} from "./services/agent/run-task-turn";
+export type { TurnCapabilities } from "./services/agent/turn-capabilities";
 
 // Infrastructure — MCP
 export type { McpToolProvider } from "./infra/mcp-tool-provider";
-export { createNoOpMcpToolProvider } from "./infra/mcp-tool-provider";
+export { createNoOpMcpToolProvider, createMcpToolProvider } from "./infra/mcp-tool-provider";
+export type { McpClientManager } from "./infra/mcp-client-manager";
+export { createMcpClientManager } from "./infra/mcp-client-manager";
 
 // AI
 export { createAIService, type AIService, type AITextRequest, type AITextResult } from "./services/ai-service";

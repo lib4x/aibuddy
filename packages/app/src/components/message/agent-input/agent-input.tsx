@@ -545,7 +545,7 @@ export function AgentInput({
                   collapseAt="3xl"
                   icon={
                     lockedModel?.provider ? (
-                      <ModelSelectorLogo className="size-4" height={16} provider={lockedModel.provider} width={16} />
+                      <ModelSelectorLogo className="size-3.5" height={14} provider={lockedModel.provider} width={14} />
                     ) : null
                   }
                   label={t("model.label", "模型")}
@@ -558,7 +558,7 @@ export function AgentInput({
                   <ModelSelectorTrigger asChild>
                     <PromptInputButton className="text-muted-foreground gap-1.5">
                       {selectedModelData && (
-                        <ModelSelectorLogo className="size-4" provider={selectedModelData.provider} />
+                        <ModelSelectorLogo className="size-3.5" provider={selectedModelData.provider} />
                       )}
                       <span className="hidden max-w-40 truncate text-xs @3xl/bar:inline">
                         {selectedModelData ? modelDisplayName(selectedModelData.name) : t("model.select")}

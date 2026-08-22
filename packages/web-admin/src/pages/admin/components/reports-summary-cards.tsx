@@ -54,7 +54,7 @@ export function ReportsSummaryCards({ data }: { data: ReportSummary }) {
 
         return (
           <div key={card.key} className="border-border flex items-center gap-3 rounded-xl border p-4">
-            <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", card.bg)}>
+            <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-md", card.bg)}>
               <Icon icon={card.icon} className={cn("size-5", card.color)} />
             </div>
             <div className="min-w-0">

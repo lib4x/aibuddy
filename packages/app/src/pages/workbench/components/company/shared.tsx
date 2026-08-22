@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { CircleDashed } from "lucide-react";
+import { CheckCircle2, CircleDashed, Loader2, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+import type { DataStatus } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { useRouter } from "@/context/router-context";
@@ -29,6 +31,40 @@ export function NeedInput({ label }: { label?: string }) {
       <span className="text-pretty">{label || t("company.needInput")}</span>
     </div>
   );
+}
+
+/**
+ * 深度 section（组织/招聘/口碑）的富化状态横幅 —— 解释这块为什么空、是否在填、是否已私域补全,
+ * 让 360 上 scout→公开→私域 的进度可读。`pending` / 未知不渲染(mock 企业与未采集不打扰)。
+ * 触发动作在页头「私域深挖」按钮,横幅只作说明。
+ */
+export function SectionState({ status }: { status?: DataStatus }) {
+  const { t } = useTranslation("workbench");
+  if (status === "enriching") {
+    return (
+      <div className="text-primary bg-primary/5 border-primary/20 mb-3 flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs">
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+        <span className="text-pretty">{t("company.section.enriching")}</span>
+      </div>
+    );
+  }
+  if (status === "public_exhausted") {
+    return (
+      <div className="text-warning bg-warning/10 border-warning/20 mb-3 flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs">
+        <Lock className="h-3.5 w-3.5 shrink-0" />
+        <span className="text-pretty">{t("company.section.exhausted")}</span>
+      </div>
+    );
+  }
+  if (status === "confirmed") {
+    return (
+      <div className="text-success bg-success/10 text-2xs mb-3 inline-flex items-center gap-1.5 rounded-md px-2.5 py-1">
+        <CheckCircle2 className="h-3 w-3 shrink-0" />
+        <span>{t("company.section.confirmed")}</span>
+      </div>
+    );
+  }
+  return null;
 }
 
 /** 横向进度条（部门规模、信号构成、流入流出等共用） */

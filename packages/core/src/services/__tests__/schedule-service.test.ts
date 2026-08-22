@@ -11,7 +11,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { AppError } from "../../app-error";
+import { AppError } from "@aibuddy/errors";
 import type { Scheduler } from "../../infra/scheduler";
 import type { ScheduleRepository } from "../../repositories/schedule-repository";
 import { createScheduleService, DEFAULT_CONTINUATION_GUARDRAILS } from "../schedule/schedule-service";

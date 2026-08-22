@@ -33,6 +33,9 @@ export const agent = pgTable(
     tools: jsonb("tools"),
     config: jsonb("config"),
     activePromptId: uuid("active_prompt_id"),
+    // null = system expert (admin-curated, shared); a userId = personal expert.
+    // No FK constraint (matches knowledge_document.owner_id) — enforced in the service.
+    ownerId: text("owner_id"),
     isBuiltin: boolean("is_builtin").default(false).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -42,6 +45,7 @@ export const agent = pgTable(
     index("agent_slug_idx").on(t.slug),
     index("agent_is_active_idx").on(t.isActive),
     index("agent_is_builtin_idx").on(t.isBuiltin),
+    index("agent_owner_id_idx").on(t.ownerId),
   ],
 );
 

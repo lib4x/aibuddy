@@ -25,7 +25,7 @@ function RoleFilter({ column }: { column: Column<DemoUser> }) {
 
 export function UsersDemoToolbar({ table }: { table: Table<DemoUser> }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 pt-3">
+    <div className="flex items-center justify-between gap-4">
       {/* Left: Role tabs */}
       {table.getColumn("role") && <RoleFilter column={table.getColumn("role")!} />}
 

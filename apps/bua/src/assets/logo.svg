@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <!-- aibuddy.day mark — two overlapping circles (solid + ring), white on the brand ink tile.
-       Single source rasterized by @wxt-dev/auto-icons into the toolbar PNGs (16/32/48/128).
-       Shared design with apps/web/public/favicon.svg + apps/desktop/resources/icon.svg so
-       web, desktop, and BUA stay in sync. -->
-  <rect width="256" height="256" rx="56" fill="#1c252e"></rect>
-  <circle cx="96" cy="128" r="54" fill="#ffffff"></circle>
-  <circle cx="160" cy="128" r="54" fill="none" stroke="#ffffff" stroke-width="13"></circle>
-</svg>

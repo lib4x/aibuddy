@@ -196,12 +196,19 @@ export function createChatRepository(db: Database): ChatRepository {
 
     async getMessages(conversationId, options) {
       const limit = options?.limit ?? 50;
-      const rows = await db.query.chatMessage.findMany({
-        where: and(eq(chatMessage.conversationId, conversationId), eq(chatMessage.isDeleted, false)),
-        orderBy: (m, { asc }) => asc(m.createdAt),
-        limit,
-      });
-      return rows.map(toChatMessage);
+      // LEFT JOIN team_member on sender_id so each member delivery carries its teamId
+      // (sender_id = team_member.id; distinct id-space from agent.id, so a match means a
+      // member row). Null for user + non-member-agent messages. Lets the client hydrate a
+      // member's team from the message itself, not from the possibly out-of-window
+      // `team_create` part — same join precedent as getAgentHistory.
+      const rows = await db
+        .select({ message: chatMessage, teamId: teamMember.teamId })
+        .from(chatMessage)
+        .leftJoin(teamMember, eq(chatMessage.senderId, teamMember.id))
+        .where(and(eq(chatMessage.conversationId, conversationId), eq(chatMessage.isDeleted, false)))
+        .orderBy(chatMessage.createdAt)
+        .limit(limit);
+      return rows.map((r) => toChatMessage(r.message, r.teamId));
     },
 
     async sendMessage(conversationId, userId, content, files) {

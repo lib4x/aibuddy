@@ -1,38 +1,30 @@
 import path from "node:path";
-import { app, type BrowserWindow } from "electron";
+import { app } from "electron";
 
-import type { AppMessage } from "@aibuddy/common";
 import {
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
-  createBoardHooksRegistry,
-  createBrowserBridgePool,
   createChatService,
   createCreditService,
   createDeliveryService,
   createFsSkillStorage,
-  createInMemorySkillMetaCache,
-  createKanbanService,
+  createLocalFileStorage,
+  createMcpClientManager,
   createMcpService,
+  createMcpToolProvider,
   createModelService,
-  createNoOpMcpToolProvider,
   createProjectService,
   createSkillService,
   createTaskService,
   createTitleService,
   createUserService,
-  registerHrHooks,
-  registerSalesHooks,
-  setLogger,
-  skillRegistry,
-  type SkillMetadata,
 } from "@aibuddy/core";
+import { createKnowledgeService } from "@aibuddy/knowledge";
+import { setLogger } from "@aibuddy/logger";
+import { createInMemorySkillMetaCache, skillRegistry, type SkillMetadata } from "@aibuddy/skill";
 
 import type { DesktopDatabase } from "../db";
-import { createBrowserBridgeServer } from "../infra/browser-bridge-server";
-import { createDesktopPairingValidator, ensureDesktopPairingToken } from "../infra/browser-pairing";
-import { createLocalFileStorage } from "../infra/local-file-storage";
 import { createSafeStorageKeyEncryption } from "../infra/safe-storage-key-encryption";
 import { createDesktopLogger } from "../lib/logger";
 import { createAgentRepository } from "../repositories/agent-repository";
@@ -40,28 +32,25 @@ import { createApiKeyRepository } from "../repositories/api-key-repository";
 import { createChatRepository } from "../repositories/chat-repository";
 import { createCreditRepository } from "../repositories/credit-repository";
 import { createDeliveryRepository } from "../repositories/delivery-repository";
-import { createKanbanRepository } from "../repositories/kanban-repository";
+import { createKnowledgeRepository } from "../repositories/knowledge-repository";
 import { createMcpRepository } from "../repositories/mcp-repository";
 import { createModelRepository } from "../repositories/model-repository";
 import { createProjectRepository } from "../repositories/project-repository";
 import { createSkillRepository } from "../repositories/skill-repository";
 import { createTaskRepository } from "../repositories/task-repository";
 import { createUserRepository } from "../repositories/user-repository";
+import { installDesktopTeamWakeBridge } from "../services/team-wake-bridge";
+import { createDesktopTeamSubsystem } from "../services/team-wiring";
 import { createDesktopApiKeyValidator } from "../validators/api-key-validator";
+import { createDesktopWsHub } from "../ws-hub";
 import { registerAgentCrudHandlers } from "./agent-crud-handler";
-import { registerAgentHandlers } from "./agent-handler";
-import { registerBrowserExtensionHandlers } from "./browser-extension-handler";
-import { registerChatHandlers } from "./chat-handler";
+import { createDesktopTaskStreamer } from "./agent-stream";
+import { createDesktopChatOrchestrator } from "./chat-orchestrator";
 import { registerDeliverablesHandlers } from "./deliverables-handler";
-import { registerMcpHandlers } from "./mcp-handler";
-import { registerModelHandlers } from "./model-handler";
 import { buildDesktopScheduleSubsystem } from "./schedule-wiring";
 import { registerTaskHandlers } from "./task-handler";
-import { registerUserHandlers } from "./user-handler";
 
-const LOCAL_USER_ID = "local-user";
-
-export function registerAllHandlers(db: DesktopDatabase, getWindow: () => BrowserWindow | null) {
+export function registerAllHandlers(db: DesktopDatabase) {
   // Create repositories
   const taskRepo = createTaskRepository(db);
   const agentRepo = createAgentRepository(db);
@@ -73,7 +62,6 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
   const mcpRepo = createMcpRepository(db);
   const modelRepo = createModelRepository(db);
   const skillRepo = createSkillRepository(db);
-  const kanbanRepo = createKanbanRepository(db);
 
   // Create shared services (from @aibuddy/core)
   const log = createDesktopLogger("desktop");
@@ -115,111 +103,89 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     createSafeStorageKeyEncryption(),
     createDesktopApiKeyValidator(),
   );
-  const chatService = createChatService(chatRepo);
   const creditService = createCreditService(creditRepo);
   const projectService = createProjectService(projectRepo);
   const userService = createUserService(userRepo);
   const mcpService = createMcpService(mcpRepo);
+  // Real MCP connection manager (shared @aibuddy/core, @ai-sdk/mcp). On desktop
+  // this is the STDIO path: user-installed servers like `npx chrome-devtools-mcp`
+  // are spawned as child processes — a capability web fundamentally cannot have.
+  const mcpClientManager = createMcpClientManager();
   const modelService = createModelService(modelRepo, apiKeyService);
   const skillService = createSkillService(skillRepo);
-  // Kanban — `onCardMoved` hooks. Composition root for per-template side
-  // effects:
-  // - Sales: closed_won spawns onboarding agent task; closed_lost logs only
-  // - HR: placed spawns placement-closeout agent task; declined logs only
-  // Mirror server-side: `apps/server/src/routes/kanban.ts`.
-  const kanbanHooks = createBoardHooksRegistry();
-  registerSalesHooks(kanbanHooks, { taskService });
-  registerHrHooks(kanbanHooks, { taskService });
-  const kanbanService = createKanbanService(kanbanRepo, kanbanHooks);
-  const deliveryService = createDeliveryService(createDeliveryRepository(db), createLocalFileStorage());
-  const agentConfigService = createAgentConfigService(modelService, agentService, createNoOpMcpToolProvider());
+  // Knowledge base — SQLite-backed. No summarizer on desktop yet (summaries are
+  // authored during review); a BYOK summarizer can be wired later.
+  const knowledgeService = createKnowledgeService(createKnowledgeRepository(db));
+  const deliveryService = createDeliveryService(
+    createDeliveryRepository(db),
+    createLocalFileStorage({ root: path.join(app.getPath("userData"), "files") }),
+  );
+  const agentConfigService = createAgentConfigService(
+    modelService,
+    agentService,
+    createMcpToolProvider(mcpService, mcpClientManager),
+  );
 
-  // Browser Extension bridge — local WS server on loopback, pairing-token authenticated.
-  // Pool creation is sync; ws-server listen + pairing token read are async and run in background.
-  const browserBridgePool = createBrowserBridgePool({
-    logger: createDesktopLogger("browser-bridge-pool"),
+  // Chat streaming over the loopback WebSocket (mounted in local-api-server). The
+  // orchestrator hosts core's runChatTurn and broadcasts frames via the wsHub;
+  // 1:1 conversations only (no teams/HITL/resume) — see chat-orchestrator.ts.
+  const chatService = createChatService(chatRepo);
+  const wsHub = createDesktopWsHub();
+  // Agent Team subsystem — in-memory coordinator/execution/bus + the member-wake
+  // runtime and member→chat sink over the desktop chat repo + loopback ws-hub.
+  // Registered eagerly so the wake router can attach before the first team turn.
+  const teamSubsystem = createDesktopTeamSubsystem({
+    db,
+    chatRepo,
+    creditService,
+    agentConfigService,
+    wsHub,
+    log,
   });
-  void (async () => {
-    try {
-      const token = await ensureDesktopPairingToken(app.getPath("userData"), log);
-      const server = createBrowserBridgeServer({
-        pool: browserBridgePool,
-        validator: createDesktopPairingValidator({ token, localUserId: LOCAL_USER_ID }),
-        logger: createDesktopLogger("browser-bridge-server"),
-      });
-      await server.start();
-    } catch (err) {
-      log.error("browser-bridge.startup_failed", { error: err });
-    }
-  })();
-
-  // Page-triggered task entrypoint (Cmd+K from extension → backend task).
-  //
-  // Desktop MVP scope: persist the task with the composed initial message and push
-  // `task_started` to the extension. Actual agent execution still happens via the
-  // existing `agent:run` IPC flow when the user opens the task in the desktop app.
-  // A later round will wire automatic in-process execution equivalent to the server
-  // side's task-orchestrator handoff.
-  browserBridgePool.setOnUserTaskTrigger((userId, event) => {
-    void (async () => {
-      try {
-        const messageText = [
-          `[Triggered from ${event.pageDomain} — ${event.pageUrl}]`,
-          `[Page title: ${event.pageTitle || "(untitled)"}]`,
-          event.selection ? `[Selected text: ${event.selection.slice(0, 400)}]` : null,
-          "",
-          event.prompt,
-        ]
-          .filter((line): line is string => line !== null)
-          .join("\n");
-        const message: AppMessage = {
-          id: crypto.randomUUID(),
-          role: "user",
-          parts: [{ type: "text", text: messageText }],
-        };
-        const created = await taskService.create(userId, { message });
-        browserBridgePool.push(userId, { type: "task_started", taskId: created.task.id });
-        log.info("browser-task.desktop.created", { userId, taskId: created.task.id });
-      } catch (err) {
-        log.error("browser-task.desktop.trigger_failed", { userId, error: err });
-        browserBridgePool.push(userId, {
-          type: "task_failed",
-          taskId: crypto.randomUUID(),
-          error: { code: "internal_error", message: err instanceof Error ? err.message : String(err) },
-        });
-      }
-    })();
+  teamSubsystem.ensureRegistered();
+  const chatOrchestrator = createDesktopChatOrchestrator({
+    db,
+    chatService,
+    agentService,
+    agentConfigService,
+    deliveryService,
+    apiKeyService,
+    wsHub,
+    log,
+    setupTeamContext: teamSubsystem.setupTeamContext,
   });
+  // Team wake router — routes team events (member delivered, task failed) to the
+  // coordinator's re-run + pushes team:state-update frames. Services are already
+  // registered above, so the registry.get() inside is satisfied.
+  installDesktopTeamWakeBridge({ db, chatOrchestrator, wsHub });
 
   // Register handlers (IPC glue → shared service)
   registerTaskHandlers(taskService);
   registerAgentCrudHandlers(agentService);
-  registerAgentHandlers(
+  // Agent execution host — exposes runTaskStream (mounted on the loopback as
+  // POST /api/tasks/:id/messages) + runInBackground (schedule fires). No IPC.
+  const taskStreamer = createDesktopTaskStreamer(
     taskService,
     titleService,
-    apiKeyService,
     agentConfigService,
-    browserBridgePool,
-    kanbanService,
     deliveryService,
     log,
-    getWindow,
     db,
   );
-  // NOTE: project / api-key / credit / kanban / skill IPC handlers removed —
+  // NOTE: project / api-key / credit / skill IPC handlers removed —
   // those domains are served by the loopback HTTP layer (createApp) now.
-  registerChatHandlers(chatService);
-  registerUserHandlers(userService);
-  registerMcpHandlers(mcpService);
-  registerModelHandlers(modelService, db);
+  // NOTE: chat + user + mcp + model IPC handlers removed — those domains are
+  // served by the loopback HTTP layer (createApp) now. mcp works on desktop
+  // because a real @aibuddy/core mcpClientManager (stdio-capable) is injected,
+  // so /api/mcp-servers mounts. Desktop clients keep only genuine gaps local:
+  // user (password/search/avatar-upload/prefs) and chat (channels/prefs).
   registerDeliverablesHandlers(deliveryService);
-  registerBrowserExtensionHandlers(createDesktopLogger("browser-extension-handler"));
 
-  // Schedule subsystem — in-process polling. Each fire creates a task and pushes
-  // a `schedule:auto-run` event to the renderer, which dispatches `agent:run`.
+  // Schedule subsystem — in-process polling. Each fire creates a task and runs it
+  // in the main process via taskStreamer.runInBackground (no renderer round-trip).
   // CRUD is served by the loopback HTTP layer (createApp); the subsystem stays
   // for the poller + fireHandler (its service/fireHandler feed createApp too).
-  const scheduleSubsystem = buildDesktopScheduleSubsystem(db, taskService, getWindow);
+  const scheduleSubsystem = buildDesktopScheduleSubsystem(db, taskService, taskStreamer.runInBackground);
   void scheduleSubsystem.start();
 
   // Expose the services the in-process HTTP layer (createApp / loopback) reuses,
@@ -230,11 +196,18 @@ export function registerAllHandlers(db: DesktopDatabase, getWindow: () => Browse
     userService,
     apiKeyService,
     creditService,
-    kanbanService,
+    deliveryService,
     agentService,
+    modelService,
+    mcpService,
+    mcpClient: mcpClientManager,
     skillService,
     chatRepo,
+    wsHub,
+    chatOrchestrator,
     scheduleService: scheduleSubsystem.service,
     scheduleFireHandler: scheduleSubsystem.fireHandler,
+    taskStreamer,
+    knowledgeService,
   };
 }

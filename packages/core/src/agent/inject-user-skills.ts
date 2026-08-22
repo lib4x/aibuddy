@@ -28,9 +28,9 @@
 
 import { parseSkillActivation, type AppMessage, type AppMessagePart } from "@aibuddy/common";
 
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import { wrapTaskReminder, type RuntimeContext } from "./context";
-import { defaultSkillScopes, skillRegistry, validateUserSkills, type UserActivationFailure } from "./skill";
+import { defaultSkillScopes, skillRegistry, validateUserSkills, type UserActivationFailure } from "@aibuddy/skill";
 
 const log = getLogger("inject-user-skills");
 

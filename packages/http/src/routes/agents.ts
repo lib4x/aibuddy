@@ -4,7 +4,7 @@ import { createAgentSchema, updateAgentSchema } from "@aibuddy/common";
 import type { AgentPromptService, AgentService } from "@aibuddy/core";
 
 import type { H } from "../h";
-import type { AppEnv } from "../types";
+import type { AppEnv, GetUserRoles } from "../types";
 import { createAgentPromptsRoute } from "./agent-prompts";
 
 export interface AgentsRouteDeps {
@@ -13,16 +13,23 @@ export interface AgentsRouteDeps {
   /** Optional — platforms without prompt versioning (e.g. current desktop) omit
    * it; the nested /:agentId/prompts routes are then not mounted. */
   promptService?: AgentPromptService;
+  /** Role lookup — an admin creates SYSTEM experts (owner null, shared) and may
+   *  edit/delete any; everyone else owns what they make. Omitted → treated as
+   *  non-admin (personal experts only). */
+  getUserRoles?: GetUserRoles;
 }
 
-export function createAgentsRoute({ h, service, promptService }: AgentsRouteDeps): Hono<AppEnv> {
+export function createAgentsRoute({ h, service, promptService, getUserRoles }: AgentsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  // GET /api/agents — list active agents (all authenticated users)
+  const isAdmin = async (userId: string): Promise<boolean> =>
+    getUserRoles ? (await getUserRoles(userId)).includes("admin") : false;
+
+  // GET /api/agents — catalogue: system experts + the caller's own personal ones
   app.get(
     "/",
-    h({ auth: true }, async () => {
-      return service.list();
+    h({ auth: true }, async ({ user }) => {
+      return service.list(user.id);
     }),
   );
 
@@ -34,27 +41,28 @@ export function createAgentsRoute({ h, service, promptService }: AgentsRouteDeps
     }),
   );
 
-  // POST /api/agents — create agent (admin only)
+  // POST /api/agents — create an expert (any authenticated user; admins create
+  // system experts, everyone else creates a personal one they own)
   app.post(
     "/",
-    h({ auth: ["admin"], body: createAgentSchema, status: 201 }, async ({ body }) => {
-      return service.create(body);
+    h({ auth: true, body: createAgentSchema, status: 201 }, async ({ user, body }) => {
+      return service.create(user.id, await isAdmin(user.id), body);
     }),
   );
 
-  // PATCH /api/agents/:id — update agent config
+  // PATCH /api/agents/:id — update (owner or admin only; enforced in the service)
   app.patch(
     "/:id",
-    h({ auth: true, body: updateAgentSchema }, async ({ params, body }) => {
-      return service.update(params.id, body);
+    h({ auth: true, body: updateAgentSchema }, async ({ user, params, body }) => {
+      return service.update(user.id, await isAdmin(user.id), params.id, body);
     }),
   );
 
-  // DELETE /api/agents/:id — delete agent (admin only)
+  // DELETE /api/agents/:id — delete (owner or admin only; enforced in the service)
   app.delete(
     "/:id",
-    h({ auth: ["admin"] }, async ({ params }) => {
-      return service.remove(params.id);
+    h({ auth: true }, async ({ user, params }) => {
+      return service.remove(user.id, await isAdmin(user.id), params.id);
     }),
   );
 

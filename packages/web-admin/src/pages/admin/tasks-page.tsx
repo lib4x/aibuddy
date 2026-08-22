@@ -127,7 +127,7 @@ function StatsGrid({ stats, loading }: { stats: AdminTaskStats | undefined; load
               emphasize && "ring-1 ring-current/50",
             )}
           >
-            <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", c.bg)}>
+            <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-md", c.bg)}>
               <Icon icon={c.icon} className={cn("size-5", c.color)} />
             </div>
             <div className="min-w-0">
@@ -176,7 +176,7 @@ export function AdminTasksPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="space-y-5 p-6 pb-8">
+        <div className="space-y-5 px-4 pt-0 pb-2">
           <StatsGrid stats={stats.data} loading={stats.isLoading} />
 
           <TasksByDayChart />
@@ -224,16 +224,16 @@ export function AdminTasksPage() {
 
           {/* Table */}
           <div className="border-border overflow-hidden rounded-lg border">
-            <Table>
+            <Table className="table-fixed">
               <TableHeader className="bg-muted/40">
                 <TableRow>
                   <TableHead>{t("tasks.col.title")}</TableHead>
-                  <TableHead>{t("tasks.col.user")}</TableHead>
-                  <TableHead>{t("tasks.col.status")}</TableHead>
-                  <TableHead>{t("tasks.col.model")}</TableHead>
-                  <TableHead className="text-right">{t("tasks.col.tokens")}</TableHead>
-                  <TableHead className="text-right">{t("tasks.col.messages")}</TableHead>
-                  <TableHead>{t("tasks.col.updated")}</TableHead>
+                  <TableHead className="w-[18%]">{t("tasks.col.user")}</TableHead>
+                  <TableHead className="w-32">{t("tasks.col.status")}</TableHead>
+                  <TableHead className="w-36">{t("tasks.col.model")}</TableHead>
+                  <TableHead className="w-24 text-right">{t("tasks.col.tokens")}</TableHead>
+                  <TableHead className="w-24 text-right">{t("tasks.col.messages")}</TableHead>
+                  <TableHead className="w-40">{t("tasks.col.updated")}</TableHead>
                   <TableHead className="w-20" />
                 </TableRow>
               </TableHeader>

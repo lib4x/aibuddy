@@ -1,6 +1,6 @@
-import { AppError } from "../app-error";
+import { AppError } from "@aibuddy/errors";
 import type { FileStorage } from "../infra/file-storage";
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { UploadRecord, UploadRepository } from "../repositories/upload-repository";
 
 export interface UploadResult {

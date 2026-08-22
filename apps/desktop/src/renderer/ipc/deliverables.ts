@@ -1,13 +1,18 @@
-import type { ArtifactContent, Delivery, DeliveryArtifactListItem } from "@aibuddy/common";
 import type { DeliverablesClient } from "@aibuddy/app";
 
-export function createDeliverablesClient(): DeliverablesClient {
+/**
+ * Desktop deliverables client — delegates the 3 JSON methods to the loopback
+ * HTTP module (`api.deliverables`), whose `/api/deliverables/*` route is mounted
+ * over the local file storage. `rawObjectUrl` stays on IPC because the api module
+ * fetches `/api/deliverables/:id/raw` with a RELATIVE URL (it bypasses the
+ * baseURL-aware `request()` helper), which wouldn't reach the loopback — the IPC
+ * path returns base64 and rebuilds the blob object URL here.
+ */
+export function createDeliverablesClient(api: DeliverablesClient): DeliverablesClient {
   return {
-    list: (hostId?: string): Promise<DeliveryArtifactListItem[]> => window.electron.invoke("deliverables:list", hostId),
-
-    listDeliveries: (hostId: string): Promise<Delivery[]> => window.electron.invoke("deliverables:deliveries", hostId),
-
-    readContent: (id: string): Promise<ArtifactContent> => window.electron.invoke("deliverables:content", id),
+    list: api.list,
+    listDeliveries: api.listDeliveries,
+    readContent: api.readContent,
 
     // Main process returns base64 (IPC-safe); rebuild a blob object URL here.
     rawObjectUrl: async (id: string): Promise<string> => {

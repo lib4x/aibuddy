@@ -51,6 +51,8 @@ export const adminCreateModelSchema = z.object({
   maxOutput: z.number().int().optional(),
   inputPrice: z.number().optional(),
   outputPrice: z.number().optional(),
+  cacheWritePrice: z.number().optional(),
+  cacheReadPrice: z.number().optional(),
   threshold: z.number().optional(),
   minTier: z.string().optional(),
   capabilities: z.record(z.string(), z.boolean()).optional(),
@@ -74,6 +76,8 @@ export const adminUpdateModelSchema = z.object({
   maxOutput: z.number().int().optional(),
   inputPrice: z.number().optional(),
   outputPrice: z.number().optional(),
+  cacheWritePrice: z.number().optional(),
+  cacheReadPrice: z.number().optional(),
   threshold: z.number().optional(),
   minTier: z.string().optional(),
   capabilities: z.record(z.string(), z.boolean()).optional(),
@@ -91,8 +95,8 @@ export const adminUpdateTierConfigSchema = z.object({
   description: z.string().optional(),
   defaultModelId: z.uuid().optional(),
   compactionModelId: z.uuid().optional(),
-  allowedTools: z.array(z.string()).optional(),
-  maxSteps: z.number().int().optional(),
+  // Capability (tools + step budget) is universal — provided by the system, NOT
+  // configured per tier — so allowedTools / maxSteps are intentionally NOT accepted.
   monthlyCredits: z.number().int().optional(),
   creditRate: z.number().optional(),
   overageStrategy: z.enum(["block", "overage_limit", "allow"]).optional(),

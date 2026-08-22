@@ -58,7 +58,6 @@
     "explain": "解释一下这是怎么工作的..."
   },
   "guidance": {
-    "modeBadge": "单智能体 · 自主规划",
     "tryLabel": "试试",
     "allSkills": "全部技能",
     "privacyNote": "企业保护已开启 · 只会使用你有权限的数据",
@@ -99,7 +98,7 @@
     "pursueGoal": "追求目标",
     "mcp": "MCP",
     "mcpAvailable": "{{count}} 个可用 MCP 服务器",
-    "mcpEmpty": "暂无可用 MCP 服务器",
+    "mcpEmpty": "暂无可用连接器",
     "manageMcp": "管理 MCP 服务器",
     "skills": "技能",
     "skillsAvailable": "{{count}} 个可用技能",
@@ -109,10 +108,10 @@
     "attachments": "附件",
     "skills": "技能",
     "knowledge": "知识库",
-    "mcp": "MCP",
+    "mcp": "连接器",
     "searchSkills": "搜索技能…",
     "searchKnowledge": "搜索知识库…",
-    "searchMcp": "搜索 MCP…",
+    "searchMcp": "搜索连接器…",
     "knowledgeEmpty": "暂无可用知识库",
     "locked": "已锁定"
   },
@@ -120,11 +119,11 @@
     "locked": "本任务规划方式已锁定",
     "label": "规划",
     "classic": {
-      "title": "待办规划",
+      "title": "待办",
       "desc": "维护完整待办清单，随执行推进更新状态"
     },
     "metronome": {
-      "title": "节拍器规划",
+      "title": "节拍器",
       "desc": "先规划各阶段，再带着证据逐个推进"
     }
   },

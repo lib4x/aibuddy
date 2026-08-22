@@ -1,20 +1,30 @@
 import { serve } from "@hono/node-server";
+import { createNodeWebSocket } from "@hono/node-ws";
 import { cors } from "hono/cors";
 
+import { receivedMessageSchema, type WsClientMessage } from "@aibuddy/common";
 import {
-  getLogger,
   type AgentService,
   type ApiKeyService,
   type ChatRepository,
   type CreditService,
-  type KanbanService,
+  type DeliveryService,
+  type McpClientManager,
+  type McpService,
+  type ModelService,
   type ProjectService,
   type ScheduleFireHandler,
   type ScheduleService,
   type SkillService,
   type UserService,
 } from "@aibuddy/core";
+import type { KnowledgeService } from "@aibuddy/knowledge";
 import { createApp, type AuthUser } from "@aibuddy/http";
+import { getLogger } from "@aibuddy/logger";
+
+import type { DesktopTaskStreamer } from "./handlers/agent-stream";
+import type { DesktopChatOrchestrator } from "./handlers/chat-orchestrator";
+import type { DesktopWsHub } from "./ws-hub";
 
 /**
  * In-process HTTP layer for desktop — the SAME `createApp` the server uses,
@@ -24,20 +34,28 @@ import { createApp, type AuthUser } from "@aibuddy/http";
  * using IPC until the Stage 6 cutover switches it to `createApiClient(loopback)`.
  *
  * Desktop capability subset — omits the deps for preference / prompt-versioning
- * / MCP live-connection / schedules-vs-nothing / teams, so createApp simply does
- * not mount those routes (see AppRouteDeps optional fields).
+ * / teams, so createApp doesn't mount those routes. MCP IS mounted: desktop
+ * injects a real stdio-capable `mcpClientManager` (see handlers/index.ts), which
+ * is exactly the capability web can't have (spawning local MCP child processes).
  */
 export interface LocalApiServices {
   projectService: ProjectService;
   userService: UserService;
   apiKeyService: ApiKeyService;
   creditService: CreditService;
-  kanbanService: KanbanService;
+  deliveryService: DeliveryService;
   agentService: AgentService;
+  modelService: ModelService;
+  mcpService: McpService;
+  mcpClient: McpClientManager;
   skillService: SkillService;
   chatRepo: ChatRepository;
+  knowledgeService: KnowledgeService;
   scheduleService: ScheduleService;
   scheduleFireHandler: ScheduleFireHandler;
+  taskStreamer: DesktopTaskStreamer;
+  wsHub: DesktopWsHub;
+  chatOrchestrator: DesktopChatOrchestrator;
 }
 
 /** Fixed loopback port for the desktop API. Renderer will target this at cutover. */
@@ -66,22 +84,138 @@ export function startLocalApiServer(services: LocalApiServices) {
 
   const app = createApp({
     authenticate: () => LOCAL_USER,
-    // No role-gated routes on desktop, so no getUserRoles.
+    // Single-user desktop: the local user owns their own instance, so grant the
+    // admin role. This lets the admin-gated agent create/delete routes work over
+    // the loopback — there is no separate RBAC on desktop.
+    getUserRoles: async () => ["admin"],
     middleware: [cors({ origin: RENDERER_DEV_ORIGIN, credentials: true })],
     routes: {
       projectService: services.projectService,
       userService: services.userService,
       apiKeyService: services.apiKeyService,
       creditService: services.creditService,
-      kanbanService: services.kanbanService,
+      deliveryService: services.deliveryService,
       agentService: services.agentService,
+      modelService: services.modelService,
+      mcpService: services.mcpService,
+      mcpClient: services.mcpClient,
       skillService: services.skillService,
       chatRepo: services.chatRepo,
       nudgeScheduler: null,
       scheduleService: services.scheduleService,
       scheduleFireHandler: services.scheduleFireHandler,
+      knowledgeService: services.knowledgeService,
     },
   });
+
+  // Desktop task streaming — the renderer's DefaultChatTransport POSTs here and
+  // consumes the SSE response, exactly like web. runTaskTurn runs inline (no Redis);
+  // a client disconnect aborts the turn via the request's AbortSignal.
+  app.post("/api/tasks/:id/messages", async (c) => {
+    const body = receivedMessageSchema.parse(await c.req.json());
+    return services.taskStreamer.runTaskStream(c.req.param("id"), body, c.req.raw.signal);
+  });
+  // No resume buffer on desktop (single process) — 204, like the old IPC path.
+  app.get("/api/tasks/:id/stream", (c) => c.body(null, 204));
+
+  // Chat streaming over WebSocket — the renderer's use-websocket connects to
+  // ws://localhost:8003/ws. Frames flow over the socket (no IPC). Single-user, so
+  // the connection is the fixed LOCAL_USER (no token). Mirrors the server's /ws
+  // minus Redis / cross-process rooms. Tasks stream over SSE, not here.
+  const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
+  const { wsHub, chatOrchestrator } = services;
+
+  function dispatchWs(connectionId: string, msg: WsClientMessage): void {
+    switch (msg.type) {
+      case "pong":
+        break;
+      case "join":
+        wsHub.join(connectionId, msg.conversationId);
+        break;
+      case "leave":
+        wsHub.leave(connectionId, msg.conversationId);
+        break;
+      case "typing":
+        wsHub.broadcast(
+          msg.conversationId,
+          {
+            type: "typing",
+            conversationId: msg.conversationId,
+            senderId: LOCAL_USER.id,
+            senderType: "user",
+            isTyping: msg.isTyping,
+          },
+          connectionId,
+        );
+        break;
+      case "send_message":
+        void chatOrchestrator
+          .execute(LOCAL_USER.id, msg.conversationId, msg.content, msg.agentId, msg.files)
+          .catch((err) =>
+            wsHub.send(connectionId, {
+              type: "error",
+              code: "EXECUTION_ERROR",
+              message: err instanceof Error ? err.message : "Failed to process message",
+              conversationId: msg.conversationId,
+            }),
+          );
+        break;
+      case "abort":
+        void chatOrchestrator.abort(LOCAL_USER.id, msg.conversationId).catch(() => {});
+        break;
+      case "chat:clear":
+        void chatOrchestrator
+          .clearConversation(LOCAL_USER.id, msg.conversationId)
+          .catch((err) =>
+            wsHub.send(connectionId, {
+              type: "error",
+              code: "CLEAR_ERROR",
+              message: err instanceof Error ? err.message : "Failed to clear conversation",
+              conversationId: msg.conversationId,
+            }),
+          );
+        break;
+      default:
+        // HITL (chat:tool:output), resume (chat:resume) and task WS (task:stream:*)
+        // aren't supported on desktop — tasks stream over SSE; HITL/teams are web-only.
+        wsHub.send(connectionId, { type: "error", code: "UNKNOWN_TYPE", message: "Unsupported message type" });
+    }
+  }
+
+  app.get(
+    "/ws",
+    upgradeWebSocket(() => {
+      let connectionId: string | undefined;
+      return {
+        onOpen(_evt, ws) {
+          connectionId = crypto.randomUUID();
+          wsHub.register(connectionId, ws, LOCAL_USER.id);
+          log.info("ws.connected", { connectionId });
+        },
+        onMessage(evt) {
+          if (!connectionId) return;
+          let msg: WsClientMessage;
+          try {
+            const data = typeof evt.data === "string" ? evt.data : String(evt.data);
+            msg = JSON.parse(data) as WsClientMessage;
+          } catch {
+            wsHub.send(connectionId, { type: "error", code: "INVALID_MESSAGE", message: "Malformed JSON" });
+            return;
+          }
+          dispatchWs(connectionId, msg);
+        },
+        onClose() {
+          if (connectionId) {
+            wsHub.unregister(connectionId);
+            log.info("ws.disconnected", { connectionId });
+          }
+        },
+        onError() {
+          if (connectionId) wsHub.unregister(connectionId);
+        },
+      };
+    }),
+  );
 
   const server = serve({ fetch: app.fetch, port: LOCAL_API_PORT }, (info) => {
     log.info("local-api.started", { port: info.port });
@@ -93,6 +227,9 @@ export function startLocalApiServer(services: LocalApiServices) {
   server.on("error", (err: NodeJS.ErrnoException) => {
     log.error("local-api.listen_failed", { port: LOCAL_API_PORT, code: err.code, error: err.message });
   });
+
+  // Attach the WS upgrade handler to the node server — must be after serve().
+  injectWebSocket(server);
 
   return server;
 }

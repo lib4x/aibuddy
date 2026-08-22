@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
-import { useAdminModels, useAdminSystemMcpServers, useAdminTierConfigs } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminModels, useAdminTierConfigs } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { TierConfigPanel } from "./components/tier-config-panel";
 
@@ -12,10 +12,9 @@ export function TiersPage() {
   const { t } = useTranslation("admin");
   const { data: models, isLoading: modelsLoading, error: modelsError } = useAdminModels();
   const { data: tierConfigs, isLoading: tiersLoading, error: tiersError } = useAdminTierConfigs();
-  const { data: mcpServers, isLoading: mcpLoading, error: mcpError } = useAdminSystemMcpServers();
 
-  const isLoading = modelsLoading || tiersLoading || mcpLoading;
-  const error = modelsError || tiersError || mcpError;
+  const isLoading = modelsLoading || tiersLoading;
+  const error = modelsError || tiersError;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -30,7 +29,7 @@ export function TiersPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="px-4 pt-3 pb-2">
+        <div className="px-4 pt-0 pb-2">
           <p className="text-muted-foreground max-w-prose text-sm">{t("tiers.description")}</p>
 
           <div className="mt-4">
@@ -47,7 +46,6 @@ export function TiersPage() {
               <TierConfigPanel
                 tierConfigs={(tierConfigs ?? []) as never[]}
                 models={(models ?? []) as never[]}
-                mcpServers={(mcpServers ?? []) as never[]}
               />
             )}
           </div>

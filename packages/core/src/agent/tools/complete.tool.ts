@@ -9,13 +9,13 @@ import {
 } from "@aibuddy/common/tools/complete.tool";
 import { isPlanComplete } from "@aibuddy/common/tools/plan.tool";
 
-import type { ISandbox } from "../../infra/sandbox";
-import { getLogger } from "../../logger";
-import type { DeliveryService } from "../../services/delivery-service";
+import type { ISandbox } from "@aibuddy/sandbox";
+import { getLogger } from "@aibuddy/logger";
+import type { DeliverySink } from "@aibuddy/tool";
 import { teamServicesRegistry } from "../../services/team/team-registry";
-import { defineTool } from "./define-tool";
-import { skipCompaction } from "./tool-compact-helpers";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import { defineTool } from "@aibuddy/tool";
+import { skipCompaction } from "@aibuddy/tool";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 const log = getLogger("complete-tool");
 
@@ -25,7 +25,7 @@ const log = getLogger("complete-tool");
  * the agent's delivery, so it is caught and logged, not thrown.
  */
 async function recordDelivery(
-  deliveryService: DeliveryService | undefined,
+  deliveryService: DeliverySink | undefined,
   input: {
     taskId: string;
     userId: string;
@@ -92,13 +92,13 @@ After creating files with \`write_file\`:
  *      a workspace-absolute path that any teammate or the Lead can
  *      read_file verbatim. We store it as-is in artifactPaths.
  */
-export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput> = {
+export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput, { deliveryService?: DeliverySink }> = {
   ...completeBaseConfig,
   instructions: async () => COMPLETE_TOOL_INSTRUCTIONS,
   // 交付物永不被单独压缩(shrink/drop)—— 显式 skip,不留"忘了定义 compact"的歧义。fold 仍会在它足够老时
   // 连它一起收进 summary(交付 path 由 summary 的 never-drop deliverable 规则保住);压缩层不擅自 drop。
   compact: () => skipCompaction,
-  createTools: async ({ deliveryService }: ToolBuildDeps) => ({
+  createTools: async ({ deliveryService }) => ({
     [completeBaseConfig.name]: defineTool({
       description: COMPLETE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(completeInputSchema),

@@ -16,7 +16,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useAgentList } from "@/hooks/queries/use-agent";
 import { useChatList } from "@/hooks/queries/use-chat";
@@ -153,8 +152,8 @@ function SectionHeader({
 export function ChatSidebar({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation("chat");
   const { pathname, Link } = useRouter();
-  const platform = usePlatform();
-  const channelsEnabled = platform === "web";
+  // Channels (agent teams) now work on both web and desktop.
+  const channelsEnabled = true;
   const [createOpen, setCreateOpen] = useState(false);
 
   const { data: chatList = [] } = useChatList();

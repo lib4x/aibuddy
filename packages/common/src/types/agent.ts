@@ -31,6 +31,10 @@ export interface Agent {
   /** How many teams (channels) this expert is a member of — adoption / "it's useful" signal. */
   teamCount: number;
   modelId: string | null;
+  /** Owner. `null` = system/platform expert (visible to everyone, admin-curated);
+   *  a userId = a personal expert its owner created (visible only to them). Mirrors
+   *  the system-vs-user split skills/knowledge already use. */
+  ownerId: string | null;
   isBuiltin: boolean;
   isActive: boolean;
   createdAt: string;

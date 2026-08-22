@@ -9,6 +9,9 @@ import type { SearchDocsHit } from "@aibuddy/common/tools/knowledge.tool";
 import { formatTokens, isProcessing, statusCounts } from "@/lib/knowledge";
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { RailGroup, RailItem } from "@/components/layout/nav-rail";
+import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
+import { PanelCard } from "@/components/layout/panel-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,6 +44,7 @@ interface HitGroup {
 
 export function KnowledgeListPage() {
   const { t } = useTranslation("knowledge");
+  const { t: ts } = useTranslation("settings");
   const navigate = useNavigate();
 
   const [scope, setScope] = useState<KnowledgeScope>("personal");
@@ -77,7 +81,9 @@ export function KnowledgeListPage() {
       <NavPanelHeader
         left={
           <div className="flex items-baseline gap-2.5">
-            <h1 className="text-sm font-semibold">{t("page.title")}</h1>
+            <PageBreadcrumb
+              items={[{ label: ts("sidebar.title", "Settings"), href: "/settings" }, { label: t("page.title") }]}
+            />
             {documents.length > 0 && (
               <span className="text-muted-foreground text-xs tabular-nums">
                 {t("page.count", { count: documents.length })}
@@ -93,35 +99,40 @@ export function KnowledgeListPage() {
         }
       />
 
-      <div className="min-h-0 flex-1 px-5 pb-4">
-        <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
-          {/* left quick-nav rail — scope + status filters */}
-          <aside className="border-border/70 w-52 shrink-0 overflow-y-auto border-r px-3 py-6">
-            <div className="flex flex-col gap-7">
-              <RailGroup label={t("table.scope")}>
-                {(["personal", "system"] as const).map((s) => (
-                  <RailItem key={s} active={scope === s} onClick={() => setScope(s)}>
-                    {t(`scope.${s}`)}
-                  </RailItem>
-                ))}
-              </RailGroup>
-              <RailGroup label={t("table.status")}>
-                {STATUS_FILTERS.map((s) => (
-                  <RailItem key={s} active={statusFilter === s} count={counts[s]} onClick={() => setStatusFilter(s)}>
-                    {s === "all" ? t("admin.all") : t(`status.${s}`)}
-                  </RailItem>
-                ))}
-              </RailGroup>
-            </div>
-          </aside>
+      <PanelCard>
+        {/* left quick-nav rail — scope + status filters */}
+        <aside className="border-border/70 w-60 shrink-0 overflow-y-auto border-r px-3 py-6">
+          <div className="flex flex-col gap-4">
+            <RailGroup label={t("table.scope")}>
+              {(["personal", "system"] as const).map((s) => (
+                <RailItem key={s} active={scope === s} onClick={() => setScope(s)}>
+                  {t(`scope.${s}`)}
+                </RailItem>
+              ))}
+            </RailGroup>
+            <RailGroup label={t("table.status")}>
+              {STATUS_FILTERS.map((s) => (
+                <RailItem
+                  key={s}
+                  active={statusFilter === s}
+                  trailing={<span className="text-muted-foreground/50 text-xs tabular-nums">{counts[s]}</span>}
+                  onClick={() => setStatusFilter(s)}
+                >
+                  {s === "all" ? t("admin.all") : t(`status.${s}`)}
+                </RailItem>
+              ))}
+            </RailGroup>
+          </div>
+        </aside>
 
-          {/* [&…>div]:!block — Radix wraps the viewport content in a `display:table` box that
+        {/* [&…>div]:!block — Radix wraps the viewport content in a `display:table` box that
               sizes to content, so a nowrap child (the meta row / a long summary token) expands the
               whole list past the viewport and defeats the rows' `truncate` (overflow is then clipped
               by the card, with no ellipsis). Forcing that box to `block` binds the list to the
               viewport width so `truncate` produces "…". Vertical-only list — no horizontal scroll lost. */}
-          <ScrollArea className="min-w-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
-            <div className="space-y-6 p-6">
+        <ScrollArea className="min-w-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
+          <div className="px-8 py-10">
+            <div className="mx-auto w-full max-w-4xl space-y-6">
               <section className="space-y-3">
                 <p className="text-muted-foreground text-sm leading-relaxed text-pretty">{t("page.mapNote")}</p>
                 <div className="relative flex items-center">
@@ -203,9 +214,9 @@ export function KnowledgeListPage() {
                 </ul>
               )}
             </div>
-          </ScrollArea>
-        </div>
-      </div>
+          </div>
+        </ScrollArea>
+      </PanelCard>
 
       <ImportDialog
         open={showImport}
@@ -248,44 +259,6 @@ export function KnowledgeListPage() {
 }
 
 // ---------------------------------------------------------------------------
-
-export function RailGroup({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <div className="text-muted-foreground/60 mb-1.5 px-2.5 text-xs font-semibold tracking-wider uppercase">
-        {label}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-export function RailItem({
-  active,
-  count,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  count?: number;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors",
-        active
-          ? "bg-accent text-accent-foreground font-medium"
-          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-      )}
-    >
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      {count != null && <span className="text-muted-foreground/50 text-xs tabular-nums">{count}</span>}
-    </button>
-  );
-}
 
 function SearchResults({
   groups,
@@ -437,7 +410,7 @@ function ImportDialog({
         >
           <span
             className={cn(
-              "bg-background flex size-9 items-center justify-center rounded-lg border transition-colors",
+              "bg-background flex size-9 items-center justify-center rounded-md border transition-colors",
               file ? "border-primary/30 text-foreground/70" : "border-border text-muted-foreground",
             )}
           >

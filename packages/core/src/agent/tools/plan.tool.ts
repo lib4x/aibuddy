@@ -12,8 +12,8 @@ import {
   type PlanToolOutput,
 } from "@aibuddy/common/tools/plan.tool";
 
-import { defineTool } from "./define-tool";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import { defineTool } from "@aibuddy/tool";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 const PLANNING_INSTRUCTIONS = `### Planning: \`plan\` + \`advance\`
 

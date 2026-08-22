@@ -2,16 +2,22 @@ import { useState } from "react";
 import { Ban, Check, Copy, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@aibuddy/app/lib/utils";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aibuddy/app/components/ui/tabs";
-import { useAdminTask, useAdminTaskLoadout, useAdminTaskSteps, useAdminTaskSubagents } from "@aibuddy/web-admin/hooks/use-admin";
+import { cn } from "@aibuddy/app/lib/utils";
+import {
+  useAdminTask,
+  useAdminTaskLoadout,
+  useAdminTaskSteps,
+  useAdminTaskSubagents,
+} from "@aibuddy/web-admin/hooks/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { BudgetPanel } from "./components/task-detail/budget-panel";
 import { ContextPanel } from "./components/task-detail/context-panel";
+import { EvalPanel } from "./components/task-detail/eval-panel";
 import { InstructionsPanel, ToolsPanel } from "./components/task-detail/loadout-panel";
 import { OverviewPanel } from "./components/task-detail/overview-panel";
 import { StepsPanel } from "./components/task-detail/steps-panel";
@@ -29,7 +35,10 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
   // (poll) only while that tab is open AND the task is still active.
   // Steps power both the Steps tab table and the Overview token-trend chart, so
   // fetch them whenever either tab is open (the query is shared/cached).
-  const steps = useAdminTaskSteps(id, { enabled: tab === "steps" || tab === "overview", poll: task?.isActive });
+  const steps = useAdminTaskSteps(id, {
+    enabled: tab === "steps" || tab === "overview" || tab === "eval",
+    poll: task?.isActive,
+  });
   const subagents = useAdminTaskSubagents(id, { enabled: tab === "subagents", poll: task?.isActive });
   const loadout = useAdminTaskLoadout(id, {
     enabled: tab === "instructions" || tab === "tools",
@@ -104,7 +113,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
       />
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        <div className="font-prose flex h-full w-full flex-col gap-6 px-8 py-6">
+        <div className="font-prose flex h-full w-full flex-col gap-6 px-4 pt-0 pb-2">
           <TaskHero task={task} />
 
           <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-6">
@@ -114,6 +123,9 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
               </TabsTrigger>
               <TabsTrigger value="context" className="px-4">
                 {t("tasks.detail.tabs.context")}
+              </TabsTrigger>
+              <TabsTrigger value="eval" className="px-4">
+                {t("tasks.detail.tabs.eval")}
               </TabsTrigger>
               <TabsTrigger value="steps" className={cn("px-4", task.stepCount === 0 && "text-muted-foreground")}>
                 {t("tasks.detail.tabs.steps")}
@@ -159,6 +171,13 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
               className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
             >
               <ContextPanel id={id} enabled={tab === "context"} poll={task.isActive} />
+            </TabsContent>
+            <TabsContent
+              value="eval"
+              forceMount
+              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+            >
+              <EvalPanel task={task} steps={steps.data} />
             </TabsContent>
             <TabsContent
               value="steps"

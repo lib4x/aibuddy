@@ -17,7 +17,7 @@ import { ToolActivityCard, ToolActivityFooter } from "@/components/ai-elements/t
  * 继承单（T2）——问题漂移时的一次显式判定：上一轮每条结论「延续 / 失效 + 为什么」，
  * 以及它走得多远（作用域）。
  *
- * 卡片语法沿用 kanban 读类工具：header = 主语（这次漂移是什么），body = 逐条判定，
+ * 卡片语法：header = 主语（这次漂移是什么），body = 逐条判定，
  * footer = 计数小结。刻意不放按钮——继续 / 开新频道 / 并入 的决定由紧随其后的
  * `gate` 承担，避免同一张卡里出现两套决策语义。
  */

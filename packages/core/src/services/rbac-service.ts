@@ -12,8 +12,8 @@ import type {
   RoleUpdate,
 } from "@aibuddy/common";
 
-import { AppError } from "../app-error";
-import { getLogger } from "../logger";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import type {
   RbacPermissionGroupRow,
   RbacPermissionRow,

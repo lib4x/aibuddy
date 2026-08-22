@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import type { StoredToolCompaction, ToolCompactionRepository } from "@aibuddy/core";
+import type { StoredToolCompaction, ToolCompactionRepository } from "@aibuddy/compaction";
 
 import type { DesktopDatabase } from "../db";
 import { taskToolCompaction } from "../db/schemas";

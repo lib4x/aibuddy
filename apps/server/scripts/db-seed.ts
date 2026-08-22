@@ -18,21 +18,34 @@ import "dotenv/config";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
 
+import { MODEL_CATALOG, TOOL_CONFIG_METAS } from "@aibuddy/common";
+
 import { db } from "../src/db";
 import {
   account,
   agent,
+  company,
+  companyDossier,
   invitationCode,
   mcpServer,
   model,
+  opportunity,
   rbacPermission,
   rbacPermissionGroup,
   rbacRolePermission,
   role,
+  signal,
   tierConfig,
   user,
   userRole,
 } from "../src/db/schemas";
+import {
+  WORKBENCH_COMPANIES,
+  WORKBENCH_COMPANY_IDS,
+  WORKBENCH_DOSSIERS,
+  WORKBENCH_OPPORTUNITIES,
+  WORKBENCH_SIGNALS,
+} from "./workbench-seed-data";
 
 // ============================================================================
 // Helpers
@@ -54,189 +67,7 @@ async function upsert<T>(label: string, checkFn: () => Promise<T | undefined>, i
 
 async function seedModels() {
   console.log("\n--- Models ---");
-
-  const cap = (c: Record<string, boolean>) => c;
-
-  const models = [
-    {
-      slug: "minimax-m2.5",
-      name: "MiniMax: MiniMax M2.5",
-      description:
-        "MiniMax-M2.5 is a SOTA large language model designed for real-world productivity. Trained in a diverse range of complex real-world digital working environments, M2.5 builds upon the coding expertise of M2.1 to extend into general office work, reaching fluency in generating and operating Word, Excel, and Powerpoint files, context switching between diverse software environments, and working across different agent and human teams. Scoring 80.2% on SWE-Bench Verified, 51.3% on Multi-SWE-Bench, and 76.3% on BrowseComp, M2.5 is also more token efficient than previous generations, having been trained to optimize its actions and output through planning.",
-      provider: "minimax",
-      gatewayModelId: "minimax/minimax-m2.5",
-      providers: ["minimax"],
-      contextWindow: 196608,
-      maxOutput: 65536,
-      inputPrice: 0.19,
-      outputPrice: 1.15,
-      threshold: 0.9,
-      minTier: "lite",
-      capabilities: cap({ tools: true }),
-      enabled: true,
-      sortOrder: 0,
-    },
-    {
-      slug: "minimax-m2.7",
-      name: "MiniMax: MiniMax M2.7",
-      description:
-        "MiniMax-M2.7 is a next-generation large language model designed for autonomous, real-world productivity and continuous improvement. Built to actively participate in its own evolution, M2.7 integrates advanced agentic capabilities through multi-agent collaboration, enabling it to plan, execute, and refine complex tasks across dynamic environments.\n\nTrained for production-grade performance, M2.7 handles workflows such as live debugging, root cause analysis, financial modeling, and full document generation across Word, Excel, and PowerPoint. It delivers strong results on benchmarks including 56.2% on SWE-Pro and 57.0% on Terminal Bench 2, while achieving a 1495 ELO on GDPval-AA, setting a new standard for multi-agent systems operating in real-world digital workflows.",
-      provider: "minimax",
-      gatewayModelId: "minimax/minimax-m2.7",
-      providers: ["minimax"],
-      contextWindow: 204800,
-      maxOutput: 131072,
-      inputPrice: 0.3,
-      outputPrice: 1.2,
-      threshold: 0.8,
-      minTier: "pro",
-      capabilities: cap({ tools: true }),
-      enabled: true,
-      sortOrder: 1,
-    },
-    {
-      slug: "gpt-5.4",
-      name: "OpenAI: GPT-5.4",
-      description:
-        "GPT-5.4 is OpenAI’s latest frontier model, unifying the Codex and GPT lines into a single system. It features a 1M+ token context window (922K input, 128K output) with support for text and image inputs, enabling high-context reasoning, coding, and multimodal analysis within the same workflow.\n\nThe model delivers improved performance in coding, document understanding, tool use, and instruction following. It is designed as a strong default for both general-purpose tasks and software engineering, capable of generating production-quality code, synthesizing information across multiple sources, and executing complex multi-step workflows with fewer iterations and greater token efficiency.",
-      provider: "openai",
-      gatewayModelId: "openai/gpt-5.4",
-      providers: ["openai"],
-      contextWindow: 1050000,
-      maxOutput: 128000,
-      inputPrice: 2.5,
-      outputPrice: 15,
-      threshold: 0.8,
-      minTier: "pro",
-      capabilities: cap({ tools: true }),
-      enabled: true,
-      sortOrder: 10,
-    },
-    {
-      slug: "gpt-5.4-mini",
-      name: "OpenAI: GPT-5 Mini",
-      description:
-        "GPT-5 Mini is a compact version of GPT-5, designed to handle lighter-weight reasoning tasks. It provides the same instruction-following and safety-tuning benefits as GPT-5, but with reduced latency and cost. GPT-5 Mini is the successor to OpenAI's o4-mini model.",
-      provider: "openai",
-      gatewayModelId: "openai/gpt-5-mini",
-      providers: ["openai", "azure"],
-      contextWindow: 400000,
-      maxOutput: 128000,
-      inputPrice: 0.25,
-      outputPrice: 2,
-      threshold: 0.8,
-      minTier: "lite",
-      capabilities: cap({ tools: true, vision: true }),
-      enabled: true,
-      sortOrder: 11,
-    },
-    {
-      slug: "gpt-5.4-pro",
-      name: "GPT-5.4 Pro",
-      provider: "openai",
-      gatewayModelId: "openai/gpt-5.4-pro",
-      providers: ["openai"],
-      contextWindow: 1050000,
-      maxOutput: 128000,
-      inputPrice: 30,
-      outputPrice: 180,
-      threshold: 0.8,
-      minTier: "ultra",
-      capabilities: cap({ tools: true }),
-      enabled: true,
-      sortOrder: 12,
-    },
-    {
-      slug: "claude-opus-4.6",
-      name: "Anthropic: Claude Opus 4.6",
-      description:
-        "Opus 4.6 is Anthropic’s strongest model for coding and long-running professional tasks. It is built for agents that operate across entire workflows rather than single prompts, making it especially effective...",
-      provider: "anthropic",
-      gatewayModelId: "anthropic/claude-opus-4.6",
-      providers: ["anthropic", "azure", "google", "amazon-bedrock"],
-      contextWindow: 1000000,
-      maxOutput: 128000,
-      inputPrice: 5,
-      outputPrice: 25,
-      threshold: 0.8,
-      minTier: "ultra",
-      capabilities: cap({ tools: true, vision: true }),
-      enabled: true,
-      sortOrder: 20,
-    },
-    {
-      slug: "claude-sonnet-4.6",
-      name: "Anthropic: Claude Sonnet 4.6",
-      description:
-        "Sonnet 4.6 is Anthropic's most capable Sonnet-class model yet, with frontier performance across coding, agents, and professional work. It excels at iterative development, complex codebase navigation, end-to-end project management with...",
-      provider: "anthropic",
-      gatewayModelId: "anthropic/claude-sonnet-4.6",
-      providers: ["anthropic", "azure", "google", "amazon-bedrock"],
-      contextWindow: 1000000,
-      maxOutput: 128000,
-      inputPrice: 3,
-      outputPrice: 15,
-      threshold: 0.8,
-      minTier: "pro",
-      capabilities: cap({ tools: true, vision: true }),
-      enabled: true,
-      sortOrder: 21,
-    },
-    {
-      slug: "claude-haiku-4.5",
-      name: "Anthropic: Claude Haiku 4.5",
-      description:
-        "Claude Haiku 4.5 is Anthropic’s fastest and most efficient model, delivering near-frontier intelligence at a fraction of the cost and latency of larger Claude models. Matching Claude Sonnet 4’s performance...",
-      provider: "anthropic",
-      gatewayModelId: "anthropic/claude-haiku-4.5",
-      providers: ["anthropic", "azure", "google", "amazon-bedrock"],
-      contextWindow: 200000,
-      maxOutput: 64000,
-      inputPrice: 1,
-      outputPrice: 5,
-      threshold: 0.8,
-      minTier: "lite",
-      capabilities: cap({ tools: true, vision: true }),
-      enabled: true,
-      sortOrder: 22,
-    },
-    {
-      slug: "grok-4.1-fast-non-reasoning",
-      name: "Grok 4.1 Fast Non Reasoning",
-      provider: "xai",
-      gatewayModelId: "xai/grok-4.1-fast-non-reasoning",
-      providers: ["xai"],
-      contextWindow: 2000000,
-      maxOutput: 30000,
-      inputPrice: 0.2,
-      outputPrice: 0.5,
-      threshold: 0.85,
-      minTier: "lite",
-      capabilities: cap({ tools: true }),
-      enabled: true,
-      sortOrder: 40,
-    },
-    {
-      slug: "grok-4.1-fast-reasoning",
-      name: "Grok 4.1 Fast",
-      provider: "xai",
-      gatewayModelId: "xai/grok-4.1-fast-reasoning",
-      providers: ["xai"],
-      contextWindow: 2000000,
-      maxOutput: 30000,
-      inputPrice: 0.2,
-      outputPrice: 0.5,
-      threshold: 0.85,
-      minTier: "pro",
-      capabilities: cap({ tools: true, reasoning: true }),
-      // 推理型模型:默认跟随模型自身的思考行为。其余模型走列默认 'none';admin 可在 admin/models 逐个调档。
-      reasoningEffort: "provider-default",
-      enabled: true,
-      sortOrder: 41,
-    },
-  ];
-
-  for (const m of models) {
+  for (const m of MODEL_CATALOG) {
     await upsert(
       m.name,
       () => db.query.model.findFirst({ where: eq(model.slug, m.slug) }),
@@ -260,6 +91,16 @@ async function seedTierConfigs() {
     return m.id;
   }
 
+  // Capability is UNIVERSAL across tiers — every tier gets the FULL toolset + the
+  // same generous step budget. Tiers differ ONLY in QUOTA (monthlyCredits +
+  // overage) and the default model. Rationale: crippling a basic user's CAPABILITY
+  // (fewer tools, a 30-step cliff) reads as "this product is weak" and kills
+  // conversion; metering USAGE lets everyone feel the full value and upgrade for
+  // more of what they already rely on. Tools derive from the shared registry so a
+  // new tool reaches every tier with zero drift.
+  const CAPABILITY_TOOLS = TOOL_CONFIG_METAS.map((m) => m.key);
+  const MAX_STEPS = 200;
+
   const tiers = [
     {
       tier: "lite",
@@ -267,18 +108,8 @@ async function seedTierConfigs() {
       description: "Basic tasks with economy models",
       defaultModelSlug: "gpt-5.4-mini",
       compactionModelSlug: "claude-haiku-4.5",
-      allowedTools: [
-        "ask_user_question",
-        "write_todos",
-        "planning",
-        "complete",
-        "confirm",
-        "gate",
-        "tavily_search",
-        "filesystem",
-        "execute",
-      ],
-      maxSteps: 30,
+      allowedTools: CAPABILITY_TOOLS,
+      maxSteps: MAX_STEPS,
       monthlyCredits: 500,
       creditRate: 1000,
       overageStrategy: "block",
@@ -292,28 +123,8 @@ async function seedTierConfigs() {
       description: "Complex programming and multi-step tasks",
       defaultModelSlug: "claude-sonnet-4.6",
       compactionModelSlug: "claude-haiku-4.5",
-      allowedTools: [
-        "ask_user_question",
-        "write_todos",
-        "planning",
-        "complete",
-        "confirm",
-        "gate",
-        "tavily_search",
-        "filesystem",
-        "execute",
-        "exa_people_search",
-        "exa_company_search",
-        "view_skill",
-        "memory",
-        "inherit_context",
-        "browser",
-        "kanban",
-        "knowledge",
-        "draft_schedule",
-        "wait_and_resume",
-      ],
-      maxSteps: 100,
+      allowedTools: CAPABILITY_TOOLS,
+      maxSteps: MAX_STEPS,
       monthlyCredits: 2000,
       creditRate: 1000,
       overageStrategy: "overage_limit",
@@ -327,30 +138,8 @@ async function seedTierConfigs() {
       description: "Advanced reasoning with top-tier models and sub-agent orchestration",
       defaultModelSlug: "claude-opus-4.6",
       compactionModelSlug: "grok-4.1-fast-non-reasoning",
-      allowedTools: [
-        "ask_user_question",
-        "write_todos",
-        "planning",
-        "complete",
-        "confirm",
-        "gate",
-        "tavily_search",
-        "filesystem",
-        "execute",
-        "exa_company_search",
-        "exa_people_search",
-        "view_skill",
-        "memory",
-        "inherit_context",
-        "task",
-        "tool_search",
-        "team",
-        "kanban",
-        "knowledge",
-        "draft_schedule",
-        "wait_and_resume",
-      ],
-      maxSteps: 200,
+      allowedTools: CAPABILITY_TOOLS,
+      maxSteps: MAX_STEPS,
       monthlyCredits: 10000,
       creditRate: 1000,
       overageStrategy: "allow",
@@ -670,6 +459,24 @@ async function seedRbac() {
   }
 }
 
+// ============================================================================
+// 8. Workbench — companies / signals / opportunities (recruiting BD radar)
+// ============================================================================
+
+async function seedWorkbench() {
+  console.log("\n--- Workbench ---");
+  await upsert(
+    "workbench companies + signals + opportunities",
+    () => db.query.company.findFirst({ where: eq(company.id, WORKBENCH_COMPANY_IDS[0]) }),
+    async () => {
+      await db.insert(company).values([...WORKBENCH_COMPANIES]);
+      await db.insert(companyDossier).values([...WORKBENCH_DOSSIERS]);
+      await db.insert(signal).values([...WORKBENCH_SIGNALS]);
+      await db.insert(opportunity).values([...WORKBENCH_OPPORTUNITIES]);
+    },
+  );
+}
+
 async function main() {
   console.log("Seeding Aibuddy database...");
 
@@ -687,6 +494,7 @@ async function main() {
     await seedInvitationCodes();
     await seedAgents();
     await seedMcpServers();
+    await seedWorkbench();
 
     console.log("\nSeed complete.");
     process.exit(0);

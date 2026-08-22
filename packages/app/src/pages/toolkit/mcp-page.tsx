@@ -8,7 +8,9 @@ import type { McpServer, McpTransportConfig } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { RailGroup, RailItem } from "@/components/layout/nav-rail";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
+import { PanelCard } from "@/components/layout/panel-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -131,73 +133,71 @@ export function McpPage() {
           </Button>
         }
       />
-      <div className="min-h-0 flex-1 px-5 pb-4">
-        <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
-          <div className="flex w-64 shrink-0 flex-col border-r">
-            <McpServerList
-              data={data}
-              isLoading={isLoading}
-              error={error}
-              activeServerId={activeServerId}
-              installingId={installingId}
-              onSelect={(id) => {
-                setFormState(null);
-                setActiveServerId(id);
-              }}
-              onInstall={handleInstall}
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            {formState !== null ? (
-              <FormPane
-                editingServer={formState === "add" ? undefined : formState}
-                onBack={() => setFormState(null)}
-                onSave={(d) =>
-                  createServer.mutate(d, {
-                    onSuccess: () => {
-                      toast.success(t("mcp.toast.added", { name: d.displayName }));
-                      setFormState(null);
-                    },
-                    onError: notifyError,
-                  })
-                }
-                onUpdate={(d) =>
-                  updateServer.mutate(d, {
-                    onSuccess: () => {
-                      toast.success(t("mcp.toast.updated", { name: d.displayName }));
-                      setFormState(null);
-                    },
-                    onError: notifyError,
-                  })
-                }
-                saving={createServer.isPending || updateServer.isPending}
-              />
-            ) : activeServer ? (
-              <McpServerDetail
-                serverId={activeServer.id}
-                actions={
-                  <ServerActions
-                    server={activeServer}
-                    onEdit={() => showEditForm(activeServer)}
-                    onToggleEnabled={(enabled) => handleToggleEnabled(activeServer, enabled)}
-                    onDelete={() => handleDelete(activeServer)}
-                    onReauthorize={(credentials) => handleInstall(activeServer, credentials)}
-                    onUninstall={() => handleUninstall(activeServer)}
-                    toggling={setServerEnabled.isPending}
-                    deleting={deleteServer.isPending}
-                    uninstalling={deleteCredential.isPending}
-                    installing={installingId === activeServer.id}
-                  />
-                }
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center">
-                <p className="text-muted-foreground text-sm">{t("mcp.selectServer")}</p>
-              </div>
-            )}
-          </div>
+      <PanelCard>
+        <div className="flex w-60 shrink-0 flex-col border-r">
+          <McpServerList
+            data={data}
+            isLoading={isLoading}
+            error={error}
+            activeServerId={activeServerId}
+            installingId={installingId}
+            onSelect={(id) => {
+              setFormState(null);
+              setActiveServerId(id);
+            }}
+            onInstall={handleInstall}
+          />
         </div>
-      </div>
+        <div className="min-w-0 flex-1">
+          {formState !== null ? (
+            <FormPane
+              editingServer={formState === "add" ? undefined : formState}
+              onBack={() => setFormState(null)}
+              onSave={(d) =>
+                createServer.mutate(d, {
+                  onSuccess: () => {
+                    toast.success(t("mcp.toast.added", { name: d.displayName }));
+                    setFormState(null);
+                  },
+                  onError: notifyError,
+                })
+              }
+              onUpdate={(d) =>
+                updateServer.mutate(d, {
+                  onSuccess: () => {
+                    toast.success(t("mcp.toast.updated", { name: d.displayName }));
+                    setFormState(null);
+                  },
+                  onError: notifyError,
+                })
+              }
+              saving={createServer.isPending || updateServer.isPending}
+            />
+          ) : activeServer ? (
+            <McpServerDetail
+              serverId={activeServer.id}
+              actions={
+                <ServerActions
+                  server={activeServer}
+                  onEdit={() => showEditForm(activeServer)}
+                  onToggleEnabled={(enabled) => handleToggleEnabled(activeServer, enabled)}
+                  onDelete={() => handleDelete(activeServer)}
+                  onReauthorize={(credentials) => handleInstall(activeServer, credentials)}
+                  onUninstall={() => handleUninstall(activeServer)}
+                  toggling={setServerEnabled.isPending}
+                  deleting={deleteServer.isPending}
+                  uninstalling={deleteCredential.isPending}
+                  installing={installingId === activeServer.id}
+                />
+              }
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center">
+              <p className="text-muted-foreground text-sm">{t("mcp.selectServer")}</p>
+            </div>
+          )}
+        </div>
+      </PanelCard>
     </div>
   );
 }
@@ -221,15 +221,6 @@ function ServerIcon({ server }: { server: McpServer }) {
   return <Server className="text-muted-foreground size-4 shrink-0" />;
 }
 
-function ListSection({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-muted-foreground text-2xs px-2 pb-1 font-medium tracking-wide uppercase">{label}</p>
-      <div className="space-y-0.5">{children}</div>
-    </div>
-  );
-}
-
 function ServerSelectRow({
   server,
   isActive,
@@ -240,18 +231,14 @@ function ServerSelectRow({
   onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <RailItem
+      active={isActive}
       onClick={onSelect}
-      className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
-        isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
-      )}
+      leading={<ServerIcon server={server} />}
+      trailing={<StatusDot on={server.enabled} />}
     >
-      <ServerIcon server={server} />
-      <span className="min-w-0 flex-1 truncate">{server.displayName || server.name}</span>
-      <StatusDot on={server.enabled} />
-    </button>
+      {server.displayName || server.name}
+    </RailItem>
   );
 }
 
@@ -275,10 +262,16 @@ function ServerInstallRow({
   };
 
   return (
-    <div className="flex items-center gap-2 rounded-md px-2 py-1.5">
+    <div className="flex items-center gap-2 rounded-lg px-2.5 py-1.5">
       <ServerIcon server={server} />
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">{server.displayName || server.name}</span>
-      <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={handleInstallClick} disabled={installing}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-6 px-2 text-xs"
+        onClick={handleInstallClick}
+        disabled={installing}
+      >
         {installing ? <Loader2 className="size-3 animate-spin" /> : t("mcpServer.install")}
       </Button>
       {needsCredentialInput && (
@@ -342,10 +335,10 @@ function McpServerList({
 
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <div className="space-y-4 p-2">
-        <ListSection label={t("mcp.customServers")}>
+      <div className="flex flex-col gap-4 px-3 py-6">
+        <RailGroup label={t("mcp.customServers")}>
           {userServers.length === 0 ? (
-            <p className="text-muted-foreground px-2 py-1 text-xs">{t("mcp.noCustomServers")}</p>
+            <p className="text-muted-foreground px-2.5 py-1 text-xs">{t("mcp.noCustomServers")}</p>
           ) : (
             userServers.map((s) => (
               <ServerSelectRow
@@ -356,10 +349,10 @@ function McpServerList({
               />
             ))
           )}
-        </ListSection>
+        </RailGroup>
 
         {systemServers.length > 0 && (
-          <ListSection label={t("mcp.systemServers")}>
+          <RailGroup label={t("mcp.systemServers")}>
             {systemInstalled.map((s) => (
               <ServerSelectRow
                 key={s.id}
@@ -376,7 +369,7 @@ function McpServerList({
                 onInstall={(credentials) => onInstall(s, credentials)}
               />
             ))}
-          </ListSection>
+          </RailGroup>
         )}
       </div>
     </ScrollArea>

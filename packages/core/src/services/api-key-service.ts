@@ -1,8 +1,8 @@
 import type { ApiKeyInfo } from "@aibuddy/common";
 
-import { AppError } from "../app-error";
+import { AppError } from "@aibuddy/errors";
 import type { KeyEncryption } from "../infra/key-encryption";
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { ApiKeyRepository, ApiKeyRow } from "../repositories/api-key-repository";
 
 export interface ApiKeyValidateInput {

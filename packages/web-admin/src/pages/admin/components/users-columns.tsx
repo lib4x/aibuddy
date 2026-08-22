@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 
 import type { AdminUserItem } from "@aibuddy/web-admin/contracts/admin.contract";

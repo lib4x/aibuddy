@@ -18,6 +18,7 @@ export function toAgent(row: AgentRow, teamCount = 0): Agent {
     mcpCount: config?.mcpServerIds?.length ?? 0,
     teamCount,
     modelId: row.modelId,
+    ownerId: row.ownerId,
     isBuiltin: row.isBuiltin,
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),

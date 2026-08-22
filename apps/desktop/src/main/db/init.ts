@@ -37,9 +37,7 @@ function migratePlaintextToEncrypted(dbPath: string, passphrase: string): Sqlite
     plain.prepare("SELECT count(*) FROM sqlite_master").get();
   } catch (err) {
     plain.close();
-    throw new Error(
-      `aibuddy.db exists but is neither plaintext nor openable with the current key: ${String(err)}`,
-    );
+    throw new Error(`aibuddy.db exists but is neither plaintext nor openable with the current key: ${String(err)}`);
   }
 
   const encPath = `${dbPath}.enc`;
@@ -83,6 +81,7 @@ export function initDatabase(passphrase: string) {
  instructions TEXT,
  tools TEXT,
  config TEXT,
+ owner_id TEXT,
  is_builtin INTEGER NOT NULL DEFAULT 0,
  is_active INTEGER NOT NULL DEFAULT 1,
  created_at INTEGER NOT NULL,
@@ -94,6 +93,13 @@ export function initDatabase(passphrase: string) {
  type TEXT NOT NULL DEFAULT 'direct',
  name TEXT,
  avatar TEXT,
+ created_by TEXT,
+ slug TEXT,
+ description TEXT,
+ topic TEXT,
+ visibility TEXT,
+ default_agent_id TEXT,
+ nudge_agent_id TEXT,
  agent_id TEXT,
  last_message_content TEXT,
  last_message_at INTEGER,
@@ -118,6 +124,21 @@ export function initDatabase(passphrase: string) {
  );
 
  CREATE INDEX IF NOT EXISTS chat_message_conversation_idx ON chat_message (conversation_id, created_at);
+
+ -- Channel roster (agent teams). Direct chats have no member rows.
+ CREATE TABLE IF NOT EXISTS chat_member (
+ id TEXT PRIMARY KEY,
+ conversation_id TEXT NOT NULL,
+ member_type TEXT NOT NULL DEFAULT 'user',
+ user_id TEXT,
+ agent_id TEXT,
+ role TEXT NOT NULL DEFAULT 'member',
+ joined_at INTEGER NOT NULL
+ );
+ CREATE INDEX IF NOT EXISTS chat_member_conv_idx ON chat_member (conversation_id);
+ CREATE INDEX IF NOT EXISTS chat_member_agent_idx ON chat_member (agent_id);
+ CREATE UNIQUE INDEX IF NOT EXISTS chat_member_conv_user_idx ON chat_member (conversation_id, user_id);
+ CREATE UNIQUE INDEX IF NOT EXISTS chat_member_conv_agent_idx ON chat_member (conversation_id, agent_id);
 
  CREATE TABLE IF NOT EXISTS project (
  id TEXT PRIMARY KEY,
@@ -263,33 +284,6 @@ export function initDatabase(passphrase: string) {
 
  CREATE INDEX IF NOT EXISTS user_skill_setting_name_source_idx ON user_skill_setting (name, source);
 
- CREATE TABLE IF NOT EXISTS kanban_board (
- id TEXT PRIMARY KEY,
- owner_id TEXT NOT NULL,
- name TEXT NOT NULL,
- template_key TEXT,
- fields TEXT NOT NULL,
- column_field_key TEXT NOT NULL,
- created_at INTEGER NOT NULL,
- updated_at INTEGER NOT NULL
- );
-
- CREATE INDEX IF NOT EXISTS kanban_board_owner_id_idx ON kanban_board (owner_id);
-
- CREATE TABLE IF NOT EXISTS kanban_card (
- id TEXT PRIMARY KEY,
- board_id TEXT NOT NULL,
- title TEXT NOT NULL,
- description TEXT,
- field_values TEXT NOT NULL,
- position INTEGER NOT NULL DEFAULT 0,
- created_at INTEGER NOT NULL,
- updated_at INTEGER NOT NULL
- );
-
- CREATE INDEX IF NOT EXISTS kanban_card_board_id_idx ON kanban_card (board_id);
- CREATE INDEX IF NOT EXISTS kanban_card_board_position_idx ON kanban_card (board_id, position);
-
  -- compaction: durable per-toolCallId tool audit + content-addressed snapshot store
  CREATE TABLE IF NOT EXISTS task_tool_compaction (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -363,6 +357,8 @@ export function initDatabase(passphrase: string) {
  max_output INTEGER NOT NULL DEFAULT 4096,
  input_price REAL NOT NULL DEFAULT 0,
  output_price REAL NOT NULL DEFAULT 0,
+ cache_write_price REAL NOT NULL DEFAULT 0,
+ cache_read_price REAL NOT NULL DEFAULT 0,
  threshold REAL NOT NULL DEFAULT 0.8,
  min_tier TEXT NOT NULL DEFAULT 'pro',
  capabilities TEXT NOT NULL DEFAULT '{}',
@@ -370,6 +366,24 @@ export function initDatabase(passphrase: string) {
  enabled INTEGER NOT NULL DEFAULT 1,
  sort_order INTEGER NOT NULL DEFAULT 0
  );
+
+ -- Knowledge base — clean-Markdown documents (no vectors). outline is JSON text.
+ CREATE TABLE IF NOT EXISTS knowledge_document (
+ id TEXT PRIMARY KEY,
+ scope TEXT NOT NULL DEFAULT 'personal',
+ owner_id TEXT,
+ title TEXT NOT NULL,
+ source TEXT,
+ summary TEXT,
+ markdown TEXT NOT NULL DEFAULT '',
+ outline TEXT NOT NULL DEFAULT '[]',
+ status TEXT NOT NULL DEFAULT 'pending',
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+ );
+
+ CREATE INDEX IF NOT EXISTS knowledge_document_scope_idx ON knowledge_document (scope, status, created_at);
+ CREATE INDEX IF NOT EXISTS knowledge_document_owner_idx ON knowledge_document (owner_id, created_at);
  `);
 
   // Migrations — add columns that may not exist in older databases
@@ -412,6 +426,19 @@ export function initDatabase(passphrase: string) {
   // 思考档位:模型属性(admin/BYOK 在模型行上配置),取代前端逐轮开关。
   try {
     sqlite.exec(`ALTER TABLE model ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'none'`);
+  } catch {
+    // Column already exists
+  }
+
+  // Per-model cache pricing (cache write/create + cache read/hit, $/1M tokens). 0 = unset;
+  // cost falls back to a multiple of input_price. Parity with PG.
+  try {
+    sqlite.exec(`ALTER TABLE model ADD COLUMN cache_write_price REAL NOT NULL DEFAULT 0`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqlite.exec(`ALTER TABLE model ADD COLUMN cache_read_price REAL NOT NULL DEFAULT 0`);
   } catch {
     // Column already exists
   }
@@ -503,6 +530,13 @@ export function initDatabase(passphrase: string) {
     // Column already exists
   }
 
+  // Add agent.owner_id (system vs personal expert ownership) to pre-existing DBs.
+  try {
+    sqlite.exec(`ALTER TABLE agent ADD COLUMN owner_id TEXT`);
+  } catch {
+    // Column already exists
+  }
+
   // Rename legacy user_skill → user_skill_setting (idempotent)
   try {
     sqlite.exec(`ALTER TABLE user_skill RENAME TO user_skill_setting`);
@@ -564,10 +598,28 @@ export function initDatabase(passphrase: string) {
     // Best-effort — a very old DB may predate these columns.
   }
 
-  // No model seed — desktop is pure BYOK. The operator adds their own models
-  // (model management UI → `model:addUser`), so the catalog starts empty and
-  // stays entirely user-provided. (Server keeps its platform catalog because
-  // tier defaults reference model slugs; desktop has no tiers.)
+  // chat_conversation channel columns — added when agent teams landed on desktop.
+  // Existing DBs predate them; each ALTER is best-effort (throws if it exists).
+  for (const col of [
+    "created_by TEXT",
+    "slug TEXT",
+    "description TEXT",
+    "topic TEXT",
+    "visibility TEXT",
+    "default_agent_id TEXT",
+    "nudge_agent_id TEXT",
+  ]) {
+    try {
+      sqlite.exec(`ALTER TABLE chat_conversation ADD COLUMN ${col}`);
+    } catch {
+      // Column already exists.
+    }
+  }
+
+  // No model seed — desktop is BYOK. The `model` table starts empty and holds only
+  // the models the user adds on /settings/api-keys after configuring a provider key.
+  // The first-run gate (renderer/desktop-setup-gate.tsx) redirects there and nudges
+  // until both a key and at least one model exist.
 
   // Guard: warn loudly at boot if the drizzle schema declares a table/column
   // that init.ts's CREATE/ALTER above didn't create (the recurring drift).

@@ -278,8 +278,7 @@ export interface WsChatCleared {
  * 不做 prev/current diff。
  *
  * 服务端推送时机:
- * - `created`   ← routes/tasks.ts(POST /api/tasks)、browser-task-entrypoint.ts(BUA 触发)、
- *                 schedule-wiring.ts new_task 路径
+ * - `created`   ← routes/tasks.ts(POST /api/tasks)、schedule-wiring.ts new_task 路径
  * - `completed` ← orchestrator.finalizeExecution(自然结束,无 HITL / 无中断 / 无错)
  * - `hitl`      ← 同上(末尾出现 input-available 工具调用)
  * - `aborted`   ← orchestrator.abort + finalizeExecution(isAborted=true)

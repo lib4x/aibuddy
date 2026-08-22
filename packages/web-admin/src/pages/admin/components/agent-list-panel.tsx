@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ColumnDef, Row } from "@tanstack/react-table";
-import { ToolCase } from "lucide-react";
+import { ToolCase, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import type { Agent } from "@aibuddy/common";
-
-import { cn } from "@aibuddy/app/lib/utils";
 import { AgentAvatar } from "@aibuddy/app/components/agent-avatar";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
@@ -17,10 +16,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@aibuddy/app/components/ui/dialog";
-import { FieldInput } from "@aibuddy/app/components/ui/field-input";
 import { Switch } from "@aibuddy/app/components/ui/switch";
-import { useRouter } from "@aibuddy/app/context/router-context";
-import { useCreateAgent, useUpdateAgent } from "@aibuddy/app/hooks/queries/use-agent";
+import { useDeleteAgent, useUpdateAgent } from "@aibuddy/app/hooks/queries/use-agent";
+import { cn } from "@aibuddy/app/lib/utils";
 
 /** Derive the default slug from a name — the kebab transform used when creating an agent. */
 function slugFromName(name: string): string {
@@ -64,9 +62,7 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
           return (
             <div className="flex items-center gap-2.5">
               <AgentAvatar size="sm" name={name} avatar={avatar} flat={!isActive} />
-              <span className={cn("font-medium", isActive ? "text-foreground" : "text-muted-foreground")}>
-                {name}
-              </span>
+              <span className={cn("font-medium", isActive ? "text-foreground" : "text-muted-foreground")}>{name}</span>
               {showSlug && (
                 <Badge variant="secondary" className="text-2xs h-4 px-1.5 font-mono">
                   {slug}
@@ -135,80 +131,99 @@ export function useAgentColumns(): ColumnDef<Agent>[] {
         size: 60,
         enableSorting: false,
       },
+      {
+        id: "actions",
+        header: "",
+        size: 52,
+        enableSorting: false,
+        cell: ({ row }) => <DeleteAgentButton agent={row.original} />,
+      },
     ],
     [t],
   );
 }
 
-// ---------------------------------------------------------------------------
-// Add Agent Dialog
-// ---------------------------------------------------------------------------
-
-export function AddAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/**
+ * Delete an expert. The trash icon is ALWAYS clickable — you find out whether it
+ * can be removed only after asking. Built-ins and experts a team relies on can't
+ * be deleted (that would pull the rug from under a running team); the dialog then
+ * explains why and offers to disable an in-use one instead. The backend enforces
+ * the same rule regardless.
+ */
+function DeleteAgentButton({ agent }: { agent: Agent }) {
   const { t } = useTranslation("admin");
-  const { navigate } = useRouter();
-  const createAgent = useCreateAgent();
+  const deleteAgent = useDeleteAgent();
+  const updateAgent = useUpdateAgent();
+  const [open, setOpen] = useState(false);
 
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-
-  useEffect(() => {
-    if (open) {
-      setName("");
-      setSlug("");
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (name) setSlug(slugFromName(name));
-  }, [name]);
-
-  const handleCreate = () => {
-    createAgent.mutate(
-      { slug, name },
-      {
-        onSuccess: (created) => {
-          onOpenChange(false);
-          navigate(`/admin/agents/${created.id}`);
-        },
-      },
-    );
-  };
+  const inUse = !agent.isBuiltin && agent.teamCount > 0;
+  const blocked = agent.isBuiltin || inUse;
+  const blockedReason = agent.isBuiltin ? t("agents.deleteBuiltin") : t("agents.deleteInUse");
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("agents.addTitle")}</DialogTitle>
-          <DialogDescription>{t("agents.addDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-4 py-2">
-          <FieldInput
-            label={t("agents.fieldName")}
-            labelClassName="text-xs"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Code Assistant"
-            autoFocus
-          />
-          <FieldInput
-            label={t("agents.fieldSlug")}
-            labelClassName="text-xs"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder="code-assistant"
-            className="font-mono text-sm"
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t("agents.cancel")}
-          </Button>
-          <Button onClick={handleCreate} disabled={createAgent.isPending || slug.length < 2 || name.length < 1}>
-            {createAgent.isPending ? t("agents.saving") : t("agents.create")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <div onClick={(e) => e.stopPropagation()}>
+      <Button
+        variant="ghost"
+        size="icon"
+        title={t("agents.delete")}
+        aria-label={t("agents.delete")}
+        className="text-muted-foreground hover:text-destructive size-8"
+        onClick={() => setOpen(true)}
+      >
+        <Trash2 className="size-4" />
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{blocked ? t("agents.deleteBlockedTitle") : t("agents.deleteTitle")}</DialogTitle>
+            <DialogDescription>
+              {blocked ? blockedReason : t("agents.deleteDescription", { name: agent.name })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              {blocked ? t("agents.gotIt") : t("agents.cancel")}
+            </Button>
+            {blocked ? (
+              inUse &&
+              agent.isActive && (
+                <Button
+                  disabled={updateAgent.isPending}
+                  onClick={() =>
+                    updateAgent.mutate(
+                      { idOrSlug: agent.id, data: { isActive: false } },
+                      {
+                        onSuccess: () => {
+                          toast.success(t("agents.disabledToast", { name: agent.name }));
+                          setOpen(false);
+                        },
+                      },
+                    )
+                  }
+                >
+                  {t("agents.disableInstead")}
+                </Button>
+              )
+            ) : (
+              <Button
+                variant="destructive"
+                disabled={deleteAgent.isPending}
+                onClick={() =>
+                  deleteAgent.mutate(agent.id, {
+                    onSuccess: () => {
+                      toast.success(t("agents.deleteToast", { name: agent.name }));
+                      setOpen(false);
+                    },
+                    onError: (err) => toast.error(err instanceof Error ? err.message : t("agents.deleteError")),
+                  })
+                }
+              >
+                {deleteAgent.isPending ? t("agents.deleting") : t("agents.delete")}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

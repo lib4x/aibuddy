@@ -7,12 +7,24 @@
     "upgrade": "Upgrade"
   },
   "page": {
+    "title": "Delivery Center",
+    "heading": "Completed AI work",
+    "subtitle": "Review, reuse, and download the reports, code, images, and project files AI has delivered for you.",
     "breadcrumbStorage": "Deliverables",
     "countSummary": "{{files}} files · {{deliveries}} deliveries",
     "viewSource": "By source",
     "viewGallery": "Gallery",
     "viewList": "List",
     "allTasks": "All sources",
+    "sourceFilter": "Source",
+    "timeFilter": "Time",
+    "sortFilter": "Sort",
+    "timeAll": "All time",
+    "timeDay": "Last 24 hours",
+    "timeWeek": "Last 7 days",
+    "timeMonth": "Last 30 days",
+    "filterContext": "Current filters",
+    "filteredCount": "{{files}} files · {{deliveries}} deliveries",
     "sortRecent": "Recent",
     "sortName": "Name",
     "sortSize": "Size",
@@ -25,18 +37,31 @@
     "noFilesFound": "No files found."
   },
   "kpi": {
-    "deliveries": "Deliveries",
-    "files": "Files",
+    "deliveries": "Completed deliveries",
+    "files": "Available files",
+    "sources": "Linked sources",
     "size": "Total size",
     "lastDelivery": "Last delivery",
     "none": "—"
   },
   "group": {
     "meta": "{{count}} files · {{size}}",
+    "completed": "Completed",
+    "previewResult": "Preview result",
+    "openSource": "Open source",
+    "moreFiles": "+{{count}} files",
     "badgeTask": "Task",
-    "badgeChat": "Chat",
+    "badgeChat": "Team",
     "badgeUnknown": "Unknown source",
     "datedFallback": "Delivered {{when}} · {{count}} files"
+  },
+  "fileType": {
+    "image": "Image",
+    "video": "Video",
+    "document": "Document",
+    "code": "Code",
+    "archive": "Archive",
+    "other": "File"
   },
   "sheet": {
     "title": "Preview",

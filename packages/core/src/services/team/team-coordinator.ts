@@ -27,8 +27,8 @@ import {
   type TeamTaskFailureCause,
 } from "@aibuddy/common";
 
-import { AppError } from "../../app-error";
-import { getLogger } from "../../logger";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import type { TeamRepository } from "../../repositories/team-repository";
 import type { TeamChangeType, TeamEventBus } from "./team-event-bus";
 
@@ -362,7 +362,7 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
       teamId: string,
       input: SpawnMemberInput,
       modelId: string,
-      role: TeamRole = "worker",
+      role: TeamRole = "member",
     ): Promise<TeamMember> {
       const team = await repo.getTeam(teamId);
       if (!team) throw AppError.notFound("Team not found");

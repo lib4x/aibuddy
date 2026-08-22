@@ -10,7 +10,7 @@
 import { Worker, type Job } from "bullmq";
 import type Redis from "ioredis";
 
-import { describeError } from "@aibuddy/core";
+import { describeError } from "@aibuddy/errors";
 
 import { createLogger } from "@/lib/logger";
 import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";

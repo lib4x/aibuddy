@@ -7,12 +7,24 @@
     "upgrade": "升级"
   },
   "page": {
+    "title": "交付中心",
+    "heading": "已完成的 AI 工作成果",
+    "subtitle": "查看、复用和下载 AI 为你交付的报告、代码、图片与项目文件。",
     "breadcrumbStorage": "交付物",
     "countSummary": "{{files}} 个文件 · {{deliveries}} 次交付",
     "viewSource": "按来源",
     "viewGallery": "画廊",
     "viewList": "列表",
     "allTasks": "全部来源",
+    "sourceFilter": "来源",
+    "timeFilter": "时间",
+    "sortFilter": "排序",
+    "timeAll": "全部时间",
+    "timeDay": "近 24 小时",
+    "timeWeek": "近 7 天",
+    "timeMonth": "近 30 天",
+    "filterContext": "当前筛选",
+    "filteredCount": "{{files}} 个文件 · {{deliveries}} 次交付",
     "sortRecent": "最近",
     "sortName": "名称",
     "sortSize": "大小",
@@ -25,18 +37,31 @@
     "noFilesFound": "未找到文件。"
   },
   "kpi": {
-    "deliveries": "交付次数",
-    "files": "文件",
+    "deliveries": "已完成交付",
+    "files": "可用文件",
+    "sources": "关联来源",
     "size": "总大小",
     "lastDelivery": "最近交付",
     "none": "—"
   },
   "group": {
     "meta": "{{count}} 个文件 · {{size}}",
+    "completed": "已完成",
+    "previewResult": "预览成果",
+    "openSource": "打开来源",
+    "moreFiles": "+{{count}} 个文件",
     "badgeTask": "任务",
-    "badgeChat": "对话",
+    "badgeChat": "团队",
     "badgeUnknown": "未知来源",
     "datedFallback": "{{when}}的交付 · {{count}} 个文件"
+  },
+  "fileType": {
+    "image": "图片",
+    "video": "视频",
+    "document": "文档",
+    "code": "代码",
+    "archive": "压缩包",
+    "other": "文件"
   },
   "sheet": {
     "title": "预览",

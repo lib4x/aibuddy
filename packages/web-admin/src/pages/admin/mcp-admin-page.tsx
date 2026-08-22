@@ -49,10 +49,10 @@ export function McpAdminPage() {
           </Button>
         }
       />
-      <div className="min-h-0 flex-1 px-5 pb-4">
+      <div className="min-h-0 flex-1 px-4 pt-0 pb-2">
         <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
           {/* List */}
-          <div className="flex w-64 shrink-0 flex-col border-r">
+          <div className="flex w-60 shrink-0 flex-col border-r">
             <McpServerListPanel
               servers={serverList}
               isLoading={isLoading}

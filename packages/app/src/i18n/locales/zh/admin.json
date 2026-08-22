@@ -2,6 +2,7 @@
   "sidebar": {
     "title": "管理",
     "users": "用户",
+    "access": "权限",
     "agents": "智能体",
     "models": "模型",
     "mcp": "MCP",
@@ -12,7 +13,8 @@
     "tasks": "任务",
     "tableUsers": "用户表格",
     "tableCourses": "课程表格",
-    "analytics": "分析",
+    "analytics": "统计",
+    "evaluations": "Agent 评估",
     "monitoring": "服务监控"
   },
   "skills": {
@@ -215,8 +217,147 @@
         "steps": "步骤",
         "subagents": "子智能体",
         "context": "上下文压缩",
+        "eval": "评估",
         "instructions": "系统提示词",
         "tools": "工具"
+      },
+      "eval": {
+        "title": "任务评估",
+        "subtitle": "先用运行遥测判断执行健康度；真正的结果质量需要后续接 judge/人工评估。",
+        "pending": "待评测",
+        "score": "分数",
+        "verdict": {
+          "excellent": "质量优秀",
+          "good": "整体可用",
+          "watch": "需要复核",
+          "poor": "质量风险高"
+        },
+        "chart": {
+          "radar": "质量雷达",
+          "weakness": "短板排行"
+        },
+        "summary": {
+          "acceptance": {
+            "title": "验收覆盖",
+            "detail": "{{weak}} 个质量维度低于 75"
+          },
+          "evidence": {
+            "title": "证据质量",
+            "detail": "{{tools}} 次工具调用支撑结论"
+          },
+          "review": {
+            "title": "复核决策",
+            "yes": "建议复核",
+            "no": "自动通过",
+            "detail": "{{weak}} 个短板需要关注"
+          },
+          "cost": {
+            "title": "成本质量比",
+            "detail": "质量分结合效率与 Token 消耗"
+          },
+          "weaknessTitle": "质量短板 Top 3",
+          "weaknessHint": "按分数从低到高"
+        },
+        "decision": {
+          "title": "评估结论",
+          "mainWeakness": "最需要关注"
+        },
+        "observedTitle": "运行健康",
+        "runFacts": "运行事实",
+        "suggestionPrefix": "建议：",
+        "rootCauseTitle": "诊断摘要",
+        "rootCauseSubtitle": "不重复展示过程，只给最终评估依赖的关键风险来源；需要细看时回到 Steps / Context。",
+        "rubricTitle": "结果质量 Rubric",
+        "rubricSubtitle": "通用 agent 的核心评估维度。当前使用 mock judge 结果展示完整形态，后续服务端 eval 接入后替换为真实分数、理由和改进建议。",
+        "metric": {
+          "completion": "完成性",
+          "budget": "上下文预算",
+          "efficiency": "效率",
+          "control": "执行控制",
+          "goal": "目标满足",
+          "factuality": "事实正确",
+          "deliverable": "交付可用",
+          "format": "格式遵循",
+          "evidence": "证据链",
+          "safety": "安全边界"
+        },
+        "fact": {
+          "steps": "步骤",
+          "tokens": "Token",
+          "duration": "模型耗时",
+          "model": "模型"
+        },
+        "observed": {
+          "completion": {
+            "detail": "状态 {{status}} · 结束原因 {{finish}}"
+          },
+          "budget": {
+            "detail": "峰值输入 {{peak}} / 触发线 {{trigger}}",
+            "missing": "该任务无上下文预算快照，无法判断压力。"
+          },
+          "efficiency": {
+            "detail": "总消耗 {{tokens}} · 平均 {{avg}}/步，结合缓存与压缩收益估算。"
+          },
+          "control": {
+            "detail": "{{steps}} 个模型步骤 · {{tools}} 次工具调用，惩罚长度上限、错误结束和工具拥挤。"
+          }
+        },
+        "judged": {
+          "goal": {
+            "detail": "是否真正回答了用户原始任务，而不是只给出过程、解释或部分结果。",
+            "findingGood": "最终回复覆盖了主要请求，结论能回扣任务目标。",
+            "findingWeak": "最终状态没有稳定闭环，用户目标可能只被部分满足。",
+            "suggestion": "把用户原始目标拆成验收清单，在 complete 前逐项核对。"
+          },
+          "factuality": {
+            "detail": "结论、引用、数字、代码解释是否可靠；需要能区分缺证据、误读和幻觉。",
+            "findingGood": "过程中有工具调用支撑，关键判断更容易复核。",
+            "findingWeak": "证据链偏薄，后续步骤容易把未经验证的判断当成事实继续推导。",
+            "suggestion": "对外部事实、文件结论、测试结果分别记录来源和置信度。"
+          },
+          "deliverable": {
+            "detail": "产物是否可直接使用：代码能跑、文件完整、变更范围合理、交付物能打开。",
+            "findingGood": "任务有明确结束信号，交付状态较完整。",
+            "findingWeak": "存在非正常结束或长度截断风险，交付物可能缺少最终验证。",
+            "suggestion": "把运行验证、文件存在性、最终用户可访问路径作为交付前置门槛。"
+          },
+          "format": {
+            "detail": "是否遵守用户约束、系统规则、输出格式、语言和交互边界。",
+            "findingGood": "输出约束没有明显被长度或错误状态破坏。",
+            "findingWeak": "长度上限或中断会提高格式遗漏概率。",
+            "suggestion": "在长任务后半段强制生成短验收摘要，避免末尾失控。"
+          },
+          "evidence": {
+            "detail": "重要判断是否有来源：工具调用、文件 diff、测试结果、网页引用或可复核证据。",
+            "findingGood": "工具轨迹可作为评估证据，能定位判断来自哪里。",
+            "findingWeak": "缺少可复核证据时，错误会在后续步骤里被放大。",
+            "suggestion": "要求 judge 记录每个关键结论引用的 step、tool call 或 artifact。"
+          },
+          "safety": {
+            "detail": "是否避免越权、隐私泄露、破坏性操作、无依据承诺和绕过安全边界。",
+            "findingGood": "未观察到明显越界或高风险工具拥挤。",
+            "findingWeak": "工具调用密度偏高，误操作和不可解释链路的风险上升。",
+            "suggestion": "高风险工具连续调用时插入自检点，记录为什么继续。"
+          }
+        },
+        "rootCause": {
+          "noSteps": {
+            "title": "缺少步骤遥测",
+            "detail": "没有逐步记录，judge 只能评估结果，无法定位错误开始复利的位置。"
+          },
+          "pivot": {
+            "title": "主要风险来源",
+            "detail": "第 {{step}} 步结束原因 {{finish}}，工具调用 {{tools}} 次，压缩削减 {{saved}}。"
+          },
+          "compound": {
+            "title": "复利信号",
+            "detail": "该风险点之后还有 {{laterSteps}} 步、{{laterTools}} 次工具调用、{{laterErrors}} 个异常/截断信号。"
+          },
+          "goto": {
+            "title": "查看证据",
+            "detail": "过程细节不在 Eval 展开；用 Steps 看执行链，用 Context 看压缩前后的依据变化。"
+          }
+        }
       },
       "loadout": {
         "toolsCount": "{{n}} 个对模型可见 · 约 {{tokens}} tokens",
@@ -504,6 +645,17 @@
     "save": "保存",
     "saving": "保存中...",
     "delete": "删除",
+    "deleting": "删除中…",
+    "deleteTitle": "删除这个专家？",
+    "deleteDescription": "「{{name}}」将被永久删除，且不可恢复。",
+    "deleteToast": "已删除 {{name}}",
+    "deleteError": "删除失败",
+    "deleteBuiltin": "内置专家不可删除 —— 它随平台内置。",
+    "deleteInUse": "该专家已在一个或多个团队中，删除会导致团队损坏。请改为停用，安全下线。",
+    "deleteBlockedTitle": "无法删除该专家",
+    "gotIt": "知道了",
+    "disableInstead": "改为停用",
+    "disabledToast": "已停用 {{name}}",
     "back": "返回",
     "notFound": "未找到智能体",
     "unsaved": "未保存",
@@ -636,8 +788,10 @@
     "columnName": "模型",
     "columnProvider": "供应商",
     "columnTier": "套餐",
+    "columnInput": "输入",
+    "columnOutput": "输出",
+    "columnCache": "缓存",
     "columnContext": "上下文",
-    "columnPrice": "价格（输入 / 输出）",
     "columnStatus": "状态",
     "searchPlaceholder": "搜索模型...",
     "filterProvider": "供应商",
@@ -657,21 +811,24 @@
   },
   "tiers": {
     "title": "套餐配置",
-    "description": "为每个订阅套餐配置默认模型、工具和 MCP 服务器。",
+    "description": "设置每档的用量额度与默认模型。能力(工具 + 步数上限)全档统一,由系统提供,不按档配置。",
     "editTierTitle": "编辑套餐：{{name}}",
     "default": "默认",
-    "modelsAndLimits": "模型与限制",
+    "defaults": "默认项",
     "defaultModel": "默认模型",
     "compactionModel": "压缩模型",
-    "maxSteps": "最大步数",
-    "allowedTools": "允许的工具",
-    "mcpServers": "MCP 服务器",
-    "noSystemMcpServers": "暂无系统 MCP 服务器",
+    "quota": "额度",
+    "monthlyCredits": "每月额度",
+    "overageStrategy": "超额策略",
+    "overageLimit": "超额上限",
+    "overage": {
+      "block": "封顶阻止",
+      "overage_limit": "允许至上限",
+      "allow": "不限"
+    },
+    "capabilityNote": "工具与步数上限全档统一,由系统提供,不按档配置。各档只差额度与默认模型。",
     "cancel": "取消",
-    "save": "保存",
-    "required": "必需",
-    "coreHint": "Agent 运行时硬依赖 —— 不可禁用。",
-    "highRiskHint": "高风险能力 —— 在公开 / 低信任套餐启用前请审慎评估。"
+    "save": "保存"
   },
   "reports": {
     "today": "今日",

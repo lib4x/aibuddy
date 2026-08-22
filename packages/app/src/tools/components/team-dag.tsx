@@ -1,8 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -318,98 +318,120 @@ export function TeamDag({ nodes, avatarBySlug, canDrill, onSelect }: TeamDagProp
   const layout = useMemo(() => computeLayout(nodes, availW, t), [nodes, availW, t]);
 
   return (
-    <div ref={shellRef} className="w-full overflow-x-auto py-0.5">
-      {/* mx-auto centers the graph when it's narrower than the column (e.g. a few cards
-          capped at MAX_W in a wide panel); when it's wider, auto margins collapse to 0 so
-          it still scrolls cleanly from the left edge. */}
-      <div className="relative mx-auto" style={{ width: layout.width, height: layout.height }}>
-        {/* Edges + markers under the cards — 1:1 SVG so strokes stay hairline-crisp. */}
-        <svg
-          className="pointer-events-none absolute inset-0 overflow-visible"
-          width={layout.width}
-          height={layout.height}
-        >
-          {layout.edges.map((e) => (
-            <path
-              key={e.key}
-              d={edgePath(e)}
-              fill="none"
-              strokeWidth={1.5}
-              className={cn("fill-none", e.faint ? "stroke-border/50" : "stroke-foreground/45")}
-            />
-          ))}
-          {layout.markers.map((m) =>
-            m.filled ? (
-              <path
-                key={m.key}
-                d={`M ${m.cx},${m.cy - 4} L ${m.cx + 4},${m.cy} L ${m.cx},${m.cy + 4} L ${m.cx - 4},${m.cy} Z`}
-                className="fill-foreground"
-              />
-            ) : (
-              <circle
-                key={m.key}
-                cx={m.cx}
-                cy={m.cy}
-                r={3.5}
-                strokeWidth={1.5}
-                className="fill-background stroke-border"
-              />
-            ),
-          )}
-        </svg>
-
-        {/* Per-layer gate captions (right gutter). */}
-        {layout.captions.map((c) => (
-          <div
-            key={c.key}
-            style={{ left: c.cx, top: c.cy }}
-            className="text-muted-foreground text-2xs bg-background pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 leading-none whitespace-nowrap"
+    // Recessed "well" — a sunken canvas the graph sits in. Member cards are `bg-card`,
+    // which EQUALS the message background in light themes, so on bare background they read
+    // flat; against a well (one step under card in light, two in dark — see `--well`) the
+    // same cards lift as raised tiles, and light/dark finally behave symmetrically. The
+    // well wraps the measured scroll container, so shellRef still measures its own content
+    // box (now inset by the padding) and the responsive layout math is untouched.
+    <div className="bg-well rounded-lg p-1.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.04)]">
+      <div ref={shellRef} className="w-full overflow-x-auto">
+        {/* mx-auto centers the graph when it's narrower than the column (e.g. a few cards
+            capped at MAX_W in a wide panel); when it's wider, auto margins collapse to 0 so
+            it still scrolls cleanly from the left edge. */}
+        <div className="relative mx-auto" style={{ width: layout.width, height: layout.height }}>
+          {/* Edges + markers under the cards — 1:1 SVG so strokes stay hairline-crisp. */}
+          <svg
+            className="pointer-events-none absolute inset-0 overflow-visible"
+            width={layout.width}
+            height={layout.height}
           >
-            {c.text}
-          </div>
-        ))}
+            {layout.edges.map((e) => (
+              <path
+                key={e.key}
+                d={edgePath(e)}
+                fill="none"
+                strokeWidth={1.5}
+                className={cn("fill-none", e.faint ? "stroke-border/50" : "stroke-foreground/45")}
+              />
+            ))}
+            {layout.markers.map((m) =>
+              m.filled ? (
+                <path
+                  key={m.key}
+                  d={`M ${m.cx},${m.cy - 4} L ${m.cx + 4},${m.cy} L ${m.cx},${m.cy + 4} L ${m.cx - 4},${m.cy} Z`}
+                  className="fill-foreground"
+                />
+              ) : (
+                <circle key={m.key} cx={m.cx} cy={m.cy} r={3.5} strokeWidth={1.5} className="fill-well stroke-border" />
+              ),
+            )}
+          </svg>
 
-        {/* Member cards. */}
-        {layout.nodes.map((n) => {
-          const Tag = canDrill ? "button" : "div";
-          const heading = n.title ?? n.name;
-          const sub = n.title ? n.name : n.agentType;
-          return (
-            <Tag
-              key={n.id}
-              type={canDrill ? "button" : undefined}
-              onClick={canDrill ? () => onSelect(n.id) : undefined}
-              style={{ left: n.x, top: n.y, width: n.w, height: NODE_H }}
-              className={cn(
-                // No `border` utility here — border-vs-shadow is decided per status by
-                // nodeChrome (neutral → surface-elevated follows the skin; working/failed
-                // supply their own colored border). A hardcoded `border` would override
-                // surface-elevated's skin-driven border-width and defeat the toggle.
-                "absolute flex flex-col justify-center gap-1.5 rounded-lg px-3.5 text-left transition",
-                nodeChrome(n.status),
-                canDrill && "hover:border-foreground/30 cursor-pointer hover:shadow",
-              )}
+          {/* Per-layer gate captions (right gutter). */}
+          {layout.captions.map((c) => (
+            <div
+              key={c.key}
+              style={{ left: c.cx, top: c.cy }}
+              className="text-muted-foreground text-2xs bg-well pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 leading-none whitespace-nowrap"
             >
-              {/* Top: T-index + subtask title + status label */}
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="text-muted-foreground text-2xs shrink-0 font-mono">T{n.tIndex}</span>
-                <span className="text-foreground min-w-0 flex-1 truncate text-sm font-semibold">{heading}</span>
-                <span className={cn("text-2xs flex shrink-0 items-center gap-1", statusTextClass(n.status))}>
-                  {n.status === "working" ? <HeartbeatDot className="size-3" /> : <MemberStatusIcon status={n.status} />}
-                  {statusLabel(n.status, t)}
-                </span>
-              </div>
-              {/* Bottom: agent identity + live step meter */}
-              <div className="flex min-w-0 items-center gap-2">
-                <AgentAvatar size="sm" shape="square" name={n.name} avatar={avatarBySlug.get(n.agentType) ?? null} />
-                <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{sub}</span>
-                {(n.stepCount ?? 0) > 0 && (
-                  <StepMeter steps={n.stepCount!} errorIdx={n.errorStepIdx ?? []} active={n.status === "working"} />
+              {c.text}
+            </div>
+          ))}
+
+          {/* Member cards. */}
+          {layout.nodes.map((n) => {
+            const Tag = canDrill ? "button" : "div";
+            const heading = n.title ?? n.name;
+            const sub = n.title ? n.name : n.agentType;
+            return (
+              <Tag
+                key={n.id}
+                type={canDrill ? "button" : undefined}
+                onClick={canDrill ? () => onSelect(n.id) : undefined}
+                style={{ left: n.x, top: n.y, width: n.w, height: NODE_H }}
+                className={cn(
+                  // No `border` utility here — border-vs-shadow is decided per status by
+                  // nodeChrome (neutral → surface-elevated follows the skin; working/failed
+                  // supply their own colored border). A hardcoded `border` would override
+                  // surface-elevated's skin-driven border-width and defeat the toggle.
+                  //
+                  // Media-object row (matches the panel's MemberCard): avatar LEFT anchoring
+                  // the card, title + identity stacked in the MIDDLE, status over step-meter
+                  // on the RIGHT — so the avatar reads as "whose card this is" instead of
+                  // floating on the secondary line.
+                  "absolute flex items-center gap-2.5 rounded-lg px-3.5 text-left transition",
+                  nodeChrome(n.status),
+                  canDrill && "hover:border-foreground/30 cursor-pointer hover:shadow",
                 )}
-              </div>
-            </Tag>
-          );
-        })}
+              >
+                {/* LEFT — agent identity avatar, vertically centered across both text lines. */}
+                <AgentAvatar
+                  size="sm"
+                  shape="square"
+                  name={n.name}
+                  avatar={avatarBySlug.get(n.agentType) ?? null}
+                  className="shrink-0"
+                />
+
+                {/* MIDDLE — subtask title headlines line 1; the T-index badge joins the
+                    agent-identity line below as secondary metadata (index, not headline). */}
+                <div className="min-w-0 flex-1">
+                  <div className="text-foreground truncate text-sm font-semibold">{heading}</div>
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                    <span className="text-muted-foreground text-2xs shrink-0 font-mono">T{n.tIndex}</span>
+                    <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{sub}</span>
+                  </div>
+                </div>
+
+                {/* RIGHT — status label over the live step meter. */}
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className={cn("text-2xs flex items-center gap-1", statusTextClass(n.status))}>
+                    {n.status === "working" ? (
+                      <HeartbeatDot className="size-3" />
+                    ) : (
+                      <MemberStatusIcon status={n.status} />
+                    )}
+                    {statusLabel(n.status, t)}
+                  </span>
+                  {(n.stepCount ?? 0) > 0 && (
+                    <StepMeter steps={n.stepCount!} errorIdx={n.errorStepIdx ?? []} active={n.status === "working"} />
+                  )}
+                </div>
+              </Tag>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -421,7 +443,9 @@ export function TeamDag({ nodes, avatarBySlug, canDrill, onSelect }: TeamDagProp
 // children, faint pulsing) roughly the footprint of a small real graph so the card doesn't
 // jump when the nodes resolve.
 
-const SKELETON_CARD = "border-border/60 bg-muted/40 absolute animate-pulse rounded-lg border";
+// `bg-card` (not `bg-muted`) so the skeleton tiles pop on the well exactly like the real
+// nodes will — `muted` equals the well fill in light, which would erase them.
+const SKELETON_CARD = "border-border/60 bg-card absolute animate-pulse rounded-lg border";
 
 export function TeamDagPlaceholder() {
   const { t } = useTranslation("team");
@@ -439,28 +463,33 @@ export function TeamDagPlaceholder() {
 
   return (
     <div className="py-0.5">
-      <div className="relative mx-auto" style={{ width: W, height: H }}>
-        <svg className="pointer-events-none absolute inset-0 overflow-visible" width={W} height={H}>
-          {[child1Cx, child2Cx].map((cx, i) => {
-            const dir = cx > rootCx ? 1 : -1;
-            return (
-              <path
-                key={i}
-                d={
-                  `M ${rootCx},${rootBottom} V ${midY - EDGE_R} ` +
-                  `Q ${rootCx},${midY} ${rootCx + dir * EDGE_R},${midY} ` +
-                  `H ${cx - dir * EDGE_R} Q ${cx},${midY} ${cx},${midY + EDGE_R} V ${childTop}`
-                }
-                fill="none"
-                strokeWidth={1.5}
-                className="stroke-border/40"
-              />
-            );
-          })}
-        </svg>
-        <span className={SKELETON_CARD} style={{ left: rootX, top: PAD, width: CARD_W, height: NODE_H }} />
-        <span className={SKELETON_CARD} style={{ left: PAD, top: childY, width: CARD_W, height: NODE_H }} />
-        <span className={SKELETON_CARD} style={{ left: W - PAD - CARD_W, top: childY, width: CARD_W, height: NODE_H }} />
+      <div className="bg-well rounded-lg p-1.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.04)]">
+        <div className="relative mx-auto" style={{ width: W, height: H }}>
+          <svg className="pointer-events-none absolute inset-0 overflow-visible" width={W} height={H}>
+            {[child1Cx, child2Cx].map((cx, i) => {
+              const dir = cx > rootCx ? 1 : -1;
+              return (
+                <path
+                  key={i}
+                  d={
+                    `M ${rootCx},${rootBottom} V ${midY - EDGE_R} ` +
+                    `Q ${rootCx},${midY} ${rootCx + dir * EDGE_R},${midY} ` +
+                    `H ${cx - dir * EDGE_R} Q ${cx},${midY} ${cx},${midY + EDGE_R} V ${childTop}`
+                  }
+                  fill="none"
+                  strokeWidth={1.5}
+                  className="stroke-border/40"
+                />
+              );
+            })}
+          </svg>
+          <span className={SKELETON_CARD} style={{ left: rootX, top: PAD, width: CARD_W, height: NODE_H }} />
+          <span className={SKELETON_CARD} style={{ left: PAD, top: childY, width: CARD_W, height: NODE_H }} />
+          <span
+            className={SKELETON_CARD}
+            style={{ left: W - PAD - CARD_W, top: childY, width: CARD_W, height: NODE_H }}
+          />
+        </div>
       </div>
       <Shimmer className="text-muted-foreground mt-1 text-xs">{t("coordinatorPlanning")}</Shimmer>
     </div>

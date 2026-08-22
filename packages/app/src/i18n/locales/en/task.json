@@ -59,7 +59,6 @@
     "explain": "Explain how this works..."
   },
   "guidance": {
-    "modeBadge": "Single agent · Autonomous planning",
     "tryLabel": "Try",
     "allSkills": "All skills",
     "privacyNote": "Enterprise protection on · Only data you have access to",
@@ -121,11 +120,11 @@
     "locked": "Planning mode is fixed for this task",
     "label": "Planning",
     "classic": {
-      "title": "Todo planning",
+      "title": "Todo",
       "desc": "Maintain a full todo list; update statuses as work progresses"
     },
     "metronome": {
-      "title": "Metronome planning",
+      "title": "Metronome",
       "desc": "Plan stages up front, then advance one at a time with evidence"
     }
   },

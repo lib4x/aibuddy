@@ -23,10 +23,10 @@ import type {
 } from "@aibuddy/common";
 
 import type { StepUsageData, SubagentRecord } from "../agent";
-import { AppError } from "../app-error";
-import { createSandbox } from "../infra/sandbox";
-import { getLogger } from "../logger";
-import type { TaskRepository } from "../repositories/task-repository";
+import { AppError } from "@aibuddy/errors";
+import { createSandbox } from "@aibuddy/sandbox";
+import { getLogger } from "@aibuddy/logger";
+import type { TaskExecutionData, TaskRepository } from "../repositories/task-repository";
 import { mergeUsage, splitAssistantMetadata } from "../utils/message-utils";
 
 /**
@@ -123,6 +123,8 @@ export interface TaskService {
   stream(userId: string, taskId: string, content: string): Promise<{ status: string; sequenceNumber: number }>;
 
   // ── Execution ──
+  /** Load the task row needed to bind a turn (model / planning / knowledge) + authorize by owner. */
+  getTaskForExecution(userId: string, taskId: string): Promise<TaskExecutionData | null>;
   /** Load all data needed to start an agent turn. */
   loadTaskData(taskId: string): Promise<{
     uiMessages: AppMessage[];
@@ -284,6 +286,10 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
     },
 
     // ── Execution ──
+
+    async getTaskForExecution(userId: string, taskId: string): Promise<TaskExecutionData | null> {
+      return repo.getTaskForExecution(userId, taskId);
+    },
 
     /**
      * Load all data needed to start an agent turn.

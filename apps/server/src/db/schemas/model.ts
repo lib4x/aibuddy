@@ -33,6 +33,8 @@ export const model = pgTable(
     maxOutput: integer("max_output").default(4096).notNull(),
     inputPrice: real("input_price").default(0).notNull(),
     outputPrice: real("output_price").default(0).notNull(),
+    cacheWritePrice: real("cache_write_price").default(0).notNull(),
+    cacheReadPrice: real("cache_read_price").default(0).notNull(),
     threshold: real("threshold").default(0.8).notNull(),
     minTier: varchar("min_tier", { length: 20 }).default("pro").notNull(),
     capabilities: jsonb("capabilities").default({}).notNull(),
@@ -121,6 +123,8 @@ export const userModel = pgTable(
     maxOutput: integer("max_output").default(4096).notNull(),
     inputPrice: real("input_price").default(0).notNull(),
     outputPrice: real("output_price").default(0).notNull(),
+    cacheWritePrice: real("cache_write_price").default(0).notNull(),
+    cacheReadPrice: real("cache_read_price").default(0).notNull(),
     // 思考档位 (ReasoningEffort)。BYOK 用户在自己的模型行上配置。"none" = 不思考。
     reasoningEffort: varchar("reasoning_effort", { length: 20 }).default("none").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

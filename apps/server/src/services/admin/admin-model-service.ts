@@ -1,9 +1,8 @@
 import { eq, or } from "drizzle-orm";
 
-import { AppError } from "@aibuddy/core";
+import { AppError, lookupOpenRouterModel } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
-import { lookupOpenRouterModel } from "@/lib/openrouter";
 import type { Database } from "@/db";
 import { model, tierConfig } from "@/db/schemas";
 import { toAdminModel, toAdminModelSummary } from "@/mappers/admin-mapper";

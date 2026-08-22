@@ -1,33 +1,45 @@
 import type { Agent, AgentDetail } from "@aibuddy/common";
 
-import { AppError } from "../../app-error";
-import { getLogger } from "../../logger";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import type { AgentRepository } from "../../repositories/agent-repository";
 
 const log = getLogger("agent-service");
 
 export interface AgentService {
-  list(): Promise<Agent[]>;
+  /** Catalogue for `viewerId`: system experts + the viewer's own personal ones. */
+  list(viewerId: string): Promise<Agent[]>;
   listDetails(): Promise<AgentDetail[]>;
   listAll(): Promise<Agent[]>;
   /** Fetch by id or slug; throws NOT_FOUND on miss. */
   get(idOrSlug: string): Promise<AgentDetail>;
-  create(data: {
-    slug: string;
-    name: string;
-    description?: string;
-    avatar?: string;
-    modelId?: string;
-    instructions?: string;
-    tools?: string[];
-    config?: Record<string, unknown>;
-  }): Promise<AgentDetail>;
+  /** Create an expert. Admins create system experts (owner null, shared); everyone
+   *  else creates a personal one owned by `userId`. */
+  create(
+    userId: string,
+    isAdmin: boolean,
+    data: {
+      slug: string;
+      name: string;
+      description?: string;
+      avatar?: string;
+      category?: string;
+      modelId?: string;
+      instructions?: string;
+      tools?: string[];
+      config?: Record<string, unknown>;
+    },
+  ): Promise<AgentDetail>;
+  /** Update an expert. Non-admins may only edit their own; system experts are admin-only. */
   update(
+    userId: string,
+    isAdmin: boolean,
     idOrSlug: string,
     data: {
       name?: string;
       description?: string | null;
       avatar?: string | null;
+      category?: string | null;
       modelId?: string | null;
       instructions?: string | null;
       tools?: string[] | null;
@@ -35,7 +47,8 @@ export interface AgentService {
       isActive?: boolean;
     },
   ): Promise<AgentDetail>;
-  remove(idOrSlug: string): Promise<void>;
+  /** Delete an expert. Non-admins may only delete their own; built-ins are never deletable. */
+  remove(userId: string, isAdmin: boolean, idOrSlug: string): Promise<void>;
 }
 
 export function createAgentService(repo: AgentRepository): AgentService {
@@ -45,9 +58,19 @@ export function createAgentService(repo: AgentRepository): AgentService {
     return row;
   }
 
+  // A caller may manage an expert if they own it, or they're an admin (system
+  // experts have owner null, so only admins pass). Throws NOT_FOUND on miss.
+  async function assertManageable(idOrSlug: string, userId: string, isAdmin: boolean): Promise<AgentDetail> {
+    const current = await get(idOrSlug);
+    if (!isAdmin && current.ownerId !== userId) {
+      throw AppError.forbidden("You can only modify experts you own");
+    }
+    return current;
+  }
+
   return {
-    async list(): Promise<Agent[]> {
-      return repo.list();
+    async list(viewerId: string): Promise<Agent[]> {
+      return repo.list(viewerId);
     },
 
     async listDetails(): Promise<AgentDetail[]> {
@@ -60,39 +83,51 @@ export function createAgentService(repo: AgentRepository): AgentService {
 
     get,
 
-    async create(data: {
-      slug: string;
-      name: string;
-      description?: string;
-      avatar?: string;
-      modelId?: string;
-      instructions?: string;
-      tools?: string[];
-      config?: Record<string, unknown>;
-    }): Promise<AgentDetail> {
+    async create(
+      userId: string,
+      isAdmin: boolean,
+      data: {
+        slug: string;
+        name: string;
+        description?: string;
+        avatar?: string;
+        category?: string;
+        modelId?: string;
+        instructions?: string;
+        tools?: string[];
+        config?: Record<string, unknown>;
+      },
+    ): Promise<AgentDetail> {
       const existing = await repo.findBySlug(data.slug);
       if (existing) throw AppError.conflict(`Agent with slug "${data.slug}" already exists`);
 
+      // Admins curate the shared catalogue (owner null); everyone else owns what they make.
+      const ownerId = isAdmin ? null : userId;
       const result = await repo.create({
         slug: data.slug,
         name: data.name,
         description: data.description ?? null,
         avatar: data.avatar ?? null,
+        category: data.category ?? null,
         modelId: data.modelId ?? null,
         instructions: data.instructions ?? null,
         tools: data.tools ?? null,
         config: data.config ?? null,
+        ownerId,
       });
-      log.info("agent.created", { agentId: result.id, slug: data.slug });
+      log.info("agent.created", { agentId: result.id, slug: data.slug, ownerId });
       return result;
     },
 
     async update(
+      userId: string,
+      isAdmin: boolean,
       idOrSlug: string,
       data: {
         name?: string;
         description?: string | null;
         avatar?: string | null;
+        category?: string | null;
         modelId?: string | null;
         instructions?: string | null;
         tools?: string[] | null;
@@ -100,16 +135,20 @@ export function createAgentService(repo: AgentRepository): AgentService {
         isActive?: boolean;
       },
     ): Promise<AgentDetail> {
-      const current = await get(idOrSlug);
+      const current = await assertManageable(idOrSlug, userId, isAdmin);
       const result = await repo.update(current.id, data);
       log.info("agent.updated", { agentId: current.id });
       return result;
     },
 
-    async remove(idOrSlug: string): Promise<void> {
-      const current = await get(idOrSlug);
+    async remove(userId: string, isAdmin: boolean, idOrSlug: string): Promise<void> {
+      const current = await assertManageable(idOrSlug, userId, isAdmin);
       if (current.isBuiltin) {
         throw AppError.forbidden("Cannot delete built-in agents");
+      }
+      // An expert that a team relies on must not vanish under it — disable it instead.
+      if (await repo.isInUse(current.id)) {
+        throw AppError.conflict("Expert is in use by a team — disable it instead of deleting");
       }
       await repo.remove(current.id);
       log.info("agent.removed", { agentId: current.id, slug: current.slug });

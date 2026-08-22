@@ -23,9 +23,9 @@ import { z } from "zod";
 
 import type { ReadFileResult } from "@aibuddy/common";
 
-import { toolOffloadPath } from "../compaction/tool/offload-path";
-import { defineTool } from "./define-tool";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import { toolOffloadPath } from "@aibuddy/compaction";
+import { defineTool } from "@aibuddy/tool";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 const VIEW_TOOL_CALL_PARTIAL_INSTRUCTIONS = `### Tool-output recall: \`view_tool_call\`
 

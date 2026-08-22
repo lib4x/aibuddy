@@ -9,8 +9,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import type { ProviderKey } from "../model";
-import { createCompactionModelFactory } from "../model";
+import type { ProviderKey } from "@aibuddy/ai";
+import { createCompactionModelFactory } from "@aibuddy/ai";
 
 /** Spy `createModel` capturing (id, key) per call; returns a sentinel. */
 function spyMake() {

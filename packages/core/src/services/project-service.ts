@@ -1,7 +1,7 @@
 import type { Project } from "@aibuddy/common";
 
-import { AppError } from "../app-error";
-import { getLogger } from "../logger";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import type { ProjectRepository } from "../repositories/project-repository";
 
 const log = getLogger("project-service");

@@ -11,6 +11,7 @@ export const agent = sqliteTable("agent", {
   instructions: text("instructions"),
   tools: text("tools"), // JSON string[]
   config: text("config"), // JSON AgentConfig
+  ownerId: text("owner_id"), // null = system expert; a userId = personal (see @aibuddy/common Agent)
   isBuiltin: integer("is_builtin").default(0).notNull(),
   isActive: integer("is_active").default(1).notNull(),
   createdAt: integer("created_at").notNull(),

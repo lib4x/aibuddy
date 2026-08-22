@@ -15,6 +15,12 @@
     "title": "API Keys",
     "breadcrumbToolkit": "Toolkit",
     "description": "Add your own API keys to use models directly. No credits will be consumed.",
+    "manage": "Manage",
+    "configureKey": "Configure key",
+    "modelCount_one": "{{count}} model",
+    "modelCount_other": "{{count}} models",
+    "summaryProviders": "{{count}} providers",
+    "summaryConfigured": "{{count}} configured",
     "selectProvider": "Select a provider to view details",
     "availableProviders": "Available Providers",
     "addKey": "Add Key",
@@ -65,18 +71,24 @@
     "openai": "GPT and o-series models — broad capabilities and tooling.",
     "deepseek": "DeepSeek V and R series — high performance at low cost.",
     "minimax": "MiniMax — long-context and multimodal models.",
-    "qwen": "Alibaba Qwen — long-context and multilingual models."
+    "qwen": "Alibaba Qwen — long-context and multilingual models.",
+    "doubao": "ByteDance Doubao — fast, cost-effective models via Volcengine Ark."
   },
   "providerCard": {
     "models": "Models",
     "add": "Add",
     "addModelForProvider": "Add a model for this provider",
+    "deleteKey": "Delete key",
+    "enable": "Enable",
+    "credentials": "Credentials",
     "enabled": "Enabled",
     "disabled": "Disabled",
     "colModel": "Model",
+    "colInput": "Input",
+    "colOutput": "Output",
+    "colCache": "Cache",
     "colContext": "Context",
-    "colMaxOut": "Max out",
-    "colPrice": "$/1M"
+    "colMaxOut": "Max out"
   },
   "mcp": {
     "title": "MCP Servers",

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useDebounce } from "ahooks";
-import { ChatAddToolOutputFunction, ChatStatus } from "ai";
+import type { ChatAddToolOutputFunction, ChatStatus } from "ai";
 import { ArrowDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useStickToBottom } from "use-stick-to-bottom";

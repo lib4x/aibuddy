@@ -46,6 +46,10 @@ return useQuery({ queryFn: () => api.chat.listChats() });
 - Styling: Tailwind CSS v4. No inline styles, no CSS modules
 - Theme: semantic tokens (`bg-background`, `text-foreground`, `text-muted-foreground`)
 - Icons: `lucide-react`
+- Select/dropdown width is call-site design, not shared-component surgery. For short filters such as time, sort, status,
+  and page size, set a fixed trigger/content width that keeps the longest localized option on one line without leaving a
+  large gap before the checkmark. For long filters such as source, task, team, and project, allocate a wider trigger and
+  use `matchTriggerWidth` only when the dropdown should match that trigger exactly.
 
 ## i18n
 
@@ -56,14 +60,14 @@ return useQuery({ queryFn: () => api.chat.listChats() });
 
 ## Platform Differences
 
-| Aspect          | Web                        | Desktop                                   |
-| --------------- | -------------------------- | ----------------------------------------- |
-| Router          | `BrowserRouter`            | `HashRouter`                              |
-| Auth            | better-auth client (HTTP)  | Local stub / future remote API            |
+| Aspect          | Web                        | Desktop                                 |
+| --------------- | -------------------------- | --------------------------------------- |
+| Router          | `BrowserRouter`            | `HashRouter`                            |
+| Auth            | better-auth client (HTTP)  | Local stub / future remote API          |
 | Data access     | API module passed directly | IPC → SQLite repository + @aibuddy/core |
-| Agent transport | HTTP POST → SSE            | IPC → main process → AI SDK               |
-| Service wiring  | `api.chat` passed as-is    | `createChatService()` from `ipc/`         |
-| Backend logic   | @aibuddy/core + PG repo  | @aibuddy/core + SQLite repo             |
+| Agent transport | HTTP POST → SSE            | IPC → main process → AI SDK             |
+| Service wiring  | `api.chat` passed as-is    | `createChatService()` from `ipc/`       |
+| Backend logic   | @aibuddy/core + PG repo    | @aibuddy/core + SQLite repo             |
 
 Platform visibility controlled by `platform` field in `route-config.tsx` (`"web"`, `"desktop"`, `"both"`).
 

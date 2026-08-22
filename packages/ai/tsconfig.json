@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "baseUrl": ".",
+    "paths": {
+      "@aibuddy/errors": ["../errors/src/index.ts"],
+      "@aibuddy/errors/*": ["../errors/src/*"],
+      "@aibuddy/logger": ["../logger/src/index.ts"],
+      "@aibuddy/logger/*": ["../logger/src/*"]
+    }
+  },
+  "include": ["src"]
+}

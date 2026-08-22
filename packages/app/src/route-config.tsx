@@ -7,8 +7,6 @@ import {
   CalendarDays,
   CreditCard,
   GalleryVertical,
-  Globe,
-  LayoutDashboard,
   Library,
   ListTodo,
   PackageCheck,
@@ -26,9 +24,9 @@ import type { Platform } from "@aibuddy/common";
 import { CalendarPage } from "@/pages/calendar/calendar-page";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
+import { ExpertEditorPage } from "@/pages/experts/expert-editor-page";
 import { ExpertsPage } from "@/pages/experts/experts-page";
 import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
-import { KanbanPage } from "@/pages/kanban/kanban-page";
 import { KnowledgeDetailPage } from "@/pages/knowledge/knowledge-detail-page";
 import { KnowledgeListPage } from "@/pages/knowledge/knowledge-list-page";
 import { ScheduleDetailPage } from "@/pages/schedule/schedule-detail-page";
@@ -36,7 +34,6 @@ import { ScheduleEditPage } from "@/pages/schedule/schedule-edit-page";
 import { ScheduleListPage } from "@/pages/schedule/schedule-list-page";
 import { AppearancePage } from "@/pages/settings/appearance-page";
 import { BillingPage } from "@/pages/settings/billing-page";
-import { BrowserExtensionPage } from "@/pages/settings/browser-extension-page";
 import { GeneralPage } from "@/pages/settings/general-page";
 import { NotificationsPage } from "@/pages/settings/notifications-page";
 import { PreferencesPage } from "@/pages/settings/preferences-page";
@@ -62,7 +59,6 @@ import { WorkbenchPage } from "@/pages/workbench/workbench-page";
 export type NavModule =
   | "ai"
   | "chats"
-  | "kanban"
   | "workbench"
   | "calendar"
   | "deliverables"
@@ -127,6 +123,12 @@ function ChatDetailRoute() {
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
   return <ChatDetailPage id={id} />;
+}
+
+function ExpertEditRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <ExpertEditorPage id={id} />;
 }
 
 function KnowledgeDetailRoute() {
@@ -215,19 +217,10 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     routes: [
       { path: "/teams", element: <ChatLandingPage /> },
       { path: "/teams/experts", element: <ExpertsPage /> },
+      { path: "/teams/experts/new", element: <ExpertEditorPage /> },
+      { path: "/teams/experts/:id/edit", element: <ExpertEditRoute /> },
       { path: "/teams/:id", element: <ChatDetailRoute /> },
     ],
-  },
-  {
-    id: "kanban",
-    label: "Kanban",
-    icon: LayoutDashboard,
-    href: "/kanban",
-    pathPrefixes: ["/kanban"],
-    position: "top",
-    // 路由保留,先从主导航隐藏(被「项目」取代)。
-    hideFromNav: true,
-    routes: [{ path: "/kanban", element: <KanbanPage /> }],
   },
   {
     id: "calendar",
@@ -283,34 +276,30 @@ export const MODULE_CONFIG: ModuleConfig[] = [
         element: <BillingPage />,
         sidebar: { id: "billing", icon: CreditCard, i18nKey: "sidebar.billing", group: "account" },
       },
-      {
-        path: "/settings/skills",
-        element: <SkillsPage />,
-        sidebar: { id: "skills", icon: Box, i18nKey: "sidebar.skills", group: "agent" },
-      },
-      // Knowledge base — a reference asset you equip the agent with, sibling to Skills.
-      // Web-only until the desktop SQLite knowledge repository lands.
-      {
-        path: "/settings/knowledge",
-        element: <KnowledgeListPage />,
-        platform: "web",
-        sidebar: { id: "knowledge", icon: Library, i18nKey: "sidebar.knowledge", group: "agent" },
-      },
-      { path: "/settings/knowledge/:id", element: <KnowledgeDetailRoute />, platform: "web" },
+      // API keys lead the "agent" group — the credential foundation everything
+      // else builds on. Route order here drives the in-group render order.
       {
         path: "/settings/api-keys",
         element: <ApiKeysPage />,
         sidebar: { id: "apiKeys", icon: UserKey, i18nKey: "sidebar.apiKeys", group: "agent" },
       },
       {
+        path: "/settings/skills",
+        element: <SkillsPage />,
+        sidebar: { id: "skills", icon: Box, i18nKey: "sidebar.skills", group: "agent" },
+      },
+      // Knowledge base — a reference asset you equip the agent with, sibling to Skills.
+      // Both platforms: server over PG, desktop over the SQLite knowledge repository.
+      {
+        path: "/settings/knowledge",
+        element: <KnowledgeListPage />,
+        sidebar: { id: "knowledge", icon: Library, i18nKey: "sidebar.knowledge", group: "agent" },
+      },
+      { path: "/settings/knowledge/:id", element: <KnowledgeDetailRoute /> },
+      {
         path: "/settings/mcp",
         element: <McpPage />,
         sidebar: { id: "mcp", icon: Cable, i18nKey: "sidebar.mcp", group: "agent" },
-      },
-      {
-        path: "/settings/browser-extension",
-        element: <BrowserExtensionPage />,
-        sidebar: { id: "browserExtension", icon: Globe, i18nKey: "sidebar.browserExtension", group: "agent" },
       },
     ],
   },

@@ -8,7 +8,8 @@ import type { Density, Fresh, RoleKey, SigKey } from "../data";
  */
 /** 认领 / 建单确认弹窗 */
 export type ModalState =
-  | { type: "claim"; oppId: string }
+  // 后端商机不在 mock OPPS 里，认领弹窗所需的展示字段随 openModal 一并带入
+  | { type: "claim"; oppId: string; company?: string; title?: string; score?: number }
   | { type: "order"; jobId: string }
   | null;
 

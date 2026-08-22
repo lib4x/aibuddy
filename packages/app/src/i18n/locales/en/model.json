@@ -20,6 +20,8 @@
   "threshold": "Threshold",
   "inputPrice": "Input Price ($/1M tokens)",
   "outputPrice": "Output Price ($/1M tokens)",
+  "cacheWritePrice": "Cache Write Price ($/1M tokens)",
+  "cacheReadPrice": "Cache Read Price ($/1M tokens)",
   "reasoningEffort": "Thinking Level",
   "reasoningEffortNone": "Off",
   "reasoningEffortDefault": "Model default",

@@ -3,8 +3,14 @@ import { Minus, Square, X } from "lucide-react";
 
 declare global {
   interface Window {
+    // The preload contextBridge surface. Single authoritative declaration for
+    // both web (this component) and desktop (its ipc wrappers). `invoke` is an
+    // untyped channel boundary — callers assert the payload shape via their
+    // contract signatures — so its result is `any` by design.
     electron: {
-      invoke(channel: string, ...args: unknown[]): Promise<unknown>;
+      invoke(channel: string, ...args: unknown[]): Promise<any>;
+      on(channel: string, callback: (...args: any[]) => void): void;
+      off(channel: string, callback: (...args: any[]) => void): void;
     };
   }
 }

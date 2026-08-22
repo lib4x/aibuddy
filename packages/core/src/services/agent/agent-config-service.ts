@@ -11,10 +11,10 @@ import {
 
 import { loadoutStopConditions, stopOnComplete } from "../../agent";
 import type { RuntimeConfig, SubagentDefinition } from "../../agent";
-import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "../../agent/compaction/config";
+import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "@aibuddy/compaction";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
-import { getLogger } from "../../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { ModelService } from "../model-service";
 import type { AgentService } from "./agent-service";
 
@@ -105,8 +105,8 @@ export function createAgentConfigService(
           ? { [resolved.gatewayModelId.split("/")[0]]: resolved.providerKey }
           : undefined;
 
-      // Strip tools that are only loaded inside built-in subagents (e.g. `browser`
-      // for the BUA subagent). Their presence in the tier's `allowedTools` still
+      // Strip tools that are only loaded inside built-in subagents (e.g. `knowledge`
+      // for the knowledge subagent). Their presence in the tier's `allowedTools` still
       // acts as the tier gate for the subagent — but the main agent itself does
       // not receive them directly.
       const internalOnly = internalOnlyToolsForMainAgent();
@@ -163,8 +163,8 @@ export function createAgentConfigService(
 
       // Tier-level compaction model — every subagent inherits the same cheap model
       // so all rounds on a tier compress consistently. Subagents also need compaction
-      // to avoid context-window OOM during long ReAct loops (e.g. browser subagent's
-      // extract → click → wait chain).
+      // to avoid context-window OOM during long ReAct loops (e.g. the knowledge
+      // subagent's search → read → answer chain).
       const compactionModel = resolveCompactionModel(tierCfg);
 
       const builtIn = createBuiltInSubagents({

@@ -18,11 +18,9 @@ import { useNavigate } from "react-router-dom";
 import type { KnowledgeSection } from "@aibuddy/common";
 
 import { formatTokens, isProcessing } from "@/lib/knowledge";
-import { cn } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -49,6 +47,7 @@ import { StatusBadge } from "./knowledge-list-page";
 
 export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; variant?: "settings" | "admin" }) {
   const { t } = useTranslation("knowledge");
+  const { t: ts } = useTranslation("settings");
   const navigate = useNavigate();
   // Review (edit + publish/reject) is a backend action — only the admin route
   // (`/admin/knowledge/:id`, admin-gated) enables it. The settings route is read-only.
@@ -107,10 +106,15 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
       <NavPanelHeader
         left={
           <PageBreadcrumb
-            items={[
-              { label: variant === "admin" ? t("admin.title") : t("detail.back"), href: backHref },
-              { label: document?.title ?? "…" },
-            ]}
+            items={
+              variant === "admin"
+                ? [{ label: t("admin.title"), href: backHref }, { label: document?.title ?? "…" }]
+                : [
+                    { label: ts("sidebar.title", "Settings"), href: "/settings" },
+                    { label: t("page.title"), href: backHref },
+                    { label: document?.title ?? "…" },
+                  ]
+            }
           />
         }
         right={

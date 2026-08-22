@@ -3,7 +3,12 @@ import { getToolName, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPar
 
 import type { AppMessage, AppMessagePart, AppToolPart, AssistantMetadata } from "@aibuddy/common";
 import { INTERRUPTED_TOOL_ERROR_TEXT, terminatePendingToolParts } from "@aibuddy/common";
-import { TOOL_NAME_ADVANCE, TOOL_NAME_PLAN, TOOL_NAME_WRITE_TODOS } from "@aibuddy/common/ai/constants";
+import {
+  TOOL_NAME_ADVANCE,
+  TOOL_NAME_COMPLETE,
+  TOOL_NAME_PLAN,
+  TOOL_NAME_WRITE_TODOS,
+} from "@aibuddy/common/ai/constants";
 import type { PlanInput, PlanState, PlanToolOutput } from "@aibuddy/common/tools/plan.tool";
 import {
   getDisplayTodo,
@@ -46,6 +51,46 @@ function isChainPart(part: AppMessagePart): boolean {
  *  isChainPart, kept here so the two never drift. */
 export function isChainToolName(toolName: string): boolean {
   return toolName === TOOL_NAME_WRITE_TODOS || toolName === TOOL_NAME_PLAN;
+}
+
+// ─────────────────────────────────────────────
+// 过程折叠 —— 摘要统计（与折叠渲染解耦，只负责给折叠头提供数字）
+// ─────────────────────────────────────────────
+
+export interface ProcessStats {
+  /** 模型迭代轮次（step-start 标记数）；无标记时回退为工具数。 */
+  stepCount: number;
+  /** 真实动作工具调用数。 */
+  toolCount: number;
+}
+
+/**
+ * 统计一条 assistant turn 的「过程规模」——供过程折叠头的摘要（N 步 · M 个工具）。
+ *
+ * 必须在 **RAW** parts 上算：`useAgentMessage` 折叠后的合成 stage part 会把真实工具塞进
+ * subparts，顶层数不到。这里只做纯统计，不参与任何折叠 / chain 归属判定——与 stage chain
+ * 折叠、过程折叠都彼此独立。
+ *
+ * - 工具数：排除 complete（交付）与 write_todos / plan / advance（规划元），只数真实动作工具。
+ * - 步数：step-start 标记数；某些流不带 step-start 时回退为工具数，保证摘要不至于是「0 步」。
+ */
+export function computeProcessStats(parts: readonly AppMessagePart[]): ProcessStats {
+  let stepCount = 0;
+  let toolCount = 0;
+  for (const part of parts) {
+    if (part.type === "step-start") {
+      stepCount++;
+      continue;
+    }
+    if (isToolUIPart(part)) {
+      const name = getToolName(part);
+      if (name !== TOOL_NAME_COMPLETE && name !== TOOL_NAME_ADVANCE && !isChainToolName(name)) {
+        toolCount++;
+      }
+    }
+  }
+  if (stepCount === 0) stepCount = toolCount;
+  return { stepCount, toolCount };
 }
 
 /**

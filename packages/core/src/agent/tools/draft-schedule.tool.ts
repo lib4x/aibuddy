@@ -23,7 +23,7 @@ import {
   type DraftScheduleOutput,
 } from "@aibuddy/common/tools/draft-schedule.tool";
 
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 const DRAFT_SCHEDULE_TOOL_INSTRUCTIONS = `### Recurring schedule: \`draft_schedule\`
 

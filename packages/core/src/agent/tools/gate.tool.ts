@@ -2,7 +2,7 @@ import { tool, zodSchema } from "ai";
 
 import { gateBaseConfig, gateInputSchema, type GateInput, type GateOutput } from "@aibuddy/common/tools/gate.tool";
 
-import type { ServerToolConfig } from "./types";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 const GATE_TOOL_INSTRUCTIONS = `### Decision gates: \`gate\`
 

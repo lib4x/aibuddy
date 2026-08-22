@@ -1,8 +1,16 @@
 import { useMemo } from "react";
-import { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 
-import { ContextCell, EnabledCell, NameCell, PriceCell, ProviderCell, TierCell } from "./model-cell-renderers";
+import {
+  CachePriceCell,
+  ContextCell,
+  EnabledCell,
+  InputPriceCell,
+  NameCell,
+  OutputPriceCell,
+  ProviderCell,
+} from "./model-cell-renderers";
 import { RowActions } from "./model-row-actions";
 import type { AdminModel } from "./model-types";
 
@@ -16,8 +24,8 @@ export function useColumns(): ColumnDef<AdminModel>[] {
         accessorKey: "name",
         header: t("models.columnName"),
         cell: NameCell,
-        size: 280,
-        minSize: 220,
+        size: 320,
+        minSize: 240,
       },
       {
         id: "provider",
@@ -31,15 +39,25 @@ export function useColumns(): ColumnDef<AdminModel>[] {
         },
       },
       {
-        id: "minTier",
-        accessorKey: "minTier",
-        header: t("models.columnTier"),
-        cell: TierCell,
-        size: 100,
-        filterFn: (row, _columnId, value: string[]) => {
-          if (!value || value.length === 0) return true;
-          return value.includes(row.original.minTier);
-        },
+        id: "inputPrice",
+        accessorKey: "inputPrice",
+        header: t("models.columnInput"),
+        cell: InputPriceCell,
+        size: 96,
+      },
+      {
+        id: "outputPrice",
+        accessorKey: "outputPrice",
+        header: t("models.columnOutput"),
+        cell: OutputPriceCell,
+        size: 96,
+      },
+      {
+        id: "cachePrice",
+        accessorFn: (row) => row.cacheWritePrice,
+        header: t("models.columnCache"),
+        cell: CachePriceCell,
+        size: 128,
       },
       {
         id: "contextWindow",
@@ -47,13 +65,6 @@ export function useColumns(): ColumnDef<AdminModel>[] {
         header: t("models.columnContext"),
         cell: ContextCell,
         size: 110,
-      },
-      {
-        id: "price",
-        accessorFn: (row) => row.inputPrice,
-        header: t("models.columnPrice"),
-        cell: PriceCell,
-        size: 160,
       },
       {
         id: "enabled",

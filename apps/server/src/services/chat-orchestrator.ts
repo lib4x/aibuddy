@@ -11,59 +11,29 @@
  * 5. Finalize agent message (parts + status)
  */
 
-import { createUIMessageStream } from "ai";
-
+import { AgentStateKey, findSystemAgent, SYSTEM_LEAD_AGENT, type ChatConversation } from "@aibuddy/common";
 import {
-  AgentStateKey,
-  DataPartEvent,
-  findSystemAgent,
-  INTERRUPTED_TOOL_ERROR_TEXT,
-  SYSTEM_LEAD_AGENT,
-  terminatePendingToolParts,
-  type AppMessage,
-  type AppUIMessage,
-  type ChatConversation,
-} from "@aibuddy/common";
-import { TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@aibuddy/common/ai/constants";
-import {
-  addSetupReminders,
   AppError,
-  buildAgentInstructions,
-  buildCompactionDeps,
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
-  createBrowserBridgeFromPool,
   createChatService,
-  createCompactionModelFactory,
   createCreditService,
   createDeliveryService,
-  createKanbanService,
-  createKnowledgeService,
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
-  createRuntimeContext,
-  createSandbox,
-  createUserMemoryService,
-  describeContextLength,
-  extractMemories,
-  getSandboxWorkspace,
-  injectUserSkills,
-  isContextLengthError,
-  runAgentLoop,
-  saveTurnAnchor,
-  seedUploadsIntoSandbox,
-  TEAM_LEAD_OVERLAY,
+  runChatTurn,
   teamServicesRegistry,
-  toAgentUIMessageStream,
-  toStreamWriter,
-  tryAttachToolDiscovery,
   type AgentMemberInfo,
+  type ChatTurnHandle,
   type NudgeScheduler,
-  type StepUsageData,
+  type RunChatTurnDeps,
 } from "@aibuddy/core";
+import { describeContextLength, isContextLengthError } from "@aibuddy/errors";
+import { createKnowledgeService } from "@aibuddy/knowledge";
+import { createWorkbenchService } from "@aibuddy/workbench";
 
 import { SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { injectCredentials } from "@/lib/inject-credentials";
@@ -72,7 +42,6 @@ import { createR2Client } from "@/lib/r2";
 import { getWakeLocker } from "@/lib/wake-lock";
 import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
-import { browserBridgePool } from "@/infra/browser-bridge-pool";
 import { createR2FileStorage } from "@/infra/r2-file-storage";
 import { getStreamBuffer } from "@/infra/redis-stream-buffer";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
@@ -84,53 +53,16 @@ import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createDeliveryRepository } from "@/repositories/delivery-repository";
-import { createKanbanRepository } from "@/repositories/kanban-repository";
 import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
+import { createWorkbenchRepository } from "@/repositories/workbench-repository";
 import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("chat-execution");
-
-const MEMBER_DELIVERY_PART_TYPE = `tool-${TOOL_NAME_COMPLETE}`;
-
-/**
- * Rewrite a team member's delivery message into an attributed, plain-text history
- * entry for the Coordinator's next turn. A member's stored parts carry only the
- * `complete` tool part (a delivery card for the UI); feeding that raw to the
- * Coordinator would read as a tool call IT never made, and drops the author. We
- * instead project it to `[团队成员 X 的交付] <summary> + 交付文件` so the Coordinator
- * knows WHO produced WHAT and can route a precise follow-up (continue vs. new).
- * Storage / UI are untouched — this is a read-side, model-only transform.
- */
-function attributeMemberDelivery(authorName: string, parts: unknown[]): unknown[] {
-  const summaries: string[] = [];
-  const paths: string[] = [];
-  for (const part of parts) {
-    if (typeof part !== "object" || part === null) continue;
-    const p = part as { type?: unknown; input?: unknown; output?: unknown };
-    if (p.type !== MEMBER_DELIVERY_PART_TYPE) continue;
-    const input = (p.input ?? {}) as { summary?: unknown; paths?: unknown };
-    const output = (p.output ?? {}) as { artifacts?: unknown };
-    if (typeof input.summary === "string" && input.summary.trim() !== "") summaries.push(input.summary.trim());
-    const artifacts = Array.isArray(output.artifacts) ? output.artifacts : [];
-    for (const a of artifacts) {
-      const path = (a as { path?: unknown })?.path;
-      if (typeof path === "string") paths.push(path);
-    }
-    if (paths.length === 0 && Array.isArray(input.paths)) {
-      for (const path of input.paths) if (typeof path === "string") paths.push(path);
-    }
-  }
-  const lines = [`[Delivery from team member ${authorName}]`];
-  if (summaries.length > 0) lines.push(summaries.join("\n"));
-  if (paths.length > 0) lines.push(`Files delivered:\n${paths.map((p) => `- ${p}`).join("\n")}`);
-  if (summaries.length === 0 && paths.length === 0) lines.push("(no delivery content)");
-  return [{ type: "text", text: lines.join("\n") }];
-}
 
 /**
  * Active agent streams per conversation — the concurrency gate (one running
@@ -181,8 +113,8 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
   const preferenceService = createPreferenceService(createPreferenceRepository(db));
   const creditService = createCreditService(createCreditRepository(db));
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
-  const kanbanService = createKanbanService(createKanbanRepository(db));
   const knowledgeService = createKnowledgeService(createKnowledgeRepository(db));
+  const workbenchService = createWorkbenchService(createWorkbenchRepository(db));
   const deliveryService = createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client()));
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
@@ -202,6 +134,29 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     agentService,
     createServerMcpToolProvider(mcpService),
   );
+
+  // Deps for core's runChatTurn — the transport-neutral chat/coordinator turn body.
+  // Server injects its PG-backed services + team wiring; the host below owns transport
+  // (WS broadcast + Redis resume buffer) and the slot / wake / rerun lifecycle.
+  const chatTurnDeps: RunChatTurnDeps = {
+    chatService,
+    agentConfigService,
+    // Tool-capability services (chat has no wait_and_resume ⇒ no scheduleService).
+    capabilities: { deliveryService, knowledgeService, workbenchService },
+    compactionRepos: chatCompactionRepos,
+    resolveTier: (userId) => creditService.getUserTier(userId),
+    preferenceService,
+    uploadStaging,
+    setupTeamContext: (ctx, toolKeys, coordinatorAgentId) => setupTeamForLead(ctx, toolKeys, db, coordinatorAgentId),
+    checkQuota: async (userId) => {
+      await creditService.checkQuota(userId);
+    },
+    consumeCredit: async (userId, convId, agentMessageId, totalTokens) => {
+      await creditService.consume(userId, convId, agentMessageId, totalTokens);
+    },
+    shutdownAbortReason: SHUTDOWN_ABORT_REASON,
+    log,
+  };
 
   /**
    * Run one agent round for a chat conversation: create the placeholder
@@ -241,9 +196,9 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
 
     let agentMessageId: string | undefined;
     let agentSenderId: string | undefined;
-    // Coordinator turn context — hoisted out of the try so the finally can flush
-    // any member launches team_create / team_replan deferred to turn-commit.
-    let leadContext: ReturnType<typeof createRuntimeContext> | undefined;
+    // Handle from core's runChatTurn — hoisted so the finally can flush deferred member
+    // launches (team_create / team_replan) on both the success and error paths.
+    let chatTurn: ChatTurnHandle | undefined;
 
     try {
       // Create agent message placeholder + broadcast streaming start
@@ -273,193 +228,18 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         state: AgentStateKey.AGENT_BUILDING,
       });
 
-      // Load conversation history (excluding the streaming placeholder we just created)
-      const history = await chatService.getAgentHistory(convId);
-      const agentMessages = history
-        .filter((m) => m.id !== agentMessageId)
-        .map((m) => ({
-          id: m.id,
-          role: m.role,
-          // Member deliveries (authorName set) are attributed + flattened to text so the
-          // Coordinator reads "who delivered what"; its own / channel-agent messages pass through.
-          parts: m.authorName ? attributeMemberDelivery(m.authorName, m.parts) : m.parts,
-        })) as AppMessage[];
-
-      // Kick off MCP connection concurrently with the rest of setup — it only needs
-      // userId + convId, so the network-bound connect overlaps config/sandbox/memory
-      // resolution. connectMcpTools swallows its own errors (returns undefined), so
-      // this never rejects; awaited below at the consumption point.
-      const mcpToolsPromise = agentConfigService.connectMcpTools(userId, convId);
-
-      // Resolve agent config + subagents in parallel (see task-orchestrator's
-      // buildAgentSetup for reference). Uses the agent's own modelId pref.
-      const userTier = await creditService.getUserTier(userId);
-      const [agentConfig, subagentDefs] = await Promise.all([
-        agentConfigService.buildRuntimeConfig(userId, userTier, targetAgent.modelId ?? undefined),
-        agentConfigService.buildSubagentDefs(userId, userTier),
-      ]);
-
-      // Compaction credential is decided in buildRuntimeConfig (BYOK → main model's key;
-      // platform → gateway), and flows to agent-loop via config. Reuse it for memory.
-      const compactionProviderKeys = agentConfig.compactionProviderKeys;
-
-      // Narrow tools to this agent's configured subset (intersect with tier).
-      // `agent.tools` is jsonb; three shapes the seed/admin currently produce:
-      //   - null    → inherit the full tier toolset
-      //   - "*"     → wildcard, same as null (db-seed convention for general agent)
-      //   - string[] → explicit subset; intersect with what the tier allows
-      let toolKeys = agentConfig.toolKeys;
-      const agentTools = targetAgent.tools;
-      if (Array.isArray(agentTools) && agentTools.length > 0) {
-        const tierAllowed = new Set(agentConfig.toolKeys);
-        toolKeys = agentTools.filter((t) => tierAllowed.has(t));
-      }
-
-      await creditService.checkQuota(userId);
-
-      const sandbox = createSandbox({ id: convId });
-      await sandbox.ensureReady();
-
-      // Seed uploads referenced by the newest user message into the sandbox, so
-      // `read_file` / shell can reach attachments staged at compose time. Mirrors
-      // task-orchestrator; idempotent + best-effort.
-      const lastUserMsg = [...agentMessages].reverse().find((m) => m.role === "user");
-      if (lastUserMsg && Array.isArray(lastUserMsg.parts)) {
-        await seedUploadsIntoSandbox({ sandbox, staging: uploadStaging, userId, parts: lastUserMsg.parts, log });
-      }
-
-      // Memory service: per-user persistent store (fs-backed) owned internally — callers
-      // only touch the service, never the storage backend.
-      const memoryService = createUserMemoryService({ userId, log });
-      const memoryIndex = await memoryService.loadIndex();
-
-      const mcpTools = await mcpToolsPromise;
-      const mcpServerNames = await agentConfigService.getMcpServerNames(convId);
-
-      // agentInstructions carries channel-level + per-agent customization only.
-      // Cross-tool routing / quality rules are co-located with each tool's own
-      // INSTRUCTIONS block (system-prompt segment) — see task.tool.ts,
-      // team.tool.ts, write-todos.tool.ts.
-      const channelInstructions = buildChannelInstructions(conversation);
-      // Per-conversation override → P3 "User Preference" instructions ("" if unset).
-      // Channels are shared: do NOT inherit the triggering member's personal
-      // global default (it would make the agent behave differently per sender).
-      // The channel override is the standing contract; direct chats still
-      // inherit the operator's global default.
-      const preferenceInstructions = await preferenceService.buildInstructions({
+      // Delegate the turn body to core's runChatTurn — history + team roster + agent
+      // loop + the finalize tail (persist + anchor + credit + memory) all live there.
+      // The server host owns only what's below: the transport (WS frames + Redis resume
+      // buffer) and the slot / wake / rerun lifecycle in the finally.
+      chatTurn = await runChatTurn(chatTurnDeps, {
         userId,
-        conversationId: convId,
-        inheritGlobalDefault: conversation.type !== "channel",
-      });
-      // The channel's MAIN agent (defaultAgentId) becomes the team LEAD when it has
-      // the team tool AND there are other members to marshal. Lead is NOT a separate
-      // identity: the agent keeps its MAIN constitution (a capable doer) and we APPEND
-      // the TEAM_LEAD_OVERLAY (how to escalate to / coordinate a team) plus the channel
-      // roster (who's available to delegate to). A solo-agent channel (no other members)
-      // or an @-mentioned member stays a plain main agent and answers directly. `kind`
-      // stays "main" in all cases — the team-lead posture rides in agentInstructions.
-      let teamLead = "";
-      let channelRoster = "";
-      const isMainAgent = targetAgent.id === SYSTEM_LEAD_AGENT.id;
-      if (isMainAgent && toolKeys.includes(TOOL_NAME_TEAM)) {
-        const roster = (await chatService.getAgentMembers(convId)).filter(
-          (a) => a.id !== targetAgent.id && a.id !== conversation.nudgeAgentId,
-        );
-        if (roster.length > 0) {
-          teamLead = TEAM_LEAD_OVERLAY;
-          const rosterLines = roster.map((a) => `- ${a.name} (agentType: "${a.slug}")`).join("\n");
-          channelRoster = `This channel's members — assign each sub-task to the best-fit member by using its agentType, and use DIFFERENT members for different roles (never route everything to a single generic agent):\n${rosterLines}`;
-        }
-      }
-      const agentInstructions =
-        [teamLead, channelRoster, channelInstructions, preferenceInstructions, targetAgent.instructions]
-          .filter(Boolean)
-          .join("\n\n") || undefined;
-
-      const streamStartedAt = Date.now();
-      const assistantMessageId = agentMessageId;
-      let stepUsages: StepUsageData[] = [];
-      let finalParts: unknown[] = [];
-
-      const uiStream = createUIMessageStream<AppUIMessage>({
-        generateId: () => assistantMessageId,
-        execute: async ({ writer }) => {
-          const context = createRuntimeContext({
-            taskId: convId,
-            userId,
-            sandbox,
-            writer: toStreamWriter(writer),
-          });
-          leadContext = context;
-          // Injected tool-build services — passed to runAgentLoop (construction-time), not on the runtime
-          // context. The turn-end memory job below uses the closure-scoped `memoryService` directly.
-          const toolServices = {
-            memoryService,
-            browserBridge: createBrowserBridgeFromPool(browserBridgePool, userId),
-            kanbanService,
-            knowledgeService,
-            deliveryService,
-            subagentDefs,
-          };
-          addSetupReminders(context, extraReminders);
-          context.workspace = getSandboxWorkspace(sandbox);
-
-          // App-layer wiring that backend doesn't know about:
-          // team-wiring depends on the PG database which lives here.
-          setupTeamForLead(context, toolKeys, db, targetAgent.id);
-
-          tryAttachToolDiscovery(context, mcpTools, toolKeys, mcpServerNames);
-
-          context.writeTransient(DataPartEvent.AGENT_STATE, {
-            text: AgentStateKey.AGENT_BUILDING,
-            type: "progress",
-          });
-
-          const injectedMessages = await injectUserSkills({ messages: agentMessages, context, toolKeys });
-
-          const runResult = await runAgentLoop({
-            context,
-            // toolKeys 在此 override(tier ∩ agent.tools)
-            config: { ...agentConfig, toolKeys },
-            input: {
-              messages: injectedMessages,
-              mcpTools,
-              // kind is always "main" now — the team-lead posture rides in
-              // agentInstructions (TEAM_LEAD_OVERLAY), not a separate constitution.
-              instructions: buildAgentInstructions({ agentInstructions }),
-              memory: memoryIndex || undefined,
-            },
-            // 本轮 assistant 消息 id —— 压缩盖进快照的 StepAddress,让 admin 按 step 对齐。
-            assistantId: assistantMessageId,
-            control: { abortSignal: abortController.signal },
-            toolServices,
-            // Persist compaction (snapshots + tool compactions) keyed by convId so a
-            // long channel reuses its rolling summary across turns. In-loop reduction
-            // ran regardless; this adds the cross-turn store.
-            compactionRepos: chatCompactionRepos,
-          });
-
-          context.writeTransient(DataPartEvent.AGENT_STATE, {
-            text: AgentStateKey.AGENT_RUNNING,
-            type: "progress",
-          });
-
-          writer.merge(
-            toAgentUIMessageStream(runResult.agentStream, {
-              context,
-              modelId: agentConfig.model.id,
-              assistantMessageId,
-              createdAt: streamStartedAt,
-              messages: agentMessages,
-            }),
-          );
-
-          stepUsages = runResult.stepUsages;
-        },
-        onEnd: async ({ messages }) => {
-          const lastAssistant = messages.findLast((m) => m.role === "assistant");
-          finalParts = (lastAssistant?.parts ?? []) as unknown[];
-        },
+        convId,
+        conversation,
+        targetAgent,
+        agentMessageId,
+        abortController,
+        extraReminders,
       });
 
       wsHub.broadcast(convId, {
@@ -470,14 +250,14 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       });
 
       // Tee the agent chunk stream: one branch drives the live room broadcast
-      // (unchanged — error propagation / abort handling all keyed off this reader),
-      // the other is buffered to Redis so a reconnecting client can replay this
-      // message via `resumeChatStream` (same store + codec the SSE path uses). The
-      // buffer drain is client-independent, so the agent still completes on disconnect.
-      let liveStream = uiStream;
+      // (error propagation / abort handling all keyed off this reader), the other is
+      // buffered to Redis so a reconnecting client can replay this message via
+      // `resumeChatStream`. The buffer drain is client-independent, so the agent still
+      // completes on disconnect.
+      let liveStream = chatTurn.stream;
       const streamBuffer = getStreamBuffer();
       if (streamBuffer) {
-        const [live, forStore] = uiStream.tee();
+        const [live, forStore] = chatTurn.stream.tee();
         liveStream = live;
         void streamBuffer.save(agentMessageId, () => chunksToJson(forStore));
       }
@@ -503,21 +283,11 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         reader.releaseLock();
       }
 
-      // 优雅 abort(用户 Stop / stepMs / totalMs)下流会 close 走到这里(done),而非抛进 catch。
-      // 在途工具此时是停在 input-available 的孤儿 —— 收尾成终态,否则前端永久 shimmer;
-      // 消息状态一并落成 cancelled,与 part 终态、页面呈现保持一致。
-      const aborted = abortController.signal.aborted;
-      const donePartsRaw = finalParts;
-      const doneParts = aborted ? terminatePendingToolParts(donePartsRaw, INTERRUPTED_TOOL_ERROR_TEXT) : donePartsRaw;
-      // 服务器优雅停机打断 vs 用户 Stop —— 记录来源便于事后排查(部署 churn)。消息状态
-      // 仍落 "cancelled":chat 消息没有独立的终态指标面,再引入一个 status 会横扫 schema /
-      // ws / 前端 / i18n 收益甚微。区分只体现在日志。
-      if (aborted && abortController.signal.reason === SHUTDOWN_ABORT_REASON) {
-        log.info("chat.interrupted", { convId, agentMessageId });
-      }
-      const doneStatus = aborted ? "cancelled" : "completed";
-
-      await chatService.finalizeAgentMessage(agentMessageId, convId, targetAgent.id, doneParts, doneStatus);
+      // Stream fully drained → finalize (persist + settle) and broadcast the terminal
+      // state. Graceful abort reaches here (done); a hard agent error rejects the reader
+      // and jumps to catch (which finalizes empty parts). Deferred member launches are
+      // flushed in the finally so they fire on BOTH paths.
+      const { parts: doneParts, status: doneStatus } = await chatTurn.finalize();
 
       wsHub.broadcast(convId, {
         type: "message:done",
@@ -525,42 +295,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         messageId: agentMessageId,
         parts: doneParts,
         status: doneStatus,
-      });
-
-      // 写跨 turn 真实锚(后台):据本轮末步真实 usage 落 `meta:anchor`,供下一 turn preflight 种入。
-      // 消息已落库(finalizeAgentMessage),锚才有效。绝不写消息流;失败仅记录,永不致命。
-      // 与 task-runner 同源:同 (config, context) → buildCompactionDeps 产出一致的引擎无关核心,
-      // 保证锚写入与 in-loop 步压缩器不在 model / BYOK 凭据上漂移。
-      if (leadContext) {
-        await saveTurnAnchor({
-          ctx: { assistantId: agentMessageId, finalUsage: stepUsages.at(-1)?.usage },
-          deps: buildCompactionDeps(agentConfig, leadContext),
-          repos: chatCompactionRepos,
-        }).catch((err) => log.error("compaction.finalize_turn_failed", { convId, err }));
-      }
-
-      const totalTokens = stepUsages.reduce((sum, s) => sum + (s.usage.totalTokens ?? 0), 0);
-      if (totalTokens > 0) {
-        void creditService.consume(userId, convId, agentMessageId, totalTokens).catch((err) => {
-          log.error("credit.consume_failed", { convId, error: err });
-        });
-      }
-
-      if (memoryService) {
-        void extractMemories({
-          messages: agentMessages,
-          memoryService,
-          createModel: createCompactionModelFactory({ providerKeys: compactionProviderKeys }),
-          compactionModelId: agentConfig.compactionModel.id,
-          log,
-        });
-      }
-
-      log.info("chat.execution_completed", {
-        convId,
-        agentMessageId,
-        steps: stepUsages.length,
-        totalTokens,
       });
     } catch (error) {
       const isAborted = abortController.signal.aborted;
@@ -615,24 +349,10 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         throw error;
       }
     } finally {
-      // Commit deferred member launches now that the Coordinator turn is over
-      // (team + task rows were written during the turn; only the stream spawn
-      // waited for this boundary — so members start AFTER the Coordinator finishes,
-      // never racing its still-streaming turn). Runs on success AND error so a
-      // team created just before a failure isn't stranded; skipped on abort, since
-      // a stopped run shouldn't start the members it was about to dispatch.
-      if (!abortController.signal.aborted && leadContext?.team?.deferredActions?.length) {
-        const launches = leadContext.team.deferredActions;
-        leadContext.team.deferredActions = [];
-        log.info("team.launch.flush", { convId, count: launches.length });
-        for (const launch of launches) {
-          try {
-            launch();
-          } catch (err) {
-            log.error("team.launch.flush_failed", { convId, error: err });
-          }
-        }
-      }
+      // Commit deferred member launches now the Coordinator turn is over — runs on
+      // success AND error (a team created just before a failure isn't stranded), self-
+      // skips on abort. Undefined when runChatTurn threw during setup (no team created).
+      chatTurn?.flushDeferredLaunches();
       markSettled();
       inFlight.delete(settled);
       activeStreams.delete(convId);
@@ -1034,23 +754,3 @@ export type ChatOrchestrator = ReturnType<typeof createChatOrchestrator>;
  * Returns "" for non-channels or channels with no meta — caller handles
  * empty-string fallback to the agent's own instructions.
  */
-function buildChannelInstructions(conversation: {
-  type: string;
-  slug: string | null;
-  description: string | null;
-  topic: string | null;
-}): string {
-  if (conversation.type !== "channel") return "";
-  if (!conversation.description && !conversation.topic) return "";
-
-  const lines: string[] = [];
-  lines.push(`You are participating in channel #${conversation.slug ?? "channel"}.`);
-  if (conversation.description) {
-    lines.push(`About this channel: ${conversation.description}`);
-  }
-  if (conversation.topic) {
-    lines.push(`Current topic: ${conversation.topic}`);
-  }
-  lines.push("Adapt your responses to fit this channel's purpose and ongoing topic.");
-  return lines.join("\n");
-}

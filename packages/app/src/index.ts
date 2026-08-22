@@ -5,12 +5,10 @@ export type { ChatClient } from "./contracts/chat.contract";
 export type { UserClient } from "./contracts/user.contract";
 export type { AgentTransport } from "./contracts/transport.contract";
 export type { ApiKeyClient } from "./contracts/api-key.contract";
-export type { BrowserExtensionPairing, BrowserExtensionClient } from "./contracts/browser-extension.contract";
 export type { CreditClient } from "./contracts/credit.contract";
 export type { MessageClient } from "./contracts/message.contract";
 export type { McpClient } from "./contracts/mcp.contract";
 export type { ModelClient, ModelLookupResult } from "./contracts/model.contract";
-export type { KanbanClient } from "./contracts/kanban.contract";
 export type { DeliverablesClient } from "./contracts/deliverables.contract";
 export type { ProjectClient } from "./contracts/project.contract";
 export type {
@@ -99,7 +97,7 @@ export {
   useAbortTask,
   useStreamTask,
 } from "./hooks/queries/use-task";
-export { useModelList, useModel } from "./hooks/queries/use-model";
+export { useUserModelList } from "./hooks/queries/use-model";
 export {
   useMcpServerList,
   useMcpServer,

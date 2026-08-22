@@ -3,10 +3,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Children, createContext, isValidElement, memo, useContext, useEffect, useState } from "react";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
-import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
-import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
 import { Brain, ChevronDown, ChevronRight } from "lucide-react";
 import { Streamdown } from "streamdown";
 

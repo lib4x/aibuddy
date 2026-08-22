@@ -39,7 +39,7 @@ export function AnalyticsPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="space-y-5 p-6 pb-8">
+        <div className="space-y-5 px-4 pt-0 pb-2">
           {/* Summary cards */}
           <ReportsSummaryCards data={mockSummary} />
 

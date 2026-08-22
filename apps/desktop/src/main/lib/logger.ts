@@ -1,4 +1,4 @@
-import type { Logger } from "@aibuddy/core";
+import type { Logger } from "@aibuddy/logger";
 
 type LogData = Record<string, unknown>;
 

@@ -76,7 +76,7 @@ Menu.setApplicationMenu(null);
 // unlock screen — so every downstream IPC channel is registered in time.
 function initAfterUnlock(dbKey: Buffer): void {
   const db = initDatabase(dbKeyToPassphrase(dbKey));
-  const services = registerAllHandlers(db, () => mainWindow);
+  const services = registerAllHandlers(db);
   // In-process HTTP layer on loopback — same createApp as the server, over
   // SQLite services. Additive alongside IPC; the renderer cuts over later.
   // Guarded so a bind failure (e.g. port in use) never blocks the app booting.

@@ -17,7 +17,6 @@ export { createProjectsRoute, type ProjectsRouteDeps } from "./routes/projects";
 export { createUsersRoute, type UsersRouteDeps } from "./routes/users";
 export { createApiKeysRoute, type ApiKeysRouteDeps } from "./routes/api-keys";
 export { createCreditsRoute, type CreditsRouteDeps } from "./routes/credits";
-export { createKanbanRoute, type KanbanRouteDeps } from "./routes/kanban";
 export { createAgentPromptsRoute, type AgentPromptsRouteDeps } from "./routes/agent-prompts";
 export { createAgentsRoute, type AgentsRouteDeps } from "./routes/agents";
 export { createSkillsRoute, type SkillsRouteDeps } from "./routes/skills";

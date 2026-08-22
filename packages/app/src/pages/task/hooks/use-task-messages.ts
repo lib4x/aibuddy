@@ -33,9 +33,9 @@ type ToolPartWithState = AppToolPart & { state?: string };
 function extractToolEntries(
   message: AppMessage,
   panelParts: ToolEntry[],
-  modalParts: ToolEntry[],
+  _modalParts: ToolEntry[],
   panelIndexById: Map<string, number>,
-  modalIndexById: Map<string, number>,
+  _modalIndexById: Map<string, number>,
 ): void {
   for (const part of message.parts) {
     if (!isToolUIPart(part)) continue;

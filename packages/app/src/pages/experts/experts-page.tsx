@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
-import { Box, Cable, Cpu, FileText, MessageSquareText, Plus, Search, Users, Wrench } from "lucide-react";
+import { Box, Cable, Cpu, FileText, MessageSquareText, Plus, Search, SquarePen, Users, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useRouter } from "@/context/router-context";
+import { useIsAdmin, useSession } from "@/hooks/use-auth";
 import { useAgent, useAgentList } from "@/hooks/queries/use-agent";
 import { useAddChannelMember, useChatList } from "@/hooks/queries/use-chat";
 import { useMcpServerList } from "@/hooks/queries/use-mcp";
@@ -30,6 +31,10 @@ import { useToolMetaMap } from "@/hooks/use-tool-meta";
  */
 export function ExpertsPage() {
   const { t } = useTranslation("chat");
+  const { navigate } = useRouter();
+  // Any authenticated user may create an expert now (personal → owned by them;
+  // admins create shared system experts). So the entry is unconditional.
+  const { data: me } = useSession();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -55,7 +60,15 @@ export function ExpertsPage() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <NavPanelHeader left={<span className="text-sm font-medium">{t("experts.title")}</span>} />
+      <NavPanelHeader
+        left={<span className="text-sm font-medium">{t("experts.title")}</span>}
+        right={
+          <Button size="sm" onClick={() => navigate("/teams/experts/new")}>
+            <Plus className="size-4" />
+            {t("experts.new")}
+          </Button>
+        }
+      />
 
       <div className="flex-1 overflow-y-auto px-6 py-8">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -120,6 +133,7 @@ export function ExpertsPage() {
                   key={a.id}
                   agent={a}
                   categoryLabel={t(`agentCategory.${a.category ?? "general"}`, { ns: "common" })}
+                  isMine={Boolean(me?.id) && a.ownerId === me?.id}
                   onOpen={() => setDetailId(a.id)}
                   onJoin={() => setJoinAgent(a)}
                 />
@@ -161,11 +175,13 @@ function CategoryChip({ active, onClick, children }: { active: boolean; onClick:
 function ExpertCard({
   agent,
   categoryLabel,
+  isMine,
   onOpen,
   onJoin,
 }: {
   agent: Agent;
   categoryLabel: string;
+  isMine?: boolean;
   onOpen: () => void;
   onJoin: () => void;
 }) {
@@ -188,7 +204,14 @@ function ExpertCard({
         <AgentAvatar size="lg" shape="square" name={agent.name} avatar={agent.avatar} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-foreground truncate text-sm font-semibold">{agent.name}</span>
-          <span className="text-muted-foreground truncate text-xs">{categoryLabel}</span>
+          <span className="text-muted-foreground flex items-center gap-1.5 truncate text-xs">
+            {categoryLabel}
+            {isMine && (
+              <span className="border-primary/30 bg-primary/5 text-primary text-2xs shrink-0 rounded-full border px-1.5 py-px">
+                {t("experts.personal")}
+              </span>
+            )}
+          </span>
         </div>
         {agent.teamCount > 0 && (
           <span className="border-border bg-muted/50 text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs">
@@ -254,7 +277,13 @@ function ExpertDetailSheet({
   onJoin: (a: Agent) => void;
 }) {
   const { t } = useTranslation("chat");
+  const { navigate } = useRouter();
+  const isAdmin = useIsAdmin();
+  const { data: me } = useSession();
   const { data: agent } = useAgent(agentId ?? "");
+  // Editable when you're an admin (covers desktop, whose local user is admin) or
+  // you own this personal expert.
+  const canEdit = isAdmin || (Boolean(agent?.ownerId) && agent?.ownerId === me?.id);
   const toolMap = useToolMetaMap();
   const { data: mcpData } = useMcpServerList();
   const { data: models = [] } = useModelList();
@@ -369,8 +398,14 @@ function ExpertDetailSheet({
               </div>
             </ScrollArea>
 
-            <div className="border-border border-t p-4">
-              <Button className="w-full" onClick={() => onJoin(agent)}>
+            <div className="border-border flex gap-2 border-t p-4">
+              {canEdit && (
+                <Button variant="outline" onClick={() => navigate(`/teams/experts/${agent.id}/edit`)}>
+                  <SquarePen className="size-4" />
+                  {t("experts.edit")}
+                </Button>
+              )}
+              <Button className="flex-1" onClick={() => onJoin(agent)}>
                 {t("experts.join")}
               </Button>
             </div>

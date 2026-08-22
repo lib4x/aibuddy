@@ -12,9 +12,14 @@
     "noServersConfigured": "暂无已配置的服务器"
   },
   "apiKeys": {
-    "title": "API 密钥",
+    "title": "密钥",
     "breadcrumbToolkit": "工具箱",
     "description": "添加你自己的 API 密钥来直接使用模型，不消耗积分。",
+    "manage": "管理",
+    "configureKey": "配置密钥",
+    "modelCount": "{{count}} 个模型",
+    "summaryProviders": "{{count}} 个供应商",
+    "summaryConfigured": "{{count}} 个已配置",
     "selectProvider": "选择一个供应商以查看详情",
     "availableProviders": "可用供应商",
     "addKey": "添加密钥",
@@ -65,18 +70,24 @@
     "openai": "GPT 与 o 系列 —— 能力全面、生态成熟。",
     "deepseek": "DeepSeek V / R 系列 —— 高性价比、性能强劲。",
     "minimax": "MiniMax —— 长上下文与多模态模型。",
-    "qwen": "阿里通义千问 —— 长上下文与多语言模型。"
+    "qwen": "阿里通义千问 —— 长上下文与多语言模型。",
+    "doubao": "字节跳动豆包 —— 通过火山方舟接入，推理快、成本低。"
   },
   "providerCard": {
     "models": "模型",
     "add": "添加",
     "addModelForProvider": "为此供应商添加模型",
+    "deleteKey": "删除密钥",
+    "enable": "启用",
+    "credentials": "凭证",
     "enabled": "已启用",
     "disabled": "已停用",
     "colModel": "模型",
+    "colInput": "输入",
+    "colOutput": "输出",
+    "colCache": "缓存",
     "colContext": "上下文",
-    "colMaxOut": "最大输出",
-    "colPrice": "$/1M"
+    "colMaxOut": "最大输出"
   },
   "mcp": {
     "title": "MCP 服务器",

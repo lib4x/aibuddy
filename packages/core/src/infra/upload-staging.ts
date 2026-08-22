@@ -28,10 +28,10 @@
 import fsp from "fs/promises";
 import path from "path";
 
-import type { Logger } from "../logger";
-import { noopLogger } from "../logger";
-import type { ISandbox } from "./sandbox";
-import { getUploadStagingDir } from "./sandbox";
+import type { Logger } from "@aibuddy/logger";
+import { noopLogger } from "@aibuddy/logger";
+import type { ISandbox } from "@aibuddy/sandbox";
+import { getUploadStagingDir } from "@aibuddy/sandbox";
 
 /** Directory under the sandbox workspace where seeded uploads live. */
 const SANDBOX_UPLOAD_DIR = "uploads";

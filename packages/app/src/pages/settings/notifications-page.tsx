@@ -12,7 +12,6 @@ import { useBrowserNotification, type BrowserNotificationPermission } from "@/ho
 import {
   useDesktopNotificationPrefs,
   usePreferenceActions,
-  type DesktopNotificationPrefs,
 } from "@/stores/preferences-store";
 
 import { SettingsRow, SettingsSection } from "./settings-ui";
@@ -66,7 +65,7 @@ export function NotificationsPage() {
       />
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
-          <div className="mx-auto max-w-3xl space-y-4">
+          <div className="mx-auto max-w-4xl space-y-4">
             <DesktopNotificationsSection />
             <EmailNotificationsSection />
           </div>

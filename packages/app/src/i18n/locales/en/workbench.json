@@ -16,7 +16,19 @@
   },
   "common": {
     "headerTitle": "Opportunity 360",
-    "company360": "Company 360"
+    "company360": "Company 360",
+    "loading": "Loading…"
+  },
+  "review": {
+    "badge": "Review {{count}}",
+    "title": "Review queue",
+    "summary": "{{count}} companies awaiting confirmation",
+    "empty": "Nothing to review — auto-filed companies will appear here for confirmation.",
+    "needsReview": "Needs review",
+    "confirm": "Confirm",
+    "reject": "Reject",
+    "evidence": "Evidence",
+    "sourceLink": "Source"
   },
   "radar": {
     "title": "Opportunity Radar",
@@ -267,6 +279,18 @@
   },
   "company": {
     "actions": { "claim": "Claim company", "watch": "Watch" },
+    "enrich": {
+      "action": "Deepen profile",
+      "reenrich": "Re-enrich",
+      "deepAction": "Deep dig (private)",
+      "enriching": "Enriching…",
+      "enriched": "Enriched"
+    },
+    "section": {
+      "enriching": "Filling this section…",
+      "exhausted": "Public web exhausted — needs the private pass. Use “Deep dig (private)” above.",
+      "confirmed": "Filled via the private pass"
+    },
     "toast": { "claimed": "Claimed {{name}}, added to my follow-up list", "watched": "Added to watchlist" },
     "view": { "timeline": "Timeline first", "module": "Modules first" },
     "tab": {
@@ -298,6 +322,7 @@
     "needInput": "Needs manual input",
     "signalsEmpty": "Signals not collected yet — auto-filled once site / job boards / filings / news are wired in",
     "verdictEmpty": "Opportunity verdict needs manual input — generated once funding / hiring / exec signals are collected",
+    "notFound": "Company not found",
     "scopeTag": "{{scope}} scope",
     "scopeNote": "Funding / reputation / equity are group-scope; org / hiring / pay / decision chain are this entity's scope.",
     "profileTitle": "Company profile",

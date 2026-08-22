@@ -45,9 +45,9 @@ export function buildVerbWithTarget(
  *
  *   1. borderless (T1)  — 旁白语域：无 bg / border / rounded，icon + 文本直接排进
  *      内容流，左边缘与 text / reasoning 对齐。T1 工具都是只读零产物的「agent 做了
- *      X」叙述（memory / recall / browser / team_* / view_*），语义上跟 reasoning
+ *      X」叙述（memory / recall / team_* / view_*），语义上跟 reasoning
  *      同类，所以视觉上也归入旁白，不抢眼。
- *   2. chip (default)   — expand≠inline 的独立 T2（如 kanban_*）：rounded-md +
+ *   2. chip (default)   — expand≠inline 的独立 T2（如 workbench_get_company）：rounded-md +
  *      bg-sidebar 的 chip 形态，表示「这是一个有存在感的动作」。
  *   3. embedded         — T2 inline-expand 卡片的头部：去掉自身 chrome，由外层
  *      容器统一承载 bg / rounded，row 仅画文字 + chevron，与下方 body 同属一块。
@@ -124,7 +124,7 @@ export function ToolCompactRow({
               // 横向不缩进，由父层 px-1 统一内缩，左边缘与 text / reasoning 对齐——T1 与
               // reasoning 同属「过程旁白」语域。错误态靠红色 XCircle 图标表达(文字不染红)，无需 bg。
               "inline-flex max-w-full items-center gap-2 py-0.5"
-            : // 独立 chip（expand≠inline 的 T2，如 kanban_*）：rounded-md + bg 给 chip 形态。
+            : // 独立 chip（expand≠inline 的 T2，如 workbench_get_company）：rounded-md + bg 给 chip 形态。
               // 错误不再给整块红底(过于抢眼)——错误信号只落在 icon 上，chip 底色保持中性。
               "bg-sidebar inline-flex max-w-full items-center gap-2 rounded-md px-2.5 py-2",
       )}

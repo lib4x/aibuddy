@@ -34,7 +34,7 @@ import {
   permissionUpdateSchema,
   roleUpdateSchema,
 } from "@aibuddy/common";
-import { UnzipError, unzipToSkillFiles } from "@aibuddy/core";
+import { UnzipError, unzipToSkillFiles } from "@aibuddy/skill";
 
 import { abortManager } from "@/lib/abort-manager";
 import { h } from "@/lib/h";

@@ -10,14 +10,12 @@ import {
 } from "@aibuddy/app";
 
 import App from "./app";
+import { DesktopSetupGate } from "./desktop-setup-gate";
 import { VaultGate } from "./vault-gate";
 import { createAgentClient } from "./ipc/agent";
 import { createAuthClient } from "./ipc/auth";
-import { createBrowserExtensionClient } from "./ipc/browser-extension";
 import { createChatClient } from "./ipc/chat";
 import { createDeliverablesClient } from "./ipc/deliverables";
-import { createMcpClient } from "./ipc/mcp";
-import { createModelClient } from "./ipc/model";
 import { createTaskClient } from "./ipc/task";
 import { createUserClient } from "./ipc/user";
 import { createAgentTransport } from "./transport/agent-transport";
@@ -35,25 +33,35 @@ const api = createApiClient("http://localhost:8003");
 
 const transport = createAgentTransport();
 const clients = {
-  auth: createAuthClient(),
-  agent: createAgentClient(),
-  chat: createChatClient(),
-  user: createUserClient(),
-  browserExtension: createBrowserExtensionClient(),
+  // Pure IPC — native + streaming domains only. auth: local stub · task +
+  // agent:run: streaming (transport stays IPC).
+  // getSession reflects the persisted user_profile (avatar/name) via loopback.
+  auth: createAuthClient(api.user),
   task: createTaskClient(),
-  model: createModelClient(),
-  mcp: createMcpClient(),
-  deliverables: createDeliverablesClient(),
-  // Served by the loopback HTTP layer (createApp) instead of IPC — pure-CRUD
-  // domains whose routes are mounted on the desktop app. Streaming (task/agent/
-  // chat), preference-bearing (user), admin-gated (agent listAll), and
-  // desktop-unmounted (mcp/model/deliverables) domains stay on IPC for now.
+
+  // Pure loopback HTTP (createApp) — shared route mounted + behaves identically
+  // over SQLite. mcp included: desktop injects a real stdio-capable client
+  // manager, so /api/mcp-servers mounts and the agent can use user-installed
+  // (e.g. chrome-devtools) MCP servers — a desktop-only capability.
   project: api.project,
   apiKey: api.apiKey,
   credit: api.credit,
-  kanban: api.kanban,
   skill: api.skill,
   schedule: api.schedule,
+  model: api.model,
+  mcp: api.mcp,
+  knowledge: api.knowledge,
+
+  // Mixed — delegate the covered methods to the loopback client, keep only the
+  // genuine desktop gaps local (see each ipc/*.ts):
+  //   user  → password no-op · single-user search · inline-dataURL avatar · unpersisted prefs
+  //   agent → all CRUD via loopback (local user granted admin); listAllAgents stays IPC (no shared route)
+  //   chat  → 6 CRUD via loopback; channels rejected (web-only) · prefs stubbed (no preferenceService)
+  //   deliverables → 3 JSON via loopback; rawObjectUrl stays IPC (api module fetches /raw with a relative URL)
+  user: createUserClient(api.user),
+  agent: createAgentClient(api.agent),
+  chat: createChatClient(api.chat),
+  deliverables: createDeliverablesClient(api.deliverables),
 };
 
 function Root() {
@@ -61,7 +69,9 @@ function Root() {
 
   return (
     <AppProviders platform="desktop" transport={transport} clients={clients} router={router}>
-      <App />
+      <DesktopSetupGate>
+        <App />
+      </DesktopSetupGate>
     </AppProviders>
   );
 }

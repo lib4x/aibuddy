@@ -3,11 +3,12 @@ import type { LanguageModel, SystemModelMessage } from "ai";
 import { TOOL_NAME_MEMORY } from "@aibuddy/common";
 
 import type { RuntimeContext } from "./context";
-import { MEMORY_PARTIAL } from "./memory";
-import { createCachedInstructions } from "./model";
-import { renderTemplate, TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
+import { createCachedInstructions } from "@aibuddy/ai";
+import { MEMORY_PARTIAL } from "@aibuddy/memory";
+import { renderTemplate } from "@aibuddy/common";
+import { TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
 import { toolRegistry } from "./tools";
-import type { ToolBuildDeps } from "./tools/types";
+import type { ToolBuildDeps } from "@aibuddy/tool";
 
 /**
  * Environment 段 —— 每次调用 date / sandbox.summary 都可能变,是 system prompt里最不稳定的部分。
@@ -31,8 +32,6 @@ function buildEnvironmentSection(context: RuntimeContext): string {
 export interface BuildInstructionsParams {
   context: RuntimeContext;
   toolKeys: readonly string[];
-  /** 用户 memory 内容(从 Memory service 读)。可选 —— 例如 subagent 不注入 memory。 */
-  memory?: string;
   /**
    * agent 的完整宪法(核心系统段 + agent 自身 instructions),由调用方经
    * `buildAgentInstructions` 拼好传入。作为系统 prompt 的第一段 [1],是最稳定的
@@ -41,6 +40,8 @@ export interface BuildInstructionsParams {
   instructions: string;
   /** 构造期注入依赖(转发给各 tool 的 prompt();见 ToolBuildDeps)。 */
   deps: ToolBuildDeps;
+  /** 用户 memory 内容(从 Memory service 读)。可选 —— 例如 subagent 不注入 memory。 */
+  memory?: string;
 }
 
 /**
@@ -48,7 +49,7 @@ export interface BuildInstructionsParams {
  * compaction 的 buildTurnInput 另行构建)。
  *
  * 拼装顺序(从 cache-稳定 到 cache-易变,等价于 Anthropic prompt cache 的 prefix 顺序):
- *   [1]   Constitution        — 调用方经 buildAgentInstructions 拼好的完整宪法;一个 task 内稳定
+ *   [1]   Base Instructions   — 调用方经 buildAgentInstructions 拼好的完整宪法;一个 task 内稳定
  *   [2]   Tool Instructions   — 由 toolKeys 决定;一个 task 内稳定
  *   [3]   Memory              — 用户 memory;同一 turn 内稳定
  *   [4]   Environment         — date / timezone / sandbox 摘要;每次都可能变
@@ -66,8 +67,7 @@ export const instructionsBuilder = {
     const { context, memory } = params;
     const sections: string[] = [];
 
-    // 全局插值变量。任何 section(包括没走 partial 模板的 constitution / env)里出现的
-    // {{WORKSPACE}} / {{CURRENT_DATE}} 都会在末尾二轮被替换。
+    // 全局插值变量。
     const variables: Record<string, string> = {
       WORKSPACE: context.workspace || "/workspace",
       CURRENT_DATE: new Date().toISOString().split("T")[0],

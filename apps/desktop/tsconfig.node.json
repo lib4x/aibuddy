@@ -1,0 +1,40 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "baseUrl": ".",
+    "paths": {
+      "@aibuddy/ai": ["../../packages/ai/src/index.ts"],
+      "@aibuddy/ai/*": ["../../packages/ai/src/*"],
+      "@aibuddy/common": ["../../packages/common/src/index.ts"],
+      "@aibuddy/common/*": ["../../packages/common/src/*"],
+      "@aibuddy/compaction": ["../../packages/compaction/src/index.ts"],
+      "@aibuddy/compaction/*": ["../../packages/compaction/src/*"],
+      "@aibuddy/errors": ["../../packages/errors/src/index.ts"],
+      "@aibuddy/errors/*": ["../../packages/errors/src/*"],
+      "@aibuddy/knowledge": ["../../packages/knowledge/src/index.ts"],
+      "@aibuddy/knowledge/*": ["../../packages/knowledge/src/*"],
+      "@aibuddy/workbench": ["../../packages/workbench/src/index.ts"],
+      "@aibuddy/workbench/*": ["../../packages/workbench/src/*"],
+      "@aibuddy/logger": ["../../packages/logger/src/index.ts"],
+      "@aibuddy/logger/*": ["../../packages/logger/src/*"],
+      "@aibuddy/memory": ["../../packages/memory/src/index.ts"],
+      "@aibuddy/memory/*": ["../../packages/memory/src/*"],
+      "@aibuddy/sandbox": ["../../packages/sandbox/src/index.ts"],
+      "@aibuddy/sandbox/*": ["../../packages/sandbox/src/*"],
+      "@aibuddy/skill": ["../../packages/skill/src/index.ts"],
+      "@aibuddy/skill/*": ["../../packages/skill/src/*"],
+      "@aibuddy/tool": ["../../packages/tool/src/index.ts"],
+      "@aibuddy/tool/*": ["../../packages/tool/src/*"],
+      "@aibuddy/core": ["../../packages/core/src/index.ts"],
+      "@aibuddy/core/*": ["../../packages/core/src/*"],
+      "@aibuddy/http": ["../../packages/http/src/index.ts"],
+      "@aibuddy/http/*": ["../../packages/http/src/*"]
+    }
+  },
+  "include": ["src/main", "src/preload"],
+  "exclude": ["node_modules", "dist", "out"]
+}

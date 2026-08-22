@@ -14,10 +14,10 @@ import { z } from "zod";
 
 import { TOOL_NAME_TOOL_SEARCH } from "@aibuddy/common";
 
-import type { DiscoverableToolEntry } from "../tool-discovery";
-import { defineTool } from "./define-tool";
-import { compacted } from "./tool-compact-helpers";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import type { DiscoverableToolEntry } from "@aibuddy/tool";
+import { defineTool } from "@aibuddy/tool";
+import { compacted } from "@aibuddy/tool";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 // ── Input / Output schemas ──────────────────────────────────────
 

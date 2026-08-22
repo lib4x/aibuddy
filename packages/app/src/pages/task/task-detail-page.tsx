@@ -13,7 +13,6 @@ import type {
   MessageData,
   PlanningMode,
   TaskStreamStatus,
-  ToolComponentProps,
 } from "@aibuddy/common";
 import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@aibuddy/common/ai/transport";
 import { shouldSendAutomatically } from "@aibuddy/common/ai/utils";

@@ -4,8 +4,14 @@ import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { cors } from "hono/cors";
 
-import { createCreditService, createTaskService, setLogger, teamServicesRegistry } from "@aibuddy/core";
+import {
+  createCreditService,
+  createTaskService,
+  teamServicesRegistry,
+} from "@aibuddy/core";
+import { createGatewaySummarizer, createKnowledgeService } from "@aibuddy/knowledge";
 import { createApp } from "@aibuddy/http";
+import { setLogger } from "@aibuddy/logger";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { verifyJwt } from "@/lib/auth-jwt";
@@ -15,32 +21,25 @@ import { mcpClientManager } from "@/lib/mcp-client-manager";
 import { initOtel, shutdownOtel } from "@/lib/otel";
 import { getQueues } from "@/lib/queues";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
-import { runWithTrace } from "@/lib/trace-context";
 import { getUserRoles } from "@/lib/user-roles";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { db } from "@/db";
-import { browserBridgePool } from "@/infra/browser-bridge-pool";
-import { createDevBrowserPairingValidator } from "@/infra/browser-pairing";
 import { createBullMQNudgeScheduler } from "@/infra/bullmq-nudge-scheduler";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { createCreditRepository } from "@/repositories/credit-repository";
+import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
 import adminMonitoringRoute from "@/routes/admin-monitoring";
 import aiTextRoute from "@/routes/ai-text";
 import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
-import { createBrowserBridgeHandler } from "@/routes/browser-bridge";
-import browserExtensionRoute from "@/routes/browser-extension";
-import deliverablesRoute from "@/routes/deliverables";
-import knowledgeRoute from "@/routes/knowledge";
+import workbenchRoute from "@/routes/workbench";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
-import modelRoute from "@/routes/models";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
 import uploadRoute from "@/routes/upload";
 import { createWsHandler } from "@/routes/ws";
 import { serverRepos, serverServices } from "@/service-registry";
-import { createBrowserTaskEntrypoint } from "@/services/browser-task-entrypoint";
 import { createChatOrchestrator } from "@/services/chat-orchestrator";
 import { buildNudgeSubsystem } from "@/services/nudge-wiring";
 import { buildScheduleSubsystem } from "@/services/schedule-wiring";
@@ -50,7 +49,7 @@ import { installTeamWakeBridge } from "@/services/team-wake-bridge";
 import { ensureTeamServicesRegistered, recoverActiveMemberStreams } from "@/services/team-wiring";
 import { createWsService } from "@/services/ws-service";
 
-// Install the ambient logger for @aibuddy/core before any backend code runs.
+// Install the ambient logger (@aibuddy/logger) before any backend code runs.
 // Backend modules take their logger via getLogger("module") instead of a
 // threaded `log` param; this hands them the pino + AsyncLocalStorage impl.
 setLogger(logger);
@@ -138,26 +137,14 @@ const teamMemberReaper = createTeamMemberReaper({
 });
 teamMemberReaper.start();
 
-// Page-triggered task entrypoint (Cmd+K inside extension → backend task).
-// Late-bound because the pool singleton loads before taskOrchestrator is ready.
-const browserTaskEntrypointLog = logger.child({ module: "browser-task-entrypoint" });
-const browserTaskEntrypoint = createBrowserTaskEntrypoint({
-  pool: browserBridgePool,
-  taskOrchestrator,
-  taskService: createTaskService(createTaskRepository(db)),
-  log: browserTaskEntrypointLog,
-});
-browserBridgePool.setOnUserTaskTrigger((userId, event) => {
-  // OTel span + ALS context so the whole trigger → task-create → orchestrate
-  // chain shares one trace id under scope "browser-entrypoint" (this path runs
-  // outside any HTTP request, so there's no ambient trace otherwise).
-  void runWithTrace("browser.entrypoint", { userId, scope: "browser-entrypoint" }, () =>
-    browserTaskEntrypoint.trigger(userId, event),
-  );
-});
-
 // `wait_and_resume` is wired directly inside task-runner (from an injected
 // schedule service built off db + the scheduling queue), so no late-binding here.
+
+// Knowledge base — the route now lives in @aibuddy/http (createApp). Build the
+// PG-backed service here (with the gateway summarizer) and inject it.
+const knowledgeService = createKnowledgeService(createKnowledgeRepository(db), {
+  summarizer: createGatewaySummarizer(),
+});
 
 // ── App — shared routes + global middleware assembled by createApp (the same
 // factory desktop uses). The server mounts its platform-specific routes +
@@ -181,9 +168,10 @@ const app = createApp({
     preferenceService: serverServices.preference,
     apiKeyService: serverServices.apiKey,
     creditService: serverServices.credit,
-    kanbanService: serverServices.kanban,
+    deliveryService: serverServices.delivery,
     agentService: serverServices.agent,
     agentPromptService: serverServices.agentPrompt,
+    modelService: serverServices.model,
     skillService: serverServices.skill,
     mcpService: serverServices.mcp,
     mcpClient: mcpClientManager,
@@ -195,6 +183,7 @@ const app = createApp({
       ensureTeamServicesRegistered(db);
       return teamServicesRegistry.get().coordinator.getTeamSnapshot(teamId);
     },
+    knowledgeService,
   },
 });
 
@@ -204,14 +193,6 @@ const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 const wsService = createWsService({ taskOrchestrator, chatExecution: chatOrchestrator });
 const wsHandler = createWsHandler(upgradeWebSocket as any, wsService);
 app.get("/ws", wsHandler as any);
-
-// Browser Extension WS bridge — per-user, pairing-token authenticated.
-const browserBridgeHandler = createBrowserBridgeHandler(
-  upgradeWebSocket as any,
-  browserBridgePool,
-  createDevBrowserPairingValidator(),
-);
-app.get("/ws/browser", browserBridgeHandler as any);
 
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
@@ -229,16 +210,13 @@ app.get(
 // ── Server-specific routes (not in the shared @aibuddy/http package) ──
 app.route("/api/auth", authRoute);
 app.route("/api/tasks", taskRoute);
-app.route("/api/models", modelRoute);
 app.route("/api/mcp-oauth", mcpOAuthRoute);
 app.route("/api/upload", uploadRoute);
 app.route("/api/attachments", attachmentsRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 app.route("/api/admin/monitoring", adminMonitoringRoute);
-app.route("/api/browser-extension", browserExtensionRoute);
-app.route("/api/deliverables", deliverablesRoute);
-app.route("/api/knowledge", knowledgeRoute);
+app.route("/api/workbench", workbenchRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {
   logger.info("server.started", { port: 8001 }, "Server running on http://localhost:8001");

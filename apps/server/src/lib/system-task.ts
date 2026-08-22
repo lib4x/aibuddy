@@ -1,13 +1,12 @@
 /**
  * Helpers for system-initiated task execution — paths where the orchestrator
- * runs without a real HTTP request (browser-task triggers, schedule fires).
+ * runs without a real HTTP request (schedule fires, workbench enrich spawns).
  *
- * Shared between `services/browser-task-entrypoint.ts` and
- * `services/schedule-wiring.ts`. Keeps the auth-stub construction and the
- * SSE drain in one place.
+ * Shared between `services/schedule-wiring.ts` and `routes/workbench.ts`. Keeps
+ * the auth-stub construction and the SSE drain in one place.
  */
 
-import type { Logger } from "@aibuddy/core";
+import type { Logger } from "@aibuddy/logger";
 
 import type { AuthUser } from "@/lib/types";
 

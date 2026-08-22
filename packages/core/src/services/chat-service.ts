@@ -1,9 +1,9 @@
 import type { ChatConversation, ChatMessageItem } from "@aibuddy/common";
 import { CHAT_ADMIN_ROLES } from "@aibuddy/common";
 
-import { AppError } from "../app-error";
+import { AppError } from "@aibuddy/errors";
 import type { NudgeScheduler } from "../infra/nudge-scheduler";
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type {
   AddMemberInput,
   AgentMemberInfo,

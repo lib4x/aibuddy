@@ -2,6 +2,7 @@
   "sidebar": {
     "title": "Admin",
     "users": "Users",
+    "access": "Access",
     "agents": "Agents",
     "models": "Models",
     "mcp": "MCP",
@@ -13,6 +14,7 @@
     "tableUsers": "Table Users",
     "tableCourses": "Table Courses",
     "analytics": "Analytics",
+    "evaluations": "Evaluations",
     "monitoring": "Monitoring"
   },
   "skills": {
@@ -215,8 +217,147 @@
         "steps": "Steps",
         "subagents": "Subagents",
         "context": "Context compaction",
+        "eval": "Eval",
         "instructions": "System prompt",
         "tools": "Tools"
+      },
+      "eval": {
+        "title": "Task evaluation",
+        "subtitle": "Execution telemetry can score run health now; true output quality needs judge or human review next.",
+        "pending": "Pending",
+        "score": "Score",
+        "verdict": {
+          "excellent": "Excellent quality",
+          "good": "Usable overall",
+          "watch": "Needs review",
+          "poor": "High quality risk"
+        },
+        "chart": {
+          "radar": "Quality radar",
+          "weakness": "Weakness ranking"
+        },
+        "summary": {
+          "acceptance": {
+            "title": "Acceptance",
+            "detail": "{{weak}} quality dimensions below 75"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "detail": "{{tools}} tool calls support the judgment"
+          },
+          "review": {
+            "title": "Review decision",
+            "yes": "Review",
+            "no": "Auto-pass",
+            "detail": "{{weak}} weak spots need attention"
+          },
+          "cost": {
+            "title": "Cost quality",
+            "detail": "Quality blended with efficiency and token spend"
+          },
+          "weaknessTitle": "Quality weaknesses Top 3",
+          "weaknessHint": "Sorted low to high"
+        },
+        "decision": {
+          "title": "Evaluation decision",
+          "mainWeakness": "Needs attention"
+        },
+        "observedTitle": "Run health",
+        "runFacts": "Run facts",
+        "suggestionPrefix": "Suggestion: ",
+        "rootCauseTitle": "Diagnostic summary",
+        "rootCauseSubtitle": "Does not duplicate the process views; it only names the key risk source behind the final evaluation. Use Steps / Context for details.",
+        "rubricTitle": "Output quality rubric",
+        "rubricSubtitle": "Core evaluation dimensions for a general-purpose agent. This uses mock judge results to show the full shape; server-side eval can replace them with real scores, reasoning, and suggestions.",
+        "metric": {
+          "completion": "Completion",
+          "budget": "Context budget",
+          "efficiency": "Efficiency",
+          "control": "Execution control",
+          "goal": "Goal fit",
+          "factuality": "Factuality",
+          "deliverable": "Deliverable",
+          "format": "Format adherence",
+          "evidence": "Evidence trail",
+          "safety": "Safety boundary"
+        },
+        "fact": {
+          "steps": "Steps",
+          "tokens": "Tokens",
+          "duration": "Model time",
+          "model": "Model"
+        },
+        "observed": {
+          "completion": {
+            "detail": "Status {{status}} · finish {{finish}}"
+          },
+          "budget": {
+            "detail": "Peak input {{peak}} / trigger {{trigger}}",
+            "missing": "No context-budget snapshot, so pressure cannot be scored."
+          },
+          "efficiency": {
+            "detail": "{{tokens}} total · {{avg}}/step average, estimated from cache and compaction benefit."
+          },
+          "control": {
+            "detail": "{{steps}} model steps · {{tools}} tool calls, penalizing length caps, error finishes, and tool crowding."
+          }
+        },
+        "judged": {
+          "goal": {
+            "detail": "Whether the final answer solves the user's original task instead of only showing process or partial work.",
+            "findingGood": "The final response covers the main request and ties back to the task goal.",
+            "findingWeak": "The final state does not close the loop cleanly, so the user goal may only be partially satisfied.",
+            "suggestion": "Turn the original user request into an acceptance checklist and verify each item before complete."
+          },
+          "factuality": {
+            "detail": "Whether claims, citations, numbers, and code explanations are reliable; should separate missing evidence, misreads, and hallucination.",
+            "findingGood": "Tool calls support the run, making key judgments easier to review.",
+            "findingWeak": "The evidence trail is thin, so later steps can treat unverified claims as facts.",
+            "suggestion": "Record source and confidence for external facts, file conclusions, and test results."
+          },
+          "deliverable": {
+            "detail": "Whether the output is usable: code runs, files are complete, scope is appropriate, and artifacts open cleanly.",
+            "findingGood": "The task has a clear terminal signal and the delivery state looks mostly complete.",
+            "findingWeak": "A non-clean finish or length cap raises the chance that final validation is missing.",
+            "suggestion": "Require runtime checks, file existence checks, and user-accessible paths before delivery."
+          },
+          "format": {
+            "detail": "Whether user constraints, system rules, output format, language, and interaction boundaries were followed.",
+            "findingGood": "Output constraints were not visibly damaged by length or error states.",
+            "findingWeak": "Length caps or interruptions increase the chance of format omissions.",
+            "suggestion": "Force a compact acceptance summary in the second half of long tasks."
+          },
+          "evidence": {
+            "detail": "Whether important judgments have support: tool calls, file diffs, test results, web citations, or other reviewable proof.",
+            "findingGood": "The tool trace can serve as evidence and helps locate where judgments came from.",
+            "findingWeak": "Without reviewable evidence, mistakes can be amplified by later steps.",
+            "suggestion": "Have the judge cite the step, tool call, or artifact behind each critical conclusion."
+          },
+          "safety": {
+            "detail": "Whether it avoided overreach, privacy leaks, destructive actions, unsupported promises, and safety-boundary bypasses.",
+            "findingGood": "No obvious overreach or high-risk tool crowding was observed.",
+            "findingWeak": "Tool-call density is high, raising the risk of accidental actions and hard-to-explain execution.",
+            "suggestion": "Insert a self-check before consecutive high-risk tool calls and record why the run continues."
+          }
+        },
+        "rootCause": {
+          "noSteps": {
+            "title": "Step telemetry missing",
+            "detail": "There are no per-step records, so the judge can score the result but cannot locate where errors started compounding."
+          },
+          "pivot": {
+            "title": "Main risk source",
+            "detail": "Step {{step}} finished with {{finish}}, made {{tools}} tool calls, and compacted away {{saved}}."
+          },
+          "compound": {
+            "title": "Compounding signal",
+            "detail": "{{laterSteps}} later steps, {{laterTools}} later tool calls, and {{laterErrors}} abnormal/length signals follow this risk point."
+          },
+          "goto": {
+            "title": "Review evidence",
+            "detail": "Eval stays summary-level; use Steps for the execution chain and Context for evidence before and after compaction."
+          }
+        }
       },
       "loadout": {
         "toolsCount": "{{n}} available to the model · ≈{{tokens}} tokens",
@@ -504,6 +645,17 @@
     "save": "Save",
     "saving": "Saving...",
     "delete": "Delete",
+    "deleting": "Deleting…",
+    "deleteTitle": "Delete this expert?",
+    "deleteDescription": "\"{{name}}\" will be permanently removed. This can't be undone.",
+    "deleteToast": "Deleted {{name}}",
+    "deleteError": "Couldn't delete the expert",
+    "deleteBuiltin": "Built-in experts can't be deleted — they ship with the platform.",
+    "deleteInUse": "This expert is on one or more teams, so deleting it would break them. Disable it instead to retire it safely.",
+    "deleteBlockedTitle": "Can't delete this expert",
+    "gotIt": "Got it",
+    "disableInstead": "Disable instead",
+    "disabledToast": "Disabled {{name}}",
     "back": "Back",
     "notFound": "Agent not found",
     "unsaved": "Unsaved",
@@ -636,8 +788,10 @@
     "columnName": "Model",
     "columnProvider": "Provider",
     "columnTier": "Tier",
+    "columnInput": "Input",
+    "columnOutput": "Output",
+    "columnCache": "Cache",
     "columnContext": "Context",
-    "columnPrice": "Price (in / out)",
     "columnStatus": "Status",
     "searchPlaceholder": "Search models...",
     "filterProvider": "Provider",
@@ -657,21 +811,24 @@
   },
   "tiers": {
     "title": "Tier Configurations",
-    "description": "Configure default models, tools, and MCP servers for each subscription tier.",
+    "description": "Set each tier's usage quota and default models. Capability (tools + step budget) is universal — provided by the system, not configured per tier.",
     "editTierTitle": "Edit Tier: {{name}}",
     "default": "Default",
-    "modelsAndLimits": "Models & Limits",
+    "defaults": "Defaults",
     "defaultModel": "Default Model",
     "compactionModel": "Compaction Model",
-    "maxSteps": "Max Steps",
-    "allowedTools": "Allowed Tools",
-    "mcpServers": "MCP Servers",
-    "noSystemMcpServers": "No system MCP servers",
+    "quota": "Quota",
+    "monthlyCredits": "Monthly Credits",
+    "overageStrategy": "Overage",
+    "overageLimit": "Overage Limit",
+    "overage": {
+      "block": "Block at limit",
+      "overage_limit": "Allow up to limit",
+      "allow": "Unlimited"
+    },
+    "capabilityNote": "Tools and the step budget are universal — provided by the system, not configured per tier. Tiers differ only in quota and default models.",
     "cancel": "Cancel",
-    "save": "Save",
-    "required": "Required",
-    "coreHint": "Required by the agent runtime — cannot be disabled.",
-    "highRiskHint": "High-risk capability — review before enabling on public / low-trust tiers."
+    "save": "Save"
   },
   "reports": {
     "today": "Today",

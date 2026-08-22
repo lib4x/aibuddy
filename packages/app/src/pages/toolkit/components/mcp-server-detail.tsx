@@ -86,7 +86,7 @@ function ServerHeader({
   return (
     <div className="space-y-3">
       <div className="flex items-start gap-4">
-        <div className="bg-muted flex size-12 shrink-0 items-center justify-center rounded-xl">
+        <div className="bg-muted flex size-12 shrink-0 items-center justify-center rounded-md">
           {server.icon ? (
             <IconifyIcon icon={server.icon} className="text-muted-foreground size-6" />
           ) : (

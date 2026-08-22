@@ -16,7 +16,19 @@
   },
   "common": {
     "headerTitle": "商机 360",
-    "company360": "企业 360"
+    "company360": "企业 360",
+    "loading": "加载中…"
+  },
+  "review": {
+    "badge": "待复核 {{count}}",
+    "title": "待复核队列",
+    "summary": "{{count}} 家公司待确认",
+    "empty": "暂无待复核 —— 自动建档的公司会出现在这里等待确认。",
+    "needsReview": "待复核",
+    "confirm": "确认",
+    "reject": "拒绝",
+    "evidence": "触发信号",
+    "sourceLink": "来源"
   },
   "radar": {
     "title": "商机雷达",
@@ -246,6 +258,18 @@
   },
   "company": {
     "actions": { "claim": "认领企业", "watch": "加入关注" },
+    "enrich": {
+      "action": "深化档案",
+      "reenrich": "重新富化",
+      "deepAction": "私域深挖",
+      "enriching": "富化中…",
+      "enriched": "已富化"
+    },
+    "section": {
+      "enriching": "正在填充本模块…",
+      "exhausted": "公网已尽 · 待私域深挖(用上方「私域深挖」按钮)",
+      "confirmed": "已私域补全"
+    },
     "toast": { "claimed": "已认领 {{name}}，加入我的跟进列表", "watched": "已加入关注列表" },
     "view": { "timeline": "时间轴优先", "module": "模块优先" },
     "tab": {
@@ -277,6 +301,7 @@
     "needInput": "需人工补齐",
     "signalsEmpty": "信号待采集 —— 接入官网 / 招聘平台 / 公告 / 舆情后自动填充",
     "verdictEmpty": "商机结论需人工补齐 —— 采集到融资 / 招聘 / 高管等信号后自动生成",
+    "notFound": "未找到该企业",
     "scopeTag": "{{scope}}口径",
     "scopeNote": "融资 / 口碑 / 股权等信息属集团口径；组织 / 招聘 / 薪酬 / 决策链为本主体口径。",
     "profileTitle": "企业画像",

@@ -101,10 +101,10 @@ export function SkillsAdminPage() {
         }
       />
 
-      <div className="min-h-0 flex-1 px-5 pb-4">
+      <div className="min-h-0 flex-1 px-4 pt-0 pb-2">
         <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
           {/* List */}
-          <div className="flex w-64 shrink-0 flex-col border-r">
+          <div className="flex w-60 shrink-0 flex-col border-r">
             <SkillList
               skills={skills}
               isLoading={isLoading}
@@ -335,6 +335,11 @@ function TopBar({
     <div className="flex h-11 shrink-0 items-center px-4">
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{detail.name}</h2>
       <div className="flex items-center gap-2.5">
+        {detail.version && (
+          <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5">
+            v{detail.version}
+          </span>
+        )}
         {detail.minTier && (
           <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5 capitalize">
             {detail.minTier}

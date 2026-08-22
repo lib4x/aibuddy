@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.web.tsbuildinfo",
+    // NOTE: no noUnusedLocals / noUnusedParameters / erasableSyntaxOnly here.
+    // The renderer pulls all of @aibuddy/app's source (via the barrel) into this
+    // compilation, so those flags would re-lint app's code under a stricter bar
+    // than app's own tsconfig applies. We keep full `strict` (from the root
+    // config) for real type-safety; the node config (main/preload, which doesn't
+    // drag in app) keeps the extra hygiene flags.
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["../../packages/app/src/*"],
+      "@aibuddy/app": ["../../packages/app/src/index.ts"],
+      "@aibuddy/app/*": ["../../packages/app/src/*"],
+      "@aibuddy/common": ["../../packages/common/src/index.ts"],
+      "@aibuddy/common/*": ["../../packages/common/src/*"]
+    }
+  },
+  "include": ["src/renderer"],
+  "exclude": ["node_modules", "dist", "out"]
+}

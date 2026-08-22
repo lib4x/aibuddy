@@ -9,15 +9,14 @@
 
 import path from "node:path";
 
+import { createFsSkillStorage, initToolRegistry } from "@aibuddy/core";
 import {
-  createFsSkillStorage,
   createInMemorySkillMetaCache,
-  initToolRegistry,
   skillRegistry,
   type SkillMetaCache,
   type SkillMetadata,
   type SkillStorage,
-} from "@aibuddy/core";
+} from "@aibuddy/skill";
 
 import { logger } from "@/lib/logger";
 import { createR2Client } from "@/lib/r2";
@@ -60,8 +59,8 @@ export interface InitAgentRuntimeOptions {
 }
 
 /**
- * Register core tools + configure and pre-warm the skill subsystem. Call once per
- * process, before it handles requests / runs jobs.
+ * Register core tools + configure and pre-warm the skill subsystem.
+ * Call once per process, before it handles requests / runs jobs.
  */
 export function initAgentRuntime(options?: InitAgentRuntimeOptions): void {
   // Core tools → module-level registry. Synchronous, so tools are available the

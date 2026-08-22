@@ -47,6 +47,17 @@ When a specific rule and this requirement seem to conflict, surface the tension 
 ```
 packages/                                                                              (runtime tier)
   common/    @aibuddy/common     — Pure types + schemas (zero behavior, shared by ALL)   SHARED (isomorphic)
+  logger/    @aibuddy/logger     — Logger contract + ambient setLogger/getLogger (0 dep) SHARED (isomorphic)
+  errors/    @aibuddy/errors     — AppError business class + error-description helpers    SHARED (isomorphic)
+  tool/      @aibuddy/tool       — Tool DEFINITION contract: ServerToolConfig/defineTool/  SHARED-ish (Node)
+                                    ToolContext/ports/tool-discovery (registry stays in core)
+  ai/        @aibuddy/ai         — AI-SDK wrapper: model resolve, gen/stream, retry       SERVER (Node)
+  sandbox/   @aibuddy/sandbox    — Sandbox abstraction + node/daytona/e2b impls         SERVER (Node)
+  memory/    @aibuddy/memory     — Agent cross-session memory (store/service/extract)     SERVER (Node)
+  skill/     @aibuddy/skill      — Skill registry/parser/policy/ports (SkillStorage etc.)  SERVER (Node)
+  knowledge/ @aibuddy/knowledge  — Knowledge base: service/outline/summarizer/extract+port SERVER (Node)
+  compaction/@aibuddy/compaction — Context compression engine + token estimation + repo ports SERVER (Node)
+  workbench/ @aibuddy/workbench  — Workbench domain: service + repo-port + workbench.tool (WorkbenchAccess) SERVER (Node)
   core/      @aibuddy/core       — Shared backend: services, repositories, infra, agent  SERVER (Node)
   http/      @aibuddy/http       — Shared HTTP layer: h(), routing, auth, error handling SERVER (Node)
   app/       @aibuddy/app        — Client foundation: contracts, API client, UI, hooks   CLIENT (browser / Electron renderer)
@@ -56,32 +67,46 @@ apps/
   web/               Web frontend (Vite + React, port 8000)
   server/            @aibuddy/server   API server (Hono + Node, port 8001)
   desktop/           @aibuddy/desktop  Electron app (electron-vite, port 8002)
-  bua/               @aibuddy/bua  Chrome MV3 extension (WXT + React) — Browser Use Agent (BUA): agent's remote-control appendage inside the employee's already-logged-in browser. Internal-only tool, UX-first (no consent UI; audit + kill switch + clean lifecycle instead)
 ```
+
+> **Browser capability (direction, 2026-08):** browser-use is desktop-only, via the user's own chrome-devtools MCP server
+> (installed per-user). There is no bundled browser extension; the web app offers no browser-use surface.
 
 **Runtime tiers** — package names don't all spell out client vs server, so read them here:
 **CLIENT** (browser / Electron renderer) = `app` + `web-admin` · **SERVER** (Node) = `core` + `http` ·
-**SHARED** (isomorphic) = `common`. Both client packages are frontend; `web-admin` depends on `app` and is
-imported only by `apps/web`.
+**SHARED** (isomorphic) = `common` + `logger`. Both client packages are frontend; `web-admin` depends on `app` and is
+imported only by `apps/web`. `logger` is a zero-dep leaf (like `common`): it holds only the `Logger` contract +
+ambient installer — the concrete impls (server pino wrapper, desktop console) stay in the apps and call `setLogger()`.
 
 ### Backend Package Structure
 
 ```
 packages/core/src/
   index.ts           — barrel export
-  app-error.ts       — business error class (shared by server + desktop)
-  logger.ts          — platform-agnostic logger interface
-  repositories/      — data access interfaces (12 files)
-  services/          — business logic (13 files)
+  repositories/      — data access interfaces
+  services/          — business logic
   infra/             — infrastructure interfaces
-    file-storage.ts       FileStorage interface
+    file-storage.ts       FileStorage interface + createLocalFileStorage()
     key-encryption.ts     KeyEncryption interface + createPlaintextKeyEncryption()
     oauth-token-refresher.ts  OAuthTokenRefresher interface + createNoOpOAuthTokenRefresher()
-    sandbox/              sandbox implementations (Node, Daytona, E2B)
   agent/             — AI execution engine
-    tools/                11 core tools
-    compaction/           context compression
+    tools/                the ENGINE-primitive tool DEFINITIONS (~27: complete/plan/team/shell/filesystem/
+                          search/…) + tool-registry + init-tools (orchestration). The 3 CAPABILITY tools now
+                          live in their capability packages (memory.tool→@aibuddy/memory, knowledge.tool→
+                          @aibuddy/knowledge, view-skill.tool→@aibuddy/skill); init-tools imports + registers them.
+                          The DEFINITION contract (ServerToolConfig/defineTool/ToolContext/ports/tool-discovery/
+                          subagent-types) moved to @aibuddy/tool; tools import it from there. Each tool
+                          self-reports its capability via `ServerToolConfig<…, TExtra>` (DIP); the full injected
+                          bag `AgentToolServices` lives in agent/types.ts (wiring). Registry + agent-loop
+                          orchestrate. RuntimeContext (context.ts) structurally satisfies `ToolContext`.
+  (extracted to leaf packages: logger → @aibuddy/logger · sandbox → @aibuddy/sandbox ·
+   ai/model/telemetry/retry → @aibuddy/ai · AppError + error-utils + ContextLengthError → @aibuddy/errors ·
+   agent/memory → @aibuddy/memory · agent/skill + skill ports → @aibuddy/skill ·
+   knowledge service + repo port → @aibuddy/knowledge ·
+   agent/compaction + tool-hooks + tool-offload-path + token-utils + compaction repo port → @aibuddy/compaction.
+   NOTE: agent-loop + tools + context + prompts stay in core — they ARE the irreducible agent engine.)
     prompts/              system prompts
+    subagents/            built-in subagent types (knowledge subagent, etc.)
 ```
 
 ### App Package Structure
@@ -103,15 +128,62 @@ packages/app/src/
 ## Dependency Rules (STRICT)
 
 - `@aibuddy/common` — depended on by EVERYTHING
+- `@aibuddy/logger` — zero-dep leaf; may be depended on by any tier (currently `core`, `http`, `server`, `desktop`).
+  Depends on nothing. Backend modules log via `getLogger("module")`; the host app installs the impl once via `setLogger`.
+- `@aibuddy/errors` — zero-dep leaf; the **`AppError` business-error class** (`AppError.notFound/.validation/…`,
+  thrown by every service) + generic error-description helpers (`describeError`, `formatErrorLine`, `ErrorDetail`).
+  The shared error primitive every service package needs. `core` re-exports `AppError` for back-compat, so existing
+  `import { AppError } from "@aibuddy/core"` still works; new/extracted packages import it from `@aibuddy/errors`.
+- `@aibuddy/ai` — Node-side leaf; the AI-SDK wrapper (`aiGenerateText/Structured`, `aiStream*`, `createModel`,
+  `createCompactionModelFactory`, prompt-cache markers, provider retry, telemetry). The **one** place `@ai-sdk/*` is
+  imported for generation/model-resolution. Depends on `common`-tier + `errors` + `logger`. Depended on by `core`,
+  `server`, `desktop` (import from `@aibuddy/ai` directly — core barrel no longer re-exports these). **Web/app must
+  NEVER depend on this** (Node-only). (Note: a few core files still import `@ai-sdk/*` types directly for non-generation
+  concerns — model-to-ui, tool-heartbeat, mcp — so `@ai-sdk/*` stays a core dep too.)
+- `@aibuddy/sandbox` — Node-side leaf; depends only on `common` + `logger`. The `ISandbox` abstraction + `createSandbox`
+  factory (node / daytona / e2b). Depended on by `core`, `server`, `desktop` (server/desktop import `createSandbox`
+  directly, not via the core barrel). **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/memory` — Node-side leaf; agent cross-session memory (owns its `save_memory`/`recall_memory` tool — memory.tool.ts) (`createUserMemoryService`, `extractMemories`,
+  `findRelevantMemories`, `MEMORY_PARTIAL`). Depends on `ai` + `sandbox` + `common` + `logger` (no inward core deps).
+  Depended on by `core` (agent tools + run-turn services), `server` (memory-worker). Import from `@aibuddy/memory`
+  directly — the agent/core barrels no longer re-export it. **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/tool` — leaf; the tool DEFINITION contract only: `ServerToolConfig<TInput,TOutput,TExtra>` +
+  `defineTool`, the narrowed `ToolContext` a tool's execute sees (+ TeamContext/RunScope), capability ports
+  (KnowledgeAccess/WorkbenchAccess/DeliverySink — DIP), tool-compaction helpers, tool-discovery, and subagent
+  contracts (SubagentDefinition/SubagentRecord). Deps: `common`+`sandbox`+`compaction`. The tool REGISTRY and
+  agent-loop stay in `core` (orchestration) — this is only the contract, so capability packages can define their
+  own tools against it. `core`'s RuntimeContext structurally satisfies `ToolContext`. **Web/app must NEVER depend
+  on this** (Node-only tool execution surface).
+- `@aibuddy/compaction` — Node-side leaf; the context-compression engine (funnel: reconstruct→normalize→replay→
+  reduce→fold→project), token estimation (`estimateTokens`), the tool-compaction hook contract (`tool-hooks`), offload
+  path, and the compaction repository ports (`SnapshotRepository`/`ToolCompactionRepository`). Deps: `ai` + `common` +
+  `errors` + `logger` + `sandbox`. `agent-loop` (core engine) depends on it one-directionally; PG/SQLite repo impls in
+  server/desktop import the ports from here. **Web/app must NEVER depend on this** (Node-only). NB: `tools` is NOT
+  extractable — it's mutually dependent with `agent-loop` (they ARE the engine); it stays in core.
+- `@aibuddy/knowledge` — Node-side leaf; the knowledge-base service + its agent tool (knowledge.tool.ts) (import/normalize/outline/search), its summarizer,
+  text extraction, and the `KnowledgeRepository` port. Deps: `ai` + `common` + `errors` + `logger`. The agent reaches
+  it only via the injected `KnowledgeAccess` port (`agent/tools/ports.ts`); this package is the impl host, wired at the
+  composition root. Depended on by `core`, `http`, `server`, `desktop`. **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/skill` — Node-side leaf; skill registry / parser / policy / activation / audit / sandbox-mount / unzip + its `view_skill` tool
+  **and the skill-domain ports** `SkillStorage` + `SkillMetaCache` (moved out of `core/infra`). Depends on
+  `common` + `logger` + `sandbox` (sandbox type-only). The **impls** stay with the host: `createFsSkillStorage` in
+  `core`, R2/Redis in `server` — they import the port from `@aibuddy/skill`. `user-activation` takes a narrowed
+  `{taskId,userId}` (not the full agent `RuntimeContext`) so the package has zero agent-engine dep. Depended on by
+  `core`, `http`, `server`, `desktop`. Import directly — barrels no longer re-export. **Web/app must NEVER depend on
+  this** (Node-only).
+- `@aibuddy/workbench` — Node-side leaf; the workbench domain (recruiting/BD opportunity radar): `createWorkbenchService`
+  + the `WorkbenchRepository` port + its agent tool (`workbench.tool.ts`). Deps: `common` + `errors` + `logger` +
+  `tool`. The agent reaches it only via the injected `WorkbenchAccess` port (`@aibuddy/tool`); concrete
+  `WorkbenchService` satisfies it structurally, wired at the composition root. Repo impls (PG in `server`) implement the
+  port. Depended on by `core`, `http`, `server`, `desktop`. Import directly — `core` no longer re-exports. **Web/app must
+  NEVER depend on this** (Node-only).
 - `@aibuddy/core` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@aibuddy/app` — web and desktop ONLY. **Server must NEVER depend on this.**
 - `@aibuddy/web-admin` — **web ONLY.** Depends on `@aibuddy/app` + `@aibuddy/common`. **NEVER** imported by desktop, app,
-  core, server, or bua. This one-directional wall (`admin → app`, never `app`/`desktop → admin`) is what keeps the admin
+  core, or server. This one-directional wall (`admin → app`, never `app`/`desktop → admin`) is what keeps the admin
   surface physically out of the desktop bundle — the goal is "app/desktop independent of admin", not vice-versa.
 - The marketing site + docs now live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`),
   not in this monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
-- `apps/bua` — may depend on `@aibuddy/common` ONLY. **NEVER** depend on `@aibuddy/app`, `@aibuddy/core`, or other apps.
-  Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
 ## Where Things Go
 
@@ -140,9 +212,6 @@ packages/app/src/
 | Desktop SQLite repositories   | `apps/desktop/src/main/repositories/`      | SQLite implementations of interfaces                                                            |
 | Desktop infra implementations | `apps/desktop/src/main/infra/`             | SafeStorage encryption                                                                          |
 | Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`           | IPC call wrappers (like web api/modules)                                                        |
-| Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`                | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
-| Extension shared modules      | `apps/bua/src/`                            | Contracts, services, context, hooks, CDP + WS clients — mirrors `@aibuddy/app`'s 5-layer pattern |
-| Browser-bridge protocol       | `@aibuddy/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
 | Documentation (Markdown)      | `aibuddy-web` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages                                |
 
 ### Keep Code-Coupled Docs in Sync (anti-rot)
@@ -157,7 +226,6 @@ alongside this one in a co-located workspace.
 | Code area (behavior change)                                                                                            | Doc to update (both langs)                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `packages/core/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                                               |
-| `apps/bua/**`, `@aibuddy/common/schemas/browser-bridge.ts`, `browser.tool.ts`                                           | `…/docs/{en,zh-cn}/bua/**`                                                                 |
 | auth wiring (better-auth, sessions, JWT)                                                                               | `…/docs/{en,zh-cn}/platform/auth.md`                                                       |
 | dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{production-deployment,self-host-aws-ec2,runtime-health}.md` |
 
@@ -213,32 +281,6 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
   [Function Verb Choice](#function-verb-choice--names-must-speak-the-real-action) below
 - **NEVER** call `generateText()` / `generateStream()` directly — use `aiGenerateText()` / `aiGenerateStructured()` from
   `@aibuddy/core`
-- **NEVER** import `@aibuddy/app` or `@aibuddy/core` from `apps/bua` — the MV3 runtime has no Node APIs and the
-  workspace bundle is incompatible with extension CSP/size constraints
-- **NEVER** open a WebSocket from a content script — the background service worker is the sole owner (content scripts
-  are torn down on every navigation)
-- **NEVER** rely on in-memory state in the background service worker — it is terminated after idle; persist via
-  `chrome.storage.local`
-- **NEVER** ship extension messages without a `protocolVersion` field in the handshake — the server must be able to
-  reject incompatible extension versions at connect time
-- **NEVER** render scraped page DOM via `innerHTML` / `dangerouslySetInnerHTML` — XSS risk from the host page
-- **NEVER** hand-author `manifest.icons` entries — let `@wxt-dev/auto-icons` rasterize a single source SVG so sizes stay
-  in sync
-- **NEVER** issue a BUA action without going through `BrowserBridge.request()` — the background service worker is the
-  sole enforcement point for the domain blocklist, audit logging, and debugger-attach lifecycle; side channels bypass
-  these guarantees
-- **NEVER** let the agent tool fabricate a "success" when the extension returns `error.code = "domain_blocked"` —
-  surface it as a terminal error so the agent respects the blocklist boundary instead of retrying on a different tab
-- **NEVER** assume "one session per domain" — session primary key is `tabId`, and the same domain can host multiple
-  concurrent sessions (e.g. a user-focused tab and a BUA-window tab). UI filters, dispatcher tab-selection, and session
-  lookups must key on `tabId`, not `domain`. Use `endAllSessionsForDomain` only for "stop everything on this domain"
-  actions like adding a blocklist entry
-- **NEVER** call `chrome.tabs.create({ active: true })` from agent-initiated paths — route through `buaWindow.openTab()`
-  so the tab lands in the minimized BUA window and doesn't steal the user's focus. Use `open_tab` action's `focus: true`
-  only when the user explicitly asked to see the result
-- **NEVER** add a consent / approval / trust prompt to BUA — this is an internal tool, UX-first by design. Silent
-  execution is the default; accountability is post-hoc via the audit log and one-click global kill, not pre-action
-  gatekeeping
 
 ## Coding Conventions
 
@@ -263,8 +305,8 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 | DB row types         | `{Entity}Row` (mapper-internal) | `TaskRow`, `MessageRow`                                                                                                                                   |
 | DB insert types      | `New{Entity}` (mapper-internal) | `NewTask`, `NewMessage`                                                                                                                                   |
 | Function-input bags  | `{Name}Params`                  | `AgentLoopParams`, `UIStreamParams`, `ValidateUserSkillsParams` — required per-call input data; passed as the **primary** argument                        |
-| Optional-config bags | `{Name}Options`                 | `CacheControlOptions`, `JobEnqueueOptions`, `BrowserBridgePoolOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument      |
-| Factory deps bags    | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps`, `BrowserTaskEntrypointDeps` — injected services / infra; the input to `createXxx(deps)` factories                      |
+| Optional-config bags | `{Name}Options`                 | `CacheControlOptions`, `JobEnqueueOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument      |
+| Factory deps bags    | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps` — injected services / infra; the input to `createXxx(deps)` factories                      |
 | Closure state bags   | `{Name}State`                   | `StepCompactorState` — mutable runtime state shared across calls within one factory closure; not Options (no defaults), not Params (not per-call payload) |
 
 ### Function Verb Choice — names must speak the real action
@@ -285,7 +327,7 @@ Pick the verb by what the function actually does, not by what feels neutral:
 | `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                                                                                                                                                             | `computeNextRun(cronExpr, timezone)` · `computeBudget(deps, opts)`                                |
 | `xFor(y)` (e.g. `trustLevelFor(source)`)  | Pure `Y → X` mapping with no IO — reads as "X for Y"                                                                                                                                                                                                         | `trustLevelFor(source)`                                                                           |
 | `toX(row)` / `fromX(row)`                 | Mapper between adjacent representations (DB row ↔ API type) — see Mapper Pattern in `.claude/rules/server.md`                                                                                                                                                | `toTask(row)` · `toNewTask(input)`                                                                |
-| `hydrateXFromY(value)`                    | Non-destructively backfill missing fields on `value` from a reference source `Y` (template, registry, defaults). Pure, idempotent — `current ?? defaultFromY`. Returns the input unchanged when nothing is missing. NOT "load lazy data" / NOT "build whole" | `hydrateBoardFromTemplate(board)` in `@aibuddy/common/kanban`                                      |
+| `hydrateXFromY(value)`                    | Non-destructively backfill missing fields on `value` from a reference source `Y` (template, registry, defaults). Pure, idempotent — `current ?? defaultFromY`. Returns the input unchanged when nothing is missing. NOT "load lazy data" / NOT "build whole" | `hydrateConfigFromDefaults(cfg)` (pattern: `current ?? defaultFromY`)                               |
 | `assertX` / `requireX` / `validateX`      | Throws if a precondition is violated; may return the validated value                                                                                                                                                                                         | `assertExists(userId, provider)` in `api-key-service`                                             |
 
 **`build` vs `compute` boundary** — `build` when the output is a structured composite assembled from heterogeneous
@@ -335,6 +377,10 @@ used in diff/git visualizations, not for action buttons.
   reference `var(--token-*)`. Both layers must exist in `tokens.css`
 - **Sidebar** — uses `SidebarProvider asContext` + `Sidebar embedded` mode within the flex layout. Never use the default
   `SidebarProvider` wrapper (it has `w-full min-h-svh` that breaks nested flex layouts)
+- **Select width fit** — configure dropdown width at the call site by content class. Short filters (`时间`, `排序`,
+  status, page size) must use a fixed width that fits the longest localized option on one line and keeps the checkmark
+  close to the text; long filters (`来源`, task/team/project) get wider triggers/content. Use `matchTriggerWidth` when
+  the menu should exactly match the trigger. Do not change shared `SelectItem` spacing to fix one page.
 - **Async action buttons never resize on state change** — any button tied to an in-flight API call MUST NOT change
   width when it enters/leaves the busy state. Use the shared `SaveButton` (`components/ui/save-button.tsx`), which
   offers two width-stable patterns; pick by intent:
@@ -345,6 +391,19 @@ used in diff/git visualizations, not for action buttons.
   Do NOT hand-roll `{pending ? "Saving…" : "Save"}` on a raw `<Button>`, and do NOT patch a jump with a magic `min-w-*`.
   Same principle for any bespoke state-swapping control: reserve for the widest content (or hold the text and morph a
   fixed-size icon), never let width follow the current text.
+- **Corner radius — one ladder, keyed to footprint + nesting depth.** Radius is a *derived* value, not a per-component
+  taste call. Five steps off `--radius` (10px): `sm` 6 · `md` 8 · `lg` 10 · `xl` 14 · `full` ∞. Three governing laws:
+  (A) radius grows with the element's area — a bigger surface carries a bigger radius without losing its center; a
+  smaller element stays closer to square so it never looks bloated. (B) A nested element's radius must be **≤ its
+  parent's** — a child corner larger than its container reads as "bursting" the edge (the single most jarring source of
+  mismatch). (C) Pills/circles — badge, avatar, switch, status dot, progress bar — are always `full`: shape-driven,
+  size-independent, outside the ladder. Assignments: `full` = badge/avatar/switch/dot/progress-bar · `sm` (6) =
+  menu/dropdown/list items nested inside an overlay · `md` (8) = button/input/textarea/select/popover/tooltip **and the
+  standalone icon tile** · `lg` (10) = dialog/tabs-list · `xl` (14) = card/large panel.
+  - **Standalone icon tile** = a square box (`size-6`…`size-14`) centering one icon/logo over a `bg-*`/gradient. Always
+    `rounded-md`, **regardless of the box size** — same tier as a button, because they're visually equal weight. Never
+    `rounded-lg/xl/2xl/full` on one. (Exception: a chip that visually belongs to a square-`AgentAvatar` cluster matches
+    the avatars, not this tier.) No raw radius values (`rounded-[13px]`) anywhere — stay on the ladder.
 
 ## Git Conventions
 
@@ -364,14 +423,7 @@ pnpm dev:app          # Web + Server
 pnpm dev:web          # Web only (port 8000)
 pnpm dev:server       # Server only (port 8001)
 pnpm dev:desktop      # Desktop only (port 8002)
-pnpm dev:ext          # Browser extension (WXT dev + HMR, opens a Chrome profile)
 pnpm build            # Build all
-pnpm build:ext        # Build extension → .output/chrome-mv3/
-pnpm --filter @aibuddy/bua zip  # Package extension zip for distribution
 pnpm format           # Format with Prettier
 pnpm lint             # Lint all
 ```
-
-> Full MV3 / WXT development guide: `.claude/rules/bua.md`
->
-> Kanban — generic-first development (L1 template / L2 field type / L3 onCardMoved hook): `.claude/rules/kanban.md`

@@ -2,7 +2,8 @@ import { execSync } from "node:child_process";
 import pino from "pino";
 import pretty from "pino-pretty";
 
-import { RequestContext } from "./request-context";
+import { RequestContext } from "@aibuddy/http";
+import type { Logger as BaseLogger } from "@aibuddy/logger";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -131,11 +132,11 @@ const pinoLogger = createPinoLogger();
 
 type LogData = Record<string, unknown>;
 
-interface Logger {
-  debug(event: string, data?: LogData, msg?: string): void;
-  info(event: string, data?: LogData, msg?: string): void;
-  warn(event: string, data?: LogData, msg?: string): void;
-  error(event: string, data?: LogData, msg?: string): void;
+// Server logger = the shared @aibuddy/logger contract + a server-only `fatal`
+// level. `child` is narrowed to return this extended type so chained loggers
+// keep `fatal`. Extending (not re-declaring) keeps it in lockstep with the base
+// contract that @aibuddy/core consumes via getLogger().
+interface Logger extends BaseLogger {
   fatal(event: string, data?: LogData, msg?: string): void;
   child(bindings: LogData): Logger;
 }

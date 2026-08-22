@@ -23,7 +23,7 @@ import { tool, zodSchema, type ToolSet } from "ai";
 
 import { waitAndResumeInputSchema } from "@aibuddy/common";
 
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import type { GroupToolConfig } from "@aibuddy/tool";
 
 const WAIT_AND_RESUME_INSTRUCTIONS = `
 wait_and_resume — Pause this task for a delay, then automatically resume.
@@ -50,13 +50,13 @@ Failure modes you should know:
   - Quota/credit must be available at fire time, otherwise the run is skipped.
 `.trim();
 
-export const waitAndResumeServerConfig: ServerToolConfig = {
+export const waitAndResumeServerConfig: GroupToolConfig<{ waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }> }> = {
   name: "wait_and_resume",
-  instructions: async (deps: ToolBuildDeps) => {
+  instructions: async (deps) => {
     if (!deps.waitAndResume) return "";
     return WAIT_AND_RESUME_INSTRUCTIONS;
   },
-  createTools: async (deps: ToolBuildDeps): Promise<ToolSet> => {
+  createTools: async (deps): Promise<ToolSet> => {
     if (!deps.waitAndResume) return {};
     const waitAndResume = deps.waitAndResume;
 

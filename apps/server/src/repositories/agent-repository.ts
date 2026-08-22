@@ -1,4 +1,4 @@
-import { eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import type { AgentRepository } from "@aibuddy/core";
 
@@ -19,10 +19,11 @@ export function createAgentRepository(db: Database): AgentRepository {
   }
 
   return {
-    async list() {
+    async list(viewerId: string) {
       const [rows, counts] = await Promise.all([
         db.query.agent.findMany({
-          where: eq(agent.isActive, true),
+          // System experts (owner null) + the viewer's own personal ones.
+          where: and(eq(agent.isActive, true), or(isNull(agent.ownerId), eq(agent.ownerId, viewerId))),
           orderBy: (a, { asc }) => asc(a.name),
         }),
         teamCounts(),
@@ -39,10 +40,11 @@ export function createAgentRepository(db: Database): AgentRepository {
     },
 
     async listAll() {
-      const rows = await db.query.agent.findMany({
-        orderBy: (a, { asc }) => asc(a.name),
-      });
-      return rows.map(toAgent);
+      const [rows, counts] = await Promise.all([
+        db.query.agent.findMany({ orderBy: (a, { asc }) => asc(a.name) }),
+        teamCounts(),
+      ]);
+      return rows.map((r) => toAgent(r, counts.get(r.id) ?? 0));
     },
 
     async get(idOrSlug) {
@@ -73,6 +75,7 @@ export function createAgentRepository(db: Database): AgentRepository {
           instructions: data.instructions ?? null,
           tools: data.tools ?? null,
           config: data.config ?? null,
+          ownerId: data.ownerId ?? null,
           isBuiltin: false,
         })
         .returning();
@@ -86,6 +89,14 @@ export function createAgentRepository(db: Database): AgentRepository {
         .where(eq(agent.id, id))
         .returning();
       return toAgentDetail(row);
+    },
+
+    async isInUse(id) {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(chatMember)
+        .where(eq(chatMember.agentId, id));
+      return (row?.n ?? 0) > 0;
     },
 
     async remove(id) {

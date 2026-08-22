@@ -86,7 +86,7 @@ const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: Too
   // 的实际间距 14px。
   const isCompactTier = toolConfig.tier === "T1";
 
-  // toRow-driven tools (T1 静态旁白行 + panel-eligible 的 kanban T2 chip)：独立式 row。
+  // toRow-driven tools (T1 静态旁白行 + panel-eligible 的 T2 chip)：独立式 row。
   // 可展开的过程类工具（fs / search / task / team_create）不在这里 —— 它们 component-
   // driven，组件内部用 CollapsibleToolLine 自管折叠/展开。
   if ((toolConfig.tier === "T1" || toolConfig.tier === "T2") && toolConfig.toRow) {
@@ -107,7 +107,7 @@ const ToolPartComponent = ({ part, addToolOutput, addToolApprovalResponse }: Too
     );
   }
 
-  // Component-driven (T3 + component-based T1/T2 like kanban).
+  // Component-driven (T3 + component-based T1/T2).
   if (toolConfig.component) {
     const Component = toolConfig.component;
     const onClick = isPanelExpand ? () => setActiveToolCallId(part.toolCallId) : undefined;

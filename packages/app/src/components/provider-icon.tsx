@@ -11,21 +11,23 @@ export interface ProviderIconProps {
   provider: string;
   /** Container size variant */
   size?: "sm" | "default" | "lg";
+  /** Drop the tinted brand background — render just the logo (for dense lists). */
+  bare?: boolean;
   className?: string;
 }
 
 const SIZE_CONFIG = {
   sm: { container: "size-7 rounded-md", img: "size-3.5" },
-  default: { container: "size-9 rounded-lg", img: "size-4.5" },
-  lg: { container: "size-10 rounded-xl", img: "size-5" },
+  default: { container: "size-9 rounded-md", img: "size-4.5" },
+  lg: { container: "size-10 rounded-md", img: "size-5" },
 };
 
-export function ProviderIcon({ provider, size = "default", className }: ProviderIconProps) {
+export function ProviderIcon({ provider, size = "default", bare = false, className }: ProviderIconProps) {
   const brand = getProviderBrand(provider);
   const config = SIZE_CONFIG[size];
 
   return (
-    <div className={cn("flex shrink-0 items-center justify-center", brand.bg, config.container, className)}>
+    <div className={cn("flex shrink-0 items-center justify-center", !bare && brand.bg, config.container, className)}>
       <img
         alt={`${provider} logo`}
         className={cn(config.img, "dark:invert")}

@@ -36,7 +36,7 @@ const deps = buildTaskRunDeps(db, jobQueue);
 /** Derived from the single source of truth in `@aibuddy/core`'s `JobPayloadMap`. */
 export type TaskRunPayload = JobPayloadMap["task.run"];
 
-export async function runTask(job: Job<TaskRunPayload>): Promise<void> {
+export async function runTaskJob(job: Job<TaskRunPayload>): Promise<void> {
   const { taskId, userId } = job.data;
   log.info("task.run_started", { taskId, userId, jobId: job.id });
   await runTaskToStore(deps, job.data);

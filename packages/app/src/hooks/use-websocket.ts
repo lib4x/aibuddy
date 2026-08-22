@@ -9,7 +9,7 @@
  * Multiple components can subscribe to messages independently.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { WsClientMessage, WsServerMessage } from "@aibuddy/common";
 
@@ -71,6 +71,13 @@ function setStatus(status: WsStatus): void {
 }
 
 function getWsUrl(): string {
+  // Desktop: the loopback WS server runs in the Electron main process on 8003.
+  // No token — the loopback authenticates every connection as the fixed LOCAL_USER.
+  // The preload contextBridge (`window.electron`) is present only on desktop; cast
+  // to an optional shape so the runtime presence check isn't seen as always-true.
+  if ((window as { electron?: unknown }).electron) {
+    return "ws://localhost:8003/ws";
+  }
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   // In dev, server is on port 8001; in prod, same origin
   const isDev = window.location.port === "8000" || window.location.port === "8002";

@@ -9,13 +9,8 @@
 
 import type { ToolSet } from "ai";
 
-import type {
-  ServerToolConfig,
-  ToolBuildDeps,
-  ToolCompactedResult,
-  ToolCompactParams,
-  ToolNormalizeParams,
-} from "./types";
+import type { ToolCompactFn, ToolNormalizeFn } from "@aibuddy/compaction";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 // ============================================================================
 // Types
@@ -23,9 +18,8 @@ import type {
 
 export type ToolOutputReducer = (output: unknown) => unknown;
 
-export type ToolCompactFn = (p: ToolCompactParams) => Promise<ToolCompactedResult> | ToolCompactedResult;
-
-export type ToolNormalizeFn = (p: ToolNormalizeParams) => string | null;
+// The hook-fn contract moved to ../tool-hooks (neutral tool↔compaction seam); re-export for back-compat.
+export type { ToolCompactFn, ToolNormalizeFn } from "@aibuddy/compaction";
 
 // ============================================================================
 // Factory

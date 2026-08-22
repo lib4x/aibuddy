@@ -5,7 +5,7 @@ import type { ModelRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { model, tierConfig, userModel } from "@/db/schemas";
-import { toModel } from "@/mappers/model-mapper";
+import { toModel, toUserModelAsModel } from "@/mappers/model-mapper";
 
 export function createModelRepository(db: Database): ModelRepository {
   return {
@@ -70,6 +70,69 @@ export function createModelRepository(db: Database): ModelRepository {
         contextWindow: row.contextWindow,
         reasoningEffort: row.reasoningEffort as ReasoningEffort,
       };
+    },
+
+    async listUserModels(userId) {
+      const rows = await db.select().from(userModel).where(eq(userModel.userId, userId));
+      return rows.map(toUserModelAsModel);
+    },
+
+    async addUserModel(userId, input) {
+      const [row] = await db
+        .insert(userModel)
+        .values({
+          userId,
+          provider: input.provider,
+          slug: input.modelId,
+          name: input.displayName,
+          contextWindow: input.contextWindow,
+          maxOutput: input.maxOutput,
+          inputPrice: input.inputPrice,
+          outputPrice: input.outputPrice,
+          ...(input.cacheWritePrice !== undefined && { cacheWritePrice: input.cacheWritePrice }),
+          ...(input.cacheReadPrice !== undefined && { cacheReadPrice: input.cacheReadPrice }),
+          ...(input.reasoningEffort !== undefined && { reasoningEffort: input.reasoningEffort }),
+        })
+        .onConflictDoUpdate({
+          target: [userModel.userId, userModel.provider, userModel.slug],
+          set: {
+            name: input.displayName,
+            contextWindow: input.contextWindow,
+            maxOutput: input.maxOutput,
+            inputPrice: input.inputPrice,
+            outputPrice: input.outputPrice,
+            ...(input.cacheWritePrice !== undefined && { cacheWritePrice: input.cacheWritePrice }),
+            ...(input.cacheReadPrice !== undefined && { cacheReadPrice: input.cacheReadPrice }),
+            ...(input.reasoningEffort !== undefined && { reasoningEffort: input.reasoningEffort }),
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+      return toUserModelAsModel(row);
+    },
+
+    async updateUserModel(userId, id, input) {
+      const [row] = await db
+        .update(userModel)
+        .set({
+          ...(input.modelId !== undefined && { slug: input.modelId }),
+          ...(input.displayName !== undefined && { name: input.displayName }),
+          ...(input.contextWindow !== undefined && { contextWindow: input.contextWindow }),
+          ...(input.maxOutput !== undefined && { maxOutput: input.maxOutput }),
+          ...(input.inputPrice !== undefined && { inputPrice: input.inputPrice }),
+          ...(input.outputPrice !== undefined && { outputPrice: input.outputPrice }),
+          ...(input.cacheWritePrice !== undefined && { cacheWritePrice: input.cacheWritePrice }),
+          ...(input.cacheReadPrice !== undefined && { cacheReadPrice: input.cacheReadPrice }),
+          ...(input.reasoningEffort !== undefined && { reasoningEffort: input.reasoningEffort }),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(userModel.id, id), eq(userModel.userId, userId)))
+        .returning();
+      return row ? toUserModelAsModel(row) : null;
+    },
+
+    async removeUserModel(userId, id) {
+      await db.delete(userModel).where(and(eq(userModel.id, id), eq(userModel.userId, userId)));
     },
   };
 }

@@ -21,7 +21,6 @@
  */
 
 import {
-  AppWindow,
   BookMarked,
   Briefcase,
   Building2,
@@ -34,13 +33,13 @@ import {
   GitBranch,
   Globe,
   History,
-  Kanban,
   Library,
   Lightbulb,
   ListChecks,
   Milestone,
   Network,
   NotebookText,
+  Radar,
   ScanSearch,
   ShieldCheck,
   Terminal,
@@ -52,7 +51,6 @@ import type { LucideIcon } from "lucide-react";
 import { TOOL_CONFIG_METAS } from "@aibuddy/common";
 
 export const TOOL_ICONS = {
-  "app-window": AppWindow,
   "book-marked": BookMarked,
   briefcase: Briefcase,
   "building-2": Building2,
@@ -65,13 +63,13 @@ export const TOOL_ICONS = {
   "git-branch": GitBranch,
   globe: Globe,
   history: History,
-  kanban: Kanban,
   library: Library,
   lightbulb: Lightbulb,
   "list-checks": ListChecks,
   milestone: Milestone,
   network: Network,
   "notebook-text": NotebookText,
+  radar: Radar,
   "scan-search": ScanSearch,
   "shield-check": ShieldCheck,
   terminal: Terminal,

@@ -1,9 +1,16 @@
 // Context
-export { runtimeContextSchema, type RuntimeContext, type StreamWriter, type TeamContext } from "./context";
+export { runtimeContextSchema, type RuntimeContext, type StreamWriter } from "./context";
 
-// Deferred Tool Pool
-export { createToolDiscovery } from "./tool-discovery";
-export type { ToolDiscoveryPool, DiscoverableToolEntry } from "./tool-discovery";
+// Tool contract types (moved to @aibuddy/tool; re-exported here for engine consumers)
+export { createToolDiscovery } from "@aibuddy/tool";
+export type {
+  ToolDiscoveryPool,
+  DiscoverableToolEntry,
+  RunScope,
+  TeamContext,
+  SubagentDefinition,
+  SubagentRecord,
+} from "@aibuddy/tool";
 
 // Agent setup helpers — small atomic context-baseline actions shared by the
 // three main-flow callers (task-orchestrator / agent-handler / chat-execution-service).
@@ -21,26 +28,14 @@ export { runAgentLoop, buildCompactionDeps, type AgentLoopResult } from "./agent
 export { injectUserSkills } from "./inject-user-skills";
 export { toAgentUIMessageStream } from "./agent-ui-stream";
 
-// Model
-export {
-  createModel,
-  createCompactionModelFactory,
-  createCachedInstructions,
-  markPrefixCacheBoundary,
-  type ProviderKey,
-} from "./model";
-
-// AI utilities
-export { aiGenerateText, aiStreamText, aiGenerateStructured, aiStreamStructured } from "./ai";
-export type { AIGenerateTextParams, AIGenerateTextResult, AIStructuredParams, AIStructuredResult } from "./ai";
+// Model resolution + AI generation moved to @aibuddy/ai — import directly from there.
 
 // Instructions (system-level guidance — stable, cache-friendly)
 export { instructionsBuilder } from "./instructions-builder";
-export { buildAgentInstructions, type BuildAgentInstructionsParams } from "./prompts/constitution";
+export { buildAgentInstructions } from "./prompts/agent-instructions";
 export { MAIN_INSTRUCTIONS } from "./prompts/main-instructions";
 export { TASK_INSTRUCTIONS } from "./prompts/task-instructions";
-export { TEAM_LEAD_OVERLAY, TEAM_WORKER_INSTRUCTIONS } from "./prompts/team-instructions";
-export { TITLE_INSTRUCTIONS } from "./prompts/title-instructions";
+export { TEAM_LEAD_OVERLAY, TEAM_MEMBER_INSTRUCTIONS } from "./prompts/team-instructions";
 
 // Tools
 export {
@@ -63,68 +58,33 @@ export {
 } from "./tools";
 
 // Compaction
-export { createCompactionDeps, estimateTokens } from "./compaction";
-export type { CompactionDeps, CompactionStorage, CompactionRepos } from "./compaction";
+export { createCompactionDeps, estimateTokens } from "@aibuddy/compaction";
+export type { CompactionDeps, CompactionStorage, CompactionRepos } from "@aibuddy/compaction";
 
 // Compaction engine — agent loop only ever touches the engine interface (in-loop only).
-export { createCompactionEngine } from "./compaction/engine";
-export type { CompactionEngine, StepCompactor } from "./compaction/engine";
+export { createCompactionEngine } from "@aibuddy/compaction";
+export type { CompactionEngine, StepCompactor } from "@aibuddy/compaction";
 
 // Turn-end compaction — standalone side effect (caller calls it after persist) that writes
 // the cross-turn real-usage anchor. Detached from the engine: shares no in-loop live state.
-export { saveTurnAnchor } from "./compaction/engine";
-export type { SaveTurnAnchorParams, TurnEndContext } from "./compaction/engine";
+export { saveTurnAnchor } from "@aibuddy/compaction";
+export type { SaveTurnAnchorParams, TurnEndContext } from "@aibuddy/compaction";
 
 // Agent main-loop boundary errors
-export { isContextLengthError, describeContextLength } from "./errors";
+// Context-length errors moved to @aibuddy/errors — import directly from there.
 
 // Sandbox
 
-// Memory — public surface is MemoryService only; MemoryStore + its backends createCompactionEngine
-// internal to the memory module (callers never touch storage details).
-export { createUserMemoryService, type MemoryService } from "./memory";
-export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory";
-export { extractMemories, type MemoryExtractionParams } from "./memory";
+// Memory moved to @aibuddy/memory — import directly from there.
 
-// Skills
-export {
-  skillRegistry,
-  defaultSkillScopes,
-  parseSkillFromRaw,
-  stripFrontmatter,
-  isValidSkillName,
-  unzipToSkillFiles,
-  UnzipError,
-  filterByAllowedTools,
-  findUnmetTools,
-  trustLevelFor,
-  wrapWithTrustBoundary,
-  createSkillActivations,
-  emitSkillAuditEvent,
-  buildSkillAuditEvent,
-  type SkillMetadata,
-  type SkillRegistry,
-  type SkillRegistryDeps,
-  type SkillListOptions,
-  type ParseSkillResult,
-  type UnzipErrorCode,
-  type UnzipOptions,
-  type TrustLevel,
-  type ActivationRecord,
-  type CreateSkillActivationsOptions,
-  type SkillActivations,
-  type SkillAuditEvent,
-  type SkillAuditEventType,
-  type SkillTriggerSource,
-} from "./skill";
+// Skills moved to @aibuddy/skill — import directly from there.
 
 // Types
 export type {
+  AgentCompactionRepos,
   AgentLoopParams,
   UIStreamParams,
   StepUsageData,
-  SubagentDefinition,
-  SubagentRecord,
   RuntimeConfig,
   ReasoningEffort,
   ContextWaitAndResume,

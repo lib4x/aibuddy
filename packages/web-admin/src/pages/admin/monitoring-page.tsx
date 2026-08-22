@@ -223,7 +223,7 @@ export function MonitoringPage() {
       />
 
       <ScrollAreaShadow className="flex-1">
-        <div className="px-6 py-6">
+        <div className="px-4 pt-0 pb-2">
           {isLoading && !data ? (
             <>
               <MonitoringHeaderSkeleton />

@@ -112,9 +112,9 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 
 ## Built-in subagent pattern (for tools with internal ReAct loops)
 
-Some tools have a useful unit that is a _loop_, not a single action — e.g. BUA's extract → reason → click → extract
-chain often runs 10–20 steps for one task. Exposing the raw tool to the main agent forces the main context to host that
-loop, which multiplies token cost by main-conversation length.
+Some tools have a useful unit that is a _loop_, not a single action — e.g. the knowledge subagent's search → read →
+answer chain often runs several steps for one task. Exposing the raw tool to the main agent forces the main context to
+host that loop, which multiplies token cost by main-conversation length.
 
 The project's solution is to wrap such tools in a **built-in subagent**: code-defined (not DB-backed) subagent types
 registered in `packages/core/src/agent/subagents/`. The main agent reaches them via the standard `task` tool; the raw
@@ -131,15 +131,15 @@ loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY
 - Single-action tools (`read_file`, `grep`, `memory.save`) — no loop to wrap
 - Tools where the main agent legitimately needs to reason between steps using other capabilities
 
-**Recipe** (roughly — see `browser-subagent.ts` as the reference implementation):
+**Recipe** (roughly — see `knowledge-subagent.ts` as the reference implementation):
 
 1. Register the underlying tool in `init-tools.ts` as normal (Phase 2 above).
 2. Create `packages/core/src/agent/subagents/{name}-subagent.ts` exporting:
-   - `SUBAGENT_TYPE` slug (e.g. `"browser"`)
+   - `SUBAGENT_TYPE` slug (e.g. `"knowledge"`)
    - Factory `create{Name}Subagent(deps)` that returns a `SubagentDefinition | null`. The tier's `allowedTools` list is
      the gate — return null if the tier's gate tool is absent.
    - `{NAME}_SUBAGENT_INSTRUCTIONS` — **role-specific** guidance only: identity, delivery contract (`complete` shape),
-     terminal-error escalation. Do NOT duplicate tool-level reference material that the tool's own `BROWSER_TOOL_PROMPT`
+     terminal-error escalation. Do NOT duplicate tool-level reference material that the tool's own `{TOOL}_PROMPT`
      (or equivalent) already covers.
 3. Register the factory in `subagents/index.ts`:
    - Add to `createBuiltInSubagents()`

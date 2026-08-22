@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import { Sidebar, SidebarProvider } from "@/components/ui/sidebar";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
-import { KanbanSidebar } from "@/pages/kanban/components/kanban-sidebar";
 import { ConnectedTaskSidebar } from "@/pages/task/components/connected-task-sidebar";
 import { getModuleByPathname, isPlatformVisible, type NavModule } from "@/route-config";
 
@@ -32,7 +31,6 @@ export function NavSecondary() {
         <Sidebar collapsible="icon" embedded>
           {moduleId === "ai" && <ConnectedTaskSidebar />}
           {moduleId === "chats" && <ChatSidebar />}
-          {moduleId === "kanban" && <KanbanSidebar />}
           {moduleId === "settings" && <SettingSidebar />}
           {ModuleSidebar && <ModuleSidebar />}
         </Sidebar>

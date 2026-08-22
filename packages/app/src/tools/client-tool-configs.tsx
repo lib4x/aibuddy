@@ -6,7 +6,7 @@
  *
  * 三轴正交：
  *   tier   — 视觉密度（T1 单行 / T2 活动卡片 / T3 自定义）
- *   family — 9-enum 身份（fs / exec / search / memory / kanban / team / ...）
+ *   family — 身份分组（fs / exec / search / memory / team / ...）
  *   expand — 点击行为（none / panel）
  *     - none   行本身不可点击（可展开的过程类工具在 component 内部用
  *              CollapsibleToolLine 自管折叠/展开，body 嵌在 chat 流里）
@@ -31,6 +31,7 @@ import {
   CircleHelp,
   ClipboardPlus,
   Clock,
+  Eye,
   FileDiff,
   FilePen,
   FileSearch,
@@ -42,18 +43,14 @@ import {
   Globe,
   Goal,
   History,
-  LayoutGrid,
   Lightbulb,
   ListTodo,
   MessageSquare,
   Milestone,
-  Move,
   Network,
   NotebookText,
-  PlusCircle,
+  Radar,
   SearchCheck,
-  SquareKanban,
-  SquarePen,
   Terminal,
   TextSearch,
   User,
@@ -63,7 +60,7 @@ import {
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@aibuddy/common";
 import type { AppToolPart, ToolComponentProps, ToolDisplayMode } from "@aibuddy/common";
 
-import { cn, formatBytes, getToolStatus, humanDelay, truncate } from "@/lib/utils";
+import { getToolStatus, humanDelay, truncate } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
@@ -78,14 +75,8 @@ import FsGrep from "@/tools/components/fs-grep";
 import { FsLsComponent } from "@/tools/components/fs-ls";
 import { FsReadFileComponent } from "@/tools/components/fs-read-file";
 import { FsWriteFileComponent } from "@/tools/components/fs-write-file";
-import {
-  KanbanCreateCardInline,
-  KanbanGetBoardInline,
-  KanbanListBoardsInline,
-  KanbanMoveCardInline,
-  KanbanUpdateCardInline,
-} from "@/tools/components/kanban";
 import { ReadDocComponent, ReadSectionComponent, SearchDocsComponent } from "@/tools/components/knowledge";
+import { WorkbenchToolDetail } from "@/tools/components/workbench";
 import { InheritContextInline } from "@/tools/components/inherit-context";
 import { MemoryRecallComponent, MemorySaveComponent } from "@/tools/components/memory";
 import { PlanStageComponent } from "@/tools/components/plan";
@@ -111,10 +102,8 @@ export type ToolFamily =
   | "search"
   | "memory"
   | "skill"
-  | "kanban"
   | "team"
   | "schedule"
-  | "browser"
   | "compaction";
 
 /**
@@ -164,7 +153,7 @@ export interface ClientToolConfig {
    * Tier — drives chat-side rendering:
    *   T1 — narrative row; static (toRow) or self-collapsing component (fs / exec /
    *        search / task / team / memory / browser)
-   *   T2 — activity card with an always-on payload preview (kanban)
+   *   T2 — activity card with an always-on payload preview (workbench)
    *   T3 — custom component (flow control, HITL, multi-state long loops)
    */
   tier: "T1" | "T2" | "T3";
@@ -546,43 +535,97 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     component: InheritContextInline,
   },
 
-  // ── System — Browser Use ──
-  browser: {
-    name: "browser",
-    icon: Globe,
-    tier: "T1",
-    family: "browser",
+  // ── Advanced — Workbench ingestion (signal → auto-file) ──
+  workbench_find_company: {
+    name: "workbench_find_company",
+    icon: Radar,
+    tier: "T2",
+    family: "search",
+    expand: "inline",
+    panelComponent: WorkbenchToolDetail,
+    toRow: (part, { t }) => {
+      const input = part.input as { name?: string; domain?: string; creditCode?: string } | undefined;
+      const target = input?.name ?? input?.domain ?? input?.creditCode ?? "";
+      return {
+        primary: t("tools.workbench.find_company", { defaultValue: "Find company" }),
+        secondary: target ? truncate(target, 48) : undefined,
+      };
+    },
+  },
+  workbench_upsert_company: {
+    name: "workbench_upsert_company",
+    icon: Building2,
+    tier: "T2",
+    family: "search",
+    expand: "inline",
+    panelComponent: WorkbenchToolDetail,
+    toRow: (part, { t }) => {
+      const input = part.input as { id?: string; name?: string } | undefined;
+      return {
+        primary: t(input?.id ? "tools.workbench.update_company" : "tools.workbench.create_company", {
+          defaultValue: input?.id ? "Update company" : "Create company",
+        }),
+        secondary: input?.name ? truncate(input.name, 48) : undefined,
+      };
+    },
+  },
+  workbench_record_signal: {
+    name: "workbench_record_signal",
+    icon: Radar,
+    tier: "T2",
+    family: "search",
+    expand: "inline",
+    panelComponent: WorkbenchToolDetail,
+    toRow: (part, { t }) => {
+      const input = part.input as { title?: string } | undefined;
+      return {
+        primary: t("tools.workbench.record_signal", { defaultValue: "Record signal" }),
+        secondary: input?.title ? truncate(input.title, 48) : undefined,
+      };
+    },
+  },
+  workbench_save_research: {
+    name: "workbench_save_research",
+    icon: NotebookText,
+    tier: "T2",
+    family: "search",
+    expand: "inline",
+    panelComponent: WorkbenchToolDetail,
+    toRow: (part, { t }) => {
+      const input = part.input as { insight?: { verdict?: string } } | undefined;
+      return {
+        primary: t("tools.workbench.save_research", { defaultValue: "Save research" }),
+        secondary: input?.insight?.verdict ? truncate(input.insight.verdict, 48) : undefined,
+      };
+    },
+  },
+  workbench_get_company: {
+    name: "workbench_get_company",
+    icon: Eye,
+    tier: "T2",
+    family: "search",
     expand: "none",
     toRow: (part, { t }) => {
-      const input = part.input as
-        | {
-            action?: {
-              type?: string;
-              url?: string;
-              uid?: string;
-              selector?: string;
-              text?: string;
-              key?: string;
-              tabId?: number;
-            };
-          }
-        | undefined;
-      const a = input?.action;
-      const actionType = a?.type ?? "browser";
-      const verb = t(`tools.browser.${actionType}`, { defaultValue: actionType });
-      const target = a?.url
-        ? truncate(a.url, 48)
-        : a?.uid
-          ? `#${a.uid}`
-          : a?.selector
-            ? truncate(a.selector, 48)
-            : a?.key
-              ? `"${a.key}"`
-              : a?.text
-                ? `"${truncate(a.text, 32)}"`
-                : undefined;
+      const out = part.output as { company?: { name?: string } } | undefined;
+      const input = part.input as { companyId?: string } | undefined;
       return {
-        primary: buildVerbWithTarget(verb, target),
+        primary: t("tools.workbench.get_company", { defaultValue: "Get company" }),
+        secondary: out?.company?.name ?? input?.companyId,
+      };
+    },
+  },
+  workbench_save_dossier_section: {
+    name: "workbench_save_dossier_section",
+    icon: NotebookText,
+    tier: "T2",
+    family: "search",
+    expand: "inline",
+    panelComponent: WorkbenchToolDetail,
+    toRow: (part, { t }) => {
+      const input = part.input as { section?: string } | undefined;
+      return {
+        primary: t("tools.workbench.save_dossier", { defaultValue: "Save deep dossier" }),
+        secondary: input?.section ? truncate(input.section, 48) : undefined,
       };
     },
   },
@@ -677,50 +720,6 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     expand: "none",
     awaitsUser: true,
     component: DraftScheduleInlineComponent,
-  },
-
-  // ── Advanced — Kanban (5 tool names) ──
-  kanban_list_boards: {
-    name: "kanban_list_boards",
-    icon: LayoutGrid,
-    tier: "T2",
-    family: "kanban",
-    expand: "none",
-    component: KanbanListBoardsInline,
-  },
-  kanban_get_board: {
-    name: "kanban_get_board",
-    // T2 read：返回 board + cards payload，渲染整张 ToolActivityCard（grid 预览）。
-    // icon 跟组件内 header 用同一个 SquareKanban，避免 config / 渲染图标不一致。
-    icon: SquareKanban,
-    tier: "T2",
-    family: "kanban",
-    expand: "none",
-    component: KanbanGetBoardInline,
-  },
-  kanban_create_card: {
-    name: "kanban_create_card",
-    icon: PlusCircle,
-    tier: "T2",
-    family: "kanban",
-    expand: "none",
-    component: KanbanCreateCardInline,
-  },
-  kanban_update_card: {
-    name: "kanban_update_card",
-    icon: SquarePen,
-    tier: "T2",
-    family: "kanban",
-    expand: "none",
-    component: KanbanUpdateCardInline,
-  },
-  kanban_move_card: {
-    name: "kanban_move_card",
-    icon: Move,
-    tier: "T2",
-    family: "kanban",
-    expand: "none",
-    component: KanbanMoveCardInline,
   },
 };
 

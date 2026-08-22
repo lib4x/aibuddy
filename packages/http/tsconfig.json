@@ -8,6 +8,16 @@
     "paths": {
       "@aibuddy/common": ["../common/src/index.ts"],
       "@aibuddy/common/*": ["../common/src/*"],
+      "@aibuddy/knowledge": ["../knowledge/src/index.ts"],
+      "@aibuddy/knowledge/*": ["../knowledge/src/*"],
+      "@aibuddy/workbench": ["../workbench/src/index.ts"],
+      "@aibuddy/workbench/*": ["../workbench/src/*"],
+      "@aibuddy/logger": ["../logger/src/index.ts"],
+      "@aibuddy/logger/*": ["../logger/src/*"],
+      "@aibuddy/skill": ["../skill/src/index.ts"],
+      "@aibuddy/skill/*": ["../skill/src/*"],
+      "@aibuddy/tool": ["../tool/src/index.ts"],
+      "@aibuddy/tool/*": ["../tool/src/*"],
       "@aibuddy/core": ["../core/src/index.ts"],
       "@aibuddy/core/*": ["../core/src/*"]
     }

@@ -463,7 +463,7 @@ function PartTabs({
   const sumRaw = parts.reduce((a, p) => a + p.part.rawTokens, 0);
   const sumComp = parts.reduce((a, p) => a + p.part.compactedTokens, 0);
   return (
-    <div className={cn("border-border bg-card overflow-hidden rounded-lg border border-l-2", ROLE_ACCENT.assistant)}>
+    <div className="border-border bg-card overflow-hidden rounded-lg border">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -569,14 +569,6 @@ const ROLE_STYLE: Record<DisplayRole, string> = {
   tool: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
 };
 
-// Role-colored left accent on group cards — a scanning anchor so user / assistant / tool lanes
-// read apart at a glance without reading the header label.
-const ROLE_ACCENT: Record<DisplayRole, string> = {
-  user: "border-l-muted-foreground/40",
-  assistant: "border-l-primary/50",
-  tool: "border-l-amber-500/50",
-};
-
 // Role glyph in the header chip — user (person) / assistant (bot) / tool (wrench) so the lane
 // reads at a glance before the label.
 const ROLE_ICON: Record<DisplayRole, LucideIcon> = {
@@ -633,7 +625,7 @@ function MessageGroup({ group, defaultOpen }: { group: Group; defaultOpen: boole
   const hasNew = group.parts.some((p) => p.part.activeThroughPass);
   const RoleIcon = ROLE_ICON[group.role];
   return (
-    <div className={cn("border-border bg-card overflow-hidden rounded-lg border border-l-2", ROLE_ACCENT[group.role])}>
+    <div className="border-border bg-card overflow-hidden rounded-lg border">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -707,7 +699,9 @@ function TaskContextCard({
     <div
       className={cn(
         "overflow-hidden rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06]",
-        activeThroughPass && "ring-primary/40 ring-2",
+        // Active-pass emphasis = just a deeper emerald border, same hue as the card. (A primary ring here
+        // would render gray and clash; the primary "active pass" signal is carried by the ActivePassBadge.)
+        activeThroughPass && "border-emerald-500",
       )}
     >
       <button

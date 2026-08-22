@@ -20,7 +20,8 @@
  *     fires we'd need explicit catch-up logic).
  */
 
-import type { Logger, ScheduleFireHandler, Scheduler, ScheduleRepository } from "@aibuddy/core";
+import type { ScheduleFireHandler, Scheduler, ScheduleRepository } from "@aibuddy/core";
+import type { Logger } from "@aibuddy/logger";
 
 const TICK_MS = 30_000;
 const TICK_BATCH = 20;

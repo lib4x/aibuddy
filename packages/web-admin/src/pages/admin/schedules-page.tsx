@@ -138,7 +138,7 @@ function StatsGrid({ stats, loading }: { stats: AdminScheduleStats | undefined; 
               emphasize && "ring-1 ring-current/50",
             )}
           >
-            <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", c.bg)}>
+            <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-md", c.bg)}>
               <Icon icon={c.icon} className={cn("size-5", c.color)} />
             </div>
             <div className="min-w-0">
@@ -290,7 +290,7 @@ export function AdminSchedulesPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="space-y-5 p-6 pb-8">
+        <div className="space-y-5 px-4 pt-0 pb-2">
           <StatsGrid stats={stats.data} loading={stats.isLoading} />
 
           <RunsByDayChart />

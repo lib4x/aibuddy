@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  *
  * Used by:
  *   - search-family (tavily / exa_*) — result cells (icon + title)
- *   - kanban — board / field cells (label + value, or icon + name)
+ *   - workbench — company / candidate cells (label + value, or icon + name)
  *
  * Layout:
  *
@@ -32,7 +32,7 @@ export function ToolGridCell({
    * Drop the cell background. Use for fs path / grep / glob cells where each
    * item is a string (file path / line) and the bg makes it look like an
    * inflated button. Keep default (bg) for entity cells (search results,
-   * memory items, kanban boards) that benefit from visual containment.
+   * memory items, workbench entities) that benefit from visual containment.
    */
   flat?: boolean;
 }) {

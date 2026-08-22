@@ -8,9 +8,9 @@ import type {
   ResolvedMcpServer,
 } from "@aibuddy/common";
 
-import { AppError } from "../app-error";
+import { AppError } from "@aibuddy/errors";
 import type { OAuthTokenRefresher } from "../infra/oauth-token-refresher";
-import { getLogger } from "../logger";
+import { getLogger } from "@aibuddy/logger";
 import type { McpRepository, McpServerListData, McpServerToolsData } from "../repositories/mcp-repository";
 
 /** Credential injector — platform-specific (server has injectCredentials, desktop is no-op) */

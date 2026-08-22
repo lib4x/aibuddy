@@ -45,7 +45,9 @@ export function ResourcePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align={align} sideOffset={8} className="w-72 overflow-hidden p-0">
+      {/* Composer sits at the viewport bottom — open upward, matching the model /
+          planning-mode selectors so every footer picker pops the same direction. */}
+      <PopoverContent side="top" align={align} sideOffset={8} className="w-72 overflow-hidden p-0">
         <Command>
           <CommandInput placeholder={searchPlaceholder} className="h-9" />
           {/* p-1 insets the rows so the rounded hover doesn't bleed to the popover edge */}

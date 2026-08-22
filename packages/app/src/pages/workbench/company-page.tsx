@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Layers, Loader2, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRouter } from "@/context/router-context";
+import { useCompanies, useCompanyDetail, useDeepEnrichCompany, useEnrichCompany } from "@/hooks/queries/use-workbench";
 
 import {
   HiringTab,
@@ -20,6 +22,8 @@ import {
 import { WorkbenchOverlays } from "./components/overlays";
 import { WorkbenchHeader } from "./components/workbench-header";
 import { WorkbenchToast } from "./components/workbench-toast";
+import { COMPANIES } from "./data";
+import { toMockCompany, toMockCompanyMap, toMockExtra } from "./lib/from-backend";
 import { companyVM } from "./lib/company-vm";
 import { useWorkbenchUIStore } from "./store/workbench-store";
 
@@ -40,18 +44,66 @@ export function CompanyPage({ id }: { id: string }) {
   const { navigate } = useRouter();
   const fire = useWorkbenchUIStore((s) => s.fire);
 
-  const co = useMemo(() => companyVM(id), [id]);
-  const tabIds = useMemo(() => ALL_TAB_IDS.filter((x) => x !== "relations" || co.hasRelations), [co.hasRelations]);
+  const { data: detail, isLoading } = useCompanyDetail(id);
+  const { data: companies = [] } = useCompanies();
+  const enrich = useEnrichCompany();
+  const deepEnrich = useDeepEnrichCompany();
 
-  // 支持 ?tab=insider 深链 —— 人才库与人才 360 会直接跳到「简历反推」
+  // Enrichment state drives the header badge + trigger. Only real backend companies
+  // (detail present) can be enriched; mock-link fallbacks have no dossier to deepen.
+  const dossier = detail?.dossier ?? null;
+  const enriching = dossier?.status === "enriching" || enrich.isPending || deepEnrich.isPending;
+  const hasEnrichment = Boolean(
+    dossier &&
+      dossier.status !== "enriching" &&
+      (dossier.insight.verdict !== "" ||
+        dossier.pitch.opener !== "" ||
+        Object.keys(dossier.sectionStatus ?? {}).length > 0),
+  );
+  // A `public_exhausted` deep section (org / hiring / reputation) is the work order
+  // for the private (desktop browser MCP) pass — surface a 「私域深挖」trigger when any is flagged.
+  const hasExhausted = Boolean(
+    (["org", "hiring", "reputation"] as const).some((s) => dossier?.sectionStatus?.[s] === "public_exhausted"),
+  );
+
+  // 后端命中：拉取 360 + 全部公司（供关系/相似查找），适配为 VM 输入；
+  // 未命中（旧 mock 链接）回退到 mock 常量。
+  const co = useMemo(() => {
+    if (detail) {
+      const byId = toMockCompanyMap(companies);
+      byId[detail.company.id] = toMockCompany(detail.company, detail.signals);
+      return companyVM(detail.company.id, byId, toMockExtra(detail.dossier), detail.dossier?.sectionStatus);
+    }
+    if (COMPANIES[id]) return companyVM(id);
+    return null;
+  }, [detail, companies, id]);
+
+  const tabIds = useMemo(
+    () => (co ? ALL_TAB_IDS.filter((x) => x !== "relations" || co.hasRelations) : []),
+    [co],
+  );
+
+  // 支持 ?tab=insider 深链 —— 用 react-router 的 useSearchParams 读 location,
+  // 桌面 HashRouter 下也能取到(window.location.search 在 hash 路由下恒为空)。
+  const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<TabId>(() => {
-    if (typeof window === "undefined") return "overview";
-    const wanted = new URLSearchParams(window.location.search).get("tab");
+    const wanted = searchParams.get("tab");
     return ALL_TAB_IDS.some((x) => x === wanted) ? (wanted as TabId) : "overview";
   });
   const [c360, setC360] = useState<"timeline" | "module">("timeline");
   // relations 深链到无集团结构的企业时回退
-  const activeTab: TabId = tab === "relations" && !co.hasRelations ? "overview" : tab;
+  const activeTab: TabId = tab === "relations" && !co?.hasRelations ? "overview" : tab;
+
+  if (!co) {
+    return (
+      <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+        <WorkbenchHeader title={t("common.headerTitle")} />
+        <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">
+          {isLoading ? t("common.loading") : t("company.notFound")}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-background relative flex min-w-0 flex-1 flex-col">
@@ -97,6 +149,18 @@ export function CompanyPage({ id }: { id: string }) {
                       {t("company.scopeTag", { scope: co.scope })}
                     </span>
                   )}
+                  {detail && enriching && (
+                    <span className="text-primary border-primary/30 bg-primary/5 inline-flex items-center gap-1 rounded-full border px-[9px] py-[3px] text-xs">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      {t("company.enrich.enriching")}
+                    </span>
+                  )}
+                  {detail && !enriching && hasEnrichment && (
+                    <span className="text-muted-foreground bg-muted inline-flex items-center gap-1 rounded-full px-[9px] py-[3px] text-xs">
+                      <Sparkles className="h-3 w-3" />
+                      {t("company.enrich.enriched")}
+                    </span>
+                  )}
                 </div>
                 <div className="text-muted-foreground mb-2.5 max-w-[720px] text-sm leading-relaxed text-pretty">
                   {co.desc}
@@ -114,6 +178,28 @@ export function CompanyPage({ id }: { id: string }) {
                 )}
               </div>
               <div className="flex shrink-0 gap-2">
+                {detail && (
+                  <button
+                    type="button"
+                    disabled={enriching}
+                    onClick={() => enrich.mutate(id)}
+                    className="bg-card text-foreground border-border inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-4 text-sm font-medium disabled:cursor-default disabled:opacity-50"
+                  >
+                    {enriching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    {hasEnrichment ? t("company.enrich.reenrich") : t("company.enrich.action")}
+                  </button>
+                )}
+                {detail && hasExhausted && (
+                  <button
+                    type="button"
+                    disabled={enriching}
+                    onClick={() => deepEnrich.mutate(id)}
+                    className="bg-card text-foreground border-border inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-4 text-sm font-medium disabled:cursor-default disabled:opacity-50"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    {t("company.enrich.deepAction")}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => fire(t("company.toast.claimed", { name: co.name }))}

@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-Aibuddy is a multi-platform AI agent application (Web + Desktop) built as a pnpm monorepo with Turborepo. Core principle:
-**maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages. Only storage differs
-between platforms (PostgreSQL on server, SQLite on desktop).
+Aibuddy is a multi-platform AI agent application (Web + Desktop) built as a pnpm monorepo with Turborepo. Core
+principle: **maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages. Only
+storage differs between platforms (PostgreSQL on server, SQLite on desktop).
 
 ## Tech Stack
 
@@ -81,59 +81,59 @@ packages/app/src/
 - `@aibuddy/common` — depended on by EVERYTHING
 - `@aibuddy/core` — server and desktop only. **Web/app must NEVER depend on this.**
 - `@aibuddy/app` — web and desktop ONLY. **Server must NEVER depend on this.**
-- The marketing site + docs now live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`),
-  not in this monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
+- The marketing site + docs now live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`), not in this
+  monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
 - `apps/bua` — may depend on `@aibuddy/common` ONLY. **NEVER** depend on `@aibuddy/app`, `@aibuddy/core`, or other apps.
   Runs inside the Chrome MV3 sandbox (service worker + content scripts) with no Node.js APIs
 
 ## Where Things Go
 
-| What                          | Where                                      | Why                                                                                             |
-| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Pure types (User, Message)    | `@aibuddy/common/types/`                    | Shared by all                                                                                   |
-| Zod schemas                   | `@aibuddy/common/schemas/`                  | API boundary validation                                                                         |
-| Repository interfaces         | `@aibuddy/core/repositories/`            | Data access contracts (PG/SQLite agnostic)                                                      |
-| Shared business logic         | `@aibuddy/core/services/`                | Service logic shared by server + desktop                                                        |
-| Infra interfaces              | `@aibuddy/core/infra/`                   | FileStorage, KeyEncryption, OAuth, Sandbox                                                      |
-| Agent execution logic         | `@aibuddy/core/agent/`                   | AI streaming, tools, compaction, prompts                                                        |
-| Client behavior contracts     | `@aibuddy/app/contracts/`                   | Client-only                                                                                     |
-| API client modules            | `@aibuddy/app/api/modules/`                 | Method names MUST match contracts                                                               |
-| Shared React components       | `@aibuddy/app/components/`                  | Web + desktop                                                                                   |
-| Shared hooks                  | `@aibuddy/app/hooks/`                       | Web + desktop                                                                                   |
-| Shared pages                  | `@aibuddy/app/pages/{module}/`              | Web + desktop                                                                                   |
-| i18n config + locales         | `@aibuddy/app/i18n/`                        | Internationalization (en, zh)                                                                   |
-| Route + nav config            | `@aibuddy/app/route-config.tsx`             | Single source for nav + routing                                                                 |
-| Server routes (HTTP glue)     | `apps/server/src/routes/`                  | h() declarations + service call                                                                 |
-| Server PG repositories        | `apps/server/src/repositories/`            | PostgreSQL implementations of interfaces                                                        |
-| Server mappers                | `apps/server/src/mappers/`                 | PG row ↔ API type (inside repositories)                                                         |
-| Server-only services          | `apps/server/src/services/`                | Execution, title, admin (not shared)                                                            |
-| Server infra implementations  | `apps/server/src/infra/`                   | R2 storage, OAuth refresher                                                                     |
-| Server infra utilities        | `apps/server/src/lib/`                     | h(), logger, request context                                                                    |
-| Desktop IPC handlers          | `apps/desktop/src/main/handlers/`          | IPC glue → shared service call                                                                  |
-| Desktop SQLite repositories   | `apps/desktop/src/main/repositories/`      | SQLite implementations of interfaces                                                            |
-| Desktop infra implementations | `apps/desktop/src/main/infra/`             | SafeStorage encryption                                                                          |
-| Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`           | IPC call wrappers (like web api/modules)                                                        |
-| Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`                | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`  |
-| Extension shared modules      | `apps/bua/src/`                            | Contracts, services, context, hooks, CDP + WS clients — mirrors `@aibuddy/app`'s 5-layer pattern |
-| Browser-bridge protocol       | `@aibuddy/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                      |
-| Documentation (Markdown)      | `aibuddy-web` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages                                |
+| What                          | Where                                       | Why                                                                                              |
+| ----------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Pure types (User, Message)    | `@aibuddy/common/types/`                    | Shared by all                                                                                    |
+| Zod schemas                   | `@aibuddy/common/schemas/`                  | API boundary validation                                                                          |
+| Repository interfaces         | `@aibuddy/core/repositories/`               | Data access contracts (PG/SQLite agnostic)                                                       |
+| Shared business logic         | `@aibuddy/core/services/`                   | Service logic shared by server + desktop                                                         |
+| Infra interfaces              | `@aibuddy/core/infra/`                      | FileStorage, KeyEncryption, OAuth, Sandbox                                                       |
+| Agent execution logic         | `@aibuddy/core/agent/`                      | AI streaming, tools, compaction, prompts                                                         |
+| Client behavior contracts     | `@aibuddy/app/contracts/`                   | Client-only                                                                                      |
+| API client modules            | `@aibuddy/app/api/modules/`                 | Method names MUST match contracts                                                                |
+| Shared React components       | `@aibuddy/app/components/`                  | Web + desktop                                                                                    |
+| Shared hooks                  | `@aibuddy/app/hooks/`                       | Web + desktop                                                                                    |
+| Shared pages                  | `@aibuddy/app/pages/{module}/`              | Web + desktop                                                                                    |
+| i18n config + locales         | `@aibuddy/app/i18n/`                        | Internationalization (en, zh)                                                                    |
+| Route + nav config            | `@aibuddy/app/route-config.tsx`             | Single source for nav + routing                                                                  |
+| Server routes (HTTP glue)     | `apps/server/src/routes/`                   | h() declarations + service call                                                                  |
+| Server PG repositories        | `apps/server/src/repositories/`             | PostgreSQL implementations of interfaces                                                         |
+| Server mappers                | `apps/server/src/mappers/`                  | PG row ↔ API type (inside repositories)                                                          |
+| Server-only services          | `apps/server/src/services/`                 | Execution, title, admin (not shared)                                                             |
+| Server infra implementations  | `apps/server/src/infra/`                    | R2 storage, OAuth refresher                                                                      |
+| Server infra utilities        | `apps/server/src/lib/`                      | h(), logger, request context                                                                     |
+| Desktop IPC handlers          | `apps/desktop/src/main/handlers/`           | IPC glue → shared service call                                                                   |
+| Desktop SQLite repositories   | `apps/desktop/src/main/repositories/`       | SQLite implementations of interfaces                                                             |
+| Desktop infra implementations | `apps/desktop/src/main/infra/`              | SafeStorage encryption                                                                           |
+| Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`            | IPC call wrappers (like web api/modules)                                                         |
+| Extension MV3 entrypoints     | `apps/bua/src/entrypoints/`                 | `background/` `content/` `popup/` `options/` — WXT auto-wires the manifest via `srcDir: "src"`   |
+| Extension shared modules      | `apps/bua/src/`                             | Contracts, services, context, hooks, CDP + WS clients — mirrors `@aibuddy/app`'s 5-layer pattern |
+| Browser-bridge protocol       | `@aibuddy/common/schemas/browser-bridge.ts` | Zod schemas + types shared by extension and server/desktop                                       |
+| Documentation (Markdown)      | `aibuddy-web` repo (separate)               | Marketing site + docs; deploys independently to Cloudflare Pages                                 |
 
 ### Documentation Conventions
 
 Project documentation (architecture guides, technical references) lives in the separate **`aibuddy-web`** repo
-(co-located at `../aibuddy-web`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions —
-diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG, the
-no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live in
-that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
-matching doc there (see the "Keep Code-Coupled Docs in Sync" rule above).
+(co-located at `../aibuddy-web`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions — diagram
+tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG, the no-emoji
+rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live in that repo's
+`.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the matching doc
+there (see the "Keep Code-Coupled Docs in Sync" rule above).
 
 ### README Conventions
 
 Every `README.md` — root, `apps/*/README.md`, `packages/*/README.md` — follows 7 hard rules: (1) 30-second pitch with a
 one-line positioning + key-numbers table; (2) Why → What → How order; (3) architecture visualization required (text
 timing diagram or component graph — file trees alone don't count); (4) one end-to-end scenario beats a dictionary of
-features; (5) README is a 5-minute overview — deep content lives in the `aibuddy-web` repo's docs and README links
-out; (6) a "does NOT do" section is mandatory; (7) concrete numbers over vague adjectives.
+features; (5) README is a 5-minute overview — deep content lives in the `aibuddy-web` repo's docs and README links out;
+(6) a "does NOT do" section is mandatory; (7) concrete numbers over vague adjectives.
 
 Full rule, reference projects, and anti-patterns: [`.Codex/rules/readme.md`](.Codex/rules/readme.md).
 
@@ -277,6 +277,10 @@ used in diff/git visualizations, not for action buttons.
   reference `var(--token-*)`. Both layers must exist in `tokens.css`
 - **Sidebar** — uses `SidebarProvider asContext` + `Sidebar embedded` mode within the flex layout. Never use the default
   `SidebarProvider` wrapper (it has `w-full min-h-svh` that breaks nested flex layouts)
+- **Select width fit** — configure dropdown width at the call site by content class. Short filters (`时间`, `排序`,
+  status, page size) must use a fixed width that fits the longest localized option on one line and keeps the checkmark
+  close to the text; long filters (`来源`, task/team/project) get wider triggers/content. Use `matchTriggerWidth` when
+  the menu should exactly match the trigger. Do not change shared `SelectItem` spacing to fix one page.
 
 ## Git Conventions
 

@@ -1,6 +1,6 @@
-import { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, ChatStatus } from "ai";
+import type { ChatAddToolApproveResponseFunction, ChatAddToolOutputFunction, ChatStatus } from "ai";
 
-import { AppToolPart, extractToolName, type AppMessage, type AppUIMessage } from "@aibuddy/common";
+import { extractToolName, type AppToolPart, type AppUIMessage } from "@aibuddy/common";
 import type { PlanningMode, UserMetadata } from "@aibuddy/common";
 
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";

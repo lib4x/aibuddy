@@ -11,12 +11,11 @@ import type { AppMessage } from "@aibuddy/common";
 import type { JobPayloadMap } from "@aibuddy/core";
 import {
   createApiKeyService,
-  createCompactionModelFactory,
   createPlaintextKeyEncryption,
   createTaskService,
-  createUserMemoryService,
-  extractMemories,
 } from "@aibuddy/core";
+import { createCompactionModelFactory } from "@aibuddy/ai";
+import { createUserMemoryService, extractMemories } from "@aibuddy/memory";
 
 import { createLogger } from "@/lib/logger";
 import { db } from "@/db";

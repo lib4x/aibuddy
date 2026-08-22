@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "baseUrl": ".",
+    "paths": {
+      "@aibuddy/common": ["../common/src/index.ts"],
+      "@aibuddy/common/*": ["../common/src/*"],
+      "@aibuddy/compaction": ["../compaction/src/index.ts"],
+      "@aibuddy/compaction/*": ["../compaction/src/*"],
+      "@aibuddy/sandbox": ["../sandbox/src/index.ts"],
+      "@aibuddy/sandbox/*": ["../sandbox/src/*"]
+    }
+  },
+  "include": ["src"]
+}

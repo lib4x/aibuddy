@@ -7,8 +7,8 @@ import {
   type WriteTodosOutput,
 } from "@aibuddy/common/tools/write-todos.tool";
 
-import { defineTool } from "./define-tool";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import { defineTool } from "@aibuddy/tool";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 const WRITE_TODOS_INSTRUCTIONS = `### Planning: \`write_todos\`
 

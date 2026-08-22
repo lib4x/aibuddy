@@ -46,7 +46,7 @@ export function LockedChip({
         <button
           type="button"
           title={value}
-          className="text-muted-foreground/70 hover:text-foreground inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors"
+          className="text-muted-foreground/70 hover:text-foreground inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium transition-colors"
         >
           <span className="flex shrink-0 items-center opacity-80">{icon}</span>
           <span className={cn("hidden max-w-32 truncate", collapseAt === "3xl" ? "@3xl/bar:inline" : "@xl/bar:inline")}>
@@ -54,7 +54,7 @@ export function LockedChip({
           </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={8} className="w-64 overflow-hidden p-0">
+      <PopoverContent side="top" align="start" sideOffset={8} className="w-64 overflow-hidden p-0">
         <div className="border-border/50 flex items-center gap-2 border-b px-3 py-2.5 text-xs font-semibold">
           <span className="flex shrink-0 items-center">{icon}</span>
           <span className="text-foreground">{label}</span>

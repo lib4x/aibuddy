@@ -25,6 +25,274 @@
       "none": "未配置",
       "starters": "可以这样问它",
       "instructions": "已配置专属指令，用于定义它的职责与边界（内部信息，不展示原文）。"
+    },
+    "new": "新建专家",
+    "edit": "编辑",
+    "personal": "个人",
+    "editor": {
+      "newTitle": "新建子专家",
+      "editTitle": "编辑专家",
+      "notFound": "找不到该专家。",
+      "loading": "正在加载专家…",
+      "back": "上一步",
+      "next": "下一步",
+      "create": "创建专家",
+      "save": "保存",
+      "saving": "保存中…",
+      "stepCounter": "第 {{current}} / {{total}} 步",
+      "createdToast": "已创建 {{name}}",
+      "savedToast": "已保存",
+      "slugFallback": "this-expert",
+      "blockTerminator": "。",
+      "step": {
+        "identity": {
+          "title": "名称与描述",
+          "sub": "主 agent 靠它选择",
+          "eyebrow": "01 — 名称与描述",
+          "lead": "主 agent 看到的是什么",
+          "body": "主 agent 只加载调用标识和描述，并据此路由——描述要写成匹配条件，不是简介。"
+        },
+        "instructions": {
+          "title": "指令",
+          "sub": "它的 system prompt",
+          "eyebrow": "02 — 指令",
+          "lead": "它该如何行事",
+          "body": "它的 system prompt，也是唯一决定行为的部分。下面的面板只指出缺什么，措辞归你。"
+        },
+        "capabilities": {
+          "title": "工具",
+          "sub": "它能调用什么",
+          "eyebrow": "03 — 工具",
+          "lead": "它能触及什么",
+          "body": "只开指令里真正用到的工具。名称、描述、风险由系统定义，你只做勾选。"
+        },
+        "preflight": {
+          "title": "试跑前检查",
+          "sub": "它会做什么",
+          "eyebrow": "04 — 试跑前检查",
+          "lead": "这份配置会做什么",
+          "body": "对配置做一次静态检查，不调用模型；仍有缺口的会链回对应步骤。"
+        }
+      },
+      "rail": {
+        "label": "配置步骤",
+        "done": "已完成",
+        "completion": "完成度",
+        "ready": "三部分都齐了，做一次试跑前检查。",
+        "missing": "还缺：{{parts}}",
+        "separator": "、"
+      },
+      "group": {
+        "human": "只给人看，不会发给模型",
+        "agent": "主 agent 读取"
+      },
+      "field": {
+        "name": "显示名",
+        "nameHint": "任务列表和交接记录里用它认人，头像取首字。",
+        "namePlaceholder": "技术岗初筛专家",
+        "avatarUpload": "上传头像",
+        "avatarRemove": "移除头像",
+        "category": "分类",
+        "model": "模型",
+        "modelDefault": "跟随空间默认",
+        "modelSearch": "搜索模型…",
+        "modelEmpty": "没有匹配的模型",
+        "handle": "调用标识",
+        "handleHint": "主 agent 用它点名调用，也是日志里的名字。小写、连字符。",
+        "handleLocked": "创建后不可修改。",
+        "description": "描述",
+        "descriptionHint": "写清动作与领域、处理什么材料、交回什么、什么情形下适用。内部做法留给第 02 步。",
+        "descriptionPlaceholder": "按 JD 筛选后端与基础架构岗位的候选人：读一批简历，逐份评估，交回带证据的短名单。适用于收到一组简历、需要收敛成可面试名单时。",
+        "descriptionCount": "{{count}} 字 · 建议不超过 {{max}}",
+        "skills": "技能",
+        "mcp": "MCP 服务器"
+      },
+      "descCheck": {
+        "listLabel": "描述检查",
+        "length": {
+          "ok": "长度合适（{{count}} 字）",
+          "fail": "长度不利于路由（{{count}} 字）",
+          "hint": "它和其他所有专家的描述一起常驻主 agent 上下文，短而具体最好。"
+        },
+        "distinct": {
+          "ok": "与兄弟专家可区分",
+          "fail": "与 {{slug}} 的描述过于接近",
+          "hint": "同结构、不同领域是好写法；重合超过 {{threshold}}% 时主 agent 会开始猜。"
+        },
+        "deliverable": {
+          "ok": "说明了交回什么",
+          "fail": "没说明交回什么",
+          "hint": "主 agent 要据此预判交出去能拿回什么。"
+        },
+        "trigger": {
+          "ok": "带了适用情形",
+          "fail": "缺适用情形",
+          "hint": "不是替主 agent 决策，只是让匹配更容易命中。"
+        }
+      },
+      "routing": {
+        "title": "路由自测",
+        "hint": "描述好不好，只能这样验",
+        "queryLabel": "用用户的原话写一句请求",
+        "queryPlaceholder": "这批简历里挑几个能进面试的",
+        "clear": "清空",
+        "wouldGoTo": "会被派给",
+        "idle": "—",
+        "idleNote": "输入一句请求，看主 agent 会选谁。",
+        "noMatch": "没有明显匹配",
+        "noMatchNote": "所有描述都对不上这句请求。要么这活不该它接，要么描述里缺了用户会用的说法。",
+        "ambiguousNote": "和 {{slug}} 几乎并列，主 agent 会摇摆。把两边的领域词写得更不一样。",
+        "selfNote": "匹配到它。换几种说法再试，确认不是巧合。",
+        "otherNote": "这句会被派给别的专家。如果本该它接，描述里要出现用户真会用的说法。"
+      },
+      "instructions": {
+        "docLabel": "System prompt",
+        "insertSkeleton": "插入骨架",
+        "charCount": "{{count}} 字",
+        "undo": "撤销",
+        "placeholder": "你是一名资深技术招聘顾问，负责后端与基础架构岗位的候选人筛选与初评。",
+        "hint": "已选工具由系统在运行时按固定格式追加，不用你写。"
+      },
+      "skeleton": "你是（谁），负责（领域内的什么事）。\n\n背景：（它需要先知道的团队情况与判断口径）\n\n工作方式：\n1. \n2. \n3. \n信息不足或无法判断时，停下来把缺什么回报给主 agent，不要自行假设。\n\n不要做的事：\n- \n\n产出：\n形态：（表格 / 短名单 / JSON）\n- 字段：",
+      "gap": {
+        "title": "还有一处没写",
+        "remaining": "还差 {{count}} 处",
+        "propose": "生成建议",
+        "skip": "跳过",
+        "role": {
+          "question": "它以什么身份、在哪个领域工作？",
+          "why": "一两句就够，角色决定它每次判断的默认立场。",
+          "placeholder": "资深技术招聘顾问，看后端与基础架构岗"
+        },
+        "steps": {
+          "question": "它拿到任务后第一步做什么？之后呢？",
+          "why": "只有目标没有步骤，每次运行的行为都会不一样。",
+          "placeholder": "先读 JD 拆条件，再检索去重，最后逐份打分并记录证据"
+        },
+        "guard": {
+          "question": "有什么是它绝对不能做的？",
+          "why": "写成禁止动作，而不是「要客观」这类愿望。",
+          "placeholder": "推断简历里没写的经历，承诺薪资"
+        },
+        "output": {
+          "question": "你希望它交回什么？",
+          "why": "定死返回形状，主 agent 才能直接接着用。",
+          "placeholder": "一张表：姓名、匹配分、三条证据、一条风险"
+        },
+        "fallback": {
+          "question": "材料不足、判断不了的时候它该怎么办？",
+          "why": "不写这条，它会在缺材料时自行编造。",
+          "placeholder": "停下来回报缺什么，不要自己假设"
+        }
+      },
+      "blockHeading": {
+        "role": "职责",
+        "steps": "工作方式：",
+        "guard": "不要做的事：",
+        "output": "产出：",
+        "fallback": "兜底规则"
+      },
+      "blockPrefix": {
+        "role": "你是",
+        "steps": "",
+        "guard": "不得",
+        "output": "形态：",
+        "fallback": "信息不足或无法判断时，"
+      },
+      "proposal": {
+        "title": "建议改动",
+        "diffLabel": "将要添加的内容",
+        "accept": "写入",
+        "discard": "不用",
+        "fromAnswer": "按你对「{{question}}」的回答生成"
+      },
+      "partCheck": {
+        "title": "结构检查",
+        "score": "{{score}}/{{total}} 项到位",
+        "role": {
+          "ok": "开头建立了角色",
+          "fail": "缺角色定义",
+          "hint": "一两句说清它是谁、管哪个领域。"
+        },
+        "steps": {
+          "ok": "有可执行的步骤",
+          "fail": "只有目标，没有步骤",
+          "hint": "分步写，每步可核对。"
+        },
+        "guard": {
+          "ok": "有约束",
+          "fail": "缺约束",
+          "hint": "写成禁止动作，不是愿望。"
+        },
+        "output": {
+          "ok": "规定了产出形态",
+          "fail": "没规定产出形态",
+          "hint": "形态加上每条包含的字段。"
+        },
+        "fallback": {
+          "ok": "有信息不足时的兜底",
+          "fail": "缺兜底规则",
+          "hint": "不写这条，缺失的材料会被编出来。"
+        },
+        "length": {
+          "empty": "还没开始写",
+          "short": "偏短，可能仍是空骨架",
+          "long": "偏长，考虑精简",
+          "ok": "篇幅合适",
+          "hint": "最好的提示不是最长的，而是用最少必要结构可靠达成目标的那个。"
+        }
+      },
+      "tools": {
+        "summary": "已选 {{count}} 个工具",
+        "riskOn": "开了 {{count}} 个高风险工具，运行时会逐次向你确认",
+        "riskOff": "没有选中高风险工具",
+        "highRisk": "高风险",
+        "required": "必需",
+        "noteTitle": "为什么要少选",
+        "note": "多一个工具就多一件它在运行时会去试的事。只开步骤用到的，运行才快且可预期。",
+        "allToolsHint": "平台提供的全部工具，包括以后新增的"
+      },
+      "preflight": {
+        "title": "这份配置会做什么",
+        "allReady": "没有敞着的地方",
+        "openCount": "{{count}} 处仍敞着",
+        "fixIn": "去「{{step}}」补",
+        "identity": {
+          "ready": "按你设定的身份工作。",
+          "risk": "没有身份设定，它会用通用助理口吻。"
+        },
+        "procedure": {
+          "ready": "按你写的步骤逐步执行。",
+          "risk": "没有步骤，它会自行决定顺序，两次运行可能不同。"
+        },
+        "reach": {
+          "ready": "可以调用你选中的工具。",
+          "risk": "没有工具，它只能用对话里给到的材料。"
+        },
+        "fallback": {
+          "ready": "信息不足时会停下并回报。",
+          "risk": "缺兜底规则，它会对缺失信息做推断且不提示你。"
+        },
+        "handoff": {
+          "ready": "按你规定的形态交回结果。",
+          "risk": "没有产出形态，它会返回自由文本，主 agent 不好直接用。"
+        },
+        "noteLabel": "下一步",
+        "note": "这里只报告结论，不改配置。要调整就点每条后面的链接回到对应步骤改——指令永远只在第 02 步那一份文本里被修改。"
+      },
+      "allTools": "全部工具",
+      "err": {
+        "slug": "2–50 个字符，仅小写字母、数字与连字符。"
+      },
+      "skills": {
+        "hint": "挂上技能会自动开启 view_skill",
+        "empty": "这个空间还没有可用技能。",
+        "noDescription": "无描述"
+      },
+      "mcp": {
+        "hint": "空间里已接入的服务器",
+        "empty": "还没有接入 MCP 服务器。"
+      }
     }
   },
   "newChat": "新对话",
@@ -32,7 +300,10 @@
   "placeholder": "输入消息...",
   "history": "聊天记录",
   "empty": "暂无消息",
-  "dateDivider": { "today": "今天", "yesterday": "昨天" },
+  "dateDivider": {
+    "today": "今天",
+    "yesterday": "昨天"
+  },
   "sidebar": {
     "title": "团队",
     "allChats": "所有聊天",
@@ -61,6 +332,21 @@
     "create": "创建",
     "creating": "创建中...",
     "cancel": "取消",
+    "wizard": {
+      "step1": "基本信息",
+      "step2": "成员",
+      "subtitle": "负责人统筹工作，并分派给你添加的专家成员。",
+      "next": "下一步",
+      "back": "上一步",
+      "stepN": "第 {{n}} 步",
+      "nextIs": "下一步：{{label}}",
+      "finalStep": "最后一步",
+      "slugOk": "可用",
+      "leadBadge": "负责人",
+      "leadSection": "自动包含",
+      "leadRole": "团队负责人 —— 统筹并分派给成员",
+      "specialists": "专家成员"
+    },
     "injbar": {
       "running": "有 agent 正在工作 —— 仍可发送，你的消息不会丢失，会并入正在进行的工作。"
     },
@@ -227,24 +513,46 @@
   "landing": {
     "createChannel": "创建频道",
     "buildTeam": {
-      "title": "组建你的 AI 团队",
-      "subtitle": "全能 AI 工作台，一人指挥，全行业专家执行，从策略到交付一站搞定",
+      "title": "一个人指挥，一整支 AI 团队交付",
+      "subtitle": "Aibuddy 会把目标拆成可执行任务，调度研究、分析、写作等专家并行推进，并把过程、依赖与结果收拢到同一个工作台。",
       "add": "创建 AI 团队",
       "learn": "浏览 AI 专家"
     },
+    "benefits": {
+      "parallel": {
+        "title": "并行执行",
+        "desc": "多个专家同时推进"
+      },
+      "expert": {
+        "title": "专业分工",
+        "desc": "按任务匹配能力"
+      },
+      "delivery": {
+        "title": "结果交付",
+        "desc": "过程透明可追踪"
+      }
+    },
     "recommended": {
-      "title": "推荐团队",
-      "hint": "按你的工作空间推荐",
-      "action": "组建并开始"
+      "title": "从模板快速开始",
+      "hint": "适合常见工作流",
+      "action": "使用模板"
     },
     "privacyNote": "企业保护已开启 · 只会使用你有权限的数据",
     "showcase": {
+      "label": "AI 团队协作流程示意",
+      "title": "真实团队执行流",
+      "badge": "拆解 · 并行 · 汇总",
       "t1name": "研究员",
       "t1title": "调研市场资料",
       "t2name": "分析员",
       "t2title": "整理数据表格",
       "t3name": "负责人",
-      "t3title": "汇总成稿交付"
+      "t3title": "汇总成稿交付",
+      "metrics": {
+        "plan": "自动拆解任务",
+        "parallel": "专家并行推进",
+        "handoff": "负责人汇总交付"
+      }
     },
     "teams": {
       "research": {
@@ -285,6 +593,11 @@
   "status": {
     "error": "智能体响应失败。",
     "cancelled": "已取消。"
+  },
+  "process": {
+    "processed": "已处理",
+    "steps_other": "{{count}} 步",
+    "tools_other": "{{count}} 个工具"
   },
   "input": {
     "writeMessage": "输入消息...",

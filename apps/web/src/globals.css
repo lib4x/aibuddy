@@ -9,6 +9,8 @@
 
 /* 扫描外部包中的 Tailwind class（含 .ts —— class 常量也放在 config .ts 里，如 FILE_TYPE_CONFIG） */
 @source "../../../packages/app/src/**/*.{ts,tsx}";
+/* web-admin 已拆成独立包，其 class 也需扫描，否则 admin 页面样式被 purge 掉（仅 web 引用它） */
+@source "../../../packages/web-admin/src/**/*.{ts,tsx}";
 
 /* ── Web 专用工具类 ── */
 @layer utilities {

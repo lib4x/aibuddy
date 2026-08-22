@@ -70,7 +70,7 @@ export function ModeSelector<T extends string>({
               too. Matches the locked chip, which also shows the value. The category lives
               in the popover. No chevron — matches the capability buttons; label collapses
               under @container/bar. */}
-          <SelectedIcon className="size-4 shrink-0" />
+          <SelectedIcon className="size-3.5 shrink-0" />
           <span className="hidden max-w-32 truncate text-xs @xl/bar:inline">
             {t(`${i18nPrefix}.${selected}.title`)}
           </span>

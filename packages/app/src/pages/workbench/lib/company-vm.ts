@@ -1,5 +1,7 @@
-import { extraFor } from "../company-extra";
-import { COMPANIES, SIG, type SigKey } from "../data";
+import type { DataStatus, DossierSection } from "@aibuddy/common";
+
+import { extraFor, type CompanyExtra } from "../company-extra";
+import { COMPANIES, SIG, type Company, type SigKey } from "../data";
 import { jobIdByTitle, JOBS, jobsOfCompany } from "../jobs-data";
 import { SIG_SOLID, SIG_TONE } from "../styles";
 
@@ -10,23 +12,31 @@ const LEVEL_TONE: Record<string, string> = {
   低: "text-muted-foreground bg-muted",
 };
 
-/** 企业 360 的全部派生数据 —— 与设计稿 renderVals().co 一一对应 */
-export function companyVM(id: string) {
-  const co = COMPANIES[id] ? id : "c1";
-  const c = COMPANIES[co];
-  const ex = extraFor(co, c);
+/**
+ * 企业 360 的全部派生数据。`companiesById` 默认走 mock 常量（旧链接兜底）；接后端
+ * 时页面传入拉取并适配后的 map，`focusExtra` 传入该企业的 dossier 适配结果。
+ */
+export function companyVM(
+  id: string,
+  companiesById: Record<string, Company> = COMPANIES,
+  focusExtra?: CompanyExtra,
+  sectionStatus?: Partial<Record<DossierSection, DataStatus>>,
+) {
+  const co = companiesById[id] ? id : Object.keys(companiesById)[0];
+  const c = companiesById[co];
+  const ex = focusExtra ?? extraFor(co, c);
 
   // 集团结构：子公司（parent 指向本页）与兄弟主体（同一 parent，排除自己）
   const relNode = (k: string) => ({
     id: k,
-    name: COMPANIES[k].name,
-    initial: COMPANIES[k].initial,
-    scope: COMPANIES[k].scope ?? null,
-    status: COMPANIES[k].history[0]?.tag ?? "新客",
+    name: companiesById[k].name,
+    initial: companiesById[k].initial,
+    scope: companiesById[k].scope ?? null,
+    status: companiesById[k].history[0]?.tag ?? "新客",
   });
-  const children = Object.keys(COMPANIES).filter((k) => COMPANIES[k].parent?.id === co);
+  const children = Object.keys(companiesById).filter((k) => companiesById[k].parent?.id === co);
   const siblings = c.parent?.id
-    ? Object.keys(COMPANIES).filter((k) => k !== co && COMPANIES[k].parent?.id === c.parent!.id)
+    ? Object.keys(companiesById).filter((k) => k !== co && companiesById[k].parent?.id === c.parent!.id)
     : [];
 
   // 空数组（真实企业待补齐）时兜底为 1，避免 Math.max() → -Infinity / 后续 NaN
@@ -39,6 +49,9 @@ export function companyVM(id: string) {
     id: co,
     name: c.name,
     initial: c.initial,
+    // Per-section enrichment lifecycle (from the backend dossier); undefined for
+    // mock-only companies. Drives the deep tabs' status banners (org/hiring/reputation).
+    sectionStatus,
     industry: c.industry,
     stage: c.stage,
     desc: c.desc,
@@ -65,7 +78,7 @@ export function companyVM(id: string) {
       { label: "商机分", value: c.score == null ? "待评分" : String(c.score) },
       { label: "近 90 天信号", value: c.timeline.length + " 条" },
       { label: "在招职位", value: c.profile[4] ? c.profile[4][1] : "—" },
-      { label: "合作历史", value: c.history[0].tag },
+      { label: "合作历史", value: c.history[0]?.tag ?? "—" },
     ],
     timelineHint: "自动聚合官网、公众号、招聘平台、公告与舆情",
     profile: c.profile.map(([label, value]) => ({ label, value })),
@@ -189,14 +202,16 @@ export function companyVM(id: string) {
     reviewNeg: ex.reviews.neg,
     noNeg: ex.reviews.neg.length === 0,
 
-    similar: ex.similar.map((sid) => ({
-      id: sid,
-      name: COMPANIES[sid].name,
-      meta:
-        COMPANIES[sid].score == null
-          ? COMPANIES[sid].stage
-          : COMPANIES[sid].stage + " · 商机分 " + COMPANIES[sid].score,
-    })),
+    similar: ex.similar
+      .filter((sid) => companiesById[sid])
+      .map((sid) => ({
+        id: sid,
+        name: companiesById[sid].name,
+        meta:
+          companiesById[sid].score == null
+            ? companiesById[sid].stage
+            : companiesById[sid].stage + " · 商机分 " + companiesById[sid].score,
+      })),
 
     peopleTouch: c.people.map((p, i) => ({
       ...p,

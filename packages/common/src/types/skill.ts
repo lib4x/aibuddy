@@ -28,6 +28,12 @@ export interface SkillDetail {
   tree: SkillTreeNode[];
   metadata?: Record<string, string>;
   compatibility?: string;
+  /**
+   * Version tag — the auto-assigned `.version` sidecar (monotonic upload
+   * revision), falling back to the author-declared frontmatter `version`. Absent
+   * for skills that carry neither (legacy vendored uploads with no sidecar).
+   */
+  version?: string;
 }
 
 export interface SkillTreeNode {

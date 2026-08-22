@@ -1,7 +1,7 @@
 import type { AgentPrompt } from "@aibuddy/common";
 
-import { AppError } from "../../app-error";
-import { getLogger } from "../../logger";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
 import type { AgentPromptRepository } from "../../repositories/agent-prompt-repository";
 
 const log = getLogger("agent-prompt-service");

@@ -13,7 +13,8 @@
 
 import type { ReceivedMessageInput } from "@aibuddy/common";
 
-import type { Logger } from "../logger";
+import type { RunScope } from "../agent";
+import type { Logger } from "@aibuddy/logger";
 
 /**
  * Single source of truth: job name → serializable payload shape.
@@ -39,6 +40,11 @@ export interface JobPayloadMap {
     taskId: string;
     userId: string;
     body: ReceivedMessageInput;
+    /**
+     * Per-run scope (e.g. workbench companyId a background enrich run targets). In-memory,
+     * JSON-serializable so it survives the Redis hop to the worker; absent for normal runs.
+     */
+    runScope?: RunScope;
   };
   "credit.consume": {
     userId: string;

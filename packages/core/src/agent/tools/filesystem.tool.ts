@@ -26,10 +26,10 @@ import {
   fsWriteFileInputSchema,
 } from "@aibuddy/common/tools/filesystem.tool";
 
-import type { ToolContext } from "../context";
-import { defineTool } from "./define-tool";
+import type { ToolContext } from "@aibuddy/tool";
+import { defineTool } from "@aibuddy/tool";
 import { compactFilesystemOutput } from "./filesystem.compact";
-import type { ServerToolConfig, ToolBuildDeps } from "./types";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 const FILESYSTEM_INSTRUCTIONS = `### Filesystem Tools \`ls\`, \`read_file\`, \`write_file\`, \`edit_file\`, \`glob\`, \`grep\`
 

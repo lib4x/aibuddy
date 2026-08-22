@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ArrowLeft, Check, Loader2, Pause, Pencil, Play, X } from "lucide-react";
+import { Check, Loader2, Pause, Pencil, Play, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { ModelSelectorLogo } from "@/components/ai-elements/model-selector";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,6 +29,7 @@ export function ScheduleDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t, i18n } = useTranslation("schedule");
   const { t: tTask } = useTranslation("task");
+  const { t: tMenu } = useTranslation("menu");
   const lang = i18n.language;
   const navigate = useNavigate();
   const detail = useScheduleDetail(id);
@@ -56,10 +58,7 @@ export function ScheduleDetailPage() {
       <NavPanelHeader
         left={
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Button size="icon-sm" variant="ghost" onClick={() => navigate("/schedules")}>
-              <ArrowLeft />
-            </Button>
-            <h1 className="truncate text-sm font-semibold">{s.name}</h1>
+            <PageBreadcrumb items={[{ label: tMenu("schedules"), href: "/schedules" }, { label: s.name }]} />
             {!s.enabled && (
               <span className="text-muted-foreground bg-muted inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs">
                 <Pause className="size-3" />
