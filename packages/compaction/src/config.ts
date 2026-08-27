@@ -1,23 +1,18 @@
-/**
- * 【策略 policy】Compaction 算法参数
- *
- * 纯常量,控制压缩行为。
- * 模型相关配置(上下文窗口、压缩模型 ID)由应用层通过 CompactionDeps 注入。
- */
+/** Compaction algorithm parameters. Model-specific settings are injected through `CompactionDeps`. */
 
-import { readIntEnv, readRatioEnv } from "./env";
+function readIntEnv(name: string): number | undefined {
+  const raw = process.env[name];
+  if (!raw) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
+}
 
-// ============================================================================
-// env 覆盖读取(压缩阈值旋钮,prod + test 同一套)
-// ============================================================================
-//
-// trigger / stop 都是 wEff 的比例(见下),模块加载时读一次,改值需重启。生产用默认值;本地要在
-// 短会话上走通 step 压缩,把两个比例调小即可(比例随真实窗口缩放,不再假造窗口,永不钳 0)。
-//   COMPACTION_TRIGGER_RATIO     到 wEff 的多少比例开始压缩(默认 0.65)
-//   COMPACTION_STOP_RATIO        压到 wEff 的多少比例停(默认 0.5,须 < trigger)
-//   COMPACTION_PRECOMPACT_TOKENS 单工具 precompact 阈值(默认 2500)
-// 本地示例:TRIGGER_RATIO=0.05 STOP_RATIO=0.02 PRECOMPACT_TOKENS=300 → 普通会话即可触发全链路。
-// env 解析原语(readIntEnv / readRatioEnv)是领域中立的,已下沉到 `lib/env`;此处只把它们套到具体旋钮 + 默认值。
+function readRatioEnv(name: string): number | undefined {
+  const raw = process.env[name];
+  if (!raw) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 && value <= 1 ? value : undefined;
+}
 
 // ============================================================================
 // 预算(computeBudgetPolicy 用;逻辑在 budget.ts)
@@ -41,6 +36,12 @@ export const COMPACTION_TRIGGER_RATIO = readRatioEnv("COMPACTION_TRIGGER_RATIO")
 export const COMPACTION_STOP_RATIO_DEFAULT = 0.5;
 export const COMPACTION_STOP_RATIO = readRatioEnv("COMPACTION_STOP_RATIO") ?? COMPACTION_STOP_RATIO_DEFAULT;
 
+if (COMPACTION_STOP_RATIO >= COMPACTION_TRIGGER_RATIO) {
+  throw new Error(
+    `COMPACTION_STOP_RATIO (${COMPACTION_STOP_RATIO}) must be lower than COMPACTION_TRIGGER_RATIO (${COMPACTION_TRIGGER_RATIO})`,
+  );
+}
+
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
@@ -61,10 +62,10 @@ export const RAW_WINDOW_STEPS = readIntEnv("COMPACTION_PROTECT_RECENT_STEPS") ??
 export const DEFAULT_COMPACTION_CONTEXT_WINDOW = 200_000;
 
 /**
- * 压缩 FLOOR(fold)那次 LLM 调用的 **soft-timeout**(ms)。
+ * Summary floor 那次 LLM 调用的 **soft-timeout**(ms)。
  *
  * 压缩是**前置刚需**:硬打断它上下文照样超长、turn 照样跑不了。故这不是
- * "放弃压缩",而是超时后降级到 `fold` 的**确定性静态兜底**(仍产出一份 checkpoint、仍把上下文压下来)——
+ * “放弃压缩”，而是超时后降级到 SummaryReducer 的**确定性静态兜底**(仍产出 checkpoint、仍把上下文压下来)——
  * 保证压缩**永远有界完成、永不 hang**。它同时封住了压缩耗时的上限。
  *
  * 双重用途:也是 `agent-loop.buildStreamTimeouts` 给 `stepMs` 追加的"压缩津贴"。`stepMs` 在 `prepareStep`

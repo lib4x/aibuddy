@@ -40,7 +40,7 @@ export function FormSection({
   return (
     <section className={cn("bg-card rounded-xl border p-5 shadow-xs", className)}>
       {label !== undefined && (
-        <h3 className="text-muted-foreground mb-4 text-[11px] font-semibold tracking-[0.08em] uppercase">{label}</h3>
+        <h3 className="text-muted-foreground mb-4 text-xs font-semibold tracking-[0.08em] uppercase">{label}</h3>
       )}
       {children}
     </section>
@@ -83,7 +83,7 @@ export function FieldShell({
 }) {
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <label htmlFor={id} className="text-foreground text-[13px] font-medium">
+      <label htmlFor={id} className="text-foreground text-sm font-medium">
         {label}
         {required && <span className="text-destructive ml-1">*</span>}
       </label>
@@ -120,9 +120,9 @@ export function CheckList({ items, label }: { items: readonly CheckItem[]; label
               className={cn("mt-0.5 size-3.5 shrink-0", item.ok ? "text-emerald-600" : "text-muted-foreground")}
             />
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-[13px] leading-snug">{item.label}</span>
+              <span className="text-sm leading-snug">{item.label}</span>
               {item.hint !== undefined && (
-                <span className="text-muted-foreground text-[11px] leading-relaxed text-pretty">{item.hint}</span>
+                <span className="text-muted-foreground text-xs leading-relaxed text-pretty">{item.hint}</span>
               )}
             </span>
           </li>

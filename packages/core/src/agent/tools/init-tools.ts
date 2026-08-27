@@ -28,7 +28,7 @@ import { toolSearchServerConfig } from "./tool-search.tool";
 import { viewSkillServerConfig } from "@aibuddy/skill";
 import { viewToolCallServerConfig } from "./view-tool-call.tool";
 import { waitAndResumeServerConfig } from "./wait-and-resume.tool";
-import { workbenchServerConfig } from "@aibuddy/workbench";
+import { matchingServerConfig, workbenchServerConfig } from "@aibuddy/workbench";
 import { writeTodosServerConfig } from "./write-todos.tool";
 
 /**
@@ -63,6 +63,7 @@ export function initToolRegistry() {
   toolRegistry.register(memoryServerConfig);
   toolRegistry.register(inheritContextServerConfig);
   toolRegistry.register(workbenchServerConfig);
+  toolRegistry.register(matchingServerConfig);
   toolRegistry.register(teamServerConfig);
   toolRegistry.register(waitAndResumeServerConfig);
   toolRegistry.register(draftScheduleServerConfig);
@@ -95,12 +96,13 @@ export const ALL_TOOL_KEYS = [
   "exa_company_search",
   "tool_search",
   "knowledge",
-  "reflect",
+  // reflect intentionally NOT default-on — it's opt-in, not part of the base loadout.
   "view_skill",
   "view_tool_call",
   "memory",
   "inherit_context",
   "workbench",
+  "matching",
 ] as const;
 
 /**

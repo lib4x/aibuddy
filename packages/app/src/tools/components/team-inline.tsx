@@ -115,7 +115,5 @@ export function TeamReplanInline({ part }: ToolInlineComponentProps) {
   // Replan is not an alert — it's the coordinator's normal corrective action. A real
   // failure state is expressed by part.state-driven inline error styling, not by
   // coloring this icon amber.
-  return (
-    <ToolCompactRow part={part} borderless icon={<ClipboardPlus className="size-3.5" />} primary={primary} />
-  );
+  return <ToolCompactRow part={part} borderless icon={<ClipboardPlus className="size-3.5" />} primary={primary} />;
 }

@@ -98,7 +98,14 @@ export function ChatLandingPage() {
         status: "done",
         stepCount: 12,
       },
-      { id: "t2", name: a, agentType: "analyst", title: t("landing.showcase.t2title"), status: "working", stepCount: 8 },
+      {
+        id: "t2",
+        name: a,
+        agentType: "analyst",
+        title: t("landing.showcase.t2title"),
+        status: "working",
+        stepCount: 8,
+      },
       {
         id: "t3",
         name: t("landing.showcase.t3name"),
@@ -145,7 +152,7 @@ export function ChatLandingPage() {
           {/* ── Hero: product value + live team-plan showcase ─────────────── */}
           <section className="flex flex-col items-center gap-3.5 text-center">
             <div className="flex max-w-3xl flex-col items-center gap-2">
-              <h1 className="font-prose text-foreground max-w-2xl text-3xl leading-tight font-bold tracking-tight text-balance sm:text-[2.25rem]">
+              <h1 className="font-prose text-foreground max-w-2xl text-3xl leading-tight font-bold tracking-tight text-balance sm:text-4xl">
                 {t("landing.buildTeam.title")}
               </h1>
               <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed text-pretty">
@@ -193,7 +200,7 @@ export function ChatLandingPage() {
                   intentional texture, not a hard tile. */}
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px] [mask-image:radial-gradient(ellipse_at_center,black_35%,transparent_100%)]"
+                className="pointer-events-none absolute inset-0 [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black_35%,transparent_100%)] [background-size:16px_16px] opacity-60"
               />
 
               <div className="relative">

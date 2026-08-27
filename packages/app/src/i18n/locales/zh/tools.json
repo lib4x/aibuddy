@@ -65,6 +65,10 @@
       "label": "Workbench Ingestion",
       "description": "从市场信号建档公司 —— 查重、建/更公司档案、记录带日期的信号"
     },
+    "matching": {
+      "label": "Job Matching",
+      "description": "把候选人与职位逐条比对 —— 匹配分、要求命中、差距、职业规划与面试建议"
+    },
     "reflect": {
       "label": "Self-Reflection",
       "description": "暂停以评估当前思路并调整计划"

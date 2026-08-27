@@ -29,6 +29,31 @@
   "language": "Language",
   "notifications": "Notifications",
   "tools": {
+    "matching": {
+      "readCandidate": "Read candidate",
+      "readJob": "Read job",
+      "saveMatch": "Save match analysis",
+      "reading": "Reading…",
+      "analyzing": "Analyzing…",
+      "salary": "{{min}}-{{max}} 万/yr",
+      "years": "{{count}} yrs",
+      "skills": "Skills",
+      "experience": "Experience",
+      "requirements": "Requirements",
+      "hits": "Requirement hits",
+      "gaps": "Gaps",
+      "readFailed": "Read failed",
+      "saveFailed": "Save failed"
+    },
+    "workbench": {
+      "readCompany": "Read company 360",
+      "reading": "Reading…",
+      "signalCount": "{{count}} signals",
+      "signals": "Signals",
+      "dossier": "Dossier",
+      "headcount": "{{n}} people",
+      "readFailed": "Read failed"
+    },
     "memory": {
       "saveAction": "Save memory",
       "recallAction": "Recall memory",

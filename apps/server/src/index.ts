@@ -35,6 +35,7 @@ import aiTextRoute from "@/routes/ai-text";
 import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
 import workbenchRoute from "@/routes/workbench";
+import careerRoute from "@/routes/career";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
 import uploadRoute from "@/routes/upload";
@@ -217,6 +218,7 @@ app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
 app.route("/api/admin/monitoring", adminMonitoringRoute);
 app.route("/api/workbench", workbenchRoute);
+app.route("/api/career", careerRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {
   logger.info("server.started", { port: 8001 }, "Server running on http://localhost:8001");

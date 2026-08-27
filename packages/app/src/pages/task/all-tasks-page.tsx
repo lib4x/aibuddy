@@ -7,14 +7,13 @@ import type { Task } from "@aibuddy/common";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
+import { DEFAULT_PAGE_SIZE, Pagination } from "@/components/pagination";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRouter } from "@/context/router-context";
 import { useTaskList } from "@/hooks/queries/use-task";
-
-import { DEFAULT_PAGE_SIZE, Pagination } from "@/components/pagination";
 
 function Dot() {
   return <span className="text-muted-foreground/40 select-none">·</span>;

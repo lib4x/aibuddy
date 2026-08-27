@@ -2,6 +2,7 @@ import { BadgeCheck, Bell, CreditCard, LogOut, Palette, Sparkles } from "lucide-
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
+import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -13,7 +14,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useSubscription } from "@/hooks/queries/use-credit";

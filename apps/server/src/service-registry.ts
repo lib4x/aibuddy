@@ -46,7 +46,7 @@ import { createR2Client } from "@/lib/r2";
 import { db } from "@/db";
 import { createR2FileStorage } from "@/infra/r2-file-storage";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
-import { uploadStaging } from "@/infra/upload-staging";
+import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentPromptRepository } from "@/repositories/agent-prompt-repository";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
@@ -99,10 +99,12 @@ const agentService = memo(() => createAgentService(agentRepo()));
 const agentPromptService = memo(() => createAgentPromptService(agentPromptRepo()));
 const aiService = memo(() => createAIService());
 const apiKeyService = memo(() => createApiKeyService(apiKeyRepo(), createPlaintextKeyEncryption()));
-const attachmentService = memo(() => createAttachmentService(uploadRepo(), uploadStaging));
+const attachmentService = memo(() => createAttachmentService(uploadRepo(), stagedUploads));
 const creditService = memo(() => createCreditService(creditRepo()));
 // Read-only deliverables surface — serves bytes from R2 (materialized at `complete`).
-const deliveryService = memo(() => createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client())));
+const deliveryService = memo(() =>
+  createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client())),
+);
 const mcpService = memo(() => createMcpService(mcpRepo(), createServerOAuthTokenRefresher(), injectCredentials));
 const modelService = memo(() => createModelService(modelRepo(), apiKeyService()));
 const preferenceService = memo(() => createPreferenceService(preferenceRepo()));

@@ -34,15 +34,33 @@
     "title": "商机雷达",
     "summary": "今日 24 条新信号 · {{count}} 条命中当前筛选 · 模型版本 v3.2（信号强度 40% / 时效 25% / 业务匹配 35%）",
     "empty": "没有符合当前筛选条件的商机。放宽商机分或信号类型试试。",
-    "mode": { "feed": "信息流", "board": "优先级看板" },
+    "mode": {
+      "feed": "信息流",
+      "board": "优先级看板"
+    },
     "prio": {
-      "p0": { "title": "P0 · 立即跟进", "hint": "48 小时内" },
-      "p1": { "title": "P1 · 本周处理", "hint": "7 天内" },
-      "p2": { "title": "P2 · 观察", "hint": "持续监测" }
+      "p0": {
+        "title": "P0 · 立即跟进",
+        "hint": "48 小时内"
+      },
+      "p1": {
+        "title": "P1 · 本周处理",
+        "hint": "7 天内"
+      },
+      "p2": {
+        "title": "P2 · 观察",
+        "hint": "持续监测"
+      }
     }
   },
   "board": {
     "unassigned": "未分配",
+    "summary": "团队在途 {{total}} 条商机 · 未认领高分 {{unclaimed}} 条待分配 · 本周建单 {{won}}",
+    "pipelineLabel": "在途预估年费",
+    "colFeeLabel": "预估年费",
+    "feeWan": "¥{{v}} 万",
+    "claimCta": "认领商机",
+    "dropHere": "拖动商机至此列",
     "stages": {
       "pending": "待认领",
       "claimed": "已认领",
@@ -61,12 +79,39 @@
   "feed": {
     "employerProfile": "雇主画像",
     "decisionChain": "决策链",
-    "deliverableRoles": "可交付职位"
+    "deliverableRoles": "可交付职位",
+    "fact": {
+      "group": "集团",
+      "size": "规模",
+      "industry": "行业",
+      "city": "城市",
+      "founded": "成立",
+      "investors": "投资方"
+    },
+    "link": {
+      "contacts": "{{count}} 位联系人",
+      "relatedJobs": "{{count}} 个相关职位"
+    },
+    "openRoles": "在招职位"
   },
-  "bars": { "signal": "信号强度", "freshness": "时效", "fit": "业务匹配" },
-  "score": { "label": "商机分", "pending": "待评分" },
-  "claim": { "action": "认领", "claimed": "已认领" },
-  "density": { "compact": "紧凑", "comfy": "标准", "full": "详尽" },
+  "bars": {
+    "signal": "信号强度",
+    "freshness": "时效",
+    "fit": "业务匹配"
+  },
+  "score": {
+    "label": "商机分",
+    "pending": "待评分"
+  },
+  "claim": {
+    "action": "认领",
+    "claimed": "已认领"
+  },
+  "density": {
+    "compact": "紧凑",
+    "comfy": "标准",
+    "full": "详尽"
+  },
   "filter": {
     "industry": "行业",
     "signalType": "信号类型",
@@ -74,8 +119,18 @@
     "freshness": "时效",
     "reset": "重置"
   },
-  "industry": { "all": "全部", "ai": "AI Agent", "medical": "医疗健康", "pharma": "创新药" },
-  "fresh": { "all": "不限", "today": "今日", "week": "7 天内", "month": "30 天内" },
+  "industry": {
+    "all": "全部",
+    "ai": "AI Agent",
+    "medical": "医疗健康",
+    "pharma": "创新药"
+  },
+  "fresh": {
+    "all": "不限",
+    "today": "今日",
+    "week": "7 天内",
+    "month": "30 天内"
+  },
   "sig": {
     "fin": "融资",
     "hire": "招聘激增",
@@ -86,10 +141,23 @@
     "brand": "雇主品牌"
   },
   "talent": {
-    "actions": { "recommend": "推荐至职位", "logTouch": "记录一次触达" },
-    "toast": { "touchLogged": "已记录一次触达" },
-    "tabs": { "profile": "人才画像", "resume": "简历详情", "intel": "情报贡献" },
-    "intent": { "high": "积极看机会", "mid": "观望", "low": "被动" },
+    "actions": {
+      "recommend": "推荐至职位",
+      "logTouch": "记录一次触达"
+    },
+    "toast": {
+      "touchLogged": "已记录一次触达"
+    },
+    "tabs": {
+      "profile": "人才画像",
+      "resume": "简历详情",
+      "intel": "情报贡献"
+    },
+    "intent": {
+      "high": "积极看机会",
+      "mid": "观望",
+      "low": "被动"
+    },
     "basics": {
       "city": "现居城市",
       "years": "工作年限",
@@ -117,7 +185,12 @@
       "pay": "薪酬",
       "matches": "匹配职位"
     },
-    "pay": { "expected": "期望", "current": "当前", "market": "市场中位", "marketValue": "同城同岗" },
+    "pay": {
+      "expected": "期望",
+      "current": "当前",
+      "market": "市场中位",
+      "marketValue": "同城同岗"
+    },
     "raise": {
       "unknown": "期望涨幅需在深访时确认",
       "high": "期望涨幅约 {{pct}}%，明显高于常规区间，需与用人方提前对齐",
@@ -134,9 +207,17 @@
       "expandAll": "展开全部 {{count}} 条批注",
       "addEntry": "+ 给这段经历添加批注"
     },
-    "touches": { "title": "触达记录", "subtitle": "每次实际联系的动作与结果", "empty": "尚未触达过这位候选人。" },
-    "risks": { "title": "风险提示" },
-    "similar": { "title": "相似人才" },
+    "touches": {
+      "title": "触达记录",
+      "subtitle": "每次实际联系的动作与结果",
+      "empty": "尚未触达过这位候选人。"
+    },
+    "risks": {
+      "title": "风险提示"
+    },
+    "similar": {
+      "title": "相似人才"
+    },
     "resume": {
       "advantages": "个人优势",
       "experience": "工作经历",
@@ -151,7 +232,10 @@
       "contributionNote": "简历里的每一段任职都会被拆成企业情报：汇报线、团队规模、真实薪酬、技术栈、离职原因、面试流程。",
       "viewContribution": "查看情报贡献"
     },
-    "view": { "advisor": "顾问视图", "client": "客户视图" },
+    "view": {
+      "advisor": "顾问视图",
+      "client": "客户视图"
+    },
     "fact": {
       "report": "汇报对象",
       "team": "团队规模",
@@ -191,14 +275,64 @@
   "talents": {
     "title": "人才库",
     "summary": "{{people}} 位人才命中当前筛选 · {{companies}} 家商机企业已有内线 · 简历入库后自动反推企业情报",
-    "view": { "people": "按人才", "company": "按企业内线" },
-    "stats": { "total": "人才库总量", "active": "积极看机会", "withInsider": "有企业内线", "monthTouch": "本月触达" },
+    "view": {
+      "people": "按人才",
+      "company": "按企业内线"
+    },
+    "stats": {
+      "total": "人才库总量",
+      "active": "积极看机会",
+      "withInsider": "有企业内线",
+      "monthTouch": "本月触达",
+      "ready": "已深访可交付",
+      "newWeek": "本周新增"
+    },
     "companiesCount": "{{count}} 家",
     "samples": "{{count}} 份简历",
     "confidence": "置信 {{level}}",
     "intelCount": "{{count}} 条情报",
     "noInterview": "暂无面试流程情报",
-    "filter": { "func": "职能", "intent": "流动意向", "city": "城市" },
+    "filter": {
+      "func": "职能",
+      "intent": "流动意向",
+      "city": "城市",
+      "years": "工作年限",
+      "salary": "期望薪资 (万/年)",
+      "source": "来源"
+    },
+    "viewMode": {
+      "grid": "卡片视图",
+      "list": "表格视图"
+    },
+    "yb": {
+      "all": "不限",
+      "y35": "3–5 年",
+      "y510": "5–10 年",
+      "y10p": "10 年+"
+    },
+    "sb": {
+      "all": "不限",
+      "le60": "≤60",
+      "m60": "60–100",
+      "m100": "100–150",
+      "m150": "150+"
+    },
+    "src": {
+      "pool": "人才库",
+      "signal": "信号发现",
+      "imported": "简历导入",
+      "self": "自荐"
+    },
+    "col": {
+      "name": "候选人",
+      "intent": "意向",
+      "func": "职能",
+      "city": "城市",
+      "years": "年限",
+      "expect": "期望",
+      "market": "市场分位",
+      "updated": "更新"
+    },
     "func": {
       "all": "全部",
       "aiInfra": "AI 基础设施",
@@ -206,10 +340,26 @@
       "medReg": "医疗注册",
       "tobSales": "ToB 销售"
     },
-    "intentFilter": { "all": "不限", "high": "积极看机会", "mid": "观望", "low": "被动" },
-    "city": { "all": "不限", "sh": "上海", "sz": "苏州", "bj": "北京", "gz": "广州" },
+    "intentFilter": {
+      "all": "不限",
+      "high": "积极看机会",
+      "mid": "观望",
+      "low": "被动"
+    },
+    "city": {
+      "all": "不限",
+      "sh": "上海",
+      "sz": "苏州",
+      "bj": "北京",
+      "gz": "广州"
+    },
     "expect": "期望",
-    "field": { "lastSignal": "最近信号", "touch": "触达", "insider": "内线", "caution": "注意" },
+    "field": {
+      "lastSignal": "最近信号",
+      "touch": "触达",
+      "insider": "内线",
+      "caution": "注意"
+    },
     "lastTouch": "{{date}} · {{who}}（累计 {{count}} 次）",
     "neverTouched": "从未触达",
     "canInfer": "可反推情报",
@@ -222,10 +372,57 @@
     "insiderLine": "内线：{{people}}",
     "viewInferred": "查看反推情报",
     "uncoveredTitle": "尚无内线的企业",
-    "uncoveredNote": "这些企业目前只能靠公开信息判断，建议优先补齐相关人才"
+    "uncoveredNote": "这些企业目前只能靠公开信息判断，建议优先补齐相关人才",
+    "count": "{{count}} 位候选人",
+    "search": "搜索姓名、头衔、公司、技能…",
+    "subtitle": "人才库 · 真实候选人",
+    "intentLabel": {
+      "all": "全部",
+      "high": "积极看机会",
+      "medium": "开放",
+      "low": "观望"
+    },
+    "years": "{{years}} 年",
+    "yearsExp": "{{years}} 年经验",
+    "updatedAgo": "{{ago}}更新",
+    "touchCount": "共 {{count}} 联系记录",
+    "dur": {
+      "ym": "{{y}}年{{m}}个月",
+      "y": "{{y}}年",
+      "m": "{{m}}个月"
+    },
+    "risks": "风险提示",
+    "statusEnriching": "深挖中…",
+    "pay": {
+      "expected": "期望薪资",
+      "current": "当前",
+      "market": "市场分位",
+      "tbd": "待确认"
+    },
+    "rail": {
+      "aiPortrait": "AI 人才画像",
+      "regenerate": "重新生成",
+      "generating": "生成中…",
+      "portraitEmpty": "暂无画像 —— 点击生成一段。",
+      "marketPct": "市场分位",
+      "expectPct": "期望分位",
+      "touches": "联系记录",
+      "touchTotal": "共 {{count}} 次",
+      "activity": "求职动态",
+      "inferred": "推断",
+      "empty": "暂无记录",
+      "touchesEmpty": "还没有联系记录",
+      "activityEmpty": "暂无求职动态",
+      "risksEmpty": "暂无风险提示"
+    }
   },
   "person": {
-    "stats": { "submitted": "提交人选", "interviewed": "进入面试", "offers": "拿到 offer", "days": "决策周期" },
+    "stats": {
+      "submitted": "提交人选",
+      "interviewed": "进入面试",
+      "offers": "拿到 offer",
+      "days": "决策周期"
+    },
     "prefs": {
       "title": "用人偏好画像",
       "subtitle": "由 JD 语料、内线简历与历次面试反馈交叉推导，权重越高越是硬门槛",
@@ -238,7 +435,10 @@
       "subtitle": "每一次面试结果都会回写成筛选规则，下一轮推荐自动生效",
       "activeRule": "已生效规则"
     },
-    "background": { "title": "履历与出身", "subtitle": "决策人的来源公司系，往往就是他招人的口味来源" },
+    "background": {
+      "title": "履历与出身",
+      "subtitle": "决策人的来源公司系，往往就是他招人的口味来源"
+    },
     "style": {
       "title": "决策风格",
       "rounds": "面试轮次",
@@ -246,9 +446,18 @@
       "mode": "面试方式",
       "negotiation": "谈判风格"
     },
-    "reject": { "title": "拒绝原因分布", "subtitle": "我们提交的人选被拒的真实理由", "times": "{{count}} 次" },
-    "tips": { "title": "交付提醒（给候选人）", "redlines": "硬性雷区" },
-    "pitch": { "title": "提案建议" },
+    "reject": {
+      "title": "拒绝原因分布",
+      "subtitle": "我们提交的人选被拒的真实理由",
+      "times": "{{count}} 次"
+    },
+    "tips": {
+      "title": "交付提醒（给候选人）",
+      "redlines": "硬性雷区"
+    },
+    "pitch": {
+      "title": "提案建议"
+    },
     "ownedJobs": "他负责的职位",
     "agentCtx": {
       "title": "Agent 可用上下文",
@@ -257,7 +466,10 @@
     }
   },
   "company": {
-    "actions": { "claim": "认领企业", "watch": "加入关注" },
+    "actions": {
+      "claim": "认领企业",
+      "watch": "加入关注"
+    },
     "enrich": {
       "action": "深化档案",
       "reenrich": "重新富化",
@@ -267,11 +479,17 @@
     },
     "section": {
       "enriching": "正在填充本模块…",
-      "exhausted": "公网已尽 · 待私域深挖(用上方「私域深挖」按钮)",
+      "exhausted": "公开渠道已无更多，用上方「私域深挖」从企业招聘站补齐",
       "confirmed": "已私域补全"
     },
-    "toast": { "claimed": "已认领 {{name}}，加入我的跟进列表", "watched": "已加入关注列表" },
-    "view": { "timeline": "时间轴优先", "module": "模块优先" },
+    "toast": {
+      "claimed": "已认领 {{name}}，加入我的跟进列表",
+      "watched": "已加入关注列表"
+    },
+    "view": {
+      "timeline": "时间轴优先",
+      "module": "模块优先"
+    },
     "tab": {
       "overview": "概览与洞察",
       "relations": "企业关系",
@@ -311,13 +529,17 @@
     "allSignals": "全部信号",
     "sigMix": "信号构成",
     "similar": "相似企业",
-    "culture": { "title": "雇主文化画像", "sub": "由官网、公众号、员工评价与 JD 语料提炼" },
+    "culture": {
+      "title": "雇主文化画像",
+      "sub": "由官网、公众号、员工评价与 JD 语料提炼",
+      "evidence": "出处"
+    },
     "verdict": {
       "label": "商机结论",
       "action": "建议动作",
       "opener": "BD 开场白（基于文化与信号生成）",
-      "attract": "候选人吸引点",
-      "warn": "需要提前打预防针"
+      "attract": "吸引点",
+      "warn": "预防针"
     },
     "org": {
       "headcount": "人员规模趋势",
@@ -376,6 +598,26 @@
       "leaveSub": "最真实的雇主文化校验，也是给候选人打预防针的依据",
       "stack": "技术栈与方法论",
       "projects": "内部项目与产品线"
+    },
+    "reg": {
+      "title": "工商信息",
+      "legalRep": "法定代表人",
+      "capital": "注册资本",
+      "founded": "成立时间",
+      "regStatus": "经营状态",
+      "authority": "登记机关",
+      "scope": "经营范围",
+      "stock": "股票代码",
+      "benefits": "公司福利",
+      "values": "企业价值观"
+    },
+    "jobs": {
+      "title": "在招职位",
+      "empty": "暂无在招职位",
+      "count": "{{count}} 个在招",
+      "salary": "{{min}}-{{max}} 万/年",
+      "updated": "更新 {{time}}",
+      "hc": "招 {{count}} 人"
     }
   },
   "overlay": {
@@ -441,8 +683,17 @@
     }
   },
   "job": {
-    "tab": { "main": "职位与人选", "brief": "面试攻略" },
-    "field": { "salary": "薪资带宽", "hc": "招聘人数", "pool": "人才池", "fit": "匹配度" },
+    "tab": {
+      "main": "职位与人选",
+      "brief": "面试攻略"
+    },
+    "field": {
+      "salary": "薪资带宽",
+      "hc": "招聘人数",
+      "pool": "人才池",
+      "fit": "匹配度",
+      "experience": "经验"
+    },
     "duties": "岗位职责",
     "reqs": "任职要求",
     "trace": "信号溯源",
@@ -458,7 +709,10 @@
     "viewPerson": "查看决策人 360",
     "flows": "竞品与人才流向",
     "siblings": "该企业其他在招",
-    "toast": { "bdGenerated": "已生成 BD 话术，可在企业 360 查看", "booleanCopied": "检索式已复制" },
+    "toast": {
+      "bdGenerated": "已生成 BD 话术，可在企业 360 查看",
+      "booleanCopied": "检索式已复制"
+    },
     "brief": {
       "whatScreens": "这个岗位真正在筛什么",
       "inferredNote": "由 JD 与决策人画像推算，首访后可回填",
@@ -489,11 +743,21 @@
       "no": "不要投",
       "sourcing": "搜寻方向",
       "sourcingSub": "按该企业的人才流入方向排序"
-    }
+    },
+    "company": "公司",
+    "viewCompany": "查看公司 360",
+    "matchCount": "{{count}} 位在池候选人",
+    "pendingTitle": "交付力与话术 · 待完善",
+    "pendingNote": "人才流动、HR 画像与 BD 话术将在人才库增长并完成公司富化后显示。"
   },
   "dash": {
     "perspective": "视角",
-    "role": { "exec": "高管", "lead": "Leader", "bd": "顾问", "deliver": "交付" },
+    "role": {
+      "exec": "高管",
+      "lead": "Leader",
+      "bd": "顾问",
+      "deliver": "交付"
+    },
     "rows": "{{count}} 条",
     "industry": "行业分布",
     "leaderboard": "顾问排行",
@@ -505,20 +769,123 @@
       "fee": "平均年费",
       "rel": "相对价值"
     },
-    "trend": { "title": "信号量与高分商机趋势", "sub": "每周捕获的信号总量，深色为本周" },
+    "trend": {
+      "title": "信号量与高分商机趋势",
+      "sub": "每周捕获的信号总量，深色为本周"
+    },
     "sigValue": {
       "title": "信号类型的实际价值",
       "sub": "哪类信号真的能成单 —— 这张表直接决定商机分里各信号的权重该怎么调"
     },
-    "speed": { "title": "响应速度与成单率", "sub": "从信号出现到顾问认领的时间，对结果的影响有多大" },
-    "calib": { "title": "商机分校准", "sub": "各分段的实际成单率 —— 用来验证评分模型是不是真的准" },
-    "insider": { "title": "内线覆盖的影响", "sub": "人才库里有没有该企业出来的人，决定了我们对它的理解深度" },
-    "funnel": { "title": "交付漏斗", "sub": "提交之后的每一环通过率，定位交付端真正的瓶颈" },
-    "funcPass": { "title": "分职能交付表现", "sub": "哪类岗位我们真的交付得动" },
+    "speed": {
+      "title": "响应速度与成单率",
+      "sub": "从信号出现到顾问认领的时间，对结果的影响有多大"
+    },
+    "calib": {
+      "title": "商机分校准",
+      "sub": "各分段的实际成单率 —— 用来验证评分模型是不是真的准"
+    },
+    "insider": {
+      "title": "内线覆盖的影响",
+      "sub": "人才库里有没有该企业出来的人，决定了我们对它的理解深度"
+    },
+    "funnel": {
+      "title": "交付漏斗",
+      "sub": "提交之后的每一环通过率，定位交付端真正的瓶颈"
+    },
+    "funcPass": {
+      "title": "分职能交付表现",
+      "sub": "哪类岗位我们真的交付得动"
+    },
     "funcPassNote": "{{submit}} 份 · 面试 {{interview}} · {{cycle}}",
-    "assign": { "title": "分配建议", "sub": "结合顾问历史命中率、在手负荷与商机窗口期给出的派单建议" },
-    "convert": { "title": "我的转化", "sub": "从认领到成交，我卡在哪一环" },
-    "focus": { "title": "今天该做的事", "sub": "按商机窗口期与承诺时间自动排序" },
-    "aging": { "title": "高分商机老化预警", "sub": "80 分以上但迟迟没有推进的商机 —— 每多放一周，成单率掉一档" }
+    "assign": {
+      "title": "分配建议",
+      "sub": "结合顾问历史命中率、在手负荷与商机窗口期给出的派单建议"
+    },
+    "convert": {
+      "title": "我的转化",
+      "sub": "从认领到成交，我卡在哪一环"
+    },
+    "focus": {
+      "title": "今天该做的事",
+      "sub": "按商机窗口期与承诺时间自动排序"
+    },
+    "aging": {
+      "title": "高分商机老化预警",
+      "sub": "80 分以上但迟迟没有推进的商机 —— 每多放一周，成单率掉一档"
+    }
+  },
+  "fill": {
+    "ai": "AI 补齐",
+    "manual": "手动补齐",
+    "filling": "AI 补齐中…",
+    "evidence": "来源 / 备注",
+    "evidenceDefault": "人工录入",
+    "save": "保存",
+    "saving": "保存中…",
+    "cancel": "取消",
+    "salary": {
+      "title": "补齐薪酬带宽",
+      "band": "职级",
+      "bandPlaceholder": "如 架构师 / P7",
+      "low": "低",
+      "high": "高",
+      "unit": "单位：万/年",
+      "addRow": "加一行",
+      "removeRow": "删除该行"
+    },
+    "draft": "AI 起草",
+    "drafting": "AI 起草中…",
+    "evidenceAiDraft": "AI 起草 · 人工确认",
+    "byAi": "AI 补齐",
+    "byHuman": "人工确认",
+    "addRow": "加一行",
+    "removeRow": "删除该行",
+    "dept": {
+      "title": "补齐部门编制",
+      "name": "部门",
+      "namePlaceholder": "如 基础设施",
+      "count": "人数",
+      "delta": "变化",
+      "deltaPlaceholder": "如 +23 / 新设"
+    },
+    "risk": {
+      "title": "补齐风险史",
+      "category": "类别",
+      "categoryPlaceholder": "如 股权 / 诉讼",
+      "date": "日期",
+      "datePlaceholder": "YYYY-MM-DD",
+      "severity": "严重度",
+      "description": "描述",
+      "descriptionPlaceholder": "发生了什么",
+      "sev": {
+        "high": "高",
+        "medium": "中",
+        "low": "低"
+      }
+    },
+    "reviews": {
+      "title": "补齐口碑",
+      "score": "评分",
+      "scorePlaceholder": "如 4.2 / 5",
+      "trend": "趋势",
+      "trendPlaceholder": "如 ↑ 0.3（近半年）",
+      "positives": "好评",
+      "negatives": "差评",
+      "linesHint": "一行一条"
+    },
+    "research": {
+      "title": "补齐商机结论 + 开场白",
+      "verdict": "商机结论",
+      "verdictPlaceholder": "要不要做、为什么",
+      "confidence": "置信度",
+      "reasons": "理由",
+      "action": "建议动作",
+      "actionPlaceholder": "下一步具体动作",
+      "opener": "BD 开场白",
+      "openerPlaceholder": "给客户的第一句话",
+      "attractions": "吸引点",
+      "risks": "话术风险"
+    }
   }
 }

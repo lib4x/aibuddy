@@ -1,7 +1,7 @@
 /**
- * part-message: reconstruct / project round-trip + address stamping.
+ * part-message: reconstruct / toModelMessages round-trip + address stamping.
  *
- * The gate: `project(toPartMessages(m))` must preserve m's provider structure
+ * The gate: `toModelMessages(toPartMessages(m))` must preserve m's provider structure
  * (role blocks, tool-call/result pairing, reasoning signature, order). Also checks that reconstruct
  * stamps the right content addresses (tool → toolCallId, substantial text → content hash).
  */
@@ -9,7 +9,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { project, toPartMessages } from "../part-message";
+import { toModelMessages, toPartMessages } from "../part-message";
 
 /** Order-preserving structural skeleton of a ModelMessage[] (ignores message ids — none exist). */
 function skeleton(messages: ModelMessage[]): string[] {
@@ -45,10 +45,10 @@ function skeleton(messages: ModelMessage[]): string[] {
 }
 
 async function modelRoundTrip(m: ModelMessage[]): Promise<ModelMessage[]> {
-  return project(toPartMessages(m));
+  return toModelMessages(toPartMessages(m));
 }
 
-describe("L1 reconstruct/project — ModelMessage round-trip preserves provider structure", () => {
+describe("L1 reconstruct/toModelMessages — round-trip preserves provider structure", () => {
   it("plain text turn", async () => {
     const m = [
       { role: "user", content: "hi there" },
@@ -120,6 +120,12 @@ describe("L1 reconstruct/project — ModelMessage round-trip preserves provider 
     expect(resultA).toBeGreaterThan(callA);
     expect(callB).toBeGreaterThan(resultA);
     expect(resultB).toBeGreaterThan(callB);
+
+    const parts = toPartMessages(m);
+    const stepA = parts.find((part) => part.address.by === "tool" && part.address.toolCallId === "tc_a")?.stepIdx;
+    const stepB = parts.find((part) => part.address.by === "tool" && part.address.toolCallId === "tc_b")?.stepIdx;
+    expect(stepA).toBeDefined();
+    expect(stepB).toBeGreaterThan(stepA!);
   });
 });
 
@@ -174,5 +180,56 @@ describe("L1 reconstruct — undroppable stamping (signed-reasoning turns)", () 
     ] as unknown as ModelMessage[];
     const parts = toPartMessages(m);
     expect(parts.find((p) => p.address.by === "tool")?.undroppable).toBeUndefined();
+  });
+
+  it("does not treat unrelated reasoning provider metadata as a signature", () => {
+    const messages = [
+      { role: "user", content: "compute" },
+      {
+        role: "assistant",
+        content: [
+          { type: "reasoning", text: "thinking", providerOptions: { anthropic: { cacheControl: "ephemeral" } } },
+          { type: "tool-call", toolCallId: "tc_1", toolName: "calc", input: { n: 2 } },
+        ],
+      },
+    ] as unknown as ModelMessage[];
+    const parts = toPartMessages(messages);
+    expect(parts.find((part) => part.address.by === "tool")?.undroppable).toBeUndefined();
+  });
+
+  it("limits signed-reasoning protection to its model step", () => {
+    const messages = [
+      { role: "user", content: "compute twice" },
+      {
+        role: "assistant",
+        content: [
+          { type: "reasoning", text: "signed", providerOptions: { anthropic: { signature: "SIG" } } },
+          { type: "tool-call", toolCallId: "tc_signed", toolName: "calc", input: { n: 1 } },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          { type: "tool-result", toolCallId: "tc_signed", toolName: "calc", output: { type: "json", value: 1 } },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "tc_plain", toolName: "calc", input: { n: 2 } }],
+      },
+      {
+        role: "tool",
+        content: [
+          { type: "tool-result", toolCallId: "tc_plain", toolName: "calc", output: { type: "json", value: 2 } },
+        ],
+      },
+    ] as unknown as ModelMessage[];
+
+    const parts = toPartMessages(messages);
+    const signed = parts.find((part) => part.address.by === "tool" && part.address.toolCallId === "tc_signed");
+    const plain = parts.find((part) => part.address.by === "tool" && part.address.toolCallId === "tc_plain");
+    expect(signed?.undroppable).toBe(true);
+    expect(plain?.undroppable).toBeUndefined();
+    expect(plain?.stepIdx).toBeGreaterThan(signed?.stepIdx ?? -1);
   });
 });

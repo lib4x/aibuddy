@@ -34,6 +34,10 @@ import {
   type ChatConversation,
   type ModelTier,
 } from "@aibuddy/common";
+import { createModel } from "@aibuddy/ai";
+import type { Logger } from "@aibuddy/logger";
+import { createUserMemoryService, extractMemories, MEMORY_RECALL_MODEL_ID, type MemoryService } from "@aibuddy/memory";
+import { createSandbox } from "@aibuddy/sandbox";
 
 import {
   addSetupReminders,
@@ -53,11 +57,7 @@ import {
   type RuntimeContext,
   type StepUsageData,
 } from "../../agent";
-import { createCompactionModelFactory } from "@aibuddy/ai";
-import { createUserMemoryService, extractMemories, type MemoryService } from "@aibuddy/memory";
-import { createSandbox } from "@aibuddy/sandbox";
-import { seedUploadsIntoSandbox, type UploadStaging } from "../../infra/upload-staging";
-import type { Logger } from "@aibuddy/logger";
+import { seedUploadsIntoSandbox, type StagedUploadStore } from "../../infra/upload-staging";
 import type { AgentMemberInfo } from "../../repositories/chat-repository";
 import type { ChatService } from "../chat-service";
 import type { PreferenceService } from "../preference-service";
@@ -119,7 +119,7 @@ export interface RunChatTurnDeps {
   /** Per-conversation / global preference instructions. Absent ⇒ none (desktop). */
   preferenceService?: PreferenceService;
   /** Seed this turn's uploaded files into the sandbox. Absent ⇒ no upload staging (desktop). */
-  uploadStaging?: UploadStaging;
+  stagedUploads?: StagedUploadStore;
   /**
    * Mark the runtime context team-enabled (register team services + set context.team).
    * Server passes team-wiring's `setupTeamForLead` bound to its db; absent ⇒ no team.
@@ -162,11 +162,17 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
   const mcpToolsPromise = deps.agentConfigService.connectMcpTools(userId, convId);
 
   const userTier = await deps.resolveTier(userId);
-  const [agentConfig, subagentDefs] = await Promise.all([
-    deps.agentConfigService.buildRuntimeConfig(userId, userTier, targetAgent.modelId ?? undefined),
+  const [agentRuntime, subagentDefs] = await Promise.all([
+    deps.agentConfigService.buildAgentRuntime(userId, userTier, targetAgent.modelId ?? undefined),
     deps.agentConfigService.buildSubagentDefs(userId, userTier),
   ]);
-  const compactionProviderKeys = agentConfig.compactionProviderKeys;
+  const agentConfig = agentRuntime.config;
+  const modelSetup = agentRuntime.modelSetup;
+  const models = {
+    execution: createModel(agentConfig.model.id, modelSetup.executionProviderKey),
+    compaction: createModel(modelSetup.compaction.model.id, modelSetup.compaction.providerKey),
+    memoryRecall: createModel(MEMORY_RECALL_MODEL_ID, modelSetup.memoryRecallProviderKey),
+  };
 
   // Narrow tools to this agent's configured subset (intersect with tier).
   let toolKeys = agentConfig.toolKeys;
@@ -183,8 +189,8 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
 
   // Seed uploads referenced by the newest user message into the sandbox.
   const lastUserMsg = [...agentMessages].reverse().find((m) => m.role === "user");
-  if (deps.uploadStaging && lastUserMsg && Array.isArray(lastUserMsg.parts)) {
-    await seedUploadsIntoSandbox({ sandbox, staging: deps.uploadStaging, userId, parts: lastUserMsg.parts, log });
+  if (deps.stagedUploads && lastUserMsg && Array.isArray(lastUserMsg.parts)) {
+    await seedUploadsIntoSandbox({ sandbox, uploads: deps.stagedUploads, userId, parts: lastUserMsg.parts, log });
   }
 
   const memoryService = createUserMemoryService({ userId, log });
@@ -233,11 +239,12 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
       const context = createRuntimeContext({ taskId: convId, userId, sandbox, writer: toStreamWriter(writer) });
       session.context = context;
       session.memoryService = memoryService;
-      const { deliveryService, knowledgeService, workbenchService } = deps.capabilities;
+      const { deliveryService, knowledgeService, workbenchService, matchingService } = deps.capabilities;
       const toolServices = {
         memoryService,
         knowledgeService,
         workbenchService,
+        matchingService,
         deliveryService,
         subagentDefs,
       };
@@ -256,7 +263,7 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
         toolKeys,
         mcpServerNames,
         agentConfig.model.id,
-        agentConfig.providerKey,
+        modelSetup.executionProviderKey,
       );
 
       context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.AGENT_BUILDING, type: "progress" });
@@ -266,6 +273,7 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
       const runResult = await runAgentLoop({
         context,
         config: { ...agentConfig, toolKeys },
+        models,
         input: {
           messages: injectedMessages,
           mcpTools,
@@ -325,7 +333,7 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
     if (leadContext) {
       await saveTurnAnchor({
         ctx: { assistantId: agentMessageId, finalUsage: session.stepUsages.at(-1)?.usage },
-        deps: buildCompactionDeps(agentConfig, leadContext),
+        deps: buildCompactionDeps(agentConfig, leadContext, models.compaction),
         repos: deps.compactionRepos,
       }).catch((err) => log?.error("compaction.finalize_turn_failed", { convId, err }));
     }
@@ -341,8 +349,7 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
       void extractMemories({
         messages: agentMessages,
         memoryService: session.memoryService,
-        createModel: createCompactionModelFactory({ providerKeys: compactionProviderKeys }),
-        compactionModelId: agentConfig.compactionModel.id,
+        model: models.compaction,
         log,
       });
     }

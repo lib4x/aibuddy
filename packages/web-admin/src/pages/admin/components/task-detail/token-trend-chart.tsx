@@ -2,8 +2,6 @@ import { useTranslation } from "react-i18next";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 
 import type { TaskBudgetSnapshot } from "@aibuddy/common";
-
-import { cn } from "@aibuddy/app/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import {
   ChartContainer,
@@ -13,6 +11,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@aibuddy/app/components/ui/chart";
+import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminTaskStep } from "@aibuddy/web-admin/contracts/admin.contract";
 
 import { formatDuration, formatTokens } from "../task-format";

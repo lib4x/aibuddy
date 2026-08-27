@@ -46,7 +46,14 @@ export type RootItem =
 export const ROOT_ITEMS: RootItem[] = [
   { kind: "direct", id: "newTask", icon: SquarePlus, href: "/tasks" },
   // 核心业务 —— agent-native 主战场。像对话一样 drill 进二级菜单。
-  { kind: "drill", id: "workbench", icon: GalleryVertical, module: "workbench", href: "/workbench", prefix: "/workbench" },
+  {
+    kind: "drill",
+    id: "workbench",
+    icon: GalleryVertical,
+    module: "workbench",
+    href: "/workbench",
+    prefix: "/workbench",
+  },
   { kind: "drill", id: "chats", icon: Users, module: "chats", href: "/teams", prefix: "/teams" },
   // 时间面 —— 定时任务与日历相邻。
   { kind: "direct", id: "schedules", icon: CalendarClock, href: "/schedules" },

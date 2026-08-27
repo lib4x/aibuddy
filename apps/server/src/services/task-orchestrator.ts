@@ -1,20 +1,9 @@
-/**
- * Task orchestrator — transport layer over the task-runner core.
- *
- * The agent execution core lives in `task-runner.ts` (`startTaskUiStream`),
- * decoupled from transport and host process. This orchestrator only chooses how
- * the resulting stream is delivered and recovered:
- *   - `execute`   → SSE: produce into the Redis stream buffer, respond by reading it back.
- *   - `executeWs` → WS: pipe each UIMessageChunk as a frame to a caller sender.
- *   - `resumeStream` / `getStreamStatus` → reconnect recovery from the buffer.
- *
- * Handles: Redis stream resume, abort delivery, wait_and_resume late-binding.
- */
+/** Transport and recovery layer for the task-runner core. */
 
 import { createUIMessageStreamResponse } from "ai";
 
 import type { ReceivedMessageInput, WsServerMessage } from "@aibuddy/common";
-import type { JobQueue, RunScope, StreamStatus } from "@aibuddy/core";
+import type { JobQueue, Scenario, StreamStatus } from "@aibuddy/core";
 
 import { clearAbortRequest, publishAbort } from "@/lib/abort-bus";
 import { abortManager } from "@/lib/abort-manager";
@@ -25,82 +14,74 @@ import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { getStreamBuffer } from "@/infra/redis-stream-buffer";
 import { jsonToChunks } from "@/infra/ui-chunk-codec";
-import { buildTaskRunDeps, preflightTask, runTaskToStore, startTaskUiStream } from "@/services/task-runner";
+import { buildTaskRunDeps, preflightTask, runTaskToStore, runTaskTurnAsUIStream } from "@/services/task-runner";
 
-// Keep the "task-execution" scope (unchanged from before the task-runner split)
-// so existing log filters keyed on it still match the transport-layer events.
+// Preserve the existing scope for compatible log filtering.
 const log = createLogger("task-execution");
 
-export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
+/**
+ * Transport and recovery layer over the task-runner core — drives a task run out
+ * to a client over SSE or WebSocket, aborts an in-flight run, and replays a
+ * buffered stream after a reconnect. One instance per server, shared across routes.
+ */
+export interface TaskOrchestrator {
+  /** Execute a task over SSE, using the Redis buffer when available. */
+  execute(taskId: string, user: AuthUser, body: ReceivedMessageInput, scenario?: Scenario): Promise<Response>;
+  /** Execute a task over WebSocket; clients refetch messages after reconnecting. */
+  executeWs(
+    taskId: string,
+    userId: string,
+    body: ReceivedMessageInput,
+    send: (msg: WsServerMessage) => void,
+  ): Promise<void>;
+  /** Stop a task for both HTTP and WebSocket transports. */
+  abort(userId: string, taskId: string): Promise<void>;
+  /** Replay a buffered stream after a client reconnect; null when there is nothing to resume. */
+  resumeStream(taskId: string): Promise<Response | null>;
+  /** Current buffered-stream status for a task. */
+  getStreamStatus(taskId: string): Promise<StreamStatus>;
+}
+
+export function createTaskOrchestrator(db: Database, jobQueue: JobQueue): TaskOrchestrator {
   const deps = buildTaskRunDeps(db, jobQueue);
 
   return {
-    /**
-     * Execute a streaming AI response for a task over HTTP/SSE.
-     * Produces into the Redis stream buffer, then responds by reading it back —
-     * so the live response and a reconnect share one read core.
-     */
-    async execute(
-      taskId: string,
-      user: AuthUser,
-      body: ReceivedMessageInput,
-      runScope?: RunScope,
-    ): Promise<Response> {
+    async execute(taskId: string, user: AuthUser, body: ReceivedMessageInput, scenario?: Scenario): Promise<Response> {
       const userId = user.id;
       const streamBuffer = getStreamBuffer();
 
-      // Drop any stale durable abort flag from a PREVIOUS turn — and do it FIRST,
-      // before preflight's DB round-trips. This POST /messages is sent before the
-      // user can hit Stop, so clearing at the very top guarantees a same-turn
-      // Stop's `publishAbort` lands AFTER the clear and survives to be honored at
-      // run start. Clearing after preflight left a window (the whole preflight
-      // duration = the client's "submitting" phase) where a Stop racing in got its
-      // flag wiped, silently losing the cancellation and running the turn to end.
+      // Clear the previous turn's abort flag before preflight so a concurrent Stop
+      // for this turn cannot be erased during preflight.
       await clearAbortRequest(taskId);
 
-      // Pre-flight synchronously on the request path (both transports): ownership /
-      // credit errors surface as proper HTTP 4xx, AND the inbound message is
-      // persisted here so a job that's enqueued but never runs can't lose the turn.
+      // Keep validation and message persistence on the request path.
       await preflightTask(deps, taskId, userId, body);
 
-      // No Redis (dev/desktop without REDIS_URL) — run inline in this process and
-      // stream directly. No store, no background, no resume (unchanged fallback).
+      // Without Redis, run inline with no background execution or resume support.
       if (!streamBuffer) {
-        const uiStream = await startTaskUiStream(deps, taskId, userId, body, runScope);
+        const uiStream = await runTaskTurnAsUIStream(deps, taskId, userId, body, scenario);
         return withSseKeepalive(createUIMessageStreamResponse({ stream: uiStream }));
       }
 
-      // Reset the previous turn's buffered stream BEFORE returning the consumer.
-      // Task streams key on taskId across turns, and this consumer would otherwise
-      // backfill the prior turn's (still-within-TTL) chunks — replaying the last
-      // answer into this turn. The producer's own reset runs too late (in the
-      // worker, after the consumer has already read).
+      // Reset before reading to avoid replaying the previous turn's buffered chunks.
       await streamBuffer.reset(taskId);
 
-      // Enqueue the agent run: BullMQ → worker (true background), inline → this
-      // process. Both produce into the Redis stream buffer keyed by taskId.
-      deps.jobQueue.enqueue("task.run", { taskId, userId, body, runScope }, () =>
-        runTaskToStore(deps, { taskId, userId, body, runScope }),
+      // Both worker and inline queues produce into the task's Redis stream.
+      deps.jobQueue.enqueue("task.run", { taskId, userId, body, scenario }, () =>
+        runTaskToStore(deps, { taskId, userId, body, scenario }),
       );
 
-      // Respond by reading the buffer back — identical to the reconnect path
-      // (`resumeStream`), independent of where the producer runs.
+      // The live response and reconnect path share the same buffered stream.
       return withSseKeepalive(createUIMessageStreamResponse({ stream: jsonToChunks(streamBuffer.read(taskId)) }));
     },
 
-    /**
-     * Execute a streaming AI response for a task over WebSocket.
-     * Pipes each UIMessageChunk as a `task:stream:frame` WS message to the caller-provided sender.
-     *
-     * No Redis resume — WS clients reconnect and refetch messages on drop.
-     */
     async executeWs(
       taskId: string,
       userId: string,
       body: ReceivedMessageInput,
       send: (msg: WsServerMessage) => void,
     ): Promise<void> {
-      const uiStream = await startTaskUiStream(deps, taskId, userId, body);
+      const uiStream = await runTaskTurnAsUIStream(deps, taskId, userId, body);
       const reader = uiStream.getReader();
       try {
         while (true) {
@@ -118,29 +99,14 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       }
     },
 
-    /**
-     * Real Stop — marks the task inactive AND aborts the in-process agent.
-     *
-     * Ordered deliberately:
-     * 1. `taskService.abort` runs ownership check + persists `isActive=false`.
-     * Throws on unauthorized access, preventing an attacker from enumerating
-     * taskIds to cancel other users' runs.
-     * 2. `abortManager.abort(taskId)` fires the AbortSignal wired into the active
-     * `agentLoop`, interrupting the LLM request at its next await point.
-     *
-     * Used by both HTTP `/abort` and WS `task:stream:abort` so Stop behaves identically
-     * across transports.
-     */
     async abort(userId: string, taskId: string): Promise<void> {
+      // Check ownership before exposing the task to either abort mechanism.
       await deps.taskService.abort(userId, taskId);
-      // In-process (inline mode / no-Redis) and cross-process (worker) — the run
-      // may be here or in a worker, so fire both; aborting is idempotent.
+      // The run may be local or in a worker; both abort paths are idempotent.
       const signalDelivered = abortManager.abort(taskId);
       await publishAbort(taskId);
 
-      // 立即推 WS,即使 agent 仍在 winding down ——
-      // (流式 onFinish 时 finalizeExecution 也会推一次 kind=aborted,等价 no-op:
-      // 客户端只是多 invalidate 一次 list,因为 aborted 不弹 toast,无副作用。)
+      // Notify immediately; a duplicate aborted event from finalization is harmless.
       wsHub.sendToUser(userId, {
         type: "task:event",
         taskId,
@@ -151,19 +117,13 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
       log.info("task.abort_requested", { taskId, userId, signalDelivered });
     },
 
-    // wait_and_resume is wired directly in task-runner via the injected schedule
-    // service (built from db + the scheduling queue), so there is no late-binding
-    // hook here anymore — it works in the API and the worker alike.
-
-    // ── Stream recovery ──
-
     async resumeStream(taskId: string): Promise<Response | null> {
       const streamBuffer = getStreamBuffer();
       if (!streamBuffer) return null;
 
       log.info("stream.resuming", { taskId });
       const chunks = await streamBuffer.resume(taskId);
-      // null (done) / undefined (not_found) → caller returns 204.
+      // Both completed and missing streams map to 204.
       if (!chunks) return null;
       return withSseKeepalive(createUIMessageStreamResponse({ stream: jsonToChunks(chunks) }));
     },
@@ -175,5 +135,3 @@ export function createTaskOrchestrator(db: Database, jobQueue: JobQueue) {
     },
   };
 }
-
-export type TaskOrchestrator = ReturnType<typeof createTaskOrchestrator>;

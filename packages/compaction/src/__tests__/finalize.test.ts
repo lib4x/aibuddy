@@ -21,6 +21,9 @@ function fakeSnapshotRepo(): SnapshotRepository & { rows: Map<string, SnapshotEn
     rows,
     list: async () => [...rows].map(([key, entry]) => ({ key, entry })),
     put: async (_taskId, key, entry) => void rows.set(key, entry),
+    putMany: async (_taskId, writes) => {
+      for (const { key, entry } of writes) rows.set(key, entry);
+    },
   };
 }
 
@@ -28,11 +31,9 @@ function createDeps(overrides: Partial<CompactionDeps> = {}): CompactionDeps {
   return {
     taskId: "t-finalize",
     storage: { write: async () => {} },
-    createModel: () => {
-      throw new Error("finalize must not call the model");
-    },
+    compactionModel: {} as never,
     contextWindow: 200_000,
-    compactionModel: { id: "test-model", contextWindow: 200_000 },
+    toolHooks: { getCompactors: () => ({}), getNormalizers: () => ({}) },
     ...overrides,
   };
 }

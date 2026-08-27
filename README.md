@@ -2,206 +2,155 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-> Open-source, self-hostable AI agent workspace with Web, Desktop, and browser-use extension included.
+> A self-hostable multi-agent workspace for tasks, team conversations, schedules, and structured knowledge work.
 
-aibuddy is a complete AI agent product you can run, deploy, and customize. It includes the agent runtime, shared React
-UI, Hono API server, Electron desktop app, Chrome MV3 browser-use extension, sandbox execution, auth, billing tiers,
-admin console, i18n, and Docker deployment.
+|                    |                                                                       |
+| ------------------ | --------------------------------------------------------------------- |
+| Runtime apps       | 3 — Web (`:8000`) · API/worker (`:8001`) · Desktop (`:8002`)          |
+| Workspace packages | 15 — runtime, UI, tools, memory, knowledge, skills, sandbox, and more |
+| Sandbox backends   | 3 — Node · Daytona · E2B                                              |
+| Storage            | PostgreSQL (server) · encrypted SQLite (desktop)                      |
+| Languages          | English · 简体中文                                                    |
+| Runtime            | Node.js 24 · pnpm 11.14                                               |
 
-It is built for teams who want a production-ready starting point instead of stitching together an LLM SDK, tool runner,
-browser automation layer, auth system, UI shell, and deployment pipeline from scratch.
+## 30 seconds: one task's journey
 
-|                  |                                                                                     |
-| ---------------- | ----------------------------------------------------------------------------------- |
-| Surfaces         | 3 — Web (`:8000`) · Desktop (Electron, `:8002`) · Chrome extension (BUA)             |
-| Shared packages  | 4 — `common` · `core` · `http` · `app`                                              |
-| Sandbox backends | 3 — Node · Daytona · E2B                                                            |
-| Agent tools      | 18+ — filesystem · shell · web/people/company search · memory · workbench … |
-| Tiers            | Lite / Pro / Ultra                                                                  |
-| Storage          | PostgreSQL (server) · SQLite (desktop)                                              |
-| Languages        | English · 简体中文                                                                  |
+```text
+User
+  │
+  ├─ Web ───── HTTP / WebSocket ──┐
+  │                               ├─ Agent runtime ── tools / skills / MCP
+  └─ Desktop ─ local Hono + IPC ──┘         │
+                                            ├─ memory / knowledge / compaction
+                                            ├─ Node / Daytona / E2B sandbox
+                                            └─ streamed result + deliverables
+```
 
-## What you get
+Web and Desktop share the React application and agent runtime. Their platform adapters differ: the hosted path uses
+Hono, PostgreSQL, Redis, and a worker; Desktop runs the same product locally with Electron and encrypted SQLite.
 
-| Layer               | Included out of the box                                                            |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| User apps           | Web app, Electron desktop app, Chrome MV3 browser-use extension                    |
-| Agent runtime       | Multi-step planning loop, tool calling, reflection, human gates, task completion   |
-| Tools               | Filesystem, sandboxed shell, web search, people/company search, memory, workbench    |
-| Extensibility       | Skills, MCP servers, model/provider configuration, tool registry                   |
-| Production basics   | Auth, admin console, billing tiers, i18n, worker process, Docker image             |
-| Platform adapters   | HTTP for server, IPC for desktop, PostgreSQL for server, SQLite for desktop        |
-| Execution isolation | Node, Daytona, and E2B sandbox backends                                            |
+## Why aibuddy
 
-## Quickstart
+Most agent prototypes stop at a prompt and a tool loop. Aibuddy connects that loop to the rest of a usable workspace:
+long-running tasks, team conversations, reusable experts, schedules, knowledge, skills, MCP servers, deliverables,
+administration, and two application surfaces.
 
-**Prerequisites:** Node.js 24.x · pnpm 11.14.x · PostgreSQL (for the server).
+The monorepo keeps these concerns separate without duplicating them. Agent capabilities live in small runtime packages;
+Web and Desktop reuse the same UI and contracts; storage, transport, and deployment remain platform adapters.
+
+## What aibuddy does not do
+
+- **It does not ship model weights.** Configure an AI Gateway key or supported provider credentials.
+- **It is not guaranteed unattended automation.** Agents can pause for questions, confirmation, or other user gates.
+- **It is not a browser-automation extension.** This repository currently contains Web, Server, and Desktop apps only.
+- **Every screen is not equally mature.** Core task and platform flows coexist with product areas still being developed.
+- **It does not contain the marketing site or long-form product docs.** Those live in the adjacent
+  [`aibuddy-web`](../aibuddy-web) repository.
+
+## Product surfaces
+
+| Surface              | Purpose                                                                   |
+| -------------------- | ------------------------------------------------------------------------- |
+| Tasks & deliverables | Run agent tasks, inspect streamed tool activity, and collect outputs      |
+| Teams & experts      | Work with people and configured agent members in shared conversations     |
+| Schedules            | Define recurring agent work and inspect its runs                          |
+| Agent toolkit        | Configure models, API keys, skills, knowledge, and MCP servers            |
+| Workbench & Career   | Structured company, talent, opportunity, job, and résumé workflows        |
+| Administration       | Manage users, access, models, tiers, tasks, usage, evaluation, and health |
+
+## Architecture
+
+```text
+apps/web ───────────────┐
+                       ├─ @aibuddy/app ───── shared React UI, hooks, contracts, i18n
+apps/desktop ───────────┘          │
+        │                          │
+        ├─ local HTTP + SQLite     └─ HTTP client ── apps/server
+        │                                             │
+        └──────────────── @aibuddy/http ──────────────┤
+                                                      │
+                         @aibuddy/core ── orchestration and domain services
+                              │
+          ┌───────────────────┼─────────────────────────────────────┐
+          │                   │                                     │
+      ai · tool        memory · knowledge                    skill · sandbox
+      compaction       workbench                             common · errors · logger
+
+apps/web additionally composes @aibuddy/web-admin; Desktop does not import it.
+```
+
+The 15 workspace packages are intentionally narrower than the three deployable apps:
+
+- **Foundation:** `common`, `errors`, `logger`.
+- **Agent capabilities:** `ai`, `tool`, `sandbox`, `skill`, `knowledge`, `memory`, `compaction`, `workbench`.
+- **Composition:** `core`, `http`, `app`, `web-admin`.
+
+## Local development
+
+Prerequisites: Node.js 24.x, pnpm 11.14.x, PostgreSQL, and Redis for the hosted server/worker path.
 
 ```bash
 pnpm install
 ```
 
-Create `apps/server/.env` for local server development. Docker Compose reads a root `.env` copied from `.env.example`;
-that template uses Compose-friendly database variables, while local server development usually uses `DATABASE_URL`.
+For local server development, create `apps/server/.env`:
 
 ```env
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aibuddy
-BETTER_AUTH_SECRET=your-secret-min-32-chars
+REDIS_URL=redis://localhost:6379/0
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
 BASE_URL=http://localhost:8001
 
-AI_GATEWAY_API_KEY=          # unified gateway key — or per-provider: ANTHROPIC_API_KEY / OPENAI_API_KEY
-TAVILY_API_KEY=              # web search (optional)
-
+AI_GATEWAY_API_KEY=          # or ANTHROPIC_API_KEY / OPENAI_API_KEY
+TAVILY_API_KEY=              # optional web search
 SANDBOX_TYPE=node            # node | daytona | e2b
-# DAYTONA_API_URL=           # required only when SANDBOX_TYPE=daytona
-# DAYTONA_API_KEY=
-# E2B_API_KEY=               # required only when SANDBOX_TYPE=e2b
 ```
+
+Then initialize the database and start the required surface:
 
 ```bash
-pnpm dev:app        # web + server
-pnpm dev:web        # web only, :8000
-pnpm dev:server     # server only, :8001
-pnpm dev:desktop    # desktop, :8002
-pnpm dev:ext        # Chrome extension (WXT dev + HMR)
+pnpm --filter=@aibuddy/server db:setup
+
+pnpm dev:app        # Web + API + worker
+pnpm dev:web        # Web only, :8000
+pnpm dev:server     # API + worker, :8001
+pnpm dev:desktop    # Electron renderer, :8002
 ```
 
-Use `pnpm --filter=@aibuddy/server run db:reset` to recreate the local database and
-`pnpm --filter=@aibuddy/server run db:seed` to load sample data.
+Useful repository checks:
 
-## 30 seconds: one task's journey
-
-![aibuddy task journey](docs/images/aibuddy-task-journey-en.svg)
-
-The whole loop lives in `@aibuddy/core`; the UI and transport layers are thin. A single step may fan out to a
-**sandbox** (agent-written shell/code, isolated from the host) or to the **BUA extension** (real clicks/keystrokes in
-the employee's already-authenticated browser via Chrome DevTools Protocol).
-
-## Why aibuddy
-
-- **Complete product, not a pile of parts.** The runtime, UI, transport, storage adapters, auth, admin, browser-use
-  extension, worker, and deployment path are all present in one repo.
-- **One codebase, three surfaces.** The agent engine, component library, hooks, and API contracts are shared packages.
-  Platform differences are quarantined to storage and transport. A feature is written once and ships to web, desktop,
-  and, where relevant, the extension.
-- **Reaches sites the server can't.** Gmail, internal portals, company SaaS trust the employee's logged-in browser, not
-  a headless bot. BUA borrows that session and acts inside it via CDP — no re-authentication, no scraping around a login
-  wall.
-- **Agent code runs sandboxed.** Shell commands and generated code execute in an isolated Node / Daytona / E2B sandbox,
-  never on the host process.
-
-## What aibuddy does NOT do
-
-- **Not an unattended autonomous bot** — the agent stops and asks via `ask_user_question` / `confirm` gates when a
-  decision is genuinely the user's.
-- **BUA does not capture credentials** — it reuses an existing browser session. No passwords, no 2FA, ever stored. The
-  Chrome "…is debugging this browser" bar is deliberately left visible.
-- **Not a headless scraper / Playwright replacement** — BUA drives one real, logged-in browser UX-first, not a fleet of
-  headless instances.
-- **Ships no model weights** — bring your own keys (a unified AI gateway key, or per-provider keys).
-- **Marketing site and long-form product docs are not in this repo** — they live in the separate, co-located
-  [`aibuddy-web`](../aibuddy-web) repo and deploy independently. This repo's `docs/` folder is for engineering notes,
-  ADRs, and deployment support material.
-
-## Architecture
-
-### Monorepo & dependency rules
-
+```bash
+pnpm typecheck
+pnpm lint
+pnpm build
+pnpm format:check
 ```
-@aibuddy/common ───────────── pure types + Zod schemas · depended on by EVERYTHING
-      │
-      ├─ @aibuddy/core ──── services · repositories · agent engine · sandbox   (server + desktop)
-      │        │
-      │        └─ @aibuddy/http ── Hono app · h() · auth + error middleware        (server + desktop)
-      │
-      ├─ @aibuddy/app ──────── UI · hooks · contracts · i18n                       (web + desktop)
-      │
-      └─ apps/bua ──────────── Chrome MV3 extension · may import common ONLY
-
-apps:  web (React · :8000)   server (Hono · :8001)   desktop (Electron · :8002)   bua (WXT extension)
-```
-
-- `@aibuddy/core` and `@aibuddy/http` are **server + desktop only** — web/app must never import them.
-- `@aibuddy/app` is **web + desktop only** — the server must never import it.
-- `apps/bua` runs in the MV3 sandbox (no Node APIs) and may depend on `@aibuddy/common` **only**.
-
-### Platform abstraction
-
-The same business logic runs on both platforms — only storage and transport change:
-
-| Concern      | Web (Server)          | Desktop (Electron)      |
-| ------------ | --------------------- | ----------------------- |
-| Database     | PostgreSQL + Drizzle  | SQLite + better-sqlite3 |
-| Transport    | HTTP (Hono routes)    | IPC (Electron handlers) |
-| Auth         | better-auth + JWT     | Local stub              |
-| File storage | Cloudflare R2         | Local filesystem        |
-| Encryption   | Production encryption | Electron SafeStorage    |
-
-### Agent engine
-
-Long-running tasks stay within the token budget through automatic context compaction: completed rounds are summarized,
-oversized tool outputs (file reads, grep results) are truncated, and compression data is offloaded to external storage
-(R2) for later retrieval. See the `agent/` docs under Further reading.
-
-## Agent tools
-
-The model calls one tool per step. Capabilities, grouped:
-
-| Group             | Tools                                                                        |
-| ----------------- | ---------------------------------------------------------------------------- |
-| Files & shell     | `filesystem` (ls/read/write/edit/glob/grep) · `shell` (sandboxed execution)  |
-| Web & research    | `tavily_search` · `exa_people_search` · `exa_company_search`                 |
-| Browser (BUA)     | `browser` — drives the user's logged-in Chrome via CDP (runs as a subagent)  |
-| Orchestration     | `task` (subtasks) · `plan` · `reflect` · `write_todos` · `gate` / `confirm`  |
-| Work surfaces     | `workbench` · `memory` · `team`                                              |
-| Knowledge         | `view_skill` · `knowledge`                                                    |
-| Human-in-the-loop | `ask_user_question`                                                          |
-| Lifecycle         | `complete`                                                                    |
-
-Skills (on-demand [agentskills.io](https://agentskills.io) knowledge packs) and MCP servers (stdio / SSE / HTTP) extend
-this set at runtime.
-
-## Extension points
-
-aibuddy is designed to be used as-is or adapted into a team-specific agent product. Common customization points include:
-
-- Models and providers through the AI gateway or per-provider API keys.
-- Agent tools through the backend tool registry.
-- Knowledge and workflows through Skills and MCP servers.
-- Sandbox execution through Node, Daytona, or E2B adapters.
-- Storage through repository interfaces with PostgreSQL and SQLite implementations.
-- UI, pages, hooks, and service contracts through `@aibuddy/app`.
-- Browser automation policy through the BUA extension and browser bridge protocol.
 
 ## Deployment
 
-A single multi-stage `Dockerfile` produces one image that runs the Hono API **and** the BullMQ worker under supervisord;
-the entrypoint applies Drizzle migrations on every start before either process boots.
+The repository contains Docker Compose definitions for PostgreSQL, Redis, and a server container that runs the Hono API
+and BullMQ worker under supervisord. Copy `.env.example` to `.env`, provide the required secret and model credentials,
+then use the Compose configuration appropriate to your environment:
 
 ```bash
-# Run on a VPS (pulls the pre-built image from ghcr.io)
-cp .env.example .env    # set BETTER_AUTH_SECRET + at least one AI key
-docker compose -f docker/docker-compose.yaml up -d      # → http://localhost:8001
-
-# Release: pushing a v* tag triggers the GitHub Actions build → ghcr.io → optional SSH deploy
-git tag v1.0.0 && git push origin v1.0.0
+docker compose -f docker/docker-compose.yaml up -d
 ```
 
-The web frontend deploys to Cloudflare Pages (`pnpm --filter=web deploy:cf`). Full CI/CD, first-time VPS setup, and the
-required GitHub secrets are documented in the ops docs (see Further reading).
+The Web frontend has a separate Cloudflare Pages build via `pnpm --filter=web deploy:cf`. Review the operations docs
+before treating the included deployment files as a production configuration.
 
 ## Further reading
 
-Product and architecture docs live in the co-located [`aibuddy-web`](../aibuddy-web) repo, under
-`src/content/docs/{en,zh-cn}/`:
+Long-form documentation lives in the adjacent [`aibuddy-web`](../aibuddy-web) repository:
 
-- **Agent** — engine, tools, compaction, subagents, prompts → `agent/`
-- **BUA** — Browser Use Agent lifecycle, protocol, security model → `bua/`
-- **Auth** — better-auth, sessions, JWT → `platform/auth.md`
-- **Operations** — deployment, self-host on AWS EC2, runtime health → `operations/`
+- [Agent runtime](../aibuddy-web/src/content/docs/en/agent/)
+- [Memory](../aibuddy-web/src/content/docs/en/memory/)
+- [Multi-agent systems](../aibuddy-web/src/content/docs/en/multi-agent/)
+- [Operations](../aibuddy-web/src/content/docs/en/operations/)
+- [Platform](../aibuddy-web/src/content/docs/en/platform/)
 
-Per-surface details live in `apps/*/README.md` and `packages/*/README.md` where those files exist.
+Surface-specific notes live in the README files under `apps/` where available.
 
 ## License
 
-License to be finalized before public release.
+The open-source license will be finalized before public release.

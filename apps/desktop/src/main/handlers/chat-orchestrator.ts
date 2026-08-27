@@ -88,7 +88,7 @@ export function createDesktopChatOrchestrator(deps: DesktopChatOrchestratorDeps)
     // Agent Team support: when the lead has the team tool, this registers the
     // team services + marks the context team-enabled (see services/team-wiring.ts).
     setupTeamContext: deps.setupTeamContext,
-    // Desktop omits preference / uploadStaging / credit — all optional in RunChatTurnDeps.
+    // Desktop omits preference / staged uploads / credit — all optional in RunChatTurnDeps.
     log,
   };
 

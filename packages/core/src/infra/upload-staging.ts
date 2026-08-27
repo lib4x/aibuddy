@@ -13,13 +13,13 @@
  * Staging is durable across runs (idempotent seed) and also backs the UI
  * attachment-serving endpoint (`GET /api/attachments/:id`).
  *
- * `UploadStaging` is an abstraction with two implementations:
- *   - local fs (`createLocalUploadStaging`) — single-node / shared-volume dev.
- *   - R2 object storage (`createR2UploadStaging`, server-side) — the production
+ * `StagedUploadStore` is an abstraction with two implementations:
+ *   - local fs (`createLocalStagedUploadStore`) — single-node / shared-volume dev.
+ *   - R2 object storage (`createR2StagedUploadStore`, server-side) — the production
  *     default: durable, instance-independent, so an upload handled by API node A
  *     is reachable when the task runs on node B, and ready for remote sandboxes.
  *
- * The seed copies bytes via `staging.read()` → sandbox write, so it works for any
+ * The seed copies bytes via `uploads.read()` → sandbox write, so it works for any
  * backend. NOTE: the sandbox write is node-local only for now; remote sandboxes
  * (daytona / e2b) need byte-push through their own file API — the seam is the
  * `sandbox.type` guard in `seedUploadsIntoSandbox`.
@@ -37,7 +37,7 @@ import { getUploadStagingDir } from "@aibuddy/sandbox";
 const SANDBOX_UPLOAD_DIR = "uploads";
 
 /** Identifies one staged upload across stage / read / seed. */
-export interface StagingRef {
+export interface StagedUploadRef {
   userId: string;
   uploadId: string;
   filename: string;
@@ -47,11 +47,11 @@ export interface StagingRef {
  * Pluggable holding store for uploaded bytes before the sandbox exists.
  * Implementations: local fs (dev) and R2 (prod) — see module header.
  */
-export interface UploadStaging {
+export interface StagedUploadStore {
   /** Persist uploaded bytes. */
-  stage(ref: StagingRef, bytes: Buffer, mediaType: string): Promise<void>;
+  stage(ref: StagedUploadRef, bytes: Buffer, mediaType: string): Promise<void>;
   /** Read staged bytes back (for sandbox seeding + UI serving). */
-  read(ref: StagingRef): Promise<Buffer>;
+  read(ref: StagedUploadRef): Promise<Buffer>;
 }
 
 /** File extension (incl. dot) from a filename, or "" if none. */
@@ -81,11 +81,11 @@ export function sandboxUploadPath(uploadId: string, filename: string): string {
 
 // ── Local-fs staging (single-node / shared-volume) ──────────────────────────
 
-function localStagingPath(ref: StagingRef): string {
+function localStagingPath(ref: StagedUploadRef): string {
   return path.join(getUploadStagingDir(ref.userId), `${ref.uploadId}${extOf(ref.filename)}`);
 }
 
-export function createLocalUploadStaging(): UploadStaging {
+export function createLocalStagedUploadStore(): StagedUploadStore {
   return {
     async stage(ref, bytes) {
       const dest = localStagingPath(ref);
@@ -128,12 +128,12 @@ function isSandboxFilePart(part: unknown): part is SandboxFilePart {
  */
 export async function seedUploadsIntoSandbox(params: {
   sandbox: ISandbox;
-  staging: UploadStaging;
+  uploads: StagedUploadStore;
   userId: string;
   parts: readonly unknown[];
   log?: Logger;
 }): Promise<void> {
-  const { sandbox, staging, userId, parts } = params;
+  const { sandbox, uploads, userId, parts } = params;
   const log = params.log ?? noopLogger;
 
   const fileParts = parts.filter(isSandboxFilePart).filter((p) => p.uploadId && p.filename && p.path);
@@ -148,12 +148,12 @@ export async function seedUploadsIntoSandbox(params: {
   await sandbox.ensureReady();
 
   for (const part of fileParts) {
-    const ref: StagingRef = { userId, uploadId: part.uploadId!, filename: part.filename! };
+    const ref: StagedUploadRef = { userId, uploadId: part.uploadId!, filename: part.filename! };
     // `/uploads/{uploadId}/{filename}` → strip leading slash, join onto workspace.
     const dest = path.join(sandbox.workspace, part.path!.replace(/^[/\\]+/, ""));
     try {
       if (await exists(dest)) continue; // idempotent
-      const bytes = await staging.read(ref);
+      const bytes = await uploads.read(ref);
       await fsp.mkdir(path.dirname(dest), { recursive: true });
       await fsp.writeFile(dest, bytes);
       log.info("upload.seeded", { uploadId: ref.uploadId, dest });

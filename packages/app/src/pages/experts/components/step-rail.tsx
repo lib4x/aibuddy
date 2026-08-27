@@ -63,7 +63,7 @@ export function StepRail({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full border font-mono text-[10px] transition-colors",
+                    "text-2xs mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full border font-mono transition-colors",
                     active
                       ? "border-primary bg-primary text-primary-foreground"
                       : item.done
@@ -101,7 +101,7 @@ export function StepRail({
           <span className="font-mono text-xs">{completion}%</span>
         </div>
         <Progress value={completion} aria-label={t("experts.editor.rail.completion")} className="h-1" />
-        <p className="text-muted-foreground text-[11px] leading-relaxed text-pretty">{gapSummary}</p>
+        <p className="text-muted-foreground text-xs leading-relaxed text-pretty">{gapSummary}</p>
       </div>
     </nav>
   );

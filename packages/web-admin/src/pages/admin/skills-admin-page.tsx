@@ -3,8 +3,6 @@ import { AlertCircle, CloudUpload, Loader2, RefreshCw, Trash2 } from "lucide-rea
 import { useTranslation } from "react-i18next";
 
 import type { AdminSystemSkill, SkillDetail } from "@aibuddy/common";
-
-import { cn } from "@aibuddy/app/lib/utils";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import {
@@ -28,6 +26,7 @@ import {
 import { ScrollArea } from "@aibuddy/app/components/ui/scroll-area";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Switch } from "@aibuddy/app/components/ui/switch";
+import { cn } from "@aibuddy/app/lib/utils";
 import {
   useAdminDeleteSystemSkill,
   useAdminRefreshSystemSkillCache,
@@ -336,9 +335,7 @@ function TopBar({
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{detail.name}</h2>
       <div className="flex items-center gap-2.5">
         {detail.version && (
-          <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5">
-            v{detail.version}
-          </span>
+          <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5">v{detail.version}</span>
         )}
         {detail.minTier && (
           <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5 capitalize">

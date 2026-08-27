@@ -1,7 +1,7 @@
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import { confirmBaseConfig, confirmInputSchema, type ConfirmOutput } from "@aibuddy/common/tools/confirm.tool";
-
+import { defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig } from "@aibuddy/tool";
 
 const CONFIRM_TOOL_INSTRUCTIONS = `### Safety: \`confirm\`
@@ -32,7 +32,7 @@ export const confirmServerConfig: ServerToolConfig<typeof confirmInputSchema, Co
   ...confirmBaseConfig,
   instructions: async () => CONFIRM_TOOL_INSTRUCTIONS,
   createTools: async () => ({
-    [confirmBaseConfig.name]: tool({
+    [confirmBaseConfig.name]: defineTool({
       description: CONFIRM_TOOL_DESCRIPTION,
       inputSchema: zodSchema(confirmInputSchema),
     }),

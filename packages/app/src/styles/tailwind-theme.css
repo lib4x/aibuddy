@@ -31,6 +31,9 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-well: var(--well);

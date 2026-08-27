@@ -6,8 +6,9 @@
 import type { Instructions, ToolSet } from "ai";
 
 import { getLogger } from "@aibuddy/logger";
-import { estimateTokens, estimateToolsTokens } from "./token-utils";
+
 import { COMPACTION_STOP_RATIO, COMPACTION_TRIGGER_RATIO, OUTPUT_RESERVED_TOKENS } from "./config";
+import { estimateTokens, estimateToolsTokens } from "./token-utils";
 import type { CompactionDeps } from "./types";
 
 /**

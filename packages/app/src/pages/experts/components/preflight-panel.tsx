@@ -79,9 +79,7 @@ export function PreflightPanel({ structure, toolCount, highRiskToolCount, onJump
       </div>
 
       <InsetPanel className="flex items-start gap-3">
-        <span className="text-muted-foreground shrink-0 pt-0.5 text-[11px]">
-          {t("experts.editor.preflight.noteLabel")}
-        </span>
+        <span className="text-muted-foreground shrink-0 pt-0.5 text-xs">{t("experts.editor.preflight.noteLabel")}</span>
         <p className="text-muted-foreground text-xs leading-relaxed text-pretty">
           {t("experts.editor.preflight.note")}
         </p>

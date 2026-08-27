@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import type { ColumnDef, Row } from "@tanstack/react-table";
 import { Clock, DollarSign, EllipsisVertical, SquarePen, Star, Trash2, Users } from "lucide-react";
 
-import { cn } from "@aibuddy/app/lib/utils";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
@@ -11,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@aibuddy/app/components/ui/dropdown-menu";
+import { cn } from "@aibuddy/app/lib/utils";
 
 import { LEVEL_OPTIONS, STATUS_COLORS, STATUS_OPTIONS, type DemoCourse } from "./courses-demo-data";
 

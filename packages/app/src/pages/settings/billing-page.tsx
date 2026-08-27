@@ -29,15 +29,7 @@ const DAY_MS = 86_400_000;
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
 /** A single stat tile (period / credits) — a heading, a headline value, optional bar. */
-function StatTile({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  children: React.ReactNode;
-}) {
+function StatTile({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: React.ReactNode }) {
   return (
     <div className="bg-muted/40 rounded-md border p-4">
       <div className="mb-2 flex items-center gap-1.5">

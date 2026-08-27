@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, type PropsWithChildren 
 type ThemeMode = "light" | "dark" | "system";
 type DarkColor = "zinc" | "slate" | "neutral" | "stone" | "gray";
 type LightColor = "slate" | "gray" | "neutral";
-type PrimaryColor = "blue" | "indigo" | "green" | "amber" | "purple" | "rose" | "mono";
+type PrimaryColor = "teal" | "blue" | "indigo" | "green" | "amber" | "purple" | "rose" | "mono";
 type CardSkin = "bordered" | "shadow";
 type LayoutMode = "main-layout" | "sidebar-layout";
 

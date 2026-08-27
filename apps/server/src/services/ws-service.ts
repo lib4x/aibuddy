@@ -19,7 +19,16 @@ export interface WsServiceDeps {
   chatExecution: ChatOrchestrator;
 }
 
-export function createWsService(deps: WsServiceDeps) {
+/**
+ * WebSocket message service — dispatches inbound client WS messages to the
+ * appropriate handler and performs room operations. One instance per server.
+ */
+export interface WsService {
+  /** Dispatch a client WS message to the appropriate handler. */
+  handleMessage(connectionId: string, userId: string, msg: WsClientMessage): void;
+}
+
+export function createWsService(deps: WsServiceDeps): WsService {
   const { taskOrchestrator, chatExecution } = deps;
 
   async function handleSendMessage(
@@ -134,9 +143,6 @@ export function createWsService(deps: WsServiceDeps) {
   }
 
   return {
-    /**
-     * Dispatch a client WS message to the appropriate handler.
-     */
     handleMessage(connectionId: string, userId: string, msg: WsClientMessage): void {
       switch (msg.type) {
         case "pong":
@@ -200,5 +206,3 @@ export function createWsService(deps: WsServiceDeps) {
     },
   };
 }
-
-export type WsService = ReturnType<typeof createWsService>;

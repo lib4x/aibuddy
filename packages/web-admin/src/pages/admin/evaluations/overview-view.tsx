@@ -46,7 +46,7 @@ export function OverviewView({ rangeDays, scope = "all" }: { rangeDays: number; 
               <span className={cn("text-xs tabular-nums", kpi.positive ? "text-success" : "text-destructive")}>
                 {kpi.delta}
               </span>
-              <span className="text-muted-foreground text-[11px]">{kpi.note}</span>
+              <span className="text-muted-foreground text-xs">{kpi.note}</span>
             </span>
           </div>
         ))}
@@ -67,7 +67,7 @@ export function OverviewView({ rangeDays, scope = "all" }: { rangeDays: number; 
                 <span className="text-muted-foreground text-xs">{t(`kpi.${s.id}`)}</span>
                 <div className="flex items-baseline gap-2">
                   <span className="text-xl font-semibold tabular-nums">{s.value}</span>
-                  <span className={cn("text-[11px] tabular-nums", s.positive ? "text-success" : "text-destructive")}>
+                  <span className={cn("text-2xs tabular-nums", s.positive ? "text-success" : "text-destructive")}>
                     {s.delta}
                   </span>
                 </div>
@@ -110,7 +110,7 @@ export function OverviewView({ rangeDays, scope = "all" }: { rangeDays: number; 
             <CardDescription>{t("tools.subtitle")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <div className="text-muted-foreground flex gap-4 text-[11px]">
+            <div className="text-muted-foreground flex gap-4 text-xs">
               <Legend className="bg-success" label={t("tools.correct")} />
               <Legend className="bg-warning" label={t("tools.paramError")} />
               <Legend className="bg-destructive" label={t("tools.hallucination")} />
@@ -149,7 +149,7 @@ export function OverviewView({ rangeDays, scope = "all" }: { rangeDays: number; 
               {(["avgSteps", "backtrack", "loop"] as const).map((key) => (
                 <div key={key} className="flex flex-col gap-1">
                   <span className="text-lg font-semibold tabular-nums">{MOCK_TRAJECTORY[key]}</span>
-                  <span className="text-muted-foreground text-[11px]">{t(`trajectory.${key}`)}</span>
+                  <span className="text-muted-foreground text-2xs">{t(`trajectory.${key}`)}</span>
                 </div>
               ))}
             </div>
@@ -233,11 +233,11 @@ export function OverviewView({ rangeDays, scope = "all" }: { rangeDays: number; 
                 <span className="flex items-center gap-2 text-xs font-medium">
                   {v.version}
                   {v.version === RECOMMENDED_VERSION && (
-                    <span className="text-chart-2 text-[10px]">{t("versions.recommended")}</span>
+                    <span className="text-chart-2 text-2xs">{t("versions.recommended")}</span>
                   )}
                 </span>
-                <span className="text-muted-foreground text-[11px] leading-relaxed">{v.change}</span>
-                <span className="text-muted-foreground text-[11px] tabular-nums">
+                <span className="text-muted-foreground text-xs leading-relaxed">{v.change}</span>
+                <span className="text-muted-foreground text-2xs tabular-nums">
                   {v.deltaRate === 0
                     ? t("versions.baseline")
                     : t("versions.marginal", {
@@ -270,7 +270,7 @@ export function OverviewView({ rangeDays, scope = "all" }: { rangeDays: number; 
               <div key={row.stage} className="flex flex-col gap-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-xs">{t(`latency.stage.${row.stage}`)}</span>
-                  <span className="text-muted-foreground text-[11px] tabular-nums">
+                  <span className="text-muted-foreground text-2xs tabular-nums">
                     P50 {row.p50}s · P95 {row.p95}s
                   </span>
                 </div>
@@ -286,7 +286,7 @@ export function OverviewView({ rangeDays, scope = "all" }: { rangeDays: number; 
                 </div>
               </div>
             ))}
-            <div className="text-muted-foreground flex gap-4 text-[11px]">
+            <div className="text-muted-foreground flex gap-4 text-xs">
               <Legend className="bg-chart-2" label="P50" />
               <Legend className="bg-muted-foreground/40" label="P95" />
             </div>

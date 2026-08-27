@@ -5,79 +5,133 @@ import { useRouter } from "@/context/router-context";
 import type { OppVM } from "@/pages/workbench/lib/opportunity-vm";
 
 /**
- * 信息流卡片 —— 设计稿 isFeed 分支逐行对应。
- * 左侧企业与信号，右侧评分栏（三维拆解 + 认领）；右栏宽度按英文文案留足，避免标签 / 按钮溢出换行。
+ * 商机信息流卡片 —— 左侧「头像 + 公司(唯一标题) → 信号/融资标签 → 商机钩子 → 工商网格 →
+ * 计数链接」,右侧评分栏(综合分 + 三维拆解 + 认领/360),竖分隔线只随内容高度。窄屏评分栏落到下方。
  */
 export function OpportunityFeedCard({ vm, onClaim }: { vm: OppVM; onClaim: (vm: OppVM) => void }) {
   const { t } = useTranslation("workbench");
   const { navigate } = useRouter();
   const openCompany = () => navigate(`/workbench/companies/${vm.coId}`);
+  // 工商-ish 事实网格(借鉴设计稿)—— [i18n key, 值],只列有值的字段。
+  const facts: [string, string][] = [
+    vm.parent ? ["feed.fact.group", vm.parent] : null,
+    vm.size ? ["feed.fact.size", vm.size] : null,
+    vm.industry ? ["feed.fact.industry", vm.industry] : null,
+    vm.city ? ["feed.fact.city", vm.city] : null,
+    vm.founded ? ["feed.fact.founded", vm.founded] : null,
+    vm.investors ? ["feed.fact.investors", vm.investors] : null,
+  ].filter((x): x is [string, string] => x !== null);
 
   return (
     <div className={vm.cardClass}>
       <div className="flex flex-col gap-3.5 sm:flex-row sm:items-start">
+        {/* ── 左:头像 + 公司(唯一标题) → 标签 → 商机钩子 → 工商网格 → 计数链接 ── */}
         <div className="flex min-w-0 flex-1 gap-3.5">
-        <div className={vm.logoClass}>{vm.initial}</div>
+          <div className={vm.logoClass}>{vm.initial}</div>
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openCompany}
+                className="text-foreground hover:text-primary cursor-pointer border-none bg-transparent p-0 text-[15px] font-semibold"
+              >
+                {vm.company}
+              </button>
+              <span className={cn(vm.sigBadgeClass, "inline-flex items-center gap-1.5")}>
+                <span className="size-1.5 shrink-0 rounded-full bg-current" />
+                {vm.sigLabel}
+              </span>
+              {vm.stage ? (
+                <span className="text-primary bg-primary/10 rounded-full px-2 py-0.5 text-xs font-medium">
+                  {vm.stage}
+                </span>
+              ) : null}
+            </div>
 
-        <div className="min-w-0 flex-1">
-          <div className="mb-1 flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold">{vm.company}</span>
-            <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-xs">{vm.industry}</span>
-            <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-xs">{vm.stage}</span>
-            <span className="text-muted-foreground text-xs">{vm.meta}</span>
-          </div>
+            {/* 在招职位 —— 多岗位用 chips + 溢出计数(1 个也清爽);无结构化岗位的商机(高管变动/裁员等)回退摘要 */}
+            {vm.jobs.length > 0 ? (
+              <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+                <span className="text-muted-foreground shrink-0 text-xs">{t("feed.openRoles")}</span>
+                {vm.jobs.slice(0, 3).map((j) => (
+                  <button
+                    key={j.id}
+                    type="button"
+                    onClick={() => navigate(`/workbench/companies/${vm.coId}?tab=hiring`)}
+                    className="text-foreground/80 border-border bg-card hover:border-foreground/30 cursor-pointer rounded-md border px-2 py-0.5 text-xs"
+                  >
+                    {j.name}
+                  </button>
+                ))}
+                {vm.jobs.length > 3 ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/workbench/companies/${vm.coId}?tab=hiring`)}
+                    className="text-muted-foreground hover:text-foreground cursor-pointer px-1 text-xs"
+                  >
+                    +{vm.jobs.length - 3}
+                  </button>
+                ) : null}
+              </div>
+            ) : vm.summary ? (
+              <div className="text-muted-foreground mb-2.5 text-sm leading-relaxed text-pretty">{vm.summary}</div>
+            ) : null}
 
-          <div className="mb-1.5 flex items-center gap-2">
-            <span className={vm.sigBadgeClass}>{vm.sigLabel}</span>
-            <span className="text-muted-foreground text-xs">{vm.sourceLine}</span>
-          </div>
+            {/* 工商 fact grid — 集团 / 规模 / 行业 / 城市 / 成立 / 投资方 */}
+            {facts.length > 0 ? (
+              <div className="mb-2.5 grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-3">
+                {facts.map(([label, value]) => (
+                  <div key={label} className="flex min-w-0 gap-1.5">
+                    <span className="text-muted-foreground shrink-0">{t(label)}</span>
+                    <span className="text-foreground/90 truncate">{value}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
-          <div className="mb-1.5 text-sm font-medium leading-normal text-pretty">{vm.title}</div>
-
-          {vm.showSummary && (
-            <div className="text-muted-foreground mb-2.5 text-sm leading-relaxed text-pretty">{vm.summary}</div>
-          )}
-
-          {vm.showFull && (
-            <div className="bg-background border-muted mb-2.5 grid grid-cols-2 gap-3 rounded-md border p-3">
-              <div>
-                <div className="text-muted-foreground mb-1.5 text-xs">{t("feed.employerProfile")}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {vm.culture.map((tag) => (
-                    <span
-                      key={tag}
-                      className="text-foreground border-border bg-card rounded-full border px-2 py-0.5 text-xs"
-                    >
-                      {tag}
-                    </span>
-                  ))}
+            {vm.showFull ? (
+              <div className="bg-background border-muted mb-2.5 grid grid-cols-2 gap-3 rounded-md border p-3">
+                <div>
+                  <div className="text-muted-foreground mb-1.5 text-xs">{t("feed.employerProfile")}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {vm.culture.map((tag) => (
+                      <span
+                        key={tag}
+                        className="text-foreground border-border bg-card rounded-full border px-2 py-0.5 text-xs"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground mb-1.5 text-xs">{t("feed.decisionChain")}</div>
+                  <div className="text-muted-foreground text-xs leading-relaxed">{vm.decision}</div>
                 </div>
               </div>
-              <div>
-                <div className="text-muted-foreground mb-1.5 text-xs">{t("feed.decisionChain")}</div>
-                <div className="text-muted-foreground text-xs leading-relaxed">{vm.decision}</div>
-              </div>
-            </div>
-          )}
+            ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground text-xs">{t("feed.deliverableRoles")}</span>
-            {vm.jobs.map((j) => (
+            {/* footer count-links (借鉴设计稿的蓝色链接行) + 来源/费率 */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <button
-                key={j.id}
                 type="button"
-                onClick={() => navigate(`/workbench/jobs/${j.id}`)}
-                className="text-foreground bg-card border-border cursor-pointer rounded-full border px-2.5 py-1 text-xs"
+                onClick={openCompany}
+                className="text-primary cursor-pointer border-none bg-transparent p-0 hover:underline"
               >
-                {j.name}
+                {t("feed.link.contacts", { count: vm.peopleCount })}
               </button>
-            ))}
-            <span className="text-muted-foreground ml-0.5 text-xs">· {vm.fee}</span>
+              <span className="text-border">|</span>
+              <span className="text-muted-foreground">{vm.sourceLine}</span>
+              {vm.fee !== "—" ? (
+                <>
+                  <span className="text-border">|</span>
+                  <span className="text-muted-foreground">{vm.fee}</span>
+                </>
+              ) : null}
+            </div>
           </div>
         </div>
-        </div>
-
-        <div className="border-muted w-full shrink-0 border-t pt-3.5 sm:w-50 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+        {/* ── 右:评分栏(窄屏移到下方) ── */}
+        <div className="border-muted w-full shrink-0 border-t pt-3.5 sm:w-50 sm:border-t-0 sm:border-l sm:pl-4">
           <div className="mb-2.5 flex items-baseline gap-1.5">
             <span className={vm.scoreClass}>{vm.score}</span>
             <span className="text-muted-foreground text-xs">{t("score.label")}</span>

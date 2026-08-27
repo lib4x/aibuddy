@@ -68,13 +68,13 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
         // line variant
         variant === "line" && [
           "bg-transparent data-[state=active]:bg-transparent data-[state=active]:shadow-none",
-          "dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent",
+          "dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent",
           "after:bg-foreground after:absolute after:inset-x-0 after:bottom-[-5px] after:h-0.5 after:opacity-0 after:transition-opacity data-[state=active]:after:opacity-100",
         ],
         // pill variant — explicit dark: overrides raise specificity to 0,3,0,
         // beating dark:text-muted-foreground / dark:hover:text-foreground (0,2,0)
         variant === "pill" && [
-          "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none data-[state=active]:border-transparent",
+          "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-transparent data-[state=active]:shadow-none",
           "dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground dark:data-[state=active]:border-transparent",
           "data-[state=active]:hover:text-primary-foreground dark:data-[state=active]:hover:text-primary-foreground",
         ],

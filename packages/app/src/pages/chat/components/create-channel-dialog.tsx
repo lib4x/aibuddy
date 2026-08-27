@@ -76,7 +76,8 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
   };
 
   const slugTrim = slug.trim();
-  const slugValid = slugTrim.length > 0 && slugTrim.length <= CHANNEL_SLUG_MAX_LENGTH && CHANNEL_SLUG_PATTERN.test(slugTrim);
+  const slugValid =
+    slugTrim.length > 0 && slugTrim.length <= CHANNEL_SLUG_MAX_LENGTH && CHANNEL_SLUG_PATTERN.test(slugTrim);
 
   // Live feedback under the handle field: neutral hint → green ok → red invalid.
   const slugDescription =
@@ -151,14 +152,12 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
         {/* Header + stepper */}
         <div className="flex-none border-b px-6 pt-5 pb-4">
           <DialogTitle className="text-base font-semibold tracking-tight">{t("channel.createTitle")}</DialogTitle>
-          <DialogDescription className="mt-1 text-xs leading-relaxed">
-            {t("channel.wizard.subtitle")}
-          </DialogDescription>
+          <DialogDescription className="mt-1 text-xs leading-relaxed">{t("channel.wizard.subtitle")}</DialogDescription>
 
           {/* Segmented progress — reads as one unit; scales if a step is ever added. */}
           <div className="mt-4">
             <div className="mb-2.5 flex items-center gap-2 text-sm">
-              <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+              <span className="bg-primary/10 text-primary text-2xs rounded px-1.5 py-0.5 font-mono font-semibold">
                 {t("channel.wizard.stepN", { n: step })}
               </span>
               <span className="text-foreground font-medium">
@@ -217,11 +216,16 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                   {t("channel.wizard.leadSection")}
                 </p>
                 <div className="border-primary/15 bg-primary/5 flex items-center gap-3 rounded-lg border px-2.5 py-2">
-                  <AgentAvatar size="sm" shape="square" name={SYSTEM_LEAD_AGENT.name} avatar={SYSTEM_LEAD_AGENT.avatar} />
+                  <AgentAvatar
+                    size="sm"
+                    shape="square"
+                    name={SYSTEM_LEAD_AGENT.name}
+                    avatar={SYSTEM_LEAD_AGENT.avatar}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-foreground truncate text-sm font-medium">{SYSTEM_LEAD_AGENT.name}</span>
-                      <span className="border-primary/25 text-primary rounded border px-1.5 py-px text-[10px] font-medium tracking-wide uppercase">
+                      <span className="border-primary/25 text-primary text-2xs rounded border px-1.5 py-px font-medium tracking-wide uppercase">
                         {t("channel.wizard.leadBadge")}
                       </span>
                     </div>
@@ -258,7 +262,9 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                           <span
                             className={cn(
                               "flex size-[18px] shrink-0 items-center justify-center rounded-md border transition-colors",
-                              selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/30",
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-muted-foreground/30",
                             )}
                           >
                             {selected && <Check className="size-3" />}

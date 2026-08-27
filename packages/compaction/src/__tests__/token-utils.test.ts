@@ -74,10 +74,10 @@ describe("estimateTokens — 多模态预处理（PR 9 Bug A 修复）", () => {
     expect(Math.abs(tokensLarge - tokensSmall)).toBeLessThan(50);
   });
 
-  it("file part（非 image）也应用 binary 剥离", () => {
+  it("非图片文件使用保守估算，不与图片固定值混算", () => {
     const filePart = { type: "file", mediaType: "application/pdf", data: "B".repeat(50_000) };
     const tokens = estimateTokens(filePart);
-    expect(tokens).toBeLessThan(3000);
+    expect(tokens).toBeGreaterThan(12_000);
   });
 
   it("纯文本 part 不受影响", () => {
@@ -204,6 +204,27 @@ describe("estimateTokens — per-block 分发", () => {
     expect(tokens).toBeLessThan(100);
   });
 
+  it("静态 UI tool part 从 type 提取工具名", () => {
+    const shortName = estimateTokens({ type: "tool-x", state: "input-available", input: {} });
+    const longName = estimateTokens({
+      type: "tool-a_very_long_descriptive_tool_name",
+      state: "input-available",
+      input: {},
+    });
+    expect(longName).toBeGreaterThan(shortName);
+  });
+
+  it("未完成的 UI tool part 不计 tool-result framing", () => {
+    const pending = estimateTokens({ type: "tool-read_file", state: "input-available", input: {} });
+    const complete = estimateTokens({
+      type: "tool-read_file",
+      state: "output-available",
+      input: {},
+      output: "",
+    });
+    expect(complete - pending).toBe(25);
+  });
+
   it("step-start / step-end: 0 tokens(meta-only)", () => {
     expect(estimateTokens({ type: "step-start" })).toBe(0);
     expect(estimateTokens({ type: "step-end" })).toBe(0);
@@ -268,5 +289,22 @@ describe("estimateTokens — per-block 分发", () => {
     // 两条 message-shaped:各 MESSAGE_FRAMING(4) + ceil(5/4)=2 → 共 ~12,稳在 [2,20)。
     expect(tokens).toBeGreaterThanOrEqual(2);
     expect(tokens).toBeLessThan(20);
+  });
+});
+
+describe("estimateTokens — 健壮性", () => {
+  it("循环引用和 BigInt 不会中断估算", () => {
+    const value: Record<string, unknown> = { count: 1n };
+    value.self = value;
+    expect(() => estimateTokens(value)).not.toThrow();
+    expect(estimateTokens(value)).toBeGreaterThan(0);
+  });
+
+  it("emoji 和补充平面 CJK 不按 UTF-16 拉丁字符估算", () => {
+    const emoji = "😀".repeat(100);
+    const latin = "a".repeat(100);
+    const extensionB = "𠀀".repeat(100);
+    expect(estimateTokens(emoji)).toBeGreaterThan(estimateTokens(latin));
+    expect(estimateTokens(extensionB)).toBeGreaterThan(estimateTokens(latin));
   });
 });

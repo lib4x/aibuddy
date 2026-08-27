@@ -46,6 +46,7 @@ const clients = {
   knowledge: api.knowledge,
   deliverables: api.deliverables,
   workbench: api.workbench,
+  career: api.career,
   upload: api.upload,
   admin: adminApi.admin,
   rbac: adminApi.rbac,

@@ -72,14 +72,20 @@ export function createDesktopTaskStreamer(
     titleService,
     agentConfigService,
     jobQueue: createInlineJobQueue(log),
-    taskLock: createInMemoryTaskLock(),
-    abortRegistry,
-    compactionRepos: {
-      toolCompactionRepo: createTaskToolCompactionRepository(db),
-      snapshotRepo: createTaskCompactionSnapshotRepository(db),
+    control: {
+      taskLock: createInMemoryTaskLock(),
+      abortRegistry,
     },
-    // Desktop is BYOK + single-user — full ("ultra") capability, not a tier.
-    resolveTier: async () => "ultra",
+    policy: {
+      // Desktop is BYOK + single-user — full ("ultra") capability, not a tier.
+      resolveTier: async () => "ultra",
+    },
+    context: {
+      compactionRepos: {
+        toolCompactionRepo: createTaskToolCompactionRepository(db),
+        snapshotRepo: createTaskCompactionSnapshotRepository(db),
+      },
+    },
     // Delivery is the only tool-capability desktop wires; knowledge / workbench /
     // schedule are server-only and intentionally omitted (their tools self-omit).
     capabilities: { deliveryService },

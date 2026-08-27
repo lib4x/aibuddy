@@ -3,22 +3,16 @@ import dayjs from "dayjs";
 import { Laptop, Loader2, Monitor, Smartphone, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { Pagination } from "@aibuddy/app/components/pagination";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@aibuddy/app/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@aibuddy/app/components/ui/dialog";
 import type { AdminSessionItem } from "@aibuddy/web-admin/contracts/admin.contract";
 import {
   useAdminRevokeAllUserSessions,
   useAdminRevokeUserSession,
   useAdminUserSessions,
 } from "@aibuddy/web-admin/hooks/use-admin";
-import { Pagination } from "@aibuddy/app/components/pagination";
 
 const DEFAULT_PAGE_SIZE = 10;
 
@@ -70,16 +64,24 @@ export function SessionsPanel({ userId }: { userId: string }) {
 
   const handleRevoke = (sessionId: string) => {
     setRevokingId(sessionId);
-    revoke.mutate({ id: userId, sessionId }, {
-      onSettled: () => setRevokingId(null),
-      onSuccess: () => {
-        if (sessions.length === 1 && page > 1) setPage((p) => p - 1);
+    revoke.mutate(
+      { id: userId, sessionId },
+      {
+        onSettled: () => setRevokingId(null),
+        onSuccess: () => {
+          if (sessions.length === 1 && page > 1) setPage((p) => p - 1);
+        },
       },
-    });
+    );
   };
 
   const handleRevokeAll = () => {
-    revokeAll.mutate(userId, { onSuccess: () => { setConfirmOpen(false); setPage(1); } });
+    revokeAll.mutate(userId, {
+      onSuccess: () => {
+        setConfirmOpen(false);
+        setPage(1);
+      },
+    });
   };
 
   const handlePageSizeChange = (s: number) => {
@@ -183,7 +185,11 @@ function SessionRow({
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="text-sm font-medium">{device}</p>
         <p className="text-muted-foreground text-xs">
-          {session.ipAddress && <>{t("userDetail.sessions.ip")} {session.ipAddress} · </>}
+          {session.ipAddress && (
+            <>
+              {t("userDetail.sessions.ip")} {session.ipAddress} ·{" "}
+            </>
+          )}
           {t("userDetail.sessions.lastSeen")} {dayjs(session.lastSeenAt).format("YYYY-MM-DD HH:mm")}
         </p>
         <p className="text-muted-foreground/60 text-xs">

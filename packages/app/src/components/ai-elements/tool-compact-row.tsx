@@ -111,6 +111,13 @@ export function ToolCompactRow({
 }: ToolCompactRowProps) {
   const { isPending, isError, isCancelled } = getToolStatus(part);
 
+  // On error the tool's normal secondary is stale/meaningless, and the raw backend
+  // message isn't localized — so hide it on the row. The failure is carried by the
+  // red ✕ icon + the destructive-dyed (localized) verb; the reason lives in the
+  // expanded body (localized title + raw technical detail).
+  const effectiveSecondary = isError ? undefined : secondary;
+  const effectiveSecondaryColor = isError ? undefined : secondaryColor;
+
   return (
     <div
       className={cn(
@@ -157,24 +164,26 @@ export function ToolCompactRow({
             className={cn(
               "min-w-0 truncate transition-colors",
               borderless ? "text-sm" : "text-xs font-medium",
-              // 错误不再把整行文字染红(过于抢眼)——错误信号交给 icon(红 XCircle),
-              // 文字保持常规叙述色。取消态用更淡的 muted 收敛。
-              isCancelled
-                ? "text-muted-foreground/50"
-                : borderless
-                  ? "text-muted-foreground group-hover/tool:text-foreground"
-                  : "text-foreground/85 group-hover/tool:text-foreground",
+              // Error → dye the verb destructive (a real failure warrants it, unlike a
+              // neutral read); cancelled → dimmed; else the normal narrative color.
+              isError
+                ? "text-destructive/90"
+                : isCancelled
+                  ? "text-muted-foreground/50"
+                  : borderless
+                    ? "text-muted-foreground group-hover/tool:text-foreground"
+                    : "text-foreground/85 group-hover/tool:text-foreground",
             )}
           >
             {primary}
           </span>
         )}
-        {secondary && (
+        {effectiveSecondary && (
           <span className={cn("shrink-0 whitespace-nowrap", borderless ? "text-sm" : "text-xs font-medium")}>
             <span className="text-muted-foreground/50 mx-1">·</span>
-            {isPending && typeof secondary === "string" ? (
+            {isPending && typeof effectiveSecondary === "string" ? (
               <Shimmer as="span" className="text-muted-foreground/70 font-normal">
-                {secondary}
+                {effectiveSecondary}
               </Shimmer>
             ) : (
               // 默认计数随 hover 与 primary 一起升一档(muted/70 → muted-foreground),整行作为
@@ -184,10 +193,10 @@ export function ToolCompactRow({
               <span
                 className={cn(
                   "font-normal transition-colors",
-                  secondaryColor ?? "text-muted-foreground/70 group-hover/tool:text-muted-foreground",
+                  effectiveSecondaryColor ?? "text-muted-foreground/70 group-hover/tool:text-muted-foreground",
                 )}
               >
-                {secondary}
+                {effectiveSecondary}
               </span>
             )}
           </span>

@@ -4,9 +4,9 @@ import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 import type { ZodType } from "zod";
 
 import { isPathFilePart } from "@aibuddy/common";
-
-import { getLogger } from "@aibuddy/logger";
 import { aiGenerateStructured } from "@aibuddy/ai";
+import { getLogger } from "@aibuddy/logger";
+
 import type { ToolCompactLlm } from "../tool-hooks";
 import type { CompactionDeps } from "../types";
 
@@ -19,11 +19,11 @@ export { estimateTokens } from "../token-utils";
  * 工具侧看不到任何模型 plumbing。每次工具压缩按需构造(闭包住该次的 `signal`);廉价。
  */
 export function createCompactionLlm(deps: CompactionDeps, signal?: AbortSignal): ToolCompactLlm {
-  const modelId = deps.compactionModel.id;
+  const modelId = typeof deps.compactionModel === "string" ? deps.compactionModel : deps.compactionModel.modelId;
   return async <T>(params: { schema: ZodType<T>; instructions: string; prompt: string }): Promise<T | null> => {
     try {
       const { output } = await aiGenerateStructured({
-        model: deps.createModel(modelId),
+        model: deps.compactionModel,
         instructions: params.instructions,
         prompt: params.prompt,
         schema: params.schema,

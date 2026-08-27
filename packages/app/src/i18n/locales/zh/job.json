@@ -1,0 +1,15 @@
+{
+  "salary": "{{min}}-{{max}} 万/年",
+  "jdTitle": "职位描述",
+  "responsibilities": "岗位职责",
+  "requirements": "任职要求",
+  "viewCompany": "查看公司 360",
+  "openings": "{{count}} 人在招",
+  "headcount": "{{count}} 人",
+  "employment": {
+    "full_time": "全职",
+    "part_time": "兼职",
+    "contract": "合同",
+    "internship": "实习"
+  }
+}

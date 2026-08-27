@@ -5,6 +5,7 @@ import {
   Box,
   Cable,
   CalendarDays,
+  Compass,
   CreditCard,
   GalleryVertical,
   Library,
@@ -22,11 +23,14 @@ import { useParams } from "react-router-dom";
 import type { Platform } from "@aibuddy/common";
 
 import { CalendarPage } from "@/pages/calendar/calendar-page";
+import { JobPage as CareerJobPage } from "@/pages/career/job-page";
+import { JobsPage as CareerJobsPage } from "@/pages/career/jobs-page";
+import { ResumePage as CareerResumePage } from "@/pages/career/resume-page";
 import { ChatDetailPage } from "@/pages/chat/chat-detail-page";
 import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
+import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
 import { ExpertEditorPage } from "@/pages/experts/expert-editor-page";
 import { ExpertsPage } from "@/pages/experts/experts-page";
-import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
 import { KnowledgeDetailPage } from "@/pages/knowledge/knowledge-detail-page";
 import { KnowledgeListPage } from "@/pages/knowledge/knowledge-list-page";
 import { ScheduleDetailPage } from "@/pages/schedule/schedule-detail-page";
@@ -56,14 +60,7 @@ import { WorkbenchPage } from "@/pages/workbench/workbench-page";
 // Types
 // ============================================================================
 
-export type NavModule =
-  | "ai"
-  | "chats"
-  | "workbench"
-  | "calendar"
-  | "deliverables"
-  | "admin"
-  | "settings";
+export type NavModule = "ai" | "chats" | "workbench" | "career" | "calendar" | "deliverables" | "admin" | "settings";
 
 export interface RouteEntry {
   path: string;
@@ -161,6 +158,12 @@ function WorkbenchPersonRoute() {
   return <PersonPage id={id} />;
 }
 
+function CareerJobRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <CareerJobPage id={id} />;
+}
+
 // ============================================================================
 // 模块配置 — 单一数据源
 // ============================================================================
@@ -185,6 +188,25 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/workbench/talents", element: <TalentsPage /> },
       { path: "/workbench/talents/:id", element: <WorkbenchTalentRoute /> },
       { path: "/workbench/people/:id", element: <WorkbenchPersonRoute /> },
+    ],
+  },
+  // 职途 Career —— 求职者视角(职位维度),与 workbench(BD·公司维度)共享招聘域实体,
+  // 但独立模块、独立导航。web-only(与 workbench 同,复用其后端编排)。
+  {
+    id: "career",
+    label: "Career",
+    icon: Compass,
+    href: "/career",
+    pathPrefixes: ["/career"],
+    position: "top",
+    platform: "web",
+    // Nav entry lives inside the workbench drill menu (same recruiting domain), not as a
+    // standalone L1 module — this entry exists only to register the /career routes.
+    hideFromNav: true,
+    routes: [
+      { path: "/career", element: <CareerJobsPage /> },
+      { path: "/career/jobs/:id", element: <CareerJobRoute /> },
+      { path: "/career/resume", element: <CareerResumePage /> },
     ],
   },
   {

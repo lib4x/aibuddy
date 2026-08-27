@@ -15,7 +15,7 @@ export { createFsMemoryStore, openUserMemoryStore, type MemoryStore, type Memory
 export { createMemoryService, createUserMemoryService, type MemoryService } from "./memory-service";
 export { MEMORY_PARTIAL, MEMORY_TOOL_INSTRUCTIONS } from "./memory-prompts";
 export { extractMemories, type MemoryExtractionParams } from "./memory-extraction";
-export { findRelevantMemories, type FindRelevantMemoriesParams } from "./memory-recall";
+export { findRelevantMemories, MEMORY_RECALL_MODEL_ID, type FindRelevantMemoriesParams } from "./memory-recall";
 
 // Agent tool (registered by core init-tools) — the memory capability owns its tool.
 export { memoryServerConfig } from "./memory.tool";

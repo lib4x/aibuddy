@@ -10,6 +10,7 @@
 
 export * from "./types";
 export * from "./define-tool";
+export * from "./model-input-schema";
 export * from "./tool-compact-helpers";
 export * from "./ports";
 export * from "./tool-discovery";

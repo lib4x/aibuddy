@@ -15,14 +15,18 @@
  */
 
 import type {
+  Candidate,
   Company,
   CompanyDetail,
   FindCompanyQuery,
+  JobDetail,
+  JobMatch,
   KnowledgeDocInfo,
   Opportunity,
   RecordSignalInput,
   SaveCompanyResearchInput,
   SaveDossierSectionInput,
+  SaveJobMatchInput,
   Signal,
   UpsertCompanyInput,
 } from "@aibuddy/common";
@@ -57,6 +61,13 @@ export interface WorkbenchAccess {
   recordSignal(input: RecordSignalInput): Promise<RecordSignalResult>;
   saveCompanyResearch(input: SaveCompanyResearchInput): Promise<Company>;
   saveDossierSection(input: SaveDossierSectionInput): Promise<Company>;
+}
+
+// ── Matching (candidate ↔ job ops used by matching.tool) ──
+export interface MatchingAccess {
+  getCandidate(candidateId: string): Promise<Candidate>;
+  getJobDetail(jobId: string, viewerCandidateId?: string): Promise<JobDetail>;
+  saveJobMatch(input: SaveJobMatchInput): Promise<JobMatch>;
 }
 
 // ── Delivery (persist a `complete` call, used by complete.tool) ──

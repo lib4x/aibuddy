@@ -1,14 +1,21 @@
 /**
  * Helpers for system-initiated task execution — paths where the orchestrator
- * runs without a real HTTP request (schedule fires, workbench enrich spawns).
+ * runs without a real HTTP request (schedule fires, workbench enrich spawns,
+ * career match analysis).
  *
- * Shared between `services/schedule-wiring.ts` and `routes/workbench.ts`. Keeps
- * the auth-stub construction and the SSE drain in one place.
+ * Shared between `services/schedule-wiring.ts`, `routes/workbench.ts`, and
+ * `services/career-match-service.ts`. Keeps the auth-stub construction, the SSE
+ * drain, and the scenario-scoped fire-and-forget task spawn in one place.
  */
 
+import { randomUUID } from "node:crypto";
+
+import type { AppMessage } from "@aibuddy/common";
+import type { Scenario, TaskService } from "@aibuddy/core";
 import type { Logger } from "@aibuddy/logger";
 
 import type { AuthUser } from "@/lib/types";
+import type { TaskOrchestrator } from "@/services/task-orchestrator";
 
 /**
  * Minimal AuthUser stub for system-initiated tasks. The userId is trusted by
@@ -45,4 +52,62 @@ export async function drainSseBody(body: ReadableStream<Uint8Array>, log: Logger
   } finally {
     reader.releaseLock();
   }
+}
+
+export interface ScenarioTaskDeps {
+  taskService: TaskService;
+  taskOrchestrator: TaskOrchestrator;
+}
+
+export interface ScenarioTaskInput {
+  /** Task owner — trusted by the caller (already authenticated via a different channel). */
+  userId: string;
+  /** The kickoff message text the agent reasons over. */
+  prompt: string;
+  /** The scenario this pass runs as — decides the tool loadout and the tools' default ids. */
+  scenario: Scenario;
+  /**
+   * Runs exactly once after the pass settles — on drain completion, no-body, or
+   * spawn error alike. Clear the caller's in-flight flag here (finalizeMatch /
+   * finalizeEnrichment). Must not throw.
+   */
+  onSettle: () => void;
+}
+
+/**
+ * Spawn a fire-and-forget background task owned by `userId`, running as `scenario`
+ * (which decides the tool loadout and the tools' default ids): create a fresh task,
+ * drive the orchestrator, drain the SSE body (no HTTP consumer waits), then run
+ * `onSettle`. Never throws, never blocks the caller — returns synchronously.
+ *
+ * The shared engine behind career match analysis and workbench company
+ * enrichment. (Schedule fires use a different shape — target reuse + drainPromise
+ * chaining — and stay in `schedule-wiring.ts`.)
+ */
+export function spawnScenarioTask(deps: ScenarioTaskDeps, input: ScenarioTaskInput, log: Logger): void {
+  const { userId, prompt, scenario, onSettle } = input;
+  const message: AppMessage = {
+    id: randomUUID(),
+    role: "user",
+    parts: [{ type: "text", text: prompt }],
+  };
+  void (async () => {
+    try {
+      const { task } = await deps.taskService.create(userId, { message });
+      const response = await deps.taskOrchestrator.execute(
+        task.id,
+        buildSystemAuthUser(userId),
+        { id: message.id, message },
+        scenario,
+      );
+      if (response.body) void drainSseBody(response.body, log).finally(onSettle);
+      else {
+        log.warn("scenario_task.no_body", { scenario, taskId: task.id });
+        onSettle();
+      }
+    } catch (err) {
+      log.error("scenario_task.spawn_failed", { scenario, err }, "Could not spawn scenario task");
+      onSettle();
+    }
+  })();
 }

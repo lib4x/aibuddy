@@ -92,11 +92,11 @@ export type { AbortRegistry } from "./infra/abort-registry";
 export { createInMemoryAbortRegistry } from "./infra/abort-registry";
 export { createInMemoryTeamRepository } from "./infra/in-memory-team-repository";
 export {
-  createLocalUploadStaging,
+  createLocalStagedUploadStore,
   sandboxUploadPath,
   seedUploadsIntoSandbox,
-  type UploadStaging,
-  type StagingRef,
+  type StagedUploadStore,
+  type StagedUploadRef,
 } from "./infra/upload-staging";
 
 // ── Services ──
@@ -192,6 +192,10 @@ export {
   type RunTaskTurnParams,
   type RunTaskTurnDeps,
   type RunTaskTurnOptions,
+  type TaskTurnControl,
+  type TaskTurnPolicy,
+  type TaskTurnContextDeps,
+  type TaskTurnLifecycle,
   type TurnAbortRegistry,
   type RemoteAbortPort,
   type TaskTurnEventKind,

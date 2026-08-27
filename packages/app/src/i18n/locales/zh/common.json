@@ -21,6 +21,31 @@
   "copy": "复制",
   "copied": "已复制",
   "tools": {
+    "matching": {
+      "readCandidate": "读取候选人",
+      "readJob": "读取职位",
+      "saveMatch": "保存匹配分析",
+      "reading": "读取中…",
+      "analyzing": "分析中…",
+      "salary": "{{min}}-{{max}} 万/年",
+      "years": "{{count}} 年",
+      "skills": "技能",
+      "experience": "经历",
+      "requirements": "任职要求",
+      "hits": "要求命中",
+      "gaps": "缺口",
+      "readFailed": "读取失败",
+      "saveFailed": "保存失败"
+    },
+    "workbench": {
+      "readCompany": "读取公司360",
+      "reading": "读取中…",
+      "signalCount": "{{count}} 条信号",
+      "signals": "在库信号",
+      "dossier": "Dossier 状态",
+      "headcount": "{{n}} 人",
+      "readFailed": "读取失败"
+    },
     "memory": {
       "saveAction": "保存记忆",
       "recallAction": "检索记忆",

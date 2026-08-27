@@ -8,12 +8,7 @@ import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { SaveButton } from "@/components/ui/save-button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
@@ -131,7 +126,6 @@ export function GeneralPage() {
       <ScrollAreaShadow className="flex-1">
         <div className="p-6">
           <div className="mx-auto max-w-4xl space-y-4">
-
             {/* ── Profile ─────────────────────────────────────────── */}
             <SettingsSection
               title={t("general.profile", "Profile")}
@@ -237,10 +231,7 @@ export function GeneralPage() {
             >
               <div className="divide-y">
                 {LINKED_ACCOUNTS.map((acct) => (
-                  <div
-                    key={acct.name}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                  >
+                  <div key={acct.name} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="bg-background flex size-9 shrink-0 items-center justify-center rounded-lg border">
                         <Icon icon={acct.icon} className="size-4.5" />
@@ -295,11 +286,9 @@ export function GeneralPage() {
                 />
               </form>
             </SettingsSection>
-
           </div>
         </div>
       </ScrollAreaShadow>
     </div>
   );
 }
-

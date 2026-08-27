@@ -1,39 +1,25 @@
-/**
- * 【编排 orchestration】压缩引擎 —— part-addressed checkpoint 模型,agent loop 只认这里的接口 + 工厂,纯 **in-loop**。
- *
- * `buildTurnInput`→`runPreflight` 恢复有界 checkpoint(replay),不 reduce/floor:在裸全量历史上套回持久 summary + 各 part 削减态,
- * 把进入 step 的 M0 收敛成「summary + 裸窗」—— 长程下不随历史无界增长。turn 起手若仍超预算,
- * 由 step0 增量 reduce(step0 收这份有界 M0,走与 in-loop step 同一条 `compactStep`,在首个模型调用前压它)。
- *   floor(fold)每步都可用:超预算就地折叠,而非抛错重跑;耗尽(连 floor 都塞不下)才升级 ContextLengthError。
- *   工具压缩(reduce)恒尝试:读 `onToolExecutionEnd` 急切写入 `task_tool_compaction` 的预处理态,miss 则 skip(不动它,不兜底 drop —— fold 是唯一地板)。
- *
- * `SnapshotStore` + `CompactionState` 每个引擎实例只建一次,跨 `buildTurnInput` + 本 turn 每一步共享(turn 内 replay + 真实锚 / 防抖连续性)。
- *
- * turn 末收尾(`saveTurnAnchor`,见文件末尾)**不在 `CompactionEngine` 接口上** —— 它与 in-loop 引擎不共享 live
- * state,是消息落库后的独立副作用(写跨 turn 真实锚),由 caller 在消息落库后直接调。同处一文件、但独立成 export,
- * 不挂接口:合一是因二者同属"引擎的生命周期",分接口是因它们不共享运行时状态。**绝不向消息流写入压缩产物**(铁律 1)。
- */
+/** Orchestrates replay and in-loop compaction over one turn. */
 
 import type { LanguageModelUsage, ModelMessage, ToolExecutionEndEvent } from "ai";
 
 import type { AppMessage } from "@aibuddy/common";
-
-import { getLogger } from "@aibuddy/logger";
 import { ContextLengthError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
+
 import { computeBudgetPolicy, type BudgetPolicy, type OverheadInputs } from "./budget";
 import { compactStep, runPreflight, type CompactContext } from "./compact";
 import { createCompactionState } from "./compaction-state";
-import { createFoldReducer, createToolReducer } from "./reducers";
+import { createSummaryReducer, createToolReducer } from "./reducers";
 import { ANCHOR_KEY, createSnapshotStore } from "./snapshot/snapshot-store";
 import { createOnToolExecutionEnd, createToolCompactor } from "./tool-compactor";
 import type { CompactionDeps, CompactionRepos } from "./types";
 
 const log = getLogger("compaction-engine");
 
-/** per-tool 预压钩子的类型 —— 引擎经 `onToolExecutionEnd(signal)` 暴露(写 durable `task_tool_compaction`)。 */
+/** Per-tool eager compaction hook. */
 export type OnToolExecutionEnd = (event: ToolExecutionEndEvent) => Promise<void>;
 
-/** `StepCompactor.apply` 的产物:压缩后消息 + 本步**新触发**的压缩省量(供 loop 落库 / 计数 / 日志)。 */
+/** Result of compacting one model step. */
 export interface StepCompactionResult {
   messages: ModelMessage[];
   /**
@@ -55,7 +41,7 @@ export interface StepCompactor {
    * prepareStep:压缩本步 messages,返回压缩后的 modelMessages + 本步新压缩省量。`stepIndex` = prepareStep 的
    * `steps.length`(与 `task_step_info.stepIndex` 同源),盖进快照的 StepAddress 供 admin 逐步对齐。
    *
-   * `onCompactStart` 在本步**真的进入 reduce**(过了防抖门槛、即将做削减/fold 慢活)时同步触发一次;仅套用既存
+   * `onCompactStart` 在本步**真的进入 reduce**(过了防抖门槛、即将执行 part/summary reduction)时同步触发一次;仅套用既存
    * 形态(replay)或未触发压缩时**不**调用。调用方(agent-loop)据此发 UI"正在压缩"进度 —— 压缩层保持 UI 无关,
    * 只暴露一个"我要开始压了"的窄钩子(`() => void`,不认识 RuntimeContext / writer)。**必填**:压缩是同步阻塞的慢活,
    * 每个 caller 都必须显式决定如何通知进度(无 UI 的路径传 `() => {}`)—— 不给"默默忽略"的余地,免得新 transport 漏掉、
@@ -127,22 +113,16 @@ export async function createCompactionEngine(
   }
   const store = createSnapshotStore({ taskId: deps.taskId, repo: snapshotRepo });
   const state = createCompactionState();
-  // 工具压缩预处理缓存 —— onToolExecutionEnd(急切写)与 reduce(read-through 读)共享同一实例;durable store
-  // (task_tool_compaction)是 SoT。
   const toolCompactor = createToolCompactor(deps, toolCompactionRepo);
-  const reduce = createToolReducer(toolCompactor);
-  // FLOOR;reduceToBudget 只在 preflight/step 调它。
-  const fold = createFoldReducer(deps);
+  const partReducer = createToolReducer(toolCompactor);
+  const summaryReducer = createSummaryReducer(deps);
 
-  // 构造期实测 overhead + 算预算(窗口口径,`ignoreOverhead: true`)。budget + ctx 整轮复用(turn 内 replay + 校准连续性)。
   const budget = await computeBudgetPolicy(deps, prompt, true);
-  // assistantId(turn 不变)进 ctx;每步 stepIndex 由 apply 作参数传给 compactStep,合成 StepAddress 盖到 reduce
-  // 快照上,供 admin 按 step 精确对齐。HITL 归一化器从注入的 `deps.toolHooks` 取(依赖接口,不自取全局 registry)。
   const ctx: CompactContext = {
     store,
     state,
-    reduce,
-    fold,
+    partReducer,
+    summaryReducer,
     budget,
     assistantId,
     normalizers: deps.toolHooks.getNormalizers(),
@@ -153,12 +133,9 @@ export async function createCompactionEngine(
 
     budgetPolicy: budget,
 
-    // STEP —— 热路径;**每一步(含 step0)**都压。step0 收 preflight 恢复的**有界 M0**,与 in-loop step 同一条
-    // `compactStep` 路径:turn 起手的增量压缩即在此发生、并报成 step0 自己的压缩统计。
     createStepCompactor: (): StepCompactor => {
       return {
         apply: async (messages: ModelMessage[], stepIndex: number, onCompactStart: () => void) => {
-          // 本步步序作显式参数传入(与 task_step_info.stepIndex 同源)→ 合成 StepAddress 盖进快照。
           try {
             return await compactStep(messages, ctx, stepIndex, onCompactStart);
           } catch (error) {
@@ -169,16 +146,13 @@ export async function createCompactionEngine(
             return { messages, savedTokens: 0, compactedTokens: null };
           }
         },
-        // 上一步真实 usage 立锚(含实测 output);`increment` = 本步工具结果的 char 估,供**下一步**门控只估这一截。
         observeUsage: (usage, increment): void => state.observeUsage(usage, increment),
-        // 本步真实空间输入估(= 实测锚 + 增量),与压缩门槛同源。首步的锚由 runPreflight 从持久 meta:anchor 种入。
         get predictedTokens(): number {
           return state.predictedTokens;
         },
       };
     },
 
-    // per-tool 急切预压:工具完成即在后台把输出压好写 task_tool_compaction,reduce 之后 read-through 读回。
     onToolExecutionEnd: (abortSignal) => createOnToolExecutionEnd(deps, toolCompactor, abortSignal),
   };
 }

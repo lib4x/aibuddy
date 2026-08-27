@@ -4,9 +4,9 @@ import type { TFunction } from "i18next";
 import { Loader2, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@aibuddy/app/lib/utils";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
+import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
@@ -23,11 +23,19 @@ import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { Textarea } from "@aibuddy/app/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aibuddy/app/components/ui/tooltip";
-import type { AdminScheduleListItem, AdminSchedulesQuery, AdminScheduleStats } from "@aibuddy/web-admin/contracts/admin.contract";
-import { useAdminForceDisableSchedule, useAdminSchedules, useAdminScheduleStats } from "@aibuddy/web-admin/hooks/use-admin";
+import { cn } from "@aibuddy/app/lib/utils";
+import type {
+  AdminScheduleListItem,
+  AdminSchedulesQuery,
+  AdminScheduleStats,
+} from "@aibuddy/web-admin/contracts/admin.contract";
+import {
+  useAdminForceDisableSchedule,
+  useAdminSchedules,
+  useAdminScheduleStats,
+} from "@aibuddy/web-admin/hooks/use-admin";
 
 import { RunsByDayChart } from "./components/runs-by-day-chart";
-import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
 
 // ---------------------------------------------------------------------------
 // Filter tabs

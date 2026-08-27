@@ -11,19 +11,30 @@ import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
 import type { ModelRef } from "@aibuddy/common";
 
-export interface SubagentDefinition {
+/**
+ * RunSpec — the static composition of ONE agent run, shared by every run kind
+ * (main-agent runtime, subagent, team member). A subagent is just another agent
+ * run, so `SubagentDefinition` IS a RunSpec plus the delegation metadata (`type` /
+ * `description`) the `task` tool needs to expose it to the model; the main-agent
+ * `RuntimeConfig` (in core) is a RunSpec plus reasoning knobs. Frozen for the run's
+ * duration (cache prefix): model + tool surface + step cap + stop conditions.
+ */
+export interface RunSpec {
+  /** 对话模型 + 其 window（`ModelRef`）。window 驱动压缩阈值;实例由外层注入。 */
+  model: ModelRef;
+  /** 步数上限。 */
+  maxSteps: number;
+  /** 可用工具 config keys（spawn 时定死，run 期不可变）。 */
+  toolKeys: readonly string[];
+  /** 停止条件（业务层解析）。 */
+  stopConditions: StopCondition<ToolSet>[];
+}
+
+export interface SubagentDefinition extends RunSpec {
   /** Agent slug（如 "general" / "coding"）—— 作为工具 schema 里的 enum 值。 */
   type: string;
   /** 人类可读描述 —— LLM 据此选 spawn 哪个 subagent。 */
   description: string;
-  /** 对话模型 + 其 window（`ModelRef`，与 `compactionModel` 同型）。window 驱动压缩阈值。 */
-  model: ModelRef;
-  /** 步数上限。 */
-  maxSteps: number;
-  /** 可用工具 config keys。 */
-  toolKeys: string[];
-  /** 停止条件（业务层解析）。 */
-  stopConditions: StopCondition<ToolSet>[];
   /** 压缩模型 + 其 window —— 随 tier 继承；subagent 长 ReAct loop 也需压缩防 OOM。 */
   compactionModel: ModelRef;
   /** Agent 专属 instructions（来自 DB agent 记录）。 */

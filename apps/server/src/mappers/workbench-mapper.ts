@@ -4,6 +4,7 @@ import type {
   CompanyEngagement,
   CompanyPersonRef,
   CompanyRef,
+  CompanyRegistration,
   CompanyRelation,
   CompanyScope,
   CultureDimension,
@@ -16,19 +17,47 @@ import type {
 } from "@aibuddy/common";
 import type { NewCompanyData, NewOpportunityData, NewSignalData, UpdateCompanyPatch } from "@aibuddy/workbench";
 
-import type { company, companyDossier, opportunity, signal } from "@/db/schemas";
+import type { company, companyDossier, companyRegistration, opportunity, signal } from "@/db/schemas";
 
 type CompanyRow = typeof company.$inferSelect;
 type DossierRow = typeof companyDossier.$inferSelect;
+type RegistrationRow = typeof companyRegistration.$inferSelect;
 type SignalRow = typeof signal.$inferSelect;
 type OpportunityRow = typeof opportunity.$inferSelect;
+
+/** The normalized company extras (child tables), assembled onto a full Company. */
+export interface CompanyExtras {
+  registration?: CompanyRegistration | null;
+  benefits?: string[];
+  values?: string[];
+}
+
+/** company_registration row → CompanyRegistration (drops nulls to undefined). */
+export function toCompanyRegistration(row: RegistrationRow): CompanyRegistration {
+  return {
+    legalRepresentative: row.legalRepresentative ?? undefined,
+    entityType: row.entityType ?? undefined,
+    status: row.status ?? undefined,
+    registeredCapital: row.registeredCapital ?? undefined,
+    registeredAddress: row.registeredAddress ?? undefined,
+    businessTerm: row.businessTerm ?? undefined,
+    region: row.region ?? undefined,
+    foundedDate: row.foundedDate ?? undefined,
+    approvalDate: row.approvalDate ?? undefined,
+    registrationAuthority: row.registrationAuthority ?? undefined,
+    businessScope: row.businessScope ?? undefined,
+    stockCode: row.stockCode ?? undefined,
+    workSchedule: row.workSchedule ?? undefined,
+    headcountLabel: row.headcountLabel ?? undefined,
+  };
+}
 
 type CompanyInsert = typeof company.$inferInsert;
 type SignalInsert = typeof signal.$inferInsert;
 type OpportunityInsert = typeof opportunity.$inferInsert;
 type DossierInsert = typeof companyDossier.$inferInsert;
 
-export function toCompany(row: CompanyRow): Company {
+export function toCompany(row: CompanyRow, extras?: CompanyExtras): Company {
   return {
     id: row.id,
     name: row.name,
@@ -49,6 +78,9 @@ export function toCompany(row: CompanyRow): Company {
     culture: row.culture as CultureDimension[],
     keyPeople: row.keyPeople as CompanyPersonRef[],
     engagements: row.engagements as CompanyEngagement[],
+    registration: extras?.registration ?? undefined,
+    benefits: extras?.benefits ?? [],
+    values: extras?.values ?? [],
     parent: (row.parent as CompanyRef | null) ?? undefined,
     relationToParent: (row.relationToParent as CompanyRelation | null) ?? undefined,
     scope: (row.scope as CompanyScope | null) ?? undefined,

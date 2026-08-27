@@ -70,33 +70,9 @@ export function createToolRegistry() {
       const config = configs[key];
       if (!config) continue;
       const result = await config.createTools(deps);
-      assertToolInputSchemas(key, result);
       Object.assign(tools, result);
     }
     return tools;
-  }
-
-  /**
-   * Fail-fast shape check before the tools ever reach the model provider. Anthropic
-   * / Bedrock / Vertex all require the tool input_schema to be a top-level JSON Schema
-   * `{"type":"object"…}`; a raw `z.discriminatedUnion` or `z.union` serializes to
-   * `{"anyOf":[…]}` with no top-level `type` and gets rejected with a cryptic
-   * `tools.N.custom.input_schema.type: Field required`. Catching it here points
-   * straight at the misconfigured tool.
-   */
-  function assertToolInputSchemas(configKey: string, toolSet: Record<string, unknown>): void {
-    for (const [name, t] of Object.entries(toolSet)) {
-      const schema = (t as { inputSchema?: { jsonSchema?: { type?: unknown } } }).inputSchema;
-      const jsonSchema = schema?.jsonSchema;
-      if (!jsonSchema) continue; // non-zod schemas bypass the check
-      if (jsonSchema.type !== "object") {
-        throw new Error(
-          `Tool "${name}" (config key "${configKey}") has input_schema without top-level "type":"object". ` +
-            `Wrap discriminated unions / unions inside z.object({...}) — Anthropic/Bedrock/Vertex reject the raw form ` +
-            `with "tools.N.custom.input_schema.type: Field required".`,
-        );
-      }
-    }
   }
 
   async function buildInstructions(toolKeys: readonly string[], deps: ToolBuildDeps): Promise<string> {

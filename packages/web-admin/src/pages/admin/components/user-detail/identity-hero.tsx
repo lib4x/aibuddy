@@ -37,23 +37,19 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
     }
   };
 
-  const lastActive = user.lastLoginAt
-    ? dayjs(user.lastLoginAt).fromNow()
-    : null;
+  const lastActive = user.lastLoginAt ? dayjs(user.lastLoginAt).fromNow() : null;
 
   return (
-    <div className="border-border flex items-start gap-5 border-b pb-6 pt-6">
+    <div className="border-border flex items-start gap-5 border-b pt-6 pb-6">
       <Avatar size="lg" className="size-[52px] shrink-0 rounded-[8px]">
         {user.avatar && <AvatarImage src={user.avatar} alt={displayName} />}
-        <AvatarFallback className="rounded-[8px] text-base">
-          {displayName.slice(0, 2).toUpperCase()}
-        </AvatarFallback>
+        <AvatarFallback className="rounded-[8px] text-base">{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
       </Avatar>
 
       <div className="min-w-0 flex-1">
         {/* Name + badges */}
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[19px] font-semibold tracking-tight">{displayName}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{displayName}</h1>
           {user.roles.map((role) => (
             <RoleBadge key={role} role={role} />
           ))}
@@ -75,10 +71,7 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
         {/* Stats strip */}
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
           <StatItem value={user.taskCount} label={t("userDetail.statTasks")} />
-          <StatItem
-            value={dayjs(user.createdAt).format("MMM D, YYYY")}
-            label={t("userDetail.statJoined")}
-          />
+          <StatItem value={dayjs(user.createdAt).format("MMM D, YYYY")} label={t("userDetail.statJoined")} />
           {lastActive ? (
             <StatItem value={lastActive} label={t("userDetail.statLastActive")} />
           ) : (
@@ -99,7 +92,7 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
 function StatItem({ value, label }: { value: string | number; label: string }) {
   return (
     <div className="flex items-baseline gap-1.5">
-      <span className="text-[15px] font-semibold tabular-nums leading-none">{value}</span>
+      <span className="text-base leading-none font-semibold tabular-nums">{value}</span>
       <span className="text-muted-foreground text-xs">{label}</span>
     </div>
   );

@@ -4,7 +4,7 @@ import { err, ok } from "@aibuddy/common";
 
 import { verifyJwt } from "@/lib/auth-jwt";
 import type { AppEnv } from "@/lib/types";
-import { uploadStaging } from "@/infra/upload-staging";
+import { stagedUploads } from "@/infra/upload-staging";
 import { requireAuth } from "@/middleware/auth";
 import { serverServices } from "@/service-registry";
 
@@ -47,7 +47,7 @@ app.get("/:id", async (c) => {
 
   let data: Buffer;
   try {
-    data = await uploadStaging.read({ userId: record.userId, uploadId: record.id, filename: record.filename });
+    data = await stagedUploads.read({ userId: record.userId, uploadId: record.id, filename: record.filename });
   } catch {
     return c.json(err("NOT_FOUND", "File not found"), 404);
   }

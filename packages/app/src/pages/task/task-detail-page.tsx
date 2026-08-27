@@ -74,7 +74,7 @@ function TaskDetailSkeleton() {
           <AgentMsgSkeleton lines={["75%", "55%"]} />
         </div>
       </div>
-      <div className="shrink-0 px-6 pb-4 pt-2">
+      <div className="shrink-0 px-6 pt-2 pb-4">
         <div className="mx-auto w-full max-w-3xl">
           <Skeleton className="h-[72px] w-full rounded-xl" />
         </div>

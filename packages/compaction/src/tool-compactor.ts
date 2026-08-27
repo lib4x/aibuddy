@@ -1,43 +1,20 @@
-/**
- * 【机制 mechanism】工具输出压缩 —— 一条流水线,三段(自顶向下):
- *
- *   ① 削减本体 `createToolPartCompactor` —— 纯机制、零策略:查工具注册的 `ToolCompactFn`、跑它、把 raw I/O
- *      offload 出去以备回取、构造压缩后的 part。压缩逻辑归 TOOL(grep/glob 确定性切片、read/write 首尾截断……),
- *      非 engine。是「按工具自身定义压缩单个工具输出」的唯一 SoT。part 不是可压缩工具 part 时返回 null。
- *   ② durable 封装 `createToolCompactor` —— 在 ① 之上加持久化:按稳定的 `toolCallId` 存结果 + write-through
- *      cache + token 计量。不决定何时 compact / 是否套用 —— 那是 caller 的 budget 判断。Store + cache 是内部
- *      细节;caller 只看到 `compact()` / `findCompactedPart()`。cache 可丢弃(repo 是 SoT,读时重建)。
- *   ③ eager 驱动 `createOnToolExecutionEnd` —— `onToolExecutionEnd` 回调,工具完成且超体积门槛时 background 触发 ①→②。
- *
- * 为何工具层 CAN 做到 durable + 独立,而 step/turn 压缩不能:工具粒度有一个 IN-LOOP 可用的稳定 key ——
- * `toolCallId` 存在于 message content 中,且能在 ModelMessage round-trip 中存活(`model-to-ui.ts`),不像 message
- * id 会被 `toUIMessages` 重新铸造。所以工具压缩态活在按 toolCallId 建键的 durable store(`ToolCompactionRepository`,
- * 当前 `task_tool_compaction`),而非需要 `serialize()` / `inFlightTurn` 才能在崩溃或 HITL 暂停后存活的内存 Map。
- *
- * 与 `reduce`(reducer)的关系:reduce **不**跑 ① —— 它经 `findCompactedPart` 读回 ②→durable store 里已由 ③ 急切
- * 写好的**产物**(单一预处理源)。是"reducer 读工具层产物",非共享本函数(① 全程只有 ② 一个调用方)。
- */
+/** Compacts tool output, persists it by stable `toolCallId`, and eagerly warms the cache after execution. */
 
 import { isToolUIPart, type DynamicToolUIPart, type ToolExecutionEndEvent, type ToolUIPart } from "ai";
 
 import { getLogger } from "@aibuddy/logger";
+
 import type { StoredToolCompaction, ToolCompactionRepository } from "./compaction-repository";
+import { TOOL_PRECOMPACT_THRESHOLD } from "./config";
 import type { ToolCompactedResult } from "./tool-hooks";
 import { toolOffloadPath } from "./tool-offload-path";
-import { TOOL_PRECOMPACT_THRESHOLD } from "./config";
 import type { CompactionDeps } from "./types";
 import { createCompactionLlm, estimateTokens } from "./utils/messages";
 import { stringifyValue } from "./utils/text";
 
-// 模块级作用域 logger —— 经 ambient `getLogger` 自取,不再从 `deps.logger` 穿线。
 const compactionLog = getLogger("tool-compaction"); // ① 削减本体
 const compactorLog = getLogger("tool-compactor"); // ② durable 封装
 const precompactLog = getLogger("tool-precompact"); // ③ eager 驱动
-
-// ============================================================================
-// ⓪ part 构造 leaf —— 把 ToolCompactedResult 套用到 tool part。live(① 削减本体)+ replay 共享,保 byte-identical。
-// (原 `build-part.ts`,合入此处:唯一消费者是 ① 削减本体,同 scope。`ToolPart` 类型跨边界故导出。)
-// ============================================================================
 
 /** 工具 part(static schema 工具 + dynamic MCP 工具)。 */
 export type ToolPart = ToolUIPart | DynamicToolUIPart;
@@ -119,14 +96,12 @@ export function createToolPartCompactor(deps: CompactionDeps) {
     if (!isToolUIPart(part)) return null;
     const toolName = toolNameOf(part);
     if (!toolName) return null;
-    // MCP / 未注册工具经 getCompactors 的 Proxy fallback 解析;仍缺失 → 跳过。
     const compactor = compactors[toolName];
     if (!compactor) return null;
 
     const input = ("input" in part ? part.input : undefined) as Record<string, unknown> | undefined;
     const output = (part.state === "output-available" ? part.output : undefined) as Record<string, unknown> | undefined;
 
-    // 每次按需绑定 llm,把本次的 signal 闭包进去(eager driver 传入,可杀 in-flight 压缩)。
     const llm = createCompactionLlm(deps, signal);
     let result;
     try {
@@ -140,7 +115,6 @@ export function createToolPartCompactor(deps: CompactionDeps) {
       });
       return null;
     }
-    // 工具声明跳过 → 无削减形态 → reduceToBudget skip(不动它,不再回落 drop)。
     if (result.kind === "skip") return null;
 
     // 工具**显式声明产物可弃** → **真清理**:换成极简空壳,不 offload、不给恢复指针。裸 I/O 仍在 task_message
@@ -173,7 +147,6 @@ export function createToolPartCompactor(deps: CompactionDeps) {
       }
     }
     const compactedPart = buildCompactedToolPart(part, { ...result, _offloadPath: offloadRef });
-    // kind 已收窄为 "trim" | "llm"(skip 与 drop 上面已各自返回),直接作为审计 method。
     return { compactedPart, offloadRef, toolName, method: result.kind };
   };
 }
@@ -209,6 +182,7 @@ export function createToolCompactor(
   // 内部 write-through cache(toolCallId → 压缩记录)。可丢弃:repo 是 source of truth,
   // 故 resume 时 cache 只需经 find() 重新暖起。
   const cache = new Map<string, StoredToolCompaction>();
+  const missing = new Set<string>();
 
   return {
     async compact(toolCallId, rawPart, signal) {
@@ -216,8 +190,6 @@ export function createToolCompactor(
       if (!res) return null;
       const { compactedPart, offloadRef, toolName, method } = res;
 
-      // 对工具 PARTS(带工具外框)计量。裸 {input,output} 估算漏掉外框,
-      // 会系统性低估该 part。
       const rawTokens = estimateTokens(rawPart);
       const compactedTokens = estimateTokens(compactedPart);
 
@@ -238,6 +210,7 @@ export function createToolCompactor(
         }
       }
       cache.set(toolCallId, entry);
+      missing.delete(toolCallId);
       compactorLog.info("tool_compactor.compacted", {
         taskId: deps.taskId,
         toolCallId,
@@ -253,9 +226,12 @@ export function createToolCompactor(
     async findCompactedPart(toolCallId) {
       const cached = cache.get(toolCallId);
       if (cached) return cached;
-      if (!repo) return null;
+      if (!repo || missing.has(toolCallId)) return null;
       const stored = await repo.find(deps.taskId, toolCallId);
-      if (!stored) return null;
+      if (!stored) {
+        missing.add(toolCallId);
+        return null;
+      }
       cache.set(toolCallId, stored);
       return stored;
     },
@@ -283,8 +259,7 @@ export function createToolCompactor(
  *
  * 可安全推迟,因为压缩态只在 context 之后超 budget 时才被消费(`step-runner` Phase 1 / reduce),且 eviction
  * 是最老优先、近因 raw 受保护 —— 刚完成(最新)的工具要到许多步之后才用到,远晚于该 LLM 调用。
- * 若某次读仍抢在慢速压缩之前,`findCompactedPart` miss,消费方优雅降级到 raw + 最老优先 drop
- * (已 offload,可恢复)。
+ * 若读发生在预压缩完成前,`findCompactedPart` miss，消费方保留 raw，必要时由 fold 处理。
  *
  * `abortSignal` 在任务 abort 时取消 background 压缩,使被取消的任务不留下孤儿 LLM 调用。缺 compactor
  * / 空结果由 compactor 内部处理(返回 null);此处只管体积门槛(「大到值得处理」)。
@@ -295,12 +270,10 @@ export function createOnToolExecutionEnd(
   abortSignal?: AbortSignal,
 ): (event: ToolExecutionEndEvent) => Promise<void> {
   return async function onToolCallFinish(event) {
-    // v7:result 与 error 是按 `toolOutput.type` 判别的 discriminated union。
     if (event.toolOutput.type !== "tool-result") return;
 
     const { toolCallId, toolName, input, output } = event.toolOutput;
 
-    // 体积门槛:小工具不预压(findCompactedPart 自然 miss,消费方用 raw)。
     const tokens = estimateTokens({ input, output });
     if (tokens < TOOL_PRECOMPACT_THRESHOLD) return;
 

@@ -110,7 +110,7 @@ export function AuthProviderCell({ row }: { row: Row<AdminUserItem> }) {
 export function TaskCountCell({ row }: { row: Row<AdminUserItem> }) {
   const count = row.original.taskCount;
   return (
-    <span className="font-variant-numeric tabular-nums text-sm">
+    <span className="font-variant-numeric text-sm tabular-nums">
       {count > 0 ? count : <span className="text-muted-foreground">0</span>}
     </span>
   );

@@ -12,9 +12,9 @@
  */
 
 import type { ReceivedMessageInput } from "@aibuddy/common";
-
-import type { RunScope } from "../agent";
 import type { Logger } from "@aibuddy/logger";
+
+import type { Scenario } from "../agent";
 
 /**
  * Single source of truth: job name → serializable payload shape.
@@ -41,10 +41,10 @@ export interface JobPayloadMap {
     userId: string;
     body: ReceivedMessageInput;
     /**
-     * Per-run scope (e.g. workbench companyId a background enrich run targets). In-memory,
-     * JSON-serializable so it survives the Redis hop to the worker; absent for normal runs.
+     * The run's scenario (e.g. the workbench company a background enrich run targets).
+     * JSON-serializable so it survives the Redis hop to the worker; absent (= task) for normal runs.
      */
-    runScope?: RunScope;
+    scenario?: Scenario;
   };
   "credit.consume": {
     userId: string;
@@ -56,10 +56,8 @@ export interface JobPayloadMap {
     taskId: string;
     userId: string;
     assistantMessageId: string;
-    compactionModelId: string;
-    /** BYOK run → re-resolve the user's key for the memory (compaction) model. `userId` here
-     * is the workspace owner (always present), so this boolean is the BYOK signal. */
-    compactionUseUserKey?: boolean;
+    modelId: string;
+    credentialSource: "platform" | "user";
   };
   "resource.index": {
     taskId: string;

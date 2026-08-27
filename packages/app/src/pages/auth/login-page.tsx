@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 
+import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { AibuddyWordmark } from "@/components/aibuddy-wordmark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { AibuddyLogo } from "@/components/aibuddy-logo";
 import githubLogo from "@/assets/logos/github.svg";
 import googleLogo from "@/assets/logos/google.svg";
 import { useRouter } from "@/context/router-context";

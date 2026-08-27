@@ -40,8 +40,12 @@ export const extractedSignalSchema = z.object({
     })
     .optional()
     .describe("Identity hints that help resolve and dedupe the company in S2"),
-  type: signalTypeSchema.describe("Signal category: fin=融资 hire=招聘激增 exec=高管变动 biz=新业务 bid=招投标 risk=裁员/舆情 brand=雇主品牌"),
-  impact: signalImpactSchema.describe("How strongly this moves hiring demand; 'reverse' for negative signals (layoffs)"),
+  type: signalTypeSchema.describe(
+    "Signal category: fin=融资 hire=招聘激增 exec=高管变动 biz=新业务 bid=招投标 risk=裁员/舆情 brand=雇主品牌",
+  ),
+  impact: signalImpactSchema.describe(
+    "How strongly this moves hiring demand; 'reverse' for negative signals (layoffs)",
+  ),
   occurredAt: z.string().describe("ISO date (YYYY-MM-DD) the event happened, best-effort from the source"),
   title: z.string().min(1).describe("One-line headline of the event"),
   detail: z.string().describe("2-4 sentence summary of what happened and why it matters for hiring"),
@@ -104,8 +108,14 @@ export const upsertCompanySchema = z.object({
   unifiedSocialCreditCode: z.string().optional().describe("统一社会信用代码 — dedupe key; set it whenever known"),
   aliases: z.array(z.string()).optional(),
   domain: z.string().optional(),
-  industry: z.string().optional(),
-  stage: z.string().optional().describe("Funding / maturity stage, e.g. 'B轮'"),
+  industry: z
+    .string()
+    .optional()
+    .describe("Single short industry token, e.g. '人工智能' — NO parenthetical annotations, sub-categories, or details"),
+  stage: z
+    .string()
+    .optional()
+    .describe("Funding / maturity stage as a single short token, e.g. 'B轮' / '已上市' — NO annotations or details"),
   city: z.string().optional(),
   district: z.string().optional(),
   headcount: z.number().int().positive().optional(),
@@ -234,7 +244,9 @@ const scopedCompanyId = z
 const deepSectionEvidence = z
   .string()
   .min(1)
-  .describe("Where this deep data came from (e.g. '腾讯招聘官网 api/post/Query', 'Moka 公开职位页', '人工录入') — mandatory, no fabrication. Never a login-walled site: those are out of scope.");
+  .describe(
+    "Where this deep data came from (e.g. '腾讯招聘官网 api/post/Query', 'Moka 公开职位页', '人工录入') — mandatory, no fabrication. Never a login-walled site: those are out of scope.",
+  );
 
 /** Section-specific field keys, used by the refine below to reject cross-section fields. */
 const DOSSIER_SECTION_FIELDS = {
@@ -263,7 +275,10 @@ export const saveDossierSectionSchema = z
     evidence: deepSectionEvidence,
     // org
     headcountTrend: z.array(headcountPointSchema).optional().describe("[org] Total-headcount points over time"),
-    departments: z.array(deptHeadcountSchema).optional().describe("[org] Per-department / per-function headcount + delta"),
+    departments: z
+      .array(deptHeadcountSchema)
+      .optional()
+      .describe("[org] Per-department / per-function headcount + delta"),
     inflow: z.array(talentFlowSchema).optional().describe("[org] Where recent hires came FROM"),
     outflow: z.array(talentFlowSchema).optional().describe("[org] Where recent leavers went TO"),
     tenure: z.string().optional().describe("[org] e.g. '平均在职 1.9 年 · 净流入 +36 人（近 12 个月）'"),
@@ -272,8 +287,13 @@ export const saveDossierSectionSchema = z
     roleAging: z.array(roleAgingSchema).optional().describe("[hiring] Open roles + how long each has been open"),
     salaryBands: z.array(salaryBandSchema).optional().describe("[hiring] Salary bands (万/年), higher point first"),
     // reputation
-    risks: z.array(companyRiskSchema).optional().describe("[reputation] Risk history (equity / litigation / negative press)"),
-    reviews: companyReviewsSchema.optional().describe("[reputation] Employee-review score + trend + positives/negatives"),
+    risks: z
+      .array(companyRiskSchema)
+      .optional()
+      .describe("[reputation] Risk history (equity / litigation / negative press)"),
+    reviews: companyReviewsSchema
+      .optional()
+      .describe("[reputation] Employee-review score + trend + positives/negatives"),
   })
   .superRefine((val, ctx) => {
     // Reject fields that belong to a section other than the chosen one (what the
@@ -302,3 +322,15 @@ export const claimOpportunitySchema = z.object({
 });
 
 export type ClaimOpportunityInput = z.infer<typeof claimOpportunitySchema>;
+
+/**
+ * Focus a manual enrichment kickoff on a single gap instead of the whole dossier.
+ * Both fields optional — an empty object means "the whole dossier" (legacy behavior).
+ * Drives the per-slot「AI 补齐」affordance (see docs/info-completion-gap-fill-design.md).
+ */
+export const enrichFocusSchema = z.object({
+  section: z.enum(["insight", "pitch", "org", "hiring", "reputation"]).optional(),
+  field: z.string().max(60).optional(),
+});
+
+export type EnrichFocusInput = z.infer<typeof enrichFocusSchema>;

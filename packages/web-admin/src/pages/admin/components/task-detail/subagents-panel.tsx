@@ -1,8 +1,8 @@
 import { Bot, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@aibuddy/app/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
+import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminSubagentRun } from "@aibuddy/web-admin/contracts/admin.contract";
 
 import { formatDuration, formatTokens } from "../task-format";

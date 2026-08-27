@@ -10,7 +10,6 @@
 import { useTranslation } from "react-i18next";
 
 import type { ProcessMetrics } from "@aibuddy/common";
-
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 
 /** Warn / crit thresholds as a fraction of the limit, shared by every gauge. */
@@ -41,7 +40,7 @@ export function StatusPill({ severity, label }: { severity: Severity; label: str
         ? "bg-[var(--token-warning)]/12 text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]"
         : "bg-[var(--token-success)]/12 text-[var(--token-success-dark)] dark:text-[var(--token-success)]";
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs font-medium ${tone}`}>
+    <span className={`text-2xs inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium ${tone}`}>
       <span className="size-1.5 rounded-full bg-current" />
       {label}
     </span>
@@ -229,11 +228,7 @@ export function ProcessRow({
   const lagHot = lagMaxMs != null && lagMaxMs >= 200;
 
   const fill =
-    severity === "crit"
-      ? "bg-[var(--token-error)]"
-      : severity === "warn"
-        ? "bg-[var(--token-warning)]"
-        : "bg-primary";
+    severity === "crit" ? "bg-[var(--token-error)]" : severity === "warn" ? "bg-[var(--token-warning)]" : "bg-primary";
 
   return (
     <div>
@@ -261,7 +256,9 @@ export function ProcessRow({
             lagHot ? "font-medium text-[var(--token-warning)]" : "text-muted-foreground"
           }`}
         >
-          {lagMaxMs != null ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms` : t("monitoring.noReport", "no report")}
+          {lagMaxMs != null
+            ? `${t("monitoring.loopMax", "Loop max")} ${lagMaxMs}ms`
+            : t("monitoring.noReport", "no report")}
         </span>
       </div>
       <div className="flex">
@@ -299,11 +296,11 @@ export function FlowNode({
       onClick={onClick}
       className="hover:bg-muted/60 min-w-[130px] flex-1 rounded-lg px-3 py-1.5 text-left transition-colors"
     >
-      <div className="text-muted-foreground/70 mb-1 text-2xs tracking-wider uppercase">{scope}</div>
+      <div className="text-muted-foreground/70 text-2xs mb-1 tracking-wider uppercase">{scope}</div>
       <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
         {title}
         {hot && (
-          <span className="rounded bg-[var(--token-error)]/12 px-1 py-px text-2xs font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
+          <span className="text-2xs rounded bg-[var(--token-error)]/12 px-1 py-px font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
             {t("monitoring.bottleneck", "Bottleneck")}
           </span>
         )}
@@ -319,7 +316,10 @@ export function FlowNode({
 
 export function FlowArrow() {
   return (
-    <span className="text-border-strong text-muted-foreground/40 grid w-8 shrink-0 place-items-center" aria-hidden="true">
+    <span
+      className="text-border-strong text-muted-foreground/40 grid w-8 shrink-0 place-items-center"
+      aria-hidden="true"
+    >
       <svg width="18" height="10" viewBox="0 0 18 10">
         <path d="M0 5h14M11 1.5 14.5 5 11 8.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
       </svg>
@@ -405,7 +405,6 @@ export function MonitoringHeaderSkeleton() {
   );
 }
 
-
 /** Compact duration for ages that span seconds to hours. */
 export function formatAge(ms: number | null): string {
   if (ms == null) return "—";
@@ -455,7 +454,7 @@ export function QueueAges({
           {value}
         </span>
         {hot && badge && (
-          <span className="rounded bg-[var(--token-error)]/12 px-1 py-px text-2xs font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
+          <span className="text-2xs rounded bg-[var(--token-error)]/12 px-1 py-px font-bold tracking-wide text-[var(--token-error-dark)] uppercase dark:text-[var(--token-error)]">
             {badge}
           </span>
         )}
@@ -485,7 +484,9 @@ export function QueueAges({
 /** Direction of travel, shown only once enough samples exist to mean anything. */
 export function TrendNote({ text, tone = "muted" }: { text: string; tone?: "muted" | "warn" }) {
   return (
-    <span className={`text-xs tabular-nums ${tone === "warn" ? "text-[var(--token-warning)]" : "text-muted-foreground"}`}>
+    <span
+      className={`text-xs tabular-nums ${tone === "warn" ? "text-[var(--token-warning)]" : "text-muted-foreground"}`}
+    >
       {text}
     </span>
   );
@@ -549,7 +550,7 @@ export function ProcessDetail({ label, metrics }: { label: string; metrics: Proc
           <div className="text-muted-foreground mb-1 text-xs">{t("monitoring.handlesByType", "Handles by type")}</div>
           <div className="flex flex-wrap gap-1.5">
             {handles.map(([kind, n]) => (
-              <span key={kind} className="bg-background rounded border px-1.5 py-0.5 font-mono text-2xs">
+              <span key={kind} className="bg-background text-2xs rounded border px-1.5 py-0.5 font-mono">
                 {kind} <span className="text-muted-foreground tabular-nums">{n}</span>
               </span>
             ))}
@@ -559,7 +560,6 @@ export function ProcessDetail({ label, metrics }: { label: string; metrics: Proc
     </div>
   );
 }
-
 
 /**
  * Throughput sparkline from BullMQ's per-minute counters.

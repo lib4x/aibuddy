@@ -73,7 +73,10 @@ export const ReadDocComponent = ({ part }: ToolComponentProps<ReadDocOutput>) =>
             )}
             <div className="flex flex-col">
               {data.sections.map((s) => (
-                <div key={s.anchor} className="hover:bg-muted/30 flex items-center gap-2 rounded py-1 transition-colors">
+                <div
+                  key={s.anchor}
+                  className="hover:bg-muted/30 flex items-center gap-2 rounded py-1 transition-colors"
+                >
                   <span
                     className="text-foreground/85 min-w-0 flex-1 truncate text-xs"
                     style={{ paddingLeft: `${Math.max(0, s.level - 1) * 12}px` }}
@@ -113,9 +116,7 @@ export const SearchDocsComponent = ({ part }: ToolComponentProps<SearchDocsOutpu
       : buildVerbWithTarget(verb, input?.query);
   const count = data?.hits.length;
   const secondary =
-    isDone && count != null
-      ? t("tools.knowledge.hits", { count, defaultValue: "{{count}} hits" })
-      : undefined;
+    isDone && count != null ? t("tools.knowledge.hits", { count, defaultValue: "{{count}} hits" }) : undefined;
 
   const hasHits = data && data.hits.length > 0;
 
@@ -212,10 +213,7 @@ export const ReadSectionComponent = ({ part }: ToolComponentProps<ReadSectionOut
           <OutputSkeleton />
         </OutputCell>
       ) : data && data.content ? (
-        <OutputCell
-          header={<OutputCellHeader title={sectionTitle} copyText={data.content} />}
-          footer={footer}
-        >
+        <OutputCell header={<OutputCellHeader title={sectionTitle} copyText={data.content} />} footer={footer}>
           <div className="text-foreground/85 px-3 py-2.5 text-sm">
             <Streamdown>{data.content}</Streamdown>
           </div>

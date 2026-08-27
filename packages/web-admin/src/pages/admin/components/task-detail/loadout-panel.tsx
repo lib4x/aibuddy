@@ -3,11 +3,10 @@ import { Check, Copy, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { LoadoutTool, TaskLoadout } from "@aibuddy/common";
-
-import { cn } from "@aibuddy/app/lib/utils";
 import { ViewModeToggle, type SkillViewMode } from "@aibuddy/app/components/skill-viewer";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
+import { cn } from "@aibuddy/app/lib/utils";
 import { SkillContentViewer } from "@aibuddy/app/pages/toolkit/components/skill-content-viewer";
 
 import { formatTokens } from "../task-format";

@@ -4,10 +4,12 @@ import { initReactI18next } from "react-i18next";
 import enAdmin from "./locales/en/admin.json";
 import enAuth from "./locales/en/auth.json";
 import enCalendar from "./locales/en/calendar.json";
+import enCareer from "./locales/en/career.json";
 import enChat from "./locales/en/chat.json";
 import enCommon from "./locales/en/common.json";
 import enDeliverables from "./locales/en/deliverables.json";
 import enEvaluation from "./locales/en/evaluation.json";
+import enJob from "./locales/en/job.json";
 import enKnowledge from "./locales/en/knowledge.json";
 import enMenu from "./locales/en/menu.json";
 import enModel from "./locales/en/model.json";
@@ -23,10 +25,12 @@ import enWorkbench from "./locales/en/workbench.json";
 import zhAdmin from "./locales/zh/admin.json";
 import zhAuth from "./locales/zh/auth.json";
 import zhCalendar from "./locales/zh/calendar.json";
+import zhCareer from "./locales/zh/career.json";
 import zhChat from "./locales/zh/chat.json";
 import zhCommon from "./locales/zh/common.json";
 import zhDeliverables from "./locales/zh/deliverables.json";
 import zhEvaluation from "./locales/zh/evaluation.json";
+import zhJob from "./locales/zh/job.json";
 import zhKnowledge from "./locales/zh/knowledge.json";
 import zhMenu from "./locales/zh/menu.json";
 import zhModel from "./locales/zh/model.json";
@@ -59,6 +63,8 @@ export const namespaces = [
   "schedule",
   "calendar",
   "workbench",
+  "career",
+  "job",
   "rbac",
 ] as const;
 
@@ -84,6 +90,8 @@ const resources = {
     schedule: enSchedule,
     calendar: enCalendar,
     workbench: enWorkbench,
+    career: enCareer,
+    job: enJob,
     rbac: enRbac,
   },
   zh: {
@@ -105,6 +113,8 @@ const resources = {
     schedule: zhSchedule,
     calendar: zhCalendar,
     workbench: zhWorkbench,
+    career: zhCareer,
+    job: zhJob,
     rbac: zhRbac,
   },
 } as const;

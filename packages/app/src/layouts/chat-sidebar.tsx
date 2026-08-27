@@ -186,11 +186,7 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
       <SidebarGroup className="py-1">
         <SidebarMenu className="gap-0.5">
           <SidebarMenuItem>
-            <SidebarMenuButton
-              asChild
-              isActive={pathname === "/teams/experts"}
-              tooltip={t("experts.navLabel")}
-            >
+            <SidebarMenuButton asChild isActive={pathname === "/teams/experts"} tooltip={t("experts.navLabel")}>
               <Link to="/teams/experts">
                 <Sparkles className="size-4 shrink-0" />
                 <span>{t("experts.navLabel")}</span>

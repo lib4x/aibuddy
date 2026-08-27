@@ -12,12 +12,6 @@ export interface ProviderKey {
   baseUrl?: string;
 }
 
-/**
- * 压缩层注入用的模型工厂:按 model id 造 `LanguageModel`(platform / BYOK 差异已在工厂内消解)。
- * `createCompactionModelFactory` 产出它,`CompactionDeps.createModel` 消费它。
- */
-export type CompactionModelFactory = (modelId: string) => LanguageModel;
-
 /** Parse "provider/model" or bare model slug into { prefix, slug }. */
 export function parseModelId(id: string): { prefix: string; slug: string } {
   if (id.includes("/")) {
@@ -143,34 +137,6 @@ export function createModel(modelId: string, providerKey?: ProviderKey): Languag
 
   // Platform: env-based gateway
   return wrapDevTools(gateway(fullId));
-}
-
-// ============================================================================
-// 压缩凭证工厂 —— platform / BYOK 差异消解的唯一入口
-// ============================================================================
-
-/**
- * 构造压缩层注入到 `CompactionDeps.createModel` 的 `(modelId) => LanguageModel` 工厂。这是消解
- * platform / BYOK 差异的接缝:无论凭证来源如何都返回一个模型。
- *
- * - 无 `providerKeys`(platform)→ 压缩调用走平台 gateway(`createModel(id)`,不带 key)。
- * - 有 `providerKeys`(BYOK)→ provider 命中某个 key 的压缩模型经该 key 路由,未命中则回落 gateway。
- *   `provider` 从 model id 解析,规则同 `createModel` 内部。(实践中 BYOK 压缩模型即用户主模型,故必命中。)
- *
- * `providerKeys`(`provider → ProviderKey`)是密钥材料:调用方按进程预加载、永不序列化进 job payload
- * —— 跨进程 worker 用自己的金库访问重解析。
- */
-export function createCompactionModelFactory(opts: {
-  providerKeys?: Record<string, ProviderKey>;
-  /** 测试可注入;默认用模块级 `createModel`。 */
-  createModel?: (modelId: string, providerKey?: ProviderKey) => LanguageModel;
-}): CompactionModelFactory {
-  const make = opts.createModel ?? createModel;
-  const keys = opts.providerKeys;
-  if (!keys) {
-    return (modelId) => make(modelId);
-  }
-  return (modelId) => make(modelId, keys[parseModelId(modelId).prefix]);
 }
 
 /**
@@ -405,11 +371,7 @@ function markCache(msg: ModelMessage): ModelMessage {
  *
  * **调用约定**:必须在追加每步 reminder **之前**调用 —— 尾块是稳定历史,④ 据此落在 reminder 前。
  */
-export function markPrefixCacheBoundary(
-  messages: ModelMessage[],
-  model: LanguageModel,
-  opts: PrefixCacheOptions = {},
-): ModelMessage[] {
+export function markPrefixCacheBoundary(messages: ModelMessage[], model: LanguageModel): ModelMessage[] {
   if (!isAnthropicModel(model) || messages.length === 0) {
     return messages;
   }
@@ -424,17 +386,6 @@ export function markPrefixCacheBoundary(
 
   // ④ 尾块。非 system → block 级(挺过 reminder 合并);system tail(退化情形)→ message 级,不崩。
   result[tailIdx] = markCache(result[tailIdx]);
-
-  // Telemetry —— 命中率 dashboard 数据源（operations/dashboards.md）。
-  if (opts.logger) {
-    opts.logger.debug("cache.breakpoints_placed", {
-      ...opts.logContext,
-      messagesCount: result.length,
-      stepIndex: opts.stepIndex,
-      placedAt: [...inner, tailIdx],
-      lastRole: result[tailIdx].role,
-    });
-  }
 
   return result;
 }

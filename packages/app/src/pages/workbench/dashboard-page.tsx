@@ -1,19 +1,34 @@
 import { useTranslation } from "react-i18next";
 
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { WorkbenchOverlays } from "./components/overlays";
 import { WorkbenchHeader } from "./components/workbench-header";
 import { WorkbenchToast } from "./components/workbench-toast";
-import type { RoleKey, SigKey } from "./data";
 import {
-  AGING, ASSIGN, CALIB_ROWS, DASH, DASH_SECTIONS, DELIVER_FUNNEL, DELIVER_WIDTHS, FUNC_PASS,
-  INDUSTRY_BARS, INSIDER_IMPACT, LEADERBOARD, MY_CONVERT, MY_FOCUS, SIG_VALUE, SPEED_ROWS,
-  TABLE_HEAD, TREND_VALUES, TREND_WEEKS,
+  AGING,
+  ASSIGN,
+  CALIB_ROWS,
+  DASH,
+  DASH_SECTIONS,
+  DELIVER_FUNNEL,
+  DELIVER_WIDTHS,
+  FUNC_PASS,
+  INDUSTRY_BARS,
+  INSIDER_IMPACT,
+  LEADERBOARD,
+  MY_CONVERT,
+  MY_FOCUS,
+  SIG_VALUE,
+  SPEED_ROWS,
+  TABLE_HEAD,
+  TREND_VALUES,
+  TREND_WEEKS,
 } from "./dashboard-data";
-import { SIG_SOLID } from "./styles";
+import type { RoleKey, SigKey } from "./data";
 import { useWorkbenchUIStore } from "./store/workbench-store";
+import { SIG_SOLID } from "./styles";
 
 const ROLE_TABS: RoleKey[] = ["exec", "lead", "bd", "deliver"];
 const SIG_GRID = "1.4fr 1fr 1fr 1fr 1.2fr 1.6fr";
@@ -42,7 +57,7 @@ export function DashboardPage() {
 
   return (
     <div className="bg-background relative flex min-w-0 flex-1 flex-col">
-      <WorkbenchHeader title={t("common.headerTitle")} />
+      <WorkbenchHeader crumbs={[{ label: t("nav.dash") }]} />
 
       <ScrollArea className="h-full w-full">
         <div className="px-7 pt-6 pb-18">
@@ -71,12 +86,12 @@ export function DashboardPage() {
             <div className="flex flex-col rounded-[12px] bg-zinc-950 px-6 py-5.5">
               <div className="mb-2.5 text-xs text-zinc-400">{d.hero[0]}</div>
               <div className="mb-2.5 flex items-baseline gap-2.5">
-                <span className="text-[40px] font-semibold leading-none tracking-tight text-white">{d.hero[1]}</span>
+                <span className="text-4xl leading-none font-semibold tracking-tight text-white">{d.hero[1]}</span>
                 <span className="text-sm font-medium text-green-400">
                   {d.hero[2].startsWith("+") ? "↑ " + d.hero[2].slice(1) : d.hero[2]}
                 </span>
               </div>
-              <div className="mb-4 text-xs leading-relaxed text-zinc-400 text-pretty">{d.hero[3]}</div>
+              <div className="mb-4 text-xs leading-relaxed text-pretty text-zinc-400">{d.hero[3]}</div>
               <div className="flex-1" />
               <div className="flex h-11 items-end gap-[5px]">
                 {TREND_VALUES.map((v, i) => (
@@ -94,7 +109,7 @@ export function DashboardPage() {
               <div key={label} className="bg-card border-border flex flex-col rounded-[12px] border px-5 py-5.5">
                 <div className="text-muted-foreground mb-3 text-xs">{label}</div>
                 <div className="mb-2 flex items-baseline gap-2">
-                  <span className="text-[32px] font-semibold leading-none tracking-tight">{value}</span>
+                  <span className="text-3xl leading-none font-semibold tracking-tight">{value}</span>
                   <DeltaBadge delta={delta} />
                 </div>
                 <div className="flex-1" />
@@ -114,7 +129,10 @@ export function DashboardPage() {
                     <div key={label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
                       <span className="text-muted-foreground text-xs tabular-nums">{TREND_VALUES[i]}</span>
                       <span
-                        className={cn("block w-full rounded-[4px]", i === 7 ? "bg-foreground" : "bg-muted-foreground/40")}
+                        className={cn(
+                          "block w-full rounded-[4px]",
+                          i === 7 ? "bg-foreground" : "bg-muted-foreground/40",
+                        )}
                         style={{ height: Math.round((TREND_VALUES[i] / trendMax) * 130) + "px" }}
                       />
                       <span className="text-muted-foreground text-xs">{label}</span>
@@ -145,26 +163,44 @@ export function DashboardPage() {
               <Card span="full">
                 <Title t={t("dash.sigValue.title")} s={t("dash.sigValue.sub")} />
                 <div className="overflow-x-auto">
-                <div className="min-w-[560px]">
-                <div className="border-muted grid gap-3 border-b pb-2.5" style={{ gridTemplateColumns: SIG_GRID }}>
-                  {(["type", "count", "claim", "win", "fee", "rel"] as const).map((h) => (
-                    <div key={h} className="text-muted-foreground text-xs">{t(`dash.sigCols.${h}`)}</div>
-                  ))}
-                </div>
-                {SIG_VALUE.map(([type, count, claim, win, fee, rel], i) => (
-                  <div key={type} className="border-muted grid items-center gap-3 border-b py-3" style={{ gridTemplateColumns: SIG_GRID }}>
-                    <div className="flex items-center gap-2 text-sm font-medium">
-                      <span className={cn("size-1.5 shrink-0 rounded-full", SIG_SOLID[SIG_VALUE_KEYS[i]])} />
-                      {type}
+                  <div className="min-w-[560px]">
+                    <div className="border-muted grid gap-3 border-b pb-2.5" style={{ gridTemplateColumns: SIG_GRID }}>
+                      {(["type", "count", "claim", "win", "fee", "rel"] as const).map((h) => (
+                        <div key={h} className="text-muted-foreground text-xs">
+                          {t(`dash.sigCols.${h}`)}
+                        </div>
+                      ))}
                     </div>
-                    <div className="text-muted-foreground text-sm">{count}</div>
-                    <div className="text-muted-foreground text-sm">{claim}</div>
-                    <div className={cn("text-sm font-semibold", rel >= 80 ? "text-foreground" : "text-muted-foreground")}>{win}</div>
-                    <div className="text-muted-foreground text-sm">{fee}</div>
-                    <Track pct={rel} fillClass={rel >= 80 ? "bg-foreground" : rel >= 50 ? "bg-muted-foreground" : "bg-muted-foreground/40"} />
+                    {SIG_VALUE.map(([type, count, claim, win, fee, rel], i) => (
+                      <div
+                        key={type}
+                        className="border-muted grid items-center gap-3 border-b py-3"
+                        style={{ gridTemplateColumns: SIG_GRID }}
+                      >
+                        <div className="flex items-center gap-2 text-sm font-medium">
+                          <span className={cn("size-1.5 shrink-0 rounded-full", SIG_SOLID[SIG_VALUE_KEYS[i]])} />
+                          {type}
+                        </div>
+                        <div className="text-muted-foreground text-sm">{count}</div>
+                        <div className="text-muted-foreground text-sm">{claim}</div>
+                        <div
+                          className={cn(
+                            "text-sm font-semibold",
+                            rel >= 80 ? "text-foreground" : "text-muted-foreground",
+                          )}
+                        >
+                          {win}
+                        </div>
+                        <div className="text-muted-foreground text-sm">{fee}</div>
+                        <Track
+                          pct={rel}
+                          fillClass={
+                            rel >= 80 ? "bg-foreground" : rel >= 50 ? "bg-muted-foreground" : "bg-muted-foreground/40"
+                          }
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-                </div>
                 </div>
               </Card>
             )}
@@ -174,7 +210,9 @@ export function DashboardPage() {
                 <Title t={t("dash.speed.title")} s={t("dash.speed.sub")} />
                 <RateRows
                   rows={SPEED_ROWS.map(([label, count, rate]) => ({
-                    label, note: t("dash.rows", { count }), value: rate,
+                    label,
+                    note: t("dash.rows", { count }),
+                    value: rate,
                     pct: (parseInt(rate, 10) / 41) * 100,
                     fillClass: parseInt(rate, 10) >= 29 ? "bg-foreground" : "bg-muted-foreground/40",
                   }))}
@@ -187,7 +225,11 @@ export function DashboardPage() {
                 <Title t={t("dash.calib.title")} s={t("dash.calib.sub")} />
                 <RateRows
                   rows={CALIB_ROWS.map(([label, count, rate]) => ({
-                    label, note: t("dash.rows", { count }), value: rate, pct: (parseInt(rate, 10) / 45) * 100, fillClass: "bg-foreground",
+                    label,
+                    note: t("dash.rows", { count }),
+                    value: rate,
+                    pct: (parseInt(rate, 10) / 45) * 100,
+                    fillClass: "bg-foreground",
                   }))}
                 />
               </Card>
@@ -221,7 +263,10 @@ export function DashboardPage() {
                         <span className="text-lg font-semibold tracking-tight">{value}</span>
                         <span className="text-muted-foreground text-xs">{rate}</span>
                       </div>
-                      <div className={cn("h-1.5 rounded-full", FUNNEL_TONE[i])} style={{ width: DELIVER_WIDTHS[i] + "%" }} />
+                      <div
+                        className={cn("h-1.5 rounded-full", FUNNEL_TONE[i])}
+                        style={{ width: DELIVER_WIDTHS[i] + "%" }}
+                      />
                       <div className="text-muted-foreground mt-2 text-xs">{label}</div>
                     </div>
                   ))}
@@ -256,7 +301,9 @@ export function DashboardPage() {
                         <div className="text-muted-foreground text-xs">{job}</div>
                       </div>
                       <div className="text-muted-foreground flex-1 text-xs leading-relaxed text-pretty">{reason}</div>
-                      <span className="text-primary bg-primary/10 shrink-0 rounded-full px-3 py-1 text-xs font-medium">{action}</span>
+                      <span className="text-primary bg-primary/10 shrink-0 rounded-full px-3 py-1 text-xs font-medium">
+                        {action}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -276,7 +323,10 @@ export function DashboardPage() {
                           <span className="text-base font-semibold">{value}</span>
                         </div>
                         <div
-                          className={cn("h-1.5 rounded-full", ["bg-foreground", "bg-foreground/75", "bg-foreground/50", "bg-primary"][i])}
+                          className={cn(
+                            "h-1.5 rounded-full",
+                            ["bg-foreground", "bg-foreground/75", "bg-foreground/50", "bg-primary"][i],
+                          )}
                           style={{ width: rate + "%" }}
                         />
                       </div>
@@ -295,7 +345,11 @@ export function DashboardPage() {
                         <span
                           className={cn(
                             "rounded-full px-[9px] py-0.5 text-xs font-medium",
-                            due === "今天" ? "text-destructive bg-destructive/10" : due === "明天" ? "text-warning bg-warning/10" : "text-muted-foreground bg-muted",
+                            due === "今天"
+                              ? "text-destructive bg-destructive/10"
+                              : due === "明天"
+                                ? "text-warning bg-warning/10"
+                                : "text-muted-foreground bg-muted",
                           )}
                         >
                           {due}
@@ -335,28 +389,30 @@ export function DashboardPage() {
               <Card span="full">
                 <div className="mb-3.5 text-sm font-semibold">{t("dash.leaderboard")}</div>
                 <div className="overflow-x-auto">
-                <div className="min-w-[640px]">
-                <div className="border-muted grid grid-cols-6 gap-2 border-b pb-2.5">
-                  {TABLE_HEAD.map((h) => (
-                    <div key={h} className="text-muted-foreground text-xs">{h}</div>
-                  ))}
-                </div>
-                {LEADERBOARD.map(([initial, name, claimed, contacted, orders, rate, amount]) => (
-                  <div key={name} className="border-muted grid grid-cols-6 items-center gap-2 border-b py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="bg-muted text-muted-foreground text-2xs flex h-6 w-6 items-center justify-center rounded-full font-semibold">
-                        {initial}
-                      </span>
-                      <span className="text-sm font-medium">{name}</span>
+                  <div className="min-w-[640px]">
+                    <div className="border-muted grid grid-cols-6 gap-2 border-b pb-2.5">
+                      {TABLE_HEAD.map((h) => (
+                        <div key={h} className="text-muted-foreground text-xs">
+                          {h}
+                        </div>
+                      ))}
                     </div>
-                    <div className="text-muted-foreground text-sm">{claimed}</div>
-                    <div className="text-muted-foreground text-sm">{contacted}</div>
-                    <div className="text-muted-foreground text-sm">{orders}</div>
-                    <div className="text-muted-foreground text-sm">{rate}</div>
-                    <div className="text-sm font-semibold">{amount}</div>
+                    {LEADERBOARD.map(([initial, name, claimed, contacted, orders, rate, amount]) => (
+                      <div key={name} className="border-muted grid grid-cols-6 items-center gap-2 border-b py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="bg-muted text-muted-foreground text-2xs flex h-6 w-6 items-center justify-center rounded-full font-semibold">
+                            {initial}
+                          </span>
+                          <span className="text-sm font-medium">{name}</span>
+                        </div>
+                        <div className="text-muted-foreground text-sm">{claimed}</div>
+                        <div className="text-muted-foreground text-sm">{contacted}</div>
+                        <div className="text-muted-foreground text-sm">{orders}</div>
+                        <div className="text-muted-foreground text-sm">{rate}</div>
+                        <div className="text-sm font-semibold">{amount}</div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-                </div>
                 </div>
               </Card>
             )}
@@ -426,7 +482,11 @@ function Track({ pct, fillClass = "bg-foreground" }: { pct: number; fillClass?: 
   );
 }
 
-function RateRows({ rows }: { rows: { label: string; note: string; value: string; pct: number; fillClass: string }[] }) {
+function RateRows({
+  rows,
+}: {
+  rows: { label: string; note: string; value: string; pct: number; fillClass: string }[];
+}) {
   return (
     <div className="flex flex-col gap-3.5">
       {rows.map((r) => (

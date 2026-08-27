@@ -5,6 +5,7 @@ import type { AgentClient } from "@/contracts/agent.contract";
 import type { AITextClient } from "@/contracts/ai-text.contract";
 import type { ApiKeyClient } from "@/contracts/api-key.contract";
 import type { AuthClient } from "@/contracts/auth.contract";
+import type { CareerClient } from "@/contracts/career.contract";
 import type { ChatClient } from "@/contracts/chat.contract";
 import type { CreditClient } from "@/contracts/credit.contract";
 import type { DeliverablesClient } from "@/contracts/deliverables.contract";
@@ -39,6 +40,7 @@ interface Clients {
   knowledge?: KnowledgeClient; // web-only initially; desktop wiring deferred
   deliverables: DeliverablesClient;
   workbench?: WorkbenchClient; // web-only initially; desktop wiring deferred (see north-star)
+  career?: CareerClient; // web-only initially; shares the recruiting domain with workbench
   upload?: UploadClient; // web-only (admin pages); not wired on desktop
   // Host-provided EXTENSION clients (web-only): the admin surface lives in
   // @aibuddy/web-admin, which owns their concrete types (AdminClient / RbacClient) and
@@ -115,6 +117,11 @@ export function useWorkbenchClient() {
   const clients = useClients();
   if (!clients.workbench) throw new Error("WorkbenchClient is not available on this platform");
   return clients.workbench;
+}
+export function useCareerClient() {
+  const clients = useClients();
+  if (!clients.career) throw new Error("CareerClient is not available on this platform");
+  return clients.career;
 }
 export function useUploadClient() {
   const clients = useClients();

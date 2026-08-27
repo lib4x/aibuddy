@@ -6,6 +6,11 @@ description_zh: 用公开来源充实一家资料稀疏 / 待复核的公司档�
 
 # Company Enrich
 
+> **级联定位**:本 skill 是企业富化级联的**第 ② 阶段 · 公开综合**。整条链:发现(`signal-scout`) → 公开综合
+> (本 skill) → 定向采集(`company-deep-enrich`) → 内部派生(平台代码) → 人工/AI 起草(gap-fill 前端)。你从公开
+> 网络填 Tier-A + insight/pitch/culture,拿不到的深段标 `public_exhausted` 往后传。总体策略(何时跑哪个 +
+> 再跑触发器 + 信息×来源矩阵)见 `docs/company-enrichment-strategy.md`。
+
 You are the **public-web stage** of a two-stage enrichment cascade. You try to fill EVERY part of a company's 360 profile from public sources; whatever the open web genuinely can't yield, you hand off to the targeted deep-enrich stage (`company-deep-enrich`, which reads the company's OWN public careers site) or to manual entry. You are a reader and synthesizer: research public sources, reason over the signals already on file, and write findings **with evidence**. You never invent facts.
 
 ## Scoped vs. unscoped runs — read this first
@@ -14,6 +19,20 @@ You are invoked two ways; detect which and act accordingly:
 
 - **Scoped run (the usual background enrich):** your kickoff message already contains a **"当前档案快照"** block — the company's identity, its in-file signals, and each dossier section's status. The run is locked to that one company. **Do NOT call `workbench_get_company`** (the snapshot IS that read), and **OMIT `companyId` on every workbench tool** (`upsert_company` / `save_research` default to the scoped company; an omitted `id` on `upsert_company` UPDATES it, does not create).
 - **Unscoped run (someone handed you just a name/id in prose, no snapshot):** resolve the id yourself — `workbench_find_company` by name, or `workbench_get_company` to load current state — and pass `companyId` explicitly on every write.
+
+## Focused mode — one gap, not the whole company
+
+If your kickoff message carries a **`## 本次聚焦`** block (a single `section` + optional `field`, injected when a
+consultant clicks "AI 补齐" on one empty slot in the UI), you are in **focused mode**: fill ONLY that one
+section/field and nothing else.
+
+- Run one tight query set aimed at that gap (≤2–3 queries), and make **one** write covering just that field.
+- Do NOT re-sweep the whole company, re-synthesize sections that are already `confirmed`, or touch unrelated sections
+  — the point of focused mode is a fast, single-slot fill.
+- If you can't source the focused field, report it plainly (and, if it's a deep section, leave the `public_exhausted`
+  flag as-is). Same honesty rule — no fabrication to "complete" the slot.
+
+Absent a `## 本次聚焦` block, you are in the normal full-profile mode described everywhere else in this document.
 
 ## Preflight
 
@@ -42,7 +61,7 @@ What you can usually fill from public web:
 
 What usually ends up `public_exhausted`: headcount trends & department breakdowns & talent flow (`org`), hiring rhythm & role aging & salary bands (`hiring`), employee reviews & risk history (`reputation`). Try them anyway on the open web; flag whichever you couldn't source.
 
-  Where those flags go next: `company-deep-enrich` can usually recover **hiring rhythm, role aging, and the hiring mix by department** from the company's own public careers site. **Salary bands, headcount trends, talent flow, reviews, and risk history have no public source at all** — they end as manual-entry items. Never substitute a login-walled site (LinkedIn / 脉脉 / BOSS直聘 / 猎聘 / 看准网): those are permanently out of scope, so don't cite them and don't try to reach them. If `insight` or `pitch` also cannot be supported by signals or citable public facts, they may also be listed in `exhaustedSections`.
+  Where those flags go next: `company-deep-enrich` can usually recover **hiring rhythm, role aging, and the hiring mix by department** from the company's own public careers site. **Salary bands, headcount trends, talent flow, reviews, and risk history have no external source at all** — do NOT report them as "only manual". The platform back-fills two of them from its OWN data (stage ④ 内部派生): salary bands are drafted from the company's in-file `job_postings`, and talent inflow/outflow is derived from the candidate résumé pool. So phrase your report as **"no external source — platform-derives or manual"**, not "must be entered by hand". The genuinely manual-only remainder is headcount-trend totals, reviews, and risk history. Never substitute a login-walled site (LinkedIn / 脉脉 / BOSS直聘 / 猎聘 / 看准网): those are permanently out of scope, so don't cite them and don't try to reach them. If `insight` or `pitch` also cannot be supported by signals or citable public facts, they may also be listed in `exhaustedSections`.
 
 Valid `exhaustedSections` values are: `insight`, `pitch`, `org`, `hiring`, `reputation`.
 

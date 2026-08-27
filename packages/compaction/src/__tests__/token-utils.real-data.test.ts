@@ -2,8 +2,7 @@
  * estimateTokens 真实数据误差测量。
  *
  * Ground truth: Anthropic `messages.count_tokens` API(免费、不计费)。
- * 度量目标: token-utils.ts 用 GPT-4o 的 o200k_base tokenizer 估算 Claude token,
- *           跨模型 tokenizer 的系统性偏差到底有多大。
+ * 度量目标:检查 token-utils.ts 的启发式估算与 Claude token 数之间的偏差。
  *
  * 样本是真实风格内容,不是 `"A".repeat(N)`:
  *   - 英文 prose / 中文 prose(CJK 跨 tokenizer 偏差最大)
@@ -15,18 +14,19 @@
  * (`https://ai-gateway.vercel.sh`),Gateway 端到端代理 count_tokens 到 Anthropic 原生
  * 端点,免费不计费。两个都没设则整个 describe 自动 skip。
  *
- * 跑法(默认 reporter 也能看到 console.log 的误差表):
- *   AI_GATEWAY_API_KEY=...        pnpm --filter @aibuddy/core test:real-tokens
- *   ANTHROPIC_API_KEY=sk-ant-...  pnpm --filter @aibuddy/core test:real-tokens
+ * PowerShell:
+ *   $env:ANTHROPIC_API_KEY = "sk-ant-..."
+ *   pnpm --filter @aibuddy/compaction test:real-tokens
  *
- * 等价手敲(不加 script):
- *   AI_GATEWAY_API_KEY=...  pnpm --filter @aibuddy/core test src/utils/__tests__/token-utils.real-data.test.ts -- --reporter=verbose
+ * Bash / zsh:
+ *   ANTHROPIC_API_KEY=sk-ant-... pnpm --filter @aibuddy/compaction test:real-tokens
  */
 
 import type { ToolSet } from "ai";
 import { describe, expect, it } from "vitest";
 
 import { noopLogger } from "@aibuddy/logger";
+
 import { estimateTokens, estimateToolsTokens, type TokenEstimateInput } from "../token-utils";
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -36,14 +36,9 @@ const COUNT_TOKENS_BASE_URL = ANTHROPIC_API_KEY ? "https://api.anthropic.com" : 
 
 const ANTHROPIC_MODEL = "claude-haiku-4-5";
 
-// 单点 / 聚合误差阈值。跨 tokenizer + per-block 启发式不可能 0 误差,
-// 设宽松上限保护回归。当前基线(2026-06):
-//   - 纯文本: -12% ~ -28% (o200k_base 跟 Claude tokenizer 的天然偏差,CJK 最大)
-//   - tool-heavy(mid-loop ReAct): -34%(消息含 tool_use/tool_result 时残差)
-//   - 全量 agent 请求(system + tools + msg): -4% (生产 budget 计算形态,误差小)
-//   - 聚合: -17% (跨样本求和)
-const PER_SAMPLE_ABS_ERROR_LIMIT = 0.4; // ±40%(包住 Real agent turn 的 -34% + 噪声)
-const AGGREGATE_ABS_ERROR_LIMIT = 0.22; // ±22%(当前 17% + 噪声)
+// 启发式估算允许单点波动，但聚合误差必须保持稳定。
+const PER_SAMPLE_ABS_ERROR_LIMIT = 0.4;
+const AGGREGATE_ABS_ERROR_LIMIT = 0.22;
 
 // ============================================================================
 // Anthropic 协议 shape

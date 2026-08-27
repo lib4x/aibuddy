@@ -1,0 +1,15 @@
+{
+  "salary": "{{min}}-{{max}} 万/yr",
+  "jdTitle": "Job description",
+  "responsibilities": "What you'll work on",
+  "requirements": "Skills & experience",
+  "viewCompany": "View company 360",
+  "openings": "{{count}} openings",
+  "headcount": "{{count}} people",
+  "employment": {
+    "full_time": "Full-time",
+    "part_time": "Part-time",
+    "contract": "Contract",
+    "internship": "Internship"
+  }
+}

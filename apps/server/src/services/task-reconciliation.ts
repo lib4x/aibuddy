@@ -36,7 +36,11 @@ export interface TaskReconcilerDeps {
   log: Logger;
 }
 
-export interface TaskReconciler {
+/**
+ * Task reconciler —— 周期性扫描 + 清理 zombie 任务。一个 server 实例后台跑一个。
+ * runOnce 幂等,可供测试 / 启动 hook / 手动触发。start/stop 管理周期定时器。
+ */
+export interface TaskReconcilerInstance {
   /** 扫一次。供测试 / 启动 hook / 手动触发使用。 */
   runOnce(): Promise<{ scanned: number; cleaned: number }>;
   /** 启动周期(60s 后跑首次,之后每 2 分钟)。 */
@@ -45,7 +49,7 @@ export interface TaskReconciler {
   stop(): void;
 }
 
-export function createTaskReconciler({ taskRepo, log }: TaskReconcilerDeps): TaskReconciler {
+export function createTaskReconciler({ taskRepo, log }: TaskReconcilerDeps): TaskReconcilerInstance {
   let startupTimer: ReturnType<typeof setTimeout> | null = null;
   let sweepTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -135,5 +139,3 @@ export function createTaskReconciler({ taskRepo, log }: TaskReconcilerDeps): Tas
 
   return { runOnce, start, stop };
 }
-
-export type TaskReconcilerInstance = ReturnType<typeof createTaskReconciler>;

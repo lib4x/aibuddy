@@ -15,32 +15,31 @@ import { AlertCircle, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { MonitoringInstance, MonitoringSnapshot, ProcessRole } from "@aibuddy/common";
-
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aibuddy/app/components/ui/tabs";
-import { useAdminMonitoring } from "@aibuddy/web-admin/hooks/use-admin";
 import { useMonitoringTrend } from "@aibuddy/app/hooks/use-monitoring-trend";
+import { useAdminMonitoring } from "@aibuddy/web-admin/hooks/use-admin";
 
 import {
   BacklogSpill,
   CapacityLanes,
-  QueueAges,
-  ThroughputSpark,
-  TrendNote,
-  formatAge,
   FlowArrow,
   FlowNode,
+  formatAge,
   InstanceCardSkeleton,
   MemoryCeiling,
   MonitoringHeaderSkeleton,
   ProcessDetail,
   ProcessRow,
-  StatusPill,
+  QueueAges,
   severityFor,
+  StatusPill,
+  ThroughputSpark,
+  TrendNote,
   type Severity,
 } from "./components/monitoring-primitives";
 
@@ -234,7 +233,7 @@ export function MonitoringPage() {
               </div>
             </>
           ) : error ? (
-            <div className="text-[var(--token-error)] flex items-center gap-2 py-16 text-sm">
+            <div className="flex items-center gap-2 py-16 text-sm text-[var(--token-error)]">
               <AlertCircle className="size-4" />
               {t("monitoring.error", "Could not load runtime metrics")}
             </div>
@@ -340,7 +339,6 @@ export function MonitoringPage() {
                 </div>
               )}
 
-
               <Tabs value={tab} onValueChange={setTab} className="gap-5">
                 <TabsList className="gap-1">
                   <TabsTrigger value="instances" className="px-4">
@@ -357,249 +355,250 @@ export function MonitoringPage() {
                   </TabsTrigger>
                 </TabsList>
 
-              <TabsContent value="queues" forceMount className="data-[state=inactive]:hidden">
-                <p className="text-muted-foreground mb-3 text-xs">
-                  {t("monitoring.queuesNote", "Every instance consumes the same Redis — these numbers are global")}
-                </p>
+                <TabsContent value="queues" forceMount className="data-[state=inactive]:hidden">
+                  <p className="text-muted-foreground mb-3 text-xs">
+                    {t("monitoring.queuesNote", "Every instance consumes the same Redis — these numbers are global")}
+                  </p>
 
-                {/* Without this the reader has to infer from per-card small print
+                  {/* Without this the reader has to infer from per-card small print
                     why nothing is running anywhere — the common dev case, where
                     it looks like a bug rather than an absent process. */}
-                {data.queuesAvailable && data.queues.every((q) => q.capacity === 0) && (
-                  <div className="mb-3 rounded-lg border border-[var(--token-warning)]/30 bg-[var(--token-warning)]/8 px-4 py-2.5 text-xs">
-                    <span className="font-medium text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]">
-                      {t("monitoring.noWorkerAnywhere", "No worker process is consuming any queue")}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {" — "}
-                      {t(
-                        "monitoring.noWorkerHint",
-                        "queued jobs will not start. In development the worker runs separately: pnpm --filter @aibuddy/server dev:worker",
-                      )}
-                    </span>
-                  </div>
-                )}
+                  {data.queuesAvailable && data.queues.every((q) => q.capacity === 0) && (
+                    <div className="mb-3 rounded-lg border border-[var(--token-warning)]/30 bg-[var(--token-warning)]/8 px-4 py-2.5 text-xs">
+                      <span className="font-medium text-[var(--token-warning-dark)] dark:text-[var(--token-warning)]">
+                        {t("monitoring.noWorkerAnywhere", "No worker process is consuming any queue")}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {" — "}
+                        {t(
+                          "monitoring.noWorkerHint",
+                          "queued jobs will not start. In development the worker runs separately: pnpm --filter @aibuddy/server dev:worker",
+                        )}
+                      </span>
+                    </div>
+                  )}
 
-                {!data.queuesAvailable ? (
-                  <div className="card text-muted-foreground rounded-xl px-4 py-6 text-sm">
-                    {t("monitoring.noRedis", "Redis is not configured — queue metrics unavailable")}
-                  </div>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {data.queues.map((q) => (
-                      <div
-                        key={q.name}
-                        className={`card rounded-xl p-4 ${
-                          q.failed > 0 ? "!border-[var(--token-error)]/40" : ""
-                        }`}
-                      >
-                        <div className="flex items-baseline gap-2">
-                          <span className="font-mono text-sm font-semibold">{q.name}</span>
-                          <span className="text-muted-foreground ml-auto text-xs">
-                            {q.schedulerCount != null && (
-                              <>
-                                {t("monitoring.schedules", "{{n}} schedules", { n: q.schedulerCount })}
-                                <span className="text-muted-foreground/50"> · </span>
-                              </>
-                            )}
-                            {t("monitoring.perWorker", "{{n}}/worker", { n: q.concurrencyPerWorker })}
-                          </span>
-                        </div>
-                        {/* What the queue is for. Utilisation is only readable if you
+                  {!data.queuesAvailable ? (
+                    <div className="card text-muted-foreground rounded-xl px-4 py-6 text-sm">
+                      {t("monitoring.noRedis", "Redis is not configured — queue metrics unavailable")}
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {data.queues.map((q) => (
+                        <div
+                          key={q.name}
+                          className={`card rounded-xl p-4 ${q.failed > 0 ? "!border-[var(--token-error)]/40" : ""}`}
+                        >
+                          <div className="flex items-baseline gap-2">
+                            <span className="font-mono text-sm font-semibold">{q.name}</span>
+                            <span className="text-muted-foreground ml-auto text-xs">
+                              {q.schedulerCount != null && (
+                                <>
+                                  {t("monitoring.schedules", "{{n}} schedules", { n: q.schedulerCount })}
+                                  <span className="text-muted-foreground/50"> · </span>
+                                </>
+                              )}
+                              {t("monitoring.perWorker", "{{n}}/worker", { n: q.concurrencyPerWorker })}
+                            </span>
+                          </div>
+                          {/* What the queue is for. Utilisation is only readable if you
                             know whether the work is latency-critical or deferrable. */}
-                        <div className="text-muted-foreground/70 text-xs">
-                          {t(`monitoring.queueDesc.${q.name}`, "")}
-                        </div>
+                          <div className="text-muted-foreground/70 text-xs">
+                            {t(`monitoring.queueDesc.${q.name}`, "")}
+                          </div>
 
-                        <div className="mt-4 mb-3.5">
-                          <QueueAges
-                            oldestWaitingMs={q.oldestWaitingMs}
-                            oldestActiveMs={q.oldestActiveMs}
-                            {...(QUEUE_THRESHOLDS[q.name] ?? DEFAULT_THRESHOLDS)}
-                          />
-                        </div>
+                          <div className="mt-4 mb-3.5">
+                            <QueueAges
+                              oldestWaitingMs={q.oldestWaitingMs}
+                              oldestActiveMs={q.oldestActiveMs}
+                              {...(QUEUE_THRESHOLDS[q.name] ?? DEFAULT_THRESHOLDS)}
+                            />
+                          </div>
 
-                        {/* Utilisation, demoted: it is a capacity signal, and on its
+                          {/* Utilisation, demoted: it is a capacity signal, and on its
                             own cannot tell busy from wedged — the ages above do. */}
-                        <div className="mb-2 flex items-center gap-2">
-                          <CapacityLanes
-                            active={q.active}
-                            capacity={q.capacity}
-                            concurrencyPerWorker={q.concurrencyPerWorker}
-                          />
-                          <BacklogSpill waiting={q.waiting} />
-                        </div>
+                          <div className="mb-2 flex items-center gap-2">
+                            <CapacityLanes
+                              active={q.active}
+                              capacity={q.capacity}
+                              concurrencyPerWorker={q.concurrencyPerWorker}
+                            />
+                            <BacklogSpill waiting={q.waiting} />
+                          </div>
 
-                        <div className="text-muted-foreground flex items-center gap-3 text-xs">
-                          {q.capacity > 0 ? (
-                            <span>
-                              <span className="text-foreground font-mono font-medium tabular-nums">{q.active}</span>
-                              <span className="font-mono tabular-nums"> / {q.capacity}</span>{" "}
-                              {t("monitoring.running", "running")}
-                            </span>
-                          ) : (
-                            // No capacity is not "idle" — nothing is consuming this
-                            // queue, so anything enqueued just accumulates.
-                            <span className="font-medium text-[var(--token-warning)]">
-                              {t("monitoring.noWorker", "No worker consuming")}
-                            </span>
-                          )}
-                          <ThroughputSpark
-                            perMin={q.throughputPerMin}
-                            currentMinute={q.completedThisMinute}
-                            failuresPerMin={q.failuresPerMin}
-                          />
-                          {trends.samples >= 3 && (trends.queues[q.name]?.backlogDelta ?? 0) > 0 && (
-                            <TrendNote text={`+${trends.queues[q.name].backlogDelta} ${t("monitoring.backlogRising", "backlog")}`} tone="warn" />
-                          )}
-                          <span className="flex-1" />
-                          {/* Both states share one box: a padded pill next to bare
+                          <div className="text-muted-foreground flex items-center gap-3 text-xs">
+                            {q.capacity > 0 ? (
+                              <span>
+                                <span className="text-foreground font-mono font-medium tabular-nums">{q.active}</span>
+                                <span className="font-mono tabular-nums"> / {q.capacity}</span>{" "}
+                                {t("monitoring.running", "running")}
+                              </span>
+                            ) : (
+                              // No capacity is not "idle" — nothing is consuming this
+                              // queue, so anything enqueued just accumulates.
+                              <span className="font-medium text-[var(--token-warning)]">
+                                {t("monitoring.noWorker", "No worker consuming")}
+                              </span>
+                            )}
+                            <ThroughputSpark
+                              perMin={q.throughputPerMin}
+                              currentMinute={q.completedThisMinute}
+                              failuresPerMin={q.failuresPerMin}
+                            />
+                            {trends.samples >= 3 && (trends.queues[q.name]?.backlogDelta ?? 0) > 0 && (
+                              <TrendNote
+                                text={`+${trends.queues[q.name].backlogDelta} ${t("monitoring.backlogRising", "backlog")}`}
+                                tone="warn"
+                              />
+                            )}
+                            <span className="flex-1" />
+                            {/* Both states share one box: a padded pill next to bare
                               text sits on a different baseline, so the footer
                               shifted depending on whether a queue had failures. */}
-                          <span
-                            className={`rounded-full px-2 py-0.5 ${
-                              q.failed > 0
-                                ? "bg-[var(--token-error)]/12 font-semibold text-[var(--token-error-dark)] dark:text-[var(--token-error)]"
-                                : "text-muted-foreground/60"
-                            }`}
-                          >
-                            {q.failed > 0
-                              ? `${t("monitoring.failed", "failed")} ${q.failed}`
-                              : t("monitoring.noFailures", "no failures")}
-                          </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 ${
+                                q.failed > 0
+                                  ? "bg-[var(--token-error)]/12 font-semibold text-[var(--token-error-dark)] dark:text-[var(--token-error)]"
+                                  : "text-muted-foreground/60"
+                              }`}
+                            >
+                              {q.failed > 0
+                                ? `${t("monitoring.failed", "failed")} ${q.failed}`
+                                : t("monitoring.noFailures", "no failures")}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </TabsContent>
-
-              <TabsContent value="instances" forceMount className="data-[state=inactive]:hidden">
-                <p className="text-muted-foreground mb-3 text-xs">
-                  {t("monitoring.instancesNote", "Each container runs an API and a worker process")}
-                </p>
-
-                {data.instances.length === 0 && (
-                  // An empty list here is almost always the dev gate rather than an
-                  // outage, and silence would read as a broken page. Say which.
-                  <div className="card text-muted-foreground rounded-xl px-4 py-6 text-sm">
-                    <div className="text-foreground mb-1 font-medium">
-                      {t("monitoring.noInstances", "No instance is reporting")}
+                      ))}
                     </div>
-                    {t(
-                      "monitoring.noInstancesHint",
-                      "Processes publish metrics only in production, or when RUNTIME_HEARTBEAT=true. Redis must also be reachable — without it there is nowhere to publish.",
-                    )}
-                  </div>
-                )}
+                  )}
+                </TabsContent>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {data.instances.map((instance) => {
-                    const api = processOf(instance, "api");
-                    const worker = processOf(instance, "worker");
-                    const severity = instanceSeverity(instance);
-                    return (
-                      <div
-                        key={instance.host}
-                        className={`card rounded-xl p-4 ${
-                          severity === "crit" ? "!border-[var(--token-error)]/40" : ""
-                        }`}
-                      >
-                        <div className="mb-3 flex items-center gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate font-mono text-sm font-semibold">{instance.host}</div>
-                            <div className="text-muted-foreground text-xs">
-                              {instance.stale
-                                ? t("monitoring.stalledReporting", "Reporting stalled")
-                                : t("monitoring.uptime", "up {{h}}h", {
-                                    h: Math.round((api?.metrics.uptimeS ?? worker?.metrics.uptimeS ?? 0) / 3600),
-                                  })}
-                            </div>
-                          </div>
-                          <span className="ml-auto">
-                            <StatusPill
-                              severity={severity}
-                              label={
-                                instance.stale
-                                  ? t("monitoring.noDataLabel", "No data")
-                                  : severity === "crit"
-                                    ? t("monitoring.heapHigh", "Heap high")
-                                    : t("monitoring.normal", "Normal")
-                              }
-                            />
-                          </span>
-                        </div>
+                <TabsContent value="instances" forceMount className="data-[state=inactive]:hidden">
+                  <p className="text-muted-foreground mb-3 text-xs">
+                    {t("monitoring.instancesNote", "Each container runs an API and a worker process")}
+                  </p>
 
-                        {(api || worker) && (
-                          <div className="mb-3">
-                            <MemoryCeiling
-                              ceilingMb={api?.metrics.containerLimitMb ?? worker?.metrics.containerLimitMb ?? null}
-                              // RSS, not heap: the cgroup bounds resident memory,
-                              // and heapUsed excludes off-heap and native pages —
-                              // under-reporting the pressure this card exists to show.
-                              usedMb={(api?.metrics.rssMb ?? 0) + (worker?.metrics.rssMb ?? 0)}
-                              allocatedMb={(api?.metrics.heapLimitMb ?? 0) + (worker?.metrics.heapLimitMb ?? 0)}
-                            />
-                          </div>
-                        )}
-
-                        {trends.samples >= 3 && (trends.instances[instance.host]?.heapMbPerHour ?? 0) > 5 && (
-                          <div className="mb-2">
-                            <TrendNote
-                              text={t("monitoring.heapRising", "heap +{{n}} MB/h", {
-                                n: trends.instances[instance.host].heapMbPerHour,
-                              })}
-                              tone="warn"
-                            />
-                          </div>
-                        )}
-
-                        <div className="flex flex-col gap-2.5 border-t pt-3">
-                          <ProcessRow
-                            label="API"
-                            usedMb={api?.metrics.heapUsedMb ?? null}
-                            limitMb={api?.metrics.heapLimitMb ?? null}
-                            lagMaxMs={api?.metrics.eventLoopLagMaxMs ?? null}
-                          />
-                          <ProcessRow
-                            label="Worker"
-                            usedMb={worker?.metrics.heapUsedMb ?? null}
-                            limitMb={worker?.metrics.heapLimitMb ?? null}
-                            lagMaxMs={worker?.metrics.eventLoopLagMaxMs ?? null}
-                          />
-                        </div>
-
-                        {(api || worker) && (
-                          <button
-                            type="button"
-                            onClick={() => setExpanded(expanded === instance.host ? null : instance.host)}
-                            className="text-muted-foreground hover:text-foreground mt-3 flex w-full items-center justify-center gap-1 text-xs"
-                          >
-                            {expanded === instance.host ? (
-                              <>
-                                {t("monitoring.hideDetail", "Hide detail")}
-                                <ChevronUp className="size-3.5" />
-                              </>
-                            ) : (
-                              <>
-                                {t("monitoring.showDetail", "Runtime detail")}
-                                <ChevronDown className="size-3.5" />
-                              </>
-                            )}
-                          </button>
-                        )}
-
-                        {expanded === instance.host && (
-                          <div>
-                            {api && <ProcessDetail label="API" metrics={api.metrics} />}
-                            {worker && <ProcessDetail label="Worker" metrics={worker.metrics} />}
-                          </div>
-                        )}
+                  {data.instances.length === 0 && (
+                    // An empty list here is almost always the dev gate rather than an
+                    // outage, and silence would read as a broken page. Say which.
+                    <div className="card text-muted-foreground rounded-xl px-4 py-6 text-sm">
+                      <div className="text-foreground mb-1 font-medium">
+                        {t("monitoring.noInstances", "No instance is reporting")}
                       </div>
-                    );
-                  })}
-                </div>
-              </TabsContent>
+                      {t(
+                        "monitoring.noInstancesHint",
+                        "Processes publish metrics only in production, or when RUNTIME_HEARTBEAT=true. Redis must also be reachable — without it there is nowhere to publish.",
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {data.instances.map((instance) => {
+                      const api = processOf(instance, "api");
+                      const worker = processOf(instance, "worker");
+                      const severity = instanceSeverity(instance);
+                      return (
+                        <div
+                          key={instance.host}
+                          className={`card rounded-xl p-4 ${
+                            severity === "crit" ? "!border-[var(--token-error)]/40" : ""
+                          }`}
+                        >
+                          <div className="mb-3 flex items-center gap-2">
+                            <div className="min-w-0">
+                              <div className="truncate font-mono text-sm font-semibold">{instance.host}</div>
+                              <div className="text-muted-foreground text-xs">
+                                {instance.stale
+                                  ? t("monitoring.stalledReporting", "Reporting stalled")
+                                  : t("monitoring.uptime", "up {{h}}h", {
+                                      h: Math.round((api?.metrics.uptimeS ?? worker?.metrics.uptimeS ?? 0) / 3600),
+                                    })}
+                              </div>
+                            </div>
+                            <span className="ml-auto">
+                              <StatusPill
+                                severity={severity}
+                                label={
+                                  instance.stale
+                                    ? t("monitoring.noDataLabel", "No data")
+                                    : severity === "crit"
+                                      ? t("monitoring.heapHigh", "Heap high")
+                                      : t("monitoring.normal", "Normal")
+                                }
+                              />
+                            </span>
+                          </div>
+
+                          {(api || worker) && (
+                            <div className="mb-3">
+                              <MemoryCeiling
+                                ceilingMb={api?.metrics.containerLimitMb ?? worker?.metrics.containerLimitMb ?? null}
+                                // RSS, not heap: the cgroup bounds resident memory,
+                                // and heapUsed excludes off-heap and native pages —
+                                // under-reporting the pressure this card exists to show.
+                                usedMb={(api?.metrics.rssMb ?? 0) + (worker?.metrics.rssMb ?? 0)}
+                                allocatedMb={(api?.metrics.heapLimitMb ?? 0) + (worker?.metrics.heapLimitMb ?? 0)}
+                              />
+                            </div>
+                          )}
+
+                          {trends.samples >= 3 && (trends.instances[instance.host]?.heapMbPerHour ?? 0) > 5 && (
+                            <div className="mb-2">
+                              <TrendNote
+                                text={t("monitoring.heapRising", "heap +{{n}} MB/h", {
+                                  n: trends.instances[instance.host].heapMbPerHour,
+                                })}
+                                tone="warn"
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex flex-col gap-2.5 border-t pt-3">
+                            <ProcessRow
+                              label="API"
+                              usedMb={api?.metrics.heapUsedMb ?? null}
+                              limitMb={api?.metrics.heapLimitMb ?? null}
+                              lagMaxMs={api?.metrics.eventLoopLagMaxMs ?? null}
+                            />
+                            <ProcessRow
+                              label="Worker"
+                              usedMb={worker?.metrics.heapUsedMb ?? null}
+                              limitMb={worker?.metrics.heapLimitMb ?? null}
+                              lagMaxMs={worker?.metrics.eventLoopLagMaxMs ?? null}
+                            />
+                          </div>
+
+                          {(api || worker) && (
+                            <button
+                              type="button"
+                              onClick={() => setExpanded(expanded === instance.host ? null : instance.host)}
+                              className="text-muted-foreground hover:text-foreground mt-3 flex w-full items-center justify-center gap-1 text-xs"
+                            >
+                              {expanded === instance.host ? (
+                                <>
+                                  {t("monitoring.hideDetail", "Hide detail")}
+                                  <ChevronUp className="size-3.5" />
+                                </>
+                              ) : (
+                                <>
+                                  {t("monitoring.showDetail", "Runtime detail")}
+                                  <ChevronDown className="size-3.5" />
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {expanded === instance.host && (
+                            <div>
+                              {api && <ProcessDetail label="API" metrics={api.metrics} />}
+                              {worker && <ProcessDetail label="Worker" metrics={worker.metrics} />}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </TabsContent>
               </Tabs>
             </>
           ) : null}

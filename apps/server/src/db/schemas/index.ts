@@ -19,3 +19,4 @@ export * from "./delivery";
 export * from "./knowledge";
 export * from "./rbac";
 export * from "./workbench";
+export * from "./talent";

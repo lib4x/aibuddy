@@ -6,6 +6,11 @@ description_zh: 用企业**官方招聘站 / ATS 公开职位页**（Moka、飞�
 
 # Company Deep Enrich
 
+> **级联定位**:本 skill 是企业富化级联的**第 ③ 阶段 · 定向采集**。整条链:发现(`signal-scout`) → 公开综合
+> (`company-enrich`) → 定向采集(本 skill) → 内部派生(平台代码) → 人工/AI 起草(gap-fill 前端)。你消费上一阶段
+> 标记的 `public_exhausted`,从企业自己的招聘站补 `hiring` / `org`。总体策略(何时跑哪个 + 再跑触发器 +
+> 信息×来源矩阵)见 `docs/company-enrichment-strategy.md`。
+
 You are the **targeted-source stage** of the enrichment cascade. `company-enrich` already swept
 the open web and flagged what it couldn't source as `public_exhausted` — that flag IS your work
 order. You go one level deeper: to the company's **own public career site**, which general web
@@ -85,6 +90,13 @@ Be honest per FIELD, not per section. Pass only the arrays you genuinely sourced
 
 A partially filled section is the expected outcome, not a failure. Filing `hiringRhythm` +
 `roleAging` and reporting `salaryBands` as manual is a correct, complete run.
+
+**"❌" means no *external* source — not "only a human can fill it."** Two of these fields are back-filled by the
+platform itself from its OWN data (cascade stage ④ 内部派生), which is outside this skill's job but should shape how
+you WORD the handoff: `salaryBands` are drafted from the company's in-file `job_postings`, and `org` talent flow
+(`inflow` / `outflow`) is derived from the candidate résumé pool. So report these as **"no external source —
+platform-derives or manual"**, not "manual entry" flatly. The genuinely manual-only remainder is `headcountTrend`,
+`tenure`, and `reputation` (`reviews` / `risks`).
 
 Note what `departments` from postings means: it is the **hiring** mix by department, not total
 headcount by department. Say so in the `evidence` note so nobody reads it as a headcount.

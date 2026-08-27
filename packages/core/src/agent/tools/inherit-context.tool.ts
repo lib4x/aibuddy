@@ -1,4 +1,4 @@
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import {
   inheritContextBaseConfig,
@@ -7,10 +7,9 @@ import {
   type InheritContextOutput,
   type InheritedConclusion,
 } from "@aibuddy/common/tools/inherit-context.tool";
-
-import { compacted } from "@aibuddy/tool";
-import type { ServerToolConfig } from "@aibuddy/tool";
 import type { MemoryService } from "@aibuddy/memory";
+import { compacted, defineTool } from "@aibuddy/tool";
+import type { ServerToolConfig } from "@aibuddy/tool";
 
 const INHERIT_INSTRUCTIONS = `### Question drift: \`inherit_context\`
 
@@ -48,11 +47,15 @@ function memoryFilename(c: InheritedConclusion): string {
   return `${c.scope === "client" ? "client" : "pattern"}-${slug}.md`;
 }
 
-export const inheritContextServerConfig: ServerToolConfig<typeof inheritContextInputSchema, InheritContextOutput, { memoryService?: MemoryService }> = {
+export const inheritContextServerConfig: ServerToolConfig<
+  typeof inheritContextInputSchema,
+  InheritContextOutput,
+  { memoryService?: MemoryService }
+> = {
   ...inheritContextBaseConfig,
   instructions: async () => INHERIT_INSTRUCTIONS,
   createTools: async (deps) => ({
-    [inheritContextBaseConfig.name]: tool({
+    [inheritContextBaseConfig.name]: defineTool({
       description: INHERIT_DESCRIPTION,
       inputSchema: zodSchema(inheritContextInputSchema),
       execute: async ({ drift, conclusions }): Promise<InheritContextOutput> => {

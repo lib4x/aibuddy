@@ -463,7 +463,7 @@ export function McpAddServerForm({
               </Label>
               <textarea
                 id={`${id}-json-config`}
-                className="border-input bg-background text-foreground placeholder:text-muted-foreground mt-1.5 w-full rounded-lg border p-3 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring mt-1.5 w-full rounded-lg border p-3 font-mono text-sm focus-visible:ring-2 focus-visible:outline-none"
                 rows={10}
                 placeholder={`{\n  "command": "npx",\n  "args": ["chrome-devtools-mcp@latest", "--autoConnect"]\n}`}
                 value={jsonValue}

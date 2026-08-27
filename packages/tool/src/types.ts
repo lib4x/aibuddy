@@ -7,13 +7,18 @@
  * backend keeps the execution + compaction surface.
  */
 
-import type { LanguageModel, ToolSet } from "ai";
+import type { ToolSet } from "ai";
 import type { z } from "zod";
 
+import type {
+  ToolCompactedResult,
+  ToolCompactionRepository,
+  ToolCompactParams,
+  ToolNormalizeParams,
+} from "@aibuddy/compaction";
 import type { ISandbox } from "@aibuddy/sandbox";
-import type { ToolCompactionRepository } from "@aibuddy/compaction";
+
 import type { ToolDiscoveryPool } from "./tool-discovery";
-import type { ToolCompactedResult, ToolCompactParams, ToolNormalizeParams } from "@aibuddy/compaction";
 
 /**
  * 工具**构造期**依赖 —— **capability-free 的引擎通用件**。与运行时状态分离:构造期只认 deps,运行时
@@ -38,13 +43,6 @@ export interface ToolBuildDeps {
    * "member" = 成员(不给 Lead prompt)、"lead" = Lead。完整 team 身份运行时由 execute 从 options.context.team 拿。
    */
   teamRole?: "lead" | "member";
-  /**
-   * Provider-key-aware 模型工厂 —— 工具在 execute 里做 side-query 用(目前:recall_memory 按
-   * `MEMORY_RECALL_MODEL_ID` 实例化一个便宜快模型做相关性选择)。由 `buildAgentInputs` 从
-   * `config.compactionProviderKeys` 绑定;隔离路径(单测等)可缺省 → 工具回落到非 LLM 兜底。
-   * 惰性:调用才实例化模型。
-   */
-  createSideModel?: (modelId: string) => LanguageModel;
 }
 
 // ============================================================

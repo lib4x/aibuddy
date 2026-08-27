@@ -21,18 +21,16 @@ import { DataPartEvent, type AppMessagePart } from "@aibuddy/common";
 import { TOOL_NAME_COMPLETE } from "@aibuddy/common/ai/constants";
 import type { Artifact, CompleteOutput, SkippedPath } from "@aibuddy/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@aibuddy/common/tools/task.tool";
+import { createModel, usesAnthropicProtocol } from "@aibuddy/ai";
+import { compacted, defineTool } from "@aibuddy/tool";
+import type { KnowledgeAccess, ServerToolConfig, SubagentDefinition } from "@aibuddy/tool";
 
 import { runAgentLoop } from "../agent-loop";
 import { buildKickoffMessage } from "../agent-setup";
 import { runtimeContextSchema } from "../context";
 import { buildAgentInstructions } from "../prompts/agent-instructions";
 import { TASK_INSTRUCTIONS } from "../prompts/task-instructions";
-import { defineTool } from "@aibuddy/tool";
-import { compacted } from "@aibuddy/tool";
 import { emitHeartbeatsUntil } from "./tool-heartbeat";
-import type { ServerToolConfig } from "@aibuddy/tool";
-import type { KnowledgeAccess } from "@aibuddy/tool";
-import type { SubagentDefinition } from "@aibuddy/tool";
 
 // INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
 // Operational how-to (lifecycle, parallelization, BAD/GOOD examples,
@@ -150,7 +148,11 @@ function extractCompleteCall(
   return { summary, output };
 }
 
-export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutput, { knowledgeService?: KnowledgeAccess; subagentDefs?: SubagentDefinition[] }> = {
+export const taskServerConfig: ServerToolConfig<
+  typeof taskInputSchema,
+  TaskOutput,
+  { knowledgeService?: KnowledgeAccess; subagentDefs?: SubagentDefinition[] }
+> = {
   ...taskBaseConfig,
 
   instructions: async (deps) => {
@@ -222,7 +224,11 @@ export const taskServerConfig: ServerToolConfig<typeof taskInputSchema, TaskOutp
               maxSteps: def.maxSteps,
               toolKeys: def.toolKeys,
               stopConditions: def.stopConditions,
-              compactionModel: def.compactionModel,
+              reasoningProtocol: usesAnthropicProtocol(def.model.id) ? "anthropic" : "other",
+            },
+            models: {
+              execution: createModel(def.model.id),
+              compaction: createModel(def.compactionModel.id),
             },
             input: {
               kind: "subagent",

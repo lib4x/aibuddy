@@ -1,4 +1,4 @@
-import { isStepCount, type ToolSet } from "ai";
+import { isStepCount, type StopCondition, type ToolSet } from "ai";
 
 import {
   DEFAULT_PLANNING_MODE,
@@ -8,13 +8,15 @@ import {
   type ModelTier,
   type PlanningMode,
 } from "@aibuddy/common";
-
-import { loadoutStopConditions, stopOnComplete } from "../../agent";
-import type { RuntimeConfig, SubagentDefinition } from "../../agent";
+import { parseModelId, usesAnthropicProtocol } from "@aibuddy/ai";
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "@aibuddy/compaction";
+import { getLogger } from "@aibuddy/logger";
+import { MEMORY_RECALL_MODEL_ID } from "@aibuddy/memory";
+
+import { ALL_TOOL_KEYS, loadoutStopConditions, resolveLoadout, stopOnComplete } from "../../agent";
+import type { ResolvedAgentRuntime, ScenarioKind, SubagentDefinition } from "../../agent";
 import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
-import { getLogger } from "@aibuddy/logger";
 import type { ModelService } from "../model-service";
 import type { AgentService } from "./agent-service";
 
@@ -35,7 +37,7 @@ function pickCompactionModelId(tierCfg: {
  * the window is DB-truthful. {@link DEFAULT_COMPACTION_CONTEXT_WINDOW} is the last-resort
  * floor only when a tier has no compaction model configured at all.
  *
- * Used for PLATFORM runs only — BYOK runs use the user's main model (see buildRuntimeConfig).
+ * Used for PLATFORM runs only — BYOK runs use the user's main model (see buildAgentRuntime).
  */
 function resolveCompactionModel(tierCfg: {
   compactionModelGatewayId?: string | null;
@@ -49,21 +51,39 @@ function resolveCompactionModel(tierCfg: {
   };
 }
 
+/**
+ * Shared run-spec tail — the identical "shape the loadout, derive stop conditions"
+ * assembly BOTH the main-agent runtime and every subagent def go through (a subagent
+ * is just another agent run). Drops excluded tools, collapses the planning capability
+ * to the chosen mode so the model never sees two planning systems, and builds the
+ * standard [complete, loadout-specific, step-cap] stop-condition stack. The two callers
+ * differ only in their inputs (base loadout, exclusion set, planning mode, step cap).
+ */
+function composeLoadoutStops(
+  baseKeys: readonly string[],
+  opts: { exclude?: ReadonlySet<string>; planningMode: PlanningMode; maxSteps: number },
+): { toolKeys: string[]; stopConditions: StopCondition<ToolSet>[] } {
+  const filtered = opts.exclude?.size ? baseKeys.filter((t) => !opts.exclude!.has(t)) : [...baseKeys];
+  const toolKeys = selectPlanningTool(filtered, opts.planningMode);
+  return {
+    toolKeys,
+    stopConditions: [stopOnComplete(), ...loadoutStopConditions(toolKeys), isStepCount(opts.maxSteps)],
+  };
+}
+
 const log = getLogger("agent-config-service");
 
 export interface AgentConfigService {
-  buildRuntimeConfig(
+  buildAgentRuntime(
     userId: string,
     tier: ModelTier,
     modelSlug?: string,
     modelProvider?: string,
     planningMode?: PlanningMode | null,
-  ): Promise<RuntimeConfig>;
-  buildSubagentDefs(
-    userId: string,
-    tier: ModelTier,
-    opts?: { hasKnowledge?: boolean },
-  ): Promise<SubagentDefinition[]>;
+    /** The run's scenario — decides the tool loadout. Defaults to the broad `task` set. */
+    scenarioKind?: ScenarioKind,
+  ): Promise<ResolvedAgentRuntime>;
+  buildSubagentDefs(userId: string, tier: ModelTier, opts?: { hasKnowledge?: boolean }): Promise<SubagentDefinition[]>;
   connectMcpTools(userId: string, taskId: string): Promise<ToolSet | undefined>;
   /** Connected MCP server names for a task — for tool-discovery's per-server grouping. */
   getMcpServerNames(taskId: string): Promise<string[]>;
@@ -76,13 +96,14 @@ export function createAgentConfigService(
   mcpToolProvider: McpToolProvider,
 ): AgentConfigService {
   return {
-    async buildRuntimeConfig(
+    async buildAgentRuntime(
       userId: string,
       tier: ModelTier,
       modelSlug?: string,
       modelProvider?: string,
       planningMode?: PlanningMode | null,
-    ): Promise<RuntimeConfig> {
+      scenarioKind: ScenarioKind = "task",
+    ): Promise<ResolvedAgentRuntime> {
       const tierCfg = await modelService.getTierConfig(tier);
       const slug = modelSlug ?? tierCfg.defaultModelSlug;
       const provider = modelProvider ?? "platform";
@@ -100,26 +121,27 @@ export function createAgentConfigService(
         : resolveCompactionModel(tierCfg);
       // Single-entry map (main provider → main key) — the only key compaction can need,
       // since BYOK compaction IS the main model. Undefined for platform → gateway.
-      const compactionProviderKeys =
-        useByokCompaction && resolved.providerKey
-          ? { [resolved.gatewayModelId.split("/")[0]]: resolved.providerKey }
+      const compactionProviderKey = useByokCompaction ? resolved.providerKey : undefined;
+      const memoryRecallProviderKey =
+        compactionProviderKey && parseModelId(compactionModel.id).prefix === parseModelId(MEMORY_RECALL_MODEL_ID).prefix
+          ? compactionProviderKey
           : undefined;
 
-      // Strip tools that are only loaded inside built-in subagents (e.g. `knowledge`
-      // for the knowledge subagent). Their presence in the tier's `allowedTools` still
-      // acts as the tier gate for the subagent — but the main agent itself does
-      // not receive them directly.
-      const internalOnly = internalOnlyToolsForMainAgent();
-      let mainToolKeys = internalOnly.size
-        ? tierCfg.allowedTools.filter((t) => !internalOnly.has(t))
-        : tierCfg.allowedTools;
-
-      // Planning-mode loadout resolve — a task uses exactly ONE planning system: collapse the
-      // planning capability to the chosen tool so the model never sees both write_todos and
-      // plan/advance at once. Both keys are CORE_TOOL_NAMES (always granted together), so the chosen
-      // one is present. Bound at create, immutable across turns (like model — cache prefix).
+      // Tools are decided by the run's SCENARIO, not by tier — tier controls quota/model
+      // only (see the capability-universal decision, so `tier_configs.allowedTools` is
+      // vestigial). `resolveLoadout(kind)` gives the scenario's base set: `task` is the
+      // broad general-assistant loadout (all built-ins minus scenario-only product tools
+      // like matching/workbench); scoped passes (match/enrich/deep_enrich) are narrow.
+      // `composeLoadoutStops` then strips internal-only tools (e.g. `knowledge`, loaded
+      // inside the knowledge subagent), collapses the planning capability to the chosen
+      // mode (so the model never sees both write_todos and plan/advance), and derives the
+      // stop conditions. Bound at create, immutable across turns (like model — cache prefix).
       const resolvedPlanningMode = planningMode ?? DEFAULT_PLANNING_MODE;
-      mainToolKeys = selectPlanningTool(mainToolKeys, resolvedPlanningMode);
+      const { toolKeys: mainToolKeys, stopConditions } = composeLoadoutStops(resolveLoadout(scenarioKind), {
+        exclude: internalOnlyToolsForMainAgent(),
+        planningMode: resolvedPlanningMode,
+        maxSteps: tierCfg.maxSteps,
+      });
 
       log.info("agent.config_resolved", {
         tier,
@@ -128,22 +150,30 @@ export function createAgentConfigService(
         isUserKey: resolved.isUserKey,
         hasProviderKey: !!resolved.providerKey,
         maxSteps: tierCfg.maxSteps,
+        scenarioKind,
         toolCount: mainToolKeys.length,
-        internalOnlyCount: tierCfg.allowedTools.length - mainToolKeys.length,
         planningMode: resolvedPlanningMode,
       });
 
+      const model = { id: resolved.gatewayModelId, slug: resolved.slug, contextWindow: resolved.contextWindow };
       return {
-        model: { id: resolved.gatewayModelId, slug: resolved.slug, contextWindow: resolved.contextWindow },
-        maxSteps: tierCfg.maxSteps,
-        toolKeys: mainToolKeys,
-        stopConditions: [stopOnComplete(), ...loadoutStopConditions(mainToolKeys), isStepCount(tierCfg.maxSteps)],
-        compactionModel,
-        compactionProviderKeys,
-        // 思考档位是模型属性:admin(平台模型)/ 用户(BYOK)在模型行上配置,resolveModel 带出。
-        // 不再走 per-message metadata —— 开不开、多大由模型本身决定,而非前端逐轮开关。
-        reasoning: resolved.reasoningEffort ?? "none",
-        providerKey: resolved.providerKey,
+        config: {
+          model,
+          maxSteps: tierCfg.maxSteps,
+          toolKeys: mainToolKeys,
+          stopConditions,
+          reasoningProtocol: usesAnthropicProtocol(model.id, resolved.providerKey) ? "anthropic" : "other",
+          reasoning: resolved.reasoningEffort ?? "none",
+        },
+        modelSetup: {
+          executionProviderKey: resolved.providerKey,
+          memoryRecallProviderKey,
+          compaction: {
+            model: compactionModel,
+            providerKey: compactionProviderKey,
+            credentialSource: useByokCompaction ? "user" : "platform",
+          },
+        },
       };
     },
 
@@ -168,7 +198,9 @@ export function createAgentConfigService(
       const compactionModel = resolveCompactionModel(tierCfg);
 
       const builtIn = createBuiltInSubagents({
-        allowedTools: tierCfg.allowedTools,
+        // Universal capability (see buildAgentRuntime) — subagent gates read the full
+        // set, not the tier allowlist.
+        allowedTools: ALL_TOOL_KEYS,
         defaultModelId: resolvedDefault.gatewayModelId,
         defaultContextWindow: resolvedDefault.contextWindow,
         compactionModel,
@@ -188,23 +220,26 @@ export function createAgentConfigService(
           const agentMaxSteps = a.config?.maxSteps ?? tierCfg.maxSteps;
 
           // `agent.tools` is jsonb; three shapes the seed/admin produce:
-          //   - null    → inherit tier allowedTools
+          //   - null    → inherit the universal capability set (ALL_TOOL_KEYS)
           //   - "*"     → wildcard, same as null (db-seed convention for general)
-          //   - string[] → explicit subset
+          //   - string[] → explicit per-agent subset (this IS a real restriction knob)
           // Subagents carry no per-task planning mode → use the platform default; still resolve so a
-          // DB agent inheriting the tier's full toolset never gets both planning systems at once.
-          const baseTools = Array.isArray(a.tools) && a.tools.length > 0 ? a.tools : tierCfg.allowedTools;
-          const toolKeys = selectPlanningTool(
-            baseTools.filter((t) => !SUBAGENT_EXCLUDED_TOOLS.has(t)),
-            DEFAULT_PLANNING_MODE,
-          );
+          // DB agent inheriting the full toolset never gets both planning systems at once.
+          const baseTools = Array.isArray(a.tools) && a.tools.length > 0 ? a.tools : [...ALL_TOOL_KEYS];
+          // Same run-spec tail as the main agent (a subagent is just another agent run):
+          // drop subagent-excluded tools, collapse planning, derive stop conditions.
+          const { toolKeys, stopConditions } = composeLoadoutStops(baseTools, {
+            exclude: SUBAGENT_EXCLUDED_TOOLS,
+            planningMode: DEFAULT_PLANNING_MODE,
+            maxSteps: agentMaxSteps,
+          });
 
           return {
             type: a.slug,
             description: a.description ?? a.name,
             model: { id: resolved.gatewayModelId, slug: resolved.slug, contextWindow: resolved.contextWindow },
             maxSteps: agentMaxSteps,
-            stopConditions: [stopOnComplete(), ...loadoutStopConditions(toolKeys), isStepCount(agentMaxSteps)],
+            stopConditions,
             toolKeys,
             compactionModel,
             instructions: a.instructions ?? undefined,

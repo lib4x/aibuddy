@@ -177,6 +177,7 @@ export async function inspectCompaction(opts: InspectCompactionOptions): Promise
     repo: {
       list: async () => snapshots.map((s) => ({ key: s.key, entry: s.entry })),
       put: async () => {}, // 只读:检视从不写回
+      putMany: async () => {},
     },
   });
   await store.load();

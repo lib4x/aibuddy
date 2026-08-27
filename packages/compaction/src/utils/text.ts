@@ -27,12 +27,7 @@ export function stringifyValue(value: unknown): string {
   }
 }
 
-/**
- * 抽出 `<summary>` 块，丢弃 `<analysis>` scratchpad。
- *
- * 优雅降级：若无 `<summary>` 标签，则剥掉任何 `<analysis>` 块并返回其余部分
- *（这样仍能拿到模型文本而非空）。
- */
+/** Extracts the summary block and tolerates legacy analysis-prefixed output. */
 export function extractSummaryBlock(text: string): string {
   const match = text.match(/<summary>([\s\S]*?)<\/summary>/i);
   if (match) return match[1].trim();

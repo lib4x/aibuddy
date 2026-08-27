@@ -1,18 +1,20 @@
-import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
+import type { LanguageModel, LanguageModelUsage, ToolSet } from "ai";
 
 import type { AppMessage, ModelRef, ReasoningEffort } from "@aibuddy/common";
-
-import type { SnapshotRepository, ToolCompactionRepository } from "@aibuddy/compaction";
-import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
-import type { RuntimeContext } from "./context";
 import type { ProviderKey } from "@aibuddy/ai";
+import type { SnapshotRepository, ToolCompactionRepository } from "@aibuddy/compaction";
 import type { MemoryService } from "@aibuddy/memory";
 import type {
   DeliverySink,
   KnowledgeAccess,
+  MatchingAccess,
+  RunSpec,
   SubagentDefinition,
   WorkbenchAccess,
 } from "@aibuddy/tool";
+
+import type { TaskBudgetRepository } from "../repositories/task-budget-repository";
+import type { RuntimeContext } from "./context";
 
 /**
  * Injected tool-service bag — the full set of capabilities the composition root wires up
@@ -23,8 +25,10 @@ import type {
  */
 export interface AgentToolServices {
   memoryService?: MemoryService;
+  memoryRecallModel?: LanguageModel;
   knowledgeService?: KnowledgeAccess;
   workbenchService?: WorkbenchAccess;
+  matchingService?: MatchingAccess;
   deliveryService?: DeliverySink;
   waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>;
   subagentDefs?: SubagentDefinition[];
@@ -59,6 +63,8 @@ export interface AgentLoopParams {
   context: RuntimeContext;
   /** 解析后的 agent 配置(model / tools / limits / compaction)。 */
   config: RuntimeConfig;
+  /** 外层已构造的模型实例；agent loop 不关心 provider、凭证或创建方式。 */
+  models: AgentLoopModels;
   /** 本轮输入 —— 要跑什么。 */
   input: TurnInput;
   /**
@@ -80,6 +86,12 @@ export interface AgentLoopParams {
    * 工具在 createTools/prompt 里捕获;运行时状态才走 context)。省略 → 对应工具组不注册。
    */
   toolServices?: AgentToolServices;
+}
+
+export interface AgentLoopModels {
+  execution: LanguageModel;
+  compaction: LanguageModel;
+  memoryRecall?: LanguageModel;
 }
 
 /** 本轮要跑什么 —— `messages` 必填,其余为可选的内容注入 / 选段。 */
@@ -183,37 +195,40 @@ export interface StepUsageData {
 export type { ReasoningEffort };
 
 /**
- * Runtime 层的**冻结配置** —— `agentConfigService.buildRuntimeConfig()` 的返回类型。
+ * Runtime 层的**冻结配置** —— `agentConfigService.buildAgentRuntime()` 的 loop 配置部分。
  *
  * 概念分两层:**Agent 层**(定义 / 可复用 —— `Agent`、`AgentConfig`(DB jsonb)、`SubagentDefinition`)
- * 与 **Runtime 层**(一次执行 —— 本类型 + `RuntimeContext`)。`buildRuntimeConfig` 是两层之间的桥:
+ * 与 **Runtime 层**(一次执行 —— 本类型 + `RuntimeContext`)。`buildAgentRuntime` 是两层之间的桥:
  * agent 定义 + tier + 请求 → 解析出本轮运行配置。
  *
  * 一次 agentLoop 调用钉住的静态参数(模型 / 工具面 / 步数 / 压缩),run 期不可变 —— 与 `RuntimeContext`
  * (同属 Runtime 层的**活状态**)配对:`Config` = 旋钮(冻结),`Context` = 运行时句柄(可变)。
  * 命名不用 `AgentConfig`(定义层已占,是 DB 存的 agent 定义)。canonical 定义放在 agent 层,供 service 层共享。
  */
-export interface RuntimeConfig {
-  /** 对话模型 + 其 window(`ModelRef`,与 `compactionModel` 同型)。`contextWindow` 是驱动压缩阈值的预算 W;`id` 传给 `createModel`(BYOK 配 `providerKey`)。 */
-  model: ModelRef;
-  maxSteps: number;
-  toolKeys: readonly string[];
-  stopConditions: StopCondition<ToolSet>[];
-  providerKey?: ProviderKey;
-  /** 压缩模型 + 其 window(`ModelRef`,平台按 tier 固定)。summarize 按它的 window 定输入预算。 */
-  compactionModel: ModelRef;
-  /**
-   * 压缩模型走 BYOK 用的 provider key(`provider → ProviderKey`,与单值的 `providerKey` 平行)。仅
-   * `ENABLE_BYOK_COMPACTION` 开时由 composition root 填,缺省走平台 gateway。进程内密钥、永不序列化 ——
-   * worker 按 payload 里的 `userId` 重解析。
-   */
-  compactionProviderKeys?: Record<string, ProviderKey>;
+export interface RuntimeConfig extends RunSpec {
+  reasoningProtocol: "anthropic" | "other";
   /**
    * 思考档位。默认 `"none"`(关);开启则新 Claude 产 reasoning part、前端展示。
    * 由模型行上的 `reasoningEffort` 派生(admin 配平台模型、用户配 BYOK 模型),经 resolveModel →
-   * buildRuntimeConfig 带出 —— 不再走 per-message metadata。模型 task-bound,故本值随任务稳定。
+   * buildAgentRuntime 带出 —— 不再走 per-message metadata。模型 task-bound,故本值随任务稳定。
    */
   reasoning?: ReasoningEffort;
+}
+
+/** 仅供外层组合根创建模型和生成后台任务；不传入 agent loop。 */
+export interface AgentModelSetup {
+  executionProviderKey?: ProviderKey;
+  memoryRecallProviderKey?: ProviderKey;
+  compaction: {
+    model: ModelRef;
+    providerKey?: ProviderKey;
+    credentialSource: "platform" | "user";
+  };
+}
+
+export interface ResolvedAgentRuntime {
+  config: RuntimeConfig;
+  modelSetup: AgentModelSetup;
 }
 
 /** wait-and-resume 闭包,对应 RuntimeContext.waitAndResume。 */

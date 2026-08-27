@@ -230,6 +230,14 @@ export interface Company {
   keyPeople: CompanyPersonRef[];
   engagements: CompanyEngagement[];
 
+  // ── 工商信息 & 展示扩展 (normalized child tables, assembled onto the entity) ──
+  /** 工商注册信息 (company_registration 1:1). Absent until captured. */
+  registration?: CompanyRegistration;
+  /** 公司福利 (company_benefit). */
+  benefits: string[];
+  /** 企业价值观 (company_value). */
+  values: string[];
+
   // ── Relations ──
   parent?: CompanyRef;
   relationToParent?: CompanyRelation;
@@ -239,6 +247,42 @@ export interface Company {
   status: DataStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * 工商注册信息 — normalized into the `company_registration` 1:1 table (structured columns,
+ * NOT a jsonb blob, per the normalize-not-blob preference). Read-whole verification data shown
+ * on the company detail; every field optional since sources vary.
+ */
+export interface CompanyRegistration {
+  /** 法定代表人 */
+  legalRepresentative?: string;
+  /** 企业类型, e.g. 股份有限公司（上市） */
+  entityType?: string;
+  /** 经营状态, e.g. 存续 */
+  status?: string;
+  /** 注册资本(含币种，原样), e.g. "8115.56万人民币" */
+  registeredCapital?: string;
+  /** 注册地址 */
+  registeredAddress?: string;
+  /** 营业期限 */
+  businessTerm?: string;
+  /** 所属地区(省) */
+  region?: string;
+  /** 成立时间(完整日期) */
+  foundedDate?: string;
+  /** 核准日期 */
+  approvalDate?: string;
+  /** 登记机关 */
+  registrationAuthority?: string;
+  /** 经营范围(长文本) */
+  businessScope?: string;
+  /** 股票代码(上市公司) */
+  stockCode?: string;
+  /** 工作时间, e.g. "09:00 - 17:30 · 双休、偶尔加班" */
+  workSchedule?: string;
+  /** 规模区间(展示用), e.g. "100-499人" */
+  headcountLabel?: string;
 }
 
 // ── Company 360 dossier (Tier C/D — expensive enrichment, fetched for detail page) ──
@@ -277,10 +321,14 @@ export interface DeptHeadcount {
   delta: string;
 }
 
-/** Mock `inflow` / `outflow` [company, count]. */
+/** One talent-flow edge — an adjacent employer with a headcount. Originally the mock
+ *  `inflow`/`outflow` [company, count]; `companyId` is set when the real (résumé-derived)
+ *  flow resolves the employer to a tracked company (links the row to its 360). */
 export interface TalentFlow {
   company: string;
   count: number;
+  /** Tracked-company id when the adjacent employer is in our company table (real flow only). */
+  companyId?: string | null;
 }
 
 /** Mock `aging` [role, days, status] e.g. ["推理引擎架构师", 9, "急招"]. */
@@ -301,6 +349,15 @@ export interface SalaryBand {
   band: string;
   high: number;
   low: number;
+}
+
+/**
+ * A NON-persisted AI draft for a dossier gap —「AI 起草 + 人确认」(第三补齐模式)。
+ * Returned synchronously to prefill the manual form; the human edits + confirms, and
+ * only the confirmed value is written (via saveDossierSection). P1: hiring·salaryBands only.
+ */
+export interface DossierSectionDraft {
+  salaryBands?: SalaryBand[];
 }
 
 /** Mock `vendors` [name, note] — other headhunting firms serving this company. */
@@ -367,8 +424,23 @@ export interface CompanyDossier {
    * tried, escalate to the targeted careers-site pass, or manual entry. `confirmed` = filled.
    */
   sectionStatus?: Partial<Record<DossierSection, DataStatus>>;
+  /**
+   * Who filled each section, for the「谁补的」badge —— stamped on every write.
+   * Section-level for now (per-field is a later refinement). `ai` = an enrichment
+   * pass / AI-draft-confirmed; `human` = a manual form save.
+   */
+  sectionProvenance?: Partial<Record<DossierSection, DossierSectionProvenance>>;
   status: DataStatus;
   updatedAt: string;
+}
+
+/** Who last filled a dossier section + its source line. Drives the 🤖/👤 filled badge. */
+export interface DossierSectionProvenance {
+  filledBy: "ai" | "human";
+  /** The evidence/source string the write carried (e.g. '人工录入', 'AI 起草·人工确认', careers URL). */
+  source: string;
+  /** ISO 8601 timestamp of the write. */
+  fetchedAt: string;
 }
 
 /** The 360 detail payload: the company, its deep dossier (null before enriched), and its signals. */

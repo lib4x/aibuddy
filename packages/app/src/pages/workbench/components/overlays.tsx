@@ -1,19 +1,22 @@
 import { useTranslation } from "react-i18next";
 
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRouter } from "@/context/router-context";
 import { COMPANIES, OPPS } from "@/pages/workbench/data";
 import { JOBS } from "@/pages/workbench/jobs-data";
 import { matchProfile } from "@/pages/workbench/lib/match-profile";
 import { oppVM, scored } from "@/pages/workbench/lib/opportunity-vm";
-import { NOTE_TONE, NOTE_TONE_FALLBACK } from "@/pages/workbench/styles";
 import { NOTE_TYPES } from "@/pages/workbench/resumes-data";
 import { useWorkbenchUIStore } from "@/pages/workbench/store/workbench-store";
+import { NOTE_TONE, NOTE_TONE_FALLBACK } from "@/pages/workbench/styles";
 
 /** 遮罩层容器 —— 认领 / 建单 / 批注 / 事实核实共用 */
 function Overlay({
-  onClose, width, children, align = "center",
+  onClose,
+  width,
+  children,
+  align = "center",
 }: {
   onClose: () => void;
   width: number;
@@ -45,7 +48,8 @@ function Overlay({
 }
 
 const BTN_GHOST = "bg-card text-foreground border-border h-9 cursor-pointer rounded-md border px-4 text-sm font-medium";
-const BTN_PRIMARY = "bg-primary text-primary-foreground h-9 cursor-pointer rounded-md border-none px-4 text-sm font-medium";
+const BTN_PRIMARY =
+  "bg-primary text-primary-foreground h-9 cursor-pointer rounded-md border-none px-4 text-sm font-medium";
 
 /** 认领商机 / 建单并分配交付 —— 设计稿的确认弹窗 */
 export function ConfirmModal() {
@@ -112,7 +116,7 @@ export function ConfirmModal() {
 
   return (
     <Overlay onClose={closeModal} width={460}>
-      <div className="mb-1.5 text-[17px] font-semibold">{title}</div>
+      <div className="mb-1.5 text-lg font-semibold">{title}</div>
       <div className="text-muted-foreground mb-4.5 text-sm leading-relaxed text-pretty">{desc}</div>
       <div className="bg-background border-muted mb-4 flex flex-col gap-2.5 rounded-md border p-3.5">
         {rows.map(([label, value]) => (
@@ -128,8 +132,12 @@ export function ConfirmModal() {
         className="text-foreground border-border h-18 w-full resize-none rounded-md border px-3 py-2.5 text-sm outline-none"
       />
       <div className="mt-4.5 flex justify-end gap-2">
-        <button type="button" onClick={closeModal} className={BTN_GHOST}>{t("overlay.cancel")}</button>
-        <button type="button" onClick={confirm} className={BTN_PRIMARY}>{cta}</button>
+        <button type="button" onClick={closeModal} className={BTN_GHOST}>
+          {t("overlay.cancel")}
+        </button>
+        <button type="button" onClick={confirm} className={BTN_PRIMARY}>
+          {cta}
+        </button>
       </div>
     </Overlay>
   );
@@ -147,7 +155,7 @@ export function NoteModal() {
 
   return (
     <Overlay onClose={closeNoteEdit} width={520}>
-      <div className="mb-1.5 text-[17px] font-semibold">{t("overlay.note.title")}</div>
+      <div className="mb-1.5 text-lg font-semibold">{t("overlay.note.title")}</div>
       <div className="text-muted-foreground mb-4.5 text-sm leading-relaxed text-pretty">{t("overlay.note.desc")}</div>
 
       <div className="text-muted-foreground mb-2 text-xs">{t("overlay.note.type")}</div>
@@ -161,7 +169,9 @@ export function NoteModal() {
               onClick={() => setNoteEdit({ type: k })}
               className={cn(
                 "cursor-pointer rounded-full border px-[11px] py-1 text-xs font-medium",
-                active ? cn(NOTE_TONE[k] || NOTE_TONE_FALLBACK, "border-current") : "border-border bg-card text-muted-foreground",
+                active
+                  ? cn(NOTE_TONE[k] || NOTE_TONE_FALLBACK, "border-current")
+                  : "border-border bg-card text-muted-foreground",
               )}
             >
               {k}
@@ -178,8 +188,12 @@ export function NoteModal() {
         className="text-foreground border-border h-24 w-full resize-none rounded-md border px-3 py-2.5 text-sm leading-relaxed outline-none"
       />
       <div className="mt-4.5 flex justify-end gap-2">
-        <button type="button" onClick={closeNoteEdit} className={BTN_GHOST}>{t("overlay.cancel")}</button>
-        <button type="button" onClick={saveNote} className={BTN_PRIMARY}>{t("overlay.note.save")}</button>
+        <button type="button" onClick={closeNoteEdit} className={BTN_GHOST}>
+          {t("overlay.cancel")}
+        </button>
+        <button type="button" onClick={saveNote} className={BTN_PRIMARY}>
+          {t("overlay.note.save")}
+        </button>
       </div>
     </Overlay>
   );
@@ -204,7 +218,7 @@ export function FactModal() {
 
   return (
     <Overlay onClose={closeFactEdit} width={520}>
-      <div className="mb-1.5 text-[17px] font-semibold">{t("talent.fact.update")}</div>
+      <div className="mb-1.5 text-lg font-semibold">{t("talent.fact.update")}</div>
       <div className="text-muted-foreground mb-4.5 text-sm leading-relaxed text-pretty">{t("overlay.fact.desc")}</div>
 
       <div className="mb-3.5 flex flex-col gap-3">
@@ -230,8 +244,12 @@ export function FactModal() {
       />
       <div className="text-muted-foreground mt-1.5 text-xs">{t("overlay.fact.hint")}</div>
       <div className="mt-4.5 flex justify-end gap-2">
-        <button type="button" onClick={closeFactEdit} className={BTN_GHOST}>{t("overlay.cancel")}</button>
-        <button type="button" onClick={saveFacts} className={BTN_PRIMARY}>{t("overlay.fact.save")}</button>
+        <button type="button" onClick={closeFactEdit} className={BTN_GHOST}>
+          {t("overlay.cancel")}
+        </button>
+        <button type="button" onClick={saveFacts} className={BTN_PRIMARY}>
+          {t("overlay.fact.save")}
+        </button>
       </div>
     </Overlay>
   );
@@ -249,7 +267,11 @@ export function MatchDrawer() {
   const m = matchProfile(match.jobId, match.talentId);
 
   const verdictTone = (v: string): string =>
-    v === "满足" ? "text-success bg-success/10" : v === "不满足" ? "text-destructive bg-destructive/10" : "text-muted-foreground bg-muted";
+    v === "满足"
+      ? "text-success bg-success/10"
+      : v === "不满足"
+        ? "text-destructive bg-destructive/10"
+        : "text-muted-foreground bg-muted";
 
   const payTone =
     m.payVerdict === "在带宽内"
@@ -267,12 +289,16 @@ export function MatchDrawer() {
           </span>
           <div className="min-w-0 flex-1">
             <div className="text-muted-foreground mb-1 text-xs">{t("overlay.match.title")}</div>
-            <div className="mb-1 text-lg font-semibold tracking-tight">{m.name} × {m.jobTitle}</div>
-            <div className="text-muted-foreground text-xs">{m.current} → {m.jobCompany}</div>
+            <div className="mb-1 text-lg font-semibold tracking-tight">
+              {m.name} × {m.jobTitle}
+            </div>
+            <div className="text-muted-foreground text-xs">
+              {m.current} → {m.jobCompany}
+            </div>
           </div>
           <div className="shrink-0 text-right">
-            <div className="text-[30px] font-semibold leading-none tracking-tight">{m.total}</div>
-            <div className="text-muted-foreground mt-1 text-2xs">{t("overlay.match.overall")}</div>
+            <div className="text-3xl leading-none font-semibold tracking-tight">{m.total}</div>
+            <div className="text-muted-foreground text-2xs mt-1">{t("overlay.match.overall")}</div>
           </div>
           <button
             type="button"
@@ -310,7 +336,11 @@ export function MatchDrawer() {
               <div key={r.req} className="border-muted rounded-md border px-3.5 py-3">
                 <div className="mb-1.5 flex items-start gap-2.5">
                   <span className="text-foreground flex-1 text-sm leading-snug text-pretty">{r.req}</span>
-                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium", verdictTone(r.verdict))}>{r.verdict}</span>
+                  <span
+                    className={cn("text-2xs shrink-0 rounded-full px-2 py-0.5 font-medium", verdictTone(r.verdict))}
+                  >
+                    {r.verdict}
+                  </span>
                 </div>
                 <div className="text-muted-foreground text-xs leading-relaxed text-pretty">{r.evidence}</div>
               </div>
@@ -333,7 +363,7 @@ export function MatchDrawer() {
         <section>
           <div className="mb-3 flex items-center gap-2">
             <span className="text-sm font-semibold">{t("overlay.match.pay")}</span>
-            <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium", payTone)}>{m.payVerdict}</span>
+            <span className={cn("text-2xs rounded-full px-2 py-0.5 font-medium", payTone)}>{m.payVerdict}</span>
           </div>
           <div className="text-muted-foreground text-xs leading-[1.65] text-pretty">{m.payNote}</div>
         </section>
@@ -344,7 +374,7 @@ export function MatchDrawer() {
             <div className="flex flex-col gap-2.5">
               {m.gaps.map((g) => (
                 <div key={g.gap} className="bg-background border-muted rounded-md border px-3.5 py-3">
-                  <div className="text-warning mb-1 text-xs font-medium leading-snug text-pretty">{g.gap}</div>
+                  <div className="text-warning mb-1 text-xs leading-snug font-medium text-pretty">{g.gap}</div>
                   <div className="text-muted-foreground text-xs leading-relaxed text-pretty">{g.plan}</div>
                 </div>
               ))}
@@ -358,19 +388,26 @@ export function MatchDrawer() {
               <span className="text-sm font-semibold">{t("overlay.match.mgr")}</span>
               <button
                 type="button"
-                onClick={() => { closeMatch(); navigate(`/workbench/people/${m.mgr!.id}`); }}
+                onClick={() => {
+                  closeMatch();
+                  navigate(`/workbench/people/${m.mgr!.id}`);
+                }}
                 className="text-primary bg-primary/10 cursor-pointer rounded-full border-none px-[9px] py-0.5 text-xs"
               >
                 {m.mgr.name} · {m.mgr.role}
               </button>
               <div className="flex-1" />
-              <span className="text-muted-foreground text-xs">{t("overlay.match.prefMatch", { score: m.mgrScore })}</span>
+              <span className="text-muted-foreground text-xs">
+                {t("overlay.match.prefMatch", { score: m.mgrScore })}
+              </span>
             </div>
             <div className="text-muted-foreground mb-3 text-xs leading-[1.65] text-pretty">{m.mgrReason}</div>
             <div className="mb-2 text-xs font-semibold">{t("overlay.match.interviewTips")}</div>
             <div className="flex flex-col gap-1.5">
               {m.tips.map((x) => (
-                <div key={x} className="text-foreground text-xs leading-relaxed text-pretty">{x}</div>
+                <div key={x} className="text-foreground text-xs leading-relaxed text-pretty">
+                  {x}
+                </div>
               ))}
             </div>
           </section>
@@ -386,14 +423,20 @@ export function MatchDrawer() {
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => { fire(t("overlay.match.recommended", { name: m.name, title: m.jobTitle })); closeMatch(); }}
+            onClick={() => {
+              fire(t("overlay.match.recommended", { name: m.name, title: m.jobTitle }));
+              closeMatch();
+            }}
             className={cn(BTN_PRIMARY, "h-9.5 flex-1")}
           >
             {t("overlay.match.recommend")}
           </button>
           <button
             type="button"
-            onClick={() => { closeMatch(); navigate(`/workbench/talents/${m.talentId}`); }}
+            onClick={() => {
+              closeMatch();
+              navigate(`/workbench/talents/${m.talentId}`);
+            }}
             className={cn(BTN_GHOST, "h-9.5 flex-1")}
           >
             {t("overlay.match.viewProfile")}

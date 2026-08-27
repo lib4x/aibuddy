@@ -18,7 +18,7 @@ import { isToolUIPart } from "ai";
 
 import type { ToolNormalizeFn } from "./tool-hooks";
 import { deriveAddress, toolNameOf, type PartMessage, type UIPart } from "./part-message";
-import { estimateTokens } from "./utils/messages";
+import { estimateTokens } from "./token-utils";
 
 /**
  * 对带 `normalize` 钩子的工具 part 应用其钩子、改写成规范文本 part。无钩子 / 未答的 part 原样返回。

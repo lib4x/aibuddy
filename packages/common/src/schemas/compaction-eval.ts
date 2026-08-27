@@ -28,7 +28,7 @@ export const compactionEvalSchema = z.object({
         problem: z
           .string()
           .describe(
-            "A concrete quality defect observed in THIS output that is attributable to a gap in the generating prompt — name the symptom and, where it maps to one, the prompt principle / named failure mode it violates.",
+            "A concrete defect in this output attributable to a missing, ambiguous, contradictory, or weak generating instruction; identify the relevant prompt section.",
           ),
         suggestion: z
           .string()
@@ -38,7 +38,7 @@ export const compactionEvalSchema = z.object({
       }),
     )
     .describe(
-      "Prompt-attributable defects and the prompt edits that would fix them — populated ONLY when evaluating a summary fold (which is produced by a tunable prompt). A defect where the prompt was already clear and the model simply ignored it is a model slip, NOT a prompt finding: leave it out (it belongs in reasoning). Empty when the output is clean or all defects are model slips.",
+      "Prompt-attributable defects and minimal prompt edits — populated only for a summary fold. Exclude model slips when the generating instructions already address the issue. Empty when no demonstrated prompt defect exists.",
     )
     .optional(),
 });

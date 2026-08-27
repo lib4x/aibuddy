@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import { CheckCircle2, CircleDashed, Loader2, Lock } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Bot, CheckCircle2, ChevronDown, CircleDashed, Loader2, Lock, UserCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { DataStatus } from "@aibuddy/common";
+import type { DataStatus, DossierSectionProvenance } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { useRouter } from "@/context/router-context";
@@ -38,7 +38,7 @@ export function NeedInput({ label }: { label?: string }) {
  * 让 360 上 scout→公开→私域 的进度可读。`pending` / 未知不渲染(mock 企业与未采集不打扰)。
  * 触发动作在页头「私域深挖」按钮,横幅只作说明。
  */
-export function SectionState({ status }: { status?: DataStatus }) {
+export function SectionState({ status, provenance }: { status?: DataStatus; provenance?: DossierSectionProvenance }) {
   const { t } = useTranslation("workbench");
   if (status === "enriching") {
     return (
@@ -61,10 +61,37 @@ export function SectionState({ status }: { status?: DataStatus }) {
       <div className="text-success bg-success/10 text-2xs mb-3 inline-flex items-center gap-1.5 rounded-md px-2.5 py-1">
         <CheckCircle2 className="h-3 w-3 shrink-0" />
         <span>{t("company.section.confirmed")}</span>
+        {/* 谁补的 —— section 级溯源:AI 补齐 vs 人工确认(source 悬浮可见)。 */}
+        {provenance ? (
+          <>
+            <span className="opacity-40">·</span>
+            {provenance.filledBy === "ai" ? (
+              <Bot className="h-3 w-3 shrink-0" />
+            ) : (
+              <UserCheck className="h-3 w-3 shrink-0" />
+            )}
+            <span title={provenance.source}>{t(provenance.filledBy === "ai" ? "fill.byAi" : "fill.byHuman")}</span>
+          </>
+        ) : null}
       </div>
     );
   }
   return null;
+}
+
+/** 谁补的 —— 独立小徽标(🤖 AI / 👤 人),source 悬浮可见。SectionState 与 VerdictCard 共用。 */
+export function FilledByBadge({ provenance }: { provenance: DossierSectionProvenance }) {
+  const { t } = useTranslation("workbench");
+  const Icon = provenance.filledBy === "ai" ? Bot : UserCheck;
+  return (
+    <span
+      title={provenance.source || undefined}
+      className="text-muted-foreground bg-muted text-2xs inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5"
+    >
+      <Icon className="h-3 w-3 shrink-0" />
+      {t(provenance.filledBy === "ai" ? "fill.byAi" : "fill.byHuman")}
+    </span>
+  );
 }
 
 /** 横向进度条（部门规模、信号构成、流入流出等共用） */
@@ -91,45 +118,56 @@ export function CultureCard({ co }: { co: CompanyVM }) {
       <CardTitle title={t("company.culture.title")} sub={t("company.culture.sub")} />
       <div className="flex flex-col gap-3">
         {co.culture.map((c) => (
-          <div key={c.dim}>
-            <div className="mb-[5px] flex items-center gap-2">
-              <span className="text-muted-foreground w-14 shrink-0 text-xs">{c.dim}</span>
-              <span className="text-foreground text-xs font-medium">{c.tag}</span>
-              <div className="flex-1" />
-              <span className="text-muted-foreground text-2xs">{t("company.confidence", { level: c.conf })}</span>
-            </div>
-            <div className="text-muted-foreground pl-16 text-xs leading-relaxed">{c.evidence}</div>
-          </div>
+          <CultureRow key={c.dim} c={c} />
         ))}
       </div>
     </Card>
   );
 }
 
-export function JobsCard({ co }: { co: CompanyVM }) {
+/** 置信度 → 色调:高=绿 · 中=琥珀 · 低=灰。仅在有 confLevel(真实路径)时上色,否则中性。 */
+const CONF_TONE: Record<"high" | "medium" | "low", string> = {
+  high: "text-success bg-success/10",
+  medium: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  low: "text-muted-foreground bg-muted",
+};
+
+/**
+ * 单条文化维度 —— 两行:第一行是维度名(标签)+ 置信色标签 + 出处开关;第二行是评估内容。
+ * 分两行避免维度名较长(如「AI 原生工作方式」)时和内容挤成一行/竖排。出处默认折叠。
+ */
+function CultureRow({ c }: { c: CompanyVM["culture"][number] }) {
   const { t } = useTranslation("workbench");
-  const { navigate } = useRouter();
+  const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <CardTitle title={t("company.openJobs")} />
-      {co.jobs.length === 0 && <NeedInput />}
-      <div className="flex flex-col gap-2.5">
-        {co.jobs.map((j) => (
+    <div>
+      <div className="mb-1 flex items-center gap-2">
+        <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{c.dim}</span>
+        <span
+          className={cn(
+            "text-2xs shrink-0 rounded-full px-1.5 py-0.5 font-medium",
+            c.confLevel ? CONF_TONE[c.confLevel] : "text-muted-foreground bg-muted",
+          )}
+        >
+          {c.conf}
+        </span>
+        {c.evidence ? (
           <button
-            key={j.id}
             type="button"
-            onClick={() => navigate(`/workbench/jobs/${j.id}`)}
-            className="bg-card border-border w-full cursor-pointer rounded-md border px-3 py-2.5 text-left"
+            onClick={() => setOpen((o) => !o)}
+            className="text-muted-foreground hover:text-foreground text-2xs inline-flex shrink-0 items-center gap-0.5"
+            aria-expanded={open}
           >
-            <div className="mb-1 flex items-center gap-2">
-              <span className="flex-1 text-sm font-medium">{j.title}</span>
-              <span className="text-muted-foreground bg-muted text-2xs rounded-full px-[7px] py-0.5">{j.fit}</span>
-            </div>
-            <div className="text-muted-foreground text-xs">{j.meta}</div>
+            {t("company.culture.evidence")}
+            <ChevronDown className={cn("h-3 w-3 transition-transform", open && "rotate-180")} />
           </button>
-        ))}
+        ) : null}
       </div>
-    </Card>
+      <div className="text-foreground text-sm leading-snug font-medium text-pretty">{c.tag}</div>
+      {open && c.evidence ? (
+        <div className="text-muted-foreground mt-1.5 text-xs leading-relaxed text-pretty">{c.evidence}</div>
+      ) : null}
+    </div>
   );
 }
 
@@ -209,12 +247,13 @@ export function TimelineCard({ co, title }: { co: CompanyVM; title: string }) {
             <div className="text-muted-foreground text-sm leading-relaxed text-pretty">{t.body}</div>
             {t.jobs.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
+                {/* impliedRoles are role labels, not job_posting ids — send to the company 360's 招聘 tab. */}
                 {t.jobs.map((j) => (
                   <button
                     key={j.name}
                     type="button"
-                    onClick={() => navigate(`/workbench/jobs/${j.id}`)}
-                    className="text-foreground bg-background border-border cursor-pointer rounded-full border px-[9px] py-[3px] text-xs"
+                    onClick={() => navigate(`/workbench/companies/${co.id}?tab=hiring`)}
+                    className="text-foreground bg-background border-border cursor-pointer rounded-full border px-2 py-0.5 text-xs"
                   >
                     {j.name}
                   </button>

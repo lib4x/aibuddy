@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRouter } from "@/context/router-context";
 
 import { WorkbenchOverlays } from "./components/overlays";
@@ -21,7 +21,13 @@ export function PersonPage({ id }: { id: string }) {
   const co = COMPANIES[pr.coId];
 
   const rjMax = Math.max(1, ...pr.reject.map((r) => r[1]));
-  const jobs = useMemo(() => Object.keys(JOBS).filter((k) => JOB_PID[k] === pid).slice(0, 5), [pid]);
+  const jobs = useMemo(
+    () =>
+      Object.keys(JOBS)
+        .filter((k) => JOB_PID[k] === pid)
+        .slice(0, 5),
+    [pid],
+  );
 
   const stats: [string, string | number][] = [
     [t("person.stats.submitted"), pr.stats.submitted],
@@ -42,20 +48,22 @@ export function PersonPage({ id }: { id: string }) {
 
   return (
     <div className="bg-background relative flex min-w-0 flex-1 flex-col">
-      <WorkbenchHeader title={t("common.headerTitle")} />
+      <WorkbenchHeader crumbs={[{ label: pr.name }]} />
 
       <ScrollArea className="h-full w-full">
         <div className="pb-18">
           <div className="bg-card border-border border-b px-7 pt-6 pb-5.5">
-            <div className="flex flex-wrap items-start gap-y-4 gap-4.5">
+            <div className="flex flex-wrap items-start gap-4.5 gap-y-4">
               <div className="bg-muted text-foreground flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-semibold">
                 {pr.initial}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="mb-1.5 flex flex-wrap items-center gap-2.5">
                   <h1 className="text-2xl font-semibold tracking-tight">{pr.name}</h1>
-                  <span className="text-primary bg-primary/10 rounded-full px-[9px] py-[3px] text-xs">{pr.tag}</span>
-                  <span className="text-muted-foreground bg-muted rounded-full px-[9px] py-[3px] text-xs">{pr.lineage}出身</span>
+                  <span className="text-primary bg-primary/10 rounded-full px-2 py-0.5 text-xs">{pr.tag}</span>
+                  <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-xs">
+                    {pr.lineage}出身
+                  </span>
                 </div>
                 <div className="mb-1.5 flex items-center gap-2">
                   <span className="text-foreground text-sm">{pr.role}</span>
@@ -100,7 +108,9 @@ export function PersonPage({ id }: { id: string }) {
                           <span className="bg-muted mb-1 block h-1 overflow-hidden rounded-full">
                             <span className="bg-foreground block h-full rounded-full" style={{ width: x.w + "%" }} />
                           </span>
-                          <span className="text-muted-foreground text-xs">{t("person.prefs.basedOn", { src: x.src })}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {t("person.prefs.basedOn", { src: x.src })}
+                          </span>
                         </div>
                       </div>
                     ))}
@@ -110,7 +120,9 @@ export function PersonPage({ id }: { id: string }) {
                       <div className="mb-2 text-xs font-semibold">{t("person.prefs.plus")}</div>
                       <div className="flex flex-col gap-[5px]">
                         {pr.likes.map((l) => (
-                          <div key={l} className="text-success text-xs leading-snug">{l}</div>
+                          <div key={l} className="text-success text-xs leading-snug">
+                            {l}
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -118,7 +130,9 @@ export function PersonPage({ id }: { id: string }) {
                       <div className="mb-2 text-xs font-semibold">{t("person.prefs.minus")}</div>
                       <div className="flex flex-col gap-[5px]">
                         {pr.dislikes.map((l) => (
-                          <div key={l} className="text-warning text-xs leading-snug">{l}</div>
+                          <div key={l} className="text-warning text-xs leading-snug">
+                            {l}
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -140,7 +154,7 @@ export function PersonPage({ id }: { id: string }) {
                           <span className="text-muted-foreground text-xs">{i.job}</span>
                           <span
                             className={cn(
-                              "rounded-full px-2 py-0.5 text-2xs font-medium",
+                              "text-2xs rounded-full px-2 py-0.5 font-medium",
                               i.result === "通过"
                                 ? "text-success bg-success/10"
                                 : i.result === "进行中"
@@ -198,10 +212,15 @@ export function PersonPage({ id }: { id: string }) {
                       <div key={label}>
                         <div className="mb-[5px] flex items-center gap-2">
                           <span className="text-foreground flex-1 text-xs">{label}</span>
-                          <span className="text-muted-foreground text-xs">{t("person.reject.times", { count: v })}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {t("person.reject.times", { count: v })}
+                          </span>
                         </div>
                         <span className="bg-muted block h-[5px] overflow-hidden rounded-full">
-                          <span className="bg-foreground block h-full rounded-full" style={{ width: (v / rjMax) * 100 + "%" }} />
+                          <span
+                            className="bg-foreground block h-full rounded-full"
+                            style={{ width: (v / rjMax) * 100 + "%" }}
+                          />
                         </span>
                       </div>
                     ))}
@@ -221,7 +240,9 @@ export function PersonPage({ id }: { id: string }) {
                   <div className="mb-2 text-xs font-semibold">{t("person.tips.redlines")}</div>
                   <div className="flex flex-col gap-1.5">
                     {pr.redlines.map((x) => (
-                      <div key={x} className="text-destructive text-xs leading-relaxed text-pretty">{x}</div>
+                      <div key={x} className="text-destructive text-xs leading-relaxed text-pretty">
+                        {x}
+                      </div>
                     ))}
                   </div>
                 </Card>
@@ -245,7 +266,9 @@ export function PersonPage({ id }: { id: string }) {
                           className="flex w-full cursor-pointer items-center gap-2 border-none bg-transparent py-1.5 text-left"
                         >
                           <span className="text-foreground flex-1 text-xs">{JOBS[k].title}</span>
-                          <span className="text-muted-foreground text-xs">{JOBS[k].dept} · {JOBS[k].salary}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {JOBS[k].dept} · {JOBS[k].salary}
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -258,10 +281,15 @@ export function PersonPage({ id }: { id: string }) {
                     <span className="text-sm font-semibold text-white">{t("person.agentCtx.title")}</span>
                     <span className="text-xs text-zinc-400">{t("person.agentCtx.count", { count: ctxCount })}</span>
                   </div>
-                  <div className="mb-3 text-xs leading-relaxed text-zinc-400 text-pretty">{t("person.agentCtx.note")}</div>
+                  <div className="mb-3 text-xs leading-relaxed text-pretty text-zinc-400">
+                    {t("person.agentCtx.note")}
+                  </div>
                   <div className="flex flex-col gap-2">
                     {ctxLines.map((l) => (
-                      <div key={l} className="rounded-md bg-white/[0.06] px-2.5 py-2 text-xs leading-[1.65] text-zinc-300 text-pretty">
+                      <div
+                        key={l}
+                        className="rounded-md bg-white/[0.06] px-2.5 py-2 text-xs leading-[1.65] text-pretty text-zinc-300"
+                      >
                         {l}
                       </div>
                     ))}

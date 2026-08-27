@@ -33,7 +33,7 @@ import {
 } from "@aibuddy/core";
 import { describeContextLength, isContextLengthError } from "@aibuddy/errors";
 import { createKnowledgeService } from "@aibuddy/knowledge";
-import { createWorkbenchService } from "@aibuddy/workbench";
+import { createMatchingService, createWorkbenchService } from "@aibuddy/workbench";
 
 import { SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { injectCredentials } from "@/lib/inject-credentials";
@@ -47,7 +47,7 @@ import { getStreamBuffer } from "@/infra/redis-stream-buffer";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { chunksToJson, jsonToChunks } from "@/infra/ui-chunk-codec";
-import { uploadStaging } from "@/infra/upload-staging";
+import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
@@ -57,6 +57,11 @@ import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
+import {
+  createCandidateRepository,
+  createJobMatchRepository,
+  createJobRepository,
+} from "@/repositories/talent-repository";
 import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
 import { createWorkbenchRepository } from "@/repositories/workbench-repository";
@@ -108,13 +113,105 @@ export interface ChatOrchestratorDeps {
   nudgeScheduler: NudgeScheduler | null;
 }
 
-export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeScheduler: null }) {
+/**
+ * Chat orchestration service — drives AI agent turns for chat conversations and
+ * broadcasts their output over WebSocket rooms (vs. task-orchestrator's SSE). Owns
+ * the per-conversation concurrency slot, the wake / rerun lifecycle, stream resume
+ * after reconnect, abort, transcript clearing, and graceful shutdown drain. One
+ * instance per server, shared across routes.
+ */
+export interface ChatOrchestrator {
+  /**
+   * Execute an agent response in a chat conversation.
+   * Broadcasts via WS room instead of returning a Response.
+   */
+  execute(
+    userId: string,
+    convId: string,
+    content: string,
+    targetAgentId?: string,
+    files?: Array<{ path: string; filename?: string; mediaType?: string }>,
+  ): Promise<void>;
+
+  /**
+   * Submit a structured tool output for a pending HITL tool call (e.g.
+   * `ask_user_question` form submission). Resolves M1's tool part in DB,
+   * broadcasts `message:updated`, then runs a fresh agent round (M2) so
+   * the agent sees the now-resolved tool call and continues.
+   */
+  submitToolOutput(
+    userId: string,
+    convId: string,
+    messageId: string,
+    toolCallId: string,
+    output: unknown,
+  ): Promise<void>;
+
+  /**
+   * Wake an agent in a conversation in response to an external event
+   * (team member progress, scheduled cron, future external webhook).
+   * The agent runs a fresh turn seeing the wake reason as a step-local
+   * reminder; the reason is NOT persisted to conversation history.
+   *
+   * Idempotency: if the agent is already running in this conversation,
+   * the call is a no-op — event-bus continues to fire on later events,
+   * and the current turn will end naturally before any pending wake
+   * matters. We intentionally do not queue wake events.
+   *
+   * Errors are swallowed (logged only) because wake callers are
+   * fire-and-forget (event-bus subscribers / cron tickers) — they have
+   * nowhere to report execution failures.
+   */
+  wake(userId: string, convId: string, agentId: string, reminder: string): Promise<void>;
+
+  /**
+   * Replay a still-buffered agent message's chunks to one reconnecting
+   * connection (point-to-point). Reads the same Redis stream the live room
+   * broadcast tee'd into via `save`. No-op when the buffer is absent or the
+   * message already finished — the client refetches finalized history instead.
+   *
+   * NOTE: this replays from the start. Combining it with the room's live
+   * broadcast (which `useWsRoom` rejoins on reconnect) would double-deliver the
+   * post-reconnect tail; the client-side reconnect wiring that avoids the
+   * overlap needs the per-chunk cursor (Phase 3). Backend capability lands here.
+   */
+  resumeChatStream(connectionId: string, userId: string, convId: string, messageId: string): Promise<void>;
+
+  /**
+   * Abort an active agent stream in a conversation.
+   */
+  abort(userId: string, convId: string): Promise<void>;
+
+  /**
+   * Clear a conversation's transcript — delete every message + its compaction
+   * state, keeping the conversation, members, and settings. Distinct from
+   * `remove` (delete channel). Broadcasts `chat:cleared` so every viewer drops
+   * its live state + refetches the now-empty history.
+   */
+  clearConversation(userId: string, convId: string): Promise<void>;
+
+  /**
+   * Graceful shutdown — abort every in-flight chat/team-lead/wake turn and
+   * await each one winding down + persisting its partial message. Awaits
+   * `inFlight` (not `activeStreams`) so a run a user Stop'd moments earlier —
+   * already off the gate but still finalizing — is drained too. Called from the
+   * server's SIGTERM handler; bounded by the process hard-exit timer.
+   */
+  shutdown(reason: string, timeoutMs?: number): Promise<void>;
+}
+
+export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeScheduler: null }): ChatOrchestrator {
   const chatService = createChatService(createChatRepository(db), { nudgeScheduler: deps.nudgeScheduler });
   const preferenceService = createPreferenceService(createPreferenceRepository(db));
   const creditService = createCreditService(createCreditRepository(db));
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const knowledgeService = createKnowledgeService(createKnowledgeRepository(db));
   const workbenchService = createWorkbenchService(createWorkbenchRepository(db));
+  const matchingService = createMatchingService({
+    candidates: createCandidateRepository(db),
+    jobs: createJobRepository(db),
+    matches: createJobMatchRepository(db),
+  });
   const deliveryService = createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client()));
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
@@ -142,11 +239,11 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     chatService,
     agentConfigService,
     // Tool-capability services (chat has no wait_and_resume ⇒ no scheduleService).
-    capabilities: { deliveryService, knowledgeService, workbenchService },
+    capabilities: { deliveryService, knowledgeService, workbenchService, matchingService },
     compactionRepos: chatCompactionRepos,
     resolveTier: (userId) => creditService.getUserTier(userId),
     preferenceService,
-    uploadStaging,
+    stagedUploads,
     setupTeamContext: (ctx, toolKeys, coordinatorAgentId) => setupTeamForLead(ctx, toolKeys, db, coordinatorAgentId),
     checkQuota: async (userId) => {
       await creditService.checkQuota(userId);
@@ -447,11 +544,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     }
   }
 
-  const service = {
-    /**
-     * Execute an agent response in a chat conversation.
-     * Broadcasts via WS room instead of returning a Response.
-     */
+  const service: ChatOrchestrator = {
     async execute(
       userId: string,
       convId: string,
@@ -516,12 +609,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       await runResponse(userId, convId, targetAgentId);
     },
 
-    /**
-     * Submit a structured tool output for a pending HITL tool call (e.g.
-     * `ask_user_question` form submission). Resolves M1's tool part in DB,
-     * broadcasts `message:updated`, then runs a fresh agent round (M2) so
-     * the agent sees the now-resolved tool call and continues.
-     */
     async submitToolOutput(
       userId: string,
       convId: string,
@@ -559,21 +646,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       await runChatAgent({ userId, convId, conversation, targetAgent });
     },
 
-    /**
-     * Wake an agent in a conversation in response to an external event
-     * (team member progress, scheduled cron, future external webhook).
-     * The agent runs a fresh turn seeing the wake reason as a step-local
-     * reminder; the reason is NOT persisted to conversation history.
-     *
-     * Idempotency: if the agent is already running in this conversation,
-     * the call is a no-op — event-bus continues to fire on later events,
-     * and the current turn will end naturally before any pending wake
-     * matters. We intentionally do not queue wake events.
-     *
-     * Errors are swallowed (logged only) because wake callers are
-     * fire-and-forget (event-bus subscribers / cron tickers) — they have
-     * nowhere to report execution failures.
-     */
     async wake(userId: string, convId: string, agentId: string, reminder: string): Promise<void> {
       // 进程内 fast-path：本节点已经在跑同一 conv 的 agent 就直接 skip，避免一次
       // Redis 往返。`activeStreams` 是进程内 Map，单节点命中率最高的就是这条。
@@ -663,9 +735,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       }
     },
 
-    /**
-     * Abort an active agent stream in a conversation.
-     */
     async abort(userId: string, convId: string): Promise<void> {
       await chatService.get(userId, convId);
 
@@ -687,12 +756,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       await dissolveActiveTeam(convId, "chat.team_dissolved_on_abort");
     },
 
-    /**
-     * Clear a conversation's transcript — delete every message + its compaction
-     * state, keeping the conversation, members, and settings. Distinct from
-     * `remove` (delete channel). Broadcasts `chat:cleared` so every viewer drops
-     * its live state + refetches the now-empty history.
-     */
     async clearConversation(userId: string, convId: string): Promise<void> {
       await chatService.get(userId, convId); // access check — throws if not a member
 
@@ -713,13 +776,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       log.info("chat.cleared", { convId, userId });
     },
 
-    /**
-     * Graceful shutdown — abort every in-flight chat/team-lead/wake turn and
-     * await each one winding down + persisting its partial message. Awaits
-     * `inFlight` (not `activeStreams`) so a run a user Stop'd moments earlier —
-     * already off the gate but still finalizing — is drained too. Called from the
-     * server's SIGTERM handler; bounded by the process hard-exit timer.
-     */
     async shutdown(reason: string, timeoutMs = 8_000): Promise<void> {
       const pending = [...inFlight];
       if (pending.length === 0) return;
@@ -746,8 +802,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
 
   return service;
 }
-
-export type ChatOrchestrator = ReturnType<typeof createChatOrchestrator>;
 
 /**
  * Build a channel instruction block from channel meta for prompt injection.

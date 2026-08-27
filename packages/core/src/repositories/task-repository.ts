@@ -29,7 +29,7 @@ export interface TaskExecutionData {
   modelProvider: string | null;
   /** Planning mode the task is bound to, captured at create. The orchestrator
    *  resolves which planning tool is injected from this — NOT per-message metadata.
-   *  Null ⇒ default (`classic`) in buildRuntimeConfig. */
+   *  Null ⇒ default (`classic`) in buildAgentRuntime. */
   planningMode: PlanningMode | null;
   /** Knowledge-base document ids attached to the task, captured at create. The
    *  orchestrator scopes the knowledge subagent's visible docs to these — NOT

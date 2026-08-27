@@ -22,7 +22,7 @@ import { isStepCount } from "ai";
 
 import { TOOL_NAME_COMPLETE, TOOL_NAME_KNOWLEDGE } from "@aibuddy/common";
 
-import { stopOnComplete } from "../tools";
+import { loadoutStopConditions, stopOnComplete } from "../tools";
 import type { SubagentDefinition } from "@aibuddy/tool";
 import type { BuiltInSubagentDeps } from "./index";
 
@@ -71,6 +71,7 @@ Call \`complete({ summary, paths: [] })\` when you have the answer:
 export function createKnowledgeSubagent(deps: BuiltInSubagentDeps): SubagentDefinition | null {
   if (!deps.allowedTools.includes(TOOL_NAME_KNOWLEDGE) || !deps.hasKnowledge) return null;
   const maxSteps = deps.maxSteps ?? DEFAULT_KNOWLEDGE_MAX_STEPS;
+  const toolKeys = [TOOL_NAME_KNOWLEDGE, TOOL_NAME_COMPLETE];
   return {
     type: KNOWLEDGE_SUBAGENT_TYPE,
     description:
@@ -79,8 +80,12 @@ export function createKnowledgeSubagent(deps: BuiltInSubagentDeps): SubagentDefi
       "answer in plain prose; says plainly when the base does not cover the question.",
     model: { id: deps.defaultModelId, contextWindow: deps.defaultContextWindow },
     maxSteps,
-    stopConditions: [stopOnComplete(), isStepCount(maxSteps)],
-    toolKeys: [TOOL_NAME_KNOWLEDGE, TOOL_NAME_COMPLETE],
+    // Honor the loadout ⟺ stop-condition invariant at this build site: spread
+    // loadoutStopConditions(toolKeys) like the main-agent / DB-subagent paths. A no-op
+    // today (no wait_and_resume in the set), but keeps the stop self-maintaining if the
+    // subagent's tools ever grow — the fix stays next to the loadout, not in another file.
+    stopConditions: [stopOnComplete(), ...loadoutStopConditions(toolKeys), isStepCount(maxSteps)],
+    toolKeys,
     compactionModel: deps.compactionModel,
     instructions: KNOWLEDGE_SUBAGENT_INSTRUCTIONS,
   };

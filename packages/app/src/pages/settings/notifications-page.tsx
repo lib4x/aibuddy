@@ -9,10 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Switch } from "@/components/ui/switch";
 import { useBrowserNotification, type BrowserNotificationPermission } from "@/hooks/use-browser-notification";
-import {
-  useDesktopNotificationPrefs,
-  usePreferenceActions,
-} from "@/stores/preferences-store";
+import { useDesktopNotificationPrefs, usePreferenceActions } from "@/stores/preferences-store";
 
 import { SettingsRow, SettingsSection } from "./settings-ui";
 
@@ -87,10 +84,7 @@ function DesktopNotificationsSection() {
   const subOptionsActive = permissionGranted && prefs.enabled;
 
   return (
-    <SettingsSection
-      title={t("notifications.desktopTitle")}
-      description={t("notifications.desktopSubtitle")}
-    >
+    <SettingsSection title={t("notifications.desktopTitle")} description={t("notifications.desktopSubtitle")}>
       <div className="space-y-4">
         <PermissionStatusBar permission={permission} onRequest={request} />
 
@@ -207,10 +201,7 @@ function EmailNotificationsSection() {
   });
 
   return (
-    <SettingsSection
-      title={t("notifications.emailTitle")}
-      description={t("notifications.emailSubtitle")}
-    >
+    <SettingsSection title={t("notifications.emailTitle")} description={t("notifications.emailSubtitle")}>
       <div className="divide-y">
         {EMAIL_ITEMS.map((item) => (
           <SettingsRow

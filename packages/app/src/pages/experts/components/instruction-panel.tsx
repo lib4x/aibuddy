@@ -124,7 +124,7 @@ export function InstructionPanel({ value, onChange, structure }: InstructionPane
               </Button>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground text-[11px]" aria-live="polite">
+              <span className="text-muted-foreground text-xs" aria-live="polite">
                 {t("experts.editor.instructions.charCount", { count: structure.charCount })}
               </span>
               <Button
@@ -156,7 +156,7 @@ export function InstructionPanel({ value, onChange, structure }: InstructionPane
             className="min-h-[22rem] resize-y rounded-none border-0 font-mono text-xs leading-relaxed focus-visible:ring-0"
             placeholder={t("experts.editor.instructions.placeholder")}
           />
-          <p id={`${editorId}-hint`} className="text-muted-foreground border-t px-4 py-2.5 text-[11px] leading-relaxed">
+          <p id={`${editorId}-hint`} className="text-muted-foreground border-t px-4 py-2.5 text-xs leading-relaxed">
             {t("experts.editor.instructions.hint")}
           </p>
         </EditorCard>
@@ -231,7 +231,7 @@ function ProposalCard({
         className="bg-card border-border/60 flex flex-col rounded-md border p-3"
       >
         {lines.map((line, index) => (
-          <li key={`${index}-${line}`} className="flex gap-2 font-mono text-[11px] leading-relaxed">
+          <li key={`${index}-${line}`} className="text-2xs flex gap-2 font-mono leading-relaxed">
             <span aria-hidden="true" className="text-emerald-600">
               +
             </span>

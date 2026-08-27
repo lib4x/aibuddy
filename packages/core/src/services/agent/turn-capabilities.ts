@@ -12,7 +12,7 @@
 import type { DeliveryService } from "../delivery-service";
 import type { KnowledgeService } from "@aibuddy/knowledge";
 import type { ScheduleService } from "../schedule/schedule-service";
-import type { WorkbenchService } from "@aibuddy/workbench";
+import type { MatchingService, WorkbenchService } from "@aibuddy/workbench";
 
 export interface TurnCapabilities {
   /** Aggregates `complete` deliverables (materialize bytes + index). */
@@ -21,6 +21,8 @@ export interface TurnCapabilities {
   knowledgeService?: KnowledgeService;
   /** Workbench ingestion (find/upsert company, record signal). Absent ⇒ `workbench_*` tools omitted. */
   workbenchService?: WorkbenchService;
+  /** Job matching (candidate × job analysis). Absent ⇒ `matching_*` tools omitted. */
+  matchingService?: MatchingService;
   /** Powers `wait_and_resume` (continuation schedule). Absent ⇒ tool omitted (chat / desktop). */
   scheduleService?: ScheduleService;
 }

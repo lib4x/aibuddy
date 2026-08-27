@@ -83,6 +83,7 @@
     "accentColor": "Accent Color",
     "accentColorDesc": "Customize the primary interaction color",
     "colors": {
+      "teal": "Teal",
       "blue": "Blue",
       "indigo": "Indigo",
       "purple": "Purple",

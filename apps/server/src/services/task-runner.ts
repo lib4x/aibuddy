@@ -7,7 +7,7 @@
  * stream buffer, WS event push, credit + resource-index background jobs — and adapts
  * the server's ambient singletons into the ports `runTaskTurn` expects.
  *
- * `startTaskUiStream` returns the transport-neutral `ReadableStream<UIMessageChunk>` whose
+ * `runTaskTurnAsUIStream` returns the transport-neutral `ReadableStream<UIMessageChunk>` whose
  * drain runs the agent loop + finalize. Free of any "how is this consumed / where does it
  * run" concern, so the same function is driven by the API process (task-orchestrator) and
  * the BullMQ worker (runTaskToStore) alike.
@@ -33,14 +33,28 @@ import {
   createTaskService,
   createTitleService,
   runTaskTurn,
+  type AgentConfigService,
+  type AgentService,
+  type CreditService,
+  type DeliveryService,
   type JobQueue,
-  type RunScope,
+  type PreferenceService,
+  type ResourceRepository,
   type RunTaskTurnDeps,
+  type Scenario,
   type ScheduleService,
   type TaskLock,
+  type TaskRepository,
+  type TaskService,
+  type TitleService,
 } from "@aibuddy/core";
-import { createKnowledgeService } from "@aibuddy/knowledge";
-import { createWorkbenchService } from "@aibuddy/workbench";
+import { createKnowledgeService, type KnowledgeService } from "@aibuddy/knowledge";
+import {
+  createMatchingService,
+  createWorkbenchService,
+  type MatchingService,
+  type WorkbenchService,
+} from "@aibuddy/workbench";
 
 import { isAbortRequested, subscribeAbort } from "@/lib/abort-bus";
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
@@ -58,7 +72,7 @@ import { getStreamBuffer } from "@/infra/redis-stream-buffer";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
 import { chunksToJson } from "@/infra/ui-chunk-codec";
-import { uploadStaging } from "@/infra/upload-staging";
+import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
@@ -69,6 +83,11 @@ import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { createResourceRepository } from "@/repositories/resource-repository";
 import { createScheduleRepository } from "@/repositories/schedule-repository";
+import {
+  createCandidateRepository,
+  createJobMatchRepository,
+  createJobRepository,
+} from "@/repositories/talent-repository";
 import { createTaskBudgetRepository } from "@/repositories/task-budget-repository";
 import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
@@ -86,17 +105,18 @@ const log = createLogger("task-execution");
 export interface TaskRunDeps {
   db: Database;
   jobQueue: JobQueue;
-  taskRepo: ReturnType<typeof createTaskRepository>;
-  taskService: ReturnType<typeof createTaskService>;
-  titleService: ReturnType<typeof createTitleService>;
-  preferenceService: ReturnType<typeof createPreferenceService>;
-  creditService: ReturnType<typeof createCreditService>;
-  knowledgeService: ReturnType<typeof createKnowledgeService>;
-  workbenchService: ReturnType<typeof createWorkbenchService>;
-  deliveryService: ReturnType<typeof createDeliveryService>;
-  agentService: ReturnType<typeof createAgentService>;
-  resourceRepo: ReturnType<typeof createResourceRepository>;
-  agentConfigService: ReturnType<typeof createAgentConfigService>;
+  taskRepo: TaskRepository;
+  taskService: TaskService;
+  titleService: TitleService;
+  preferenceService: PreferenceService;
+  creditService: CreditService;
+  knowledgeService: KnowledgeService;
+  workbenchService: WorkbenchService;
+  matchingService: MatchingService;
+  deliveryService: DeliveryService;
+  agentService: AgentService;
+  resourceRepo: ResourceRepository;
+  agentConfigService: AgentConfigService;
   /**
    * Powers the `wait_and_resume` tool (creates a continuation schedule). Built
    * directly from db + the scheduling queue — undefined when Redis is absent, so
@@ -131,6 +151,11 @@ export function buildTaskRunDeps(db: Database, jobQueue: JobQueue): TaskRunDeps 
     creditService: createCreditService(createCreditRepository(db)),
     knowledgeService: createKnowledgeService(createKnowledgeRepository(db)),
     workbenchService: createWorkbenchService(createWorkbenchRepository(db)),
+    matchingService: createMatchingService({
+      candidates: createCandidateRepository(db),
+      jobs: createJobRepository(db),
+      matches: createJobMatchRepository(db),
+    }),
     deliveryService: createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client())),
     agentService,
     resourceRepo: createResourceRepository(db),
@@ -163,7 +188,9 @@ function createServerTaskLock(): TaskLock {
 
 const serverTaskLock = createServerTaskLock();
 
-/** Adapt the server's ambient singletons + injected services into core's `runTaskTurn` ports. */
+/**
+ * Adapt the server's ambient singletons + injected services into core's `runTaskTurn` ports.
+ */
 function toRunTaskTurnDeps(deps: TaskRunDeps): RunTaskTurnDeps {
   return {
     // Services
@@ -171,64 +198,71 @@ function toRunTaskTurnDeps(deps: TaskRunDeps): RunTaskTurnDeps {
     titleService: deps.titleService,
     agentConfigService: deps.agentConfigService,
     jobQueue: deps.jobQueue,
-    // Infra ports
-    taskLock: serverTaskLock,
-    abortRegistry: abortManager,
-    compactionRepos: {
-      toolCompactionRepo: createCompactionToolRepository(deps.db, "task"),
-      snapshotRepo: createCompactionSnapshotRepository(deps.db, "task"),
-      taskBudgetRepo: createTaskBudgetRepository(deps.db),
+    control: {
+      taskLock: serverTaskLock,
+      abortRegistry: abortManager,
+      remoteAbort: { subscribe: subscribeAbort, isRequested: isAbortRequested },
     },
-    resolveTier: (userId) => deps.creditService.getUserTier(userId),
+    policy: {
+      resolveTier: (userId) => deps.creditService.getUserTier(userId),
+      checkQuota: async (userId) => {
+        await deps.creditService.checkQuota(userId);
+      },
+    },
+    context: {
+      compactionRepos: {
+        toolCompactionRepo: createCompactionToolRepository(deps.db, "task"),
+        snapshotRepo: createCompactionSnapshotRepository(deps.db, "task"),
+        taskBudgetRepo: createTaskBudgetRepository(deps.db),
+      },
+      stagedUploads,
+      preferenceService: deps.preferenceService,
+    },
     // Tool-capability services (server enables all)
     capabilities: {
       deliveryService: deps.deliveryService,
       knowledgeService: deps.knowledgeService,
       workbenchService: deps.workbenchService,
+      matchingService: deps.matchingService,
       scheduleService: deps.scheduleService,
     },
     // Static feature toggles (server enables all)
     options: { withMcp: true, withSubagents: true, shutdownAbortReason: SHUTDOWN_ABORT_REASON },
-    // Optional injected collaborators
-    checkQuota: async (userId) => {
-      await deps.creditService.checkQuota(userId);
-    },
-    remoteAbort: { subscribe: subscribeAbort, isRequested: isAbortRequested },
-    uploadStaging,
-    preferenceService: deps.preferenceService,
-    disconnectMcp: (taskId) => void mcpClientManager.disconnect(taskId),
-    onTaskEvent: (taskId, userId, event) => {
-      wsHub.sendToUser(userId, {
-        type: "task:event",
-        taskId,
-        kind: event.kind,
-        finishReason: event.finishReason,
-        ...(event.errorMessage ? { errorMessage: event.errorMessage } : {}),
-      });
-    },
-    onFinalized: ({ taskId, userId, assistantMessage, roundUsage, subagentExecs }) => {
-      // Credit consumption (background) — turn + subagent tokens.
-      const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
-      const totalTokens = (roundUsage?.totalTokens ?? 0) + subagentTokens;
-      if (totalTokens > 0) {
-        deps.jobQueue.enqueue(
-          "credit.consume",
-          { userId, taskId, messageId: assistantMessage.id, totalTokens },
-          async () => {
-            await deps.creditService.consume(userId, taskId, assistantMessage.id, totalTokens);
-          },
-          { jobId: `credit:${taskId}:${assistantMessage.id}` },
-        );
-      }
+    lifecycle: {
+      onCleanup: (taskId) => void mcpClientManager.disconnect(taskId),
+      onTaskEvent: (taskId, userId, event) => {
+        wsHub.sendToUser(userId, {
+          type: "task:event",
+          taskId,
+          kind: event.kind,
+          finishReason: event.finishReason,
+          ...(event.errorMessage ? { errorMessage: event.errorMessage } : {}),
+        });
+      },
+      onFinalized: ({ taskId, userId, assistantMessage, roundUsage, subagentExecs }) => {
+        // Credit consumption (background) — turn + subagent tokens.
+        const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
+        const totalTokens = (roundUsage?.totalTokens ?? 0) + subagentTokens;
+        if (totalTokens > 0) {
+          deps.jobQueue.enqueue(
+            "credit.consume",
+            { userId, taskId, messageId: assistantMessage.id, totalTokens },
+            async () => {
+              await deps.creditService.consume(userId, taskId, assistantMessage.id, totalTokens);
+            },
+            { jobId: `credit:${taskId}:${assistantMessage.id}` },
+          );
+        }
 
-      // Index search resources (background) — only this turn's assistant message;
-      // earlier turns were indexed at their own turn-end.
-      deps.jobQueue.enqueue(
-        "resource.index",
-        { taskId, userId, assistantMessageId: assistantMessage.id },
-        () => indexSearchResources(assistantMessage, userId, taskId, deps.resourceRepo, log),
-        { jobId: `resource:${taskId}:${assistantMessage.id}` },
-      );
+        // Index search resources (background) — only this turn's assistant message;
+        // earlier turns were indexed at their own turn-end.
+        deps.jobQueue.enqueue(
+          "resource.index",
+          { taskId, userId, assistantMessageId: assistantMessage.id },
+          () => indexSearchResources(assistantMessage, userId, taskId, deps.resourceRepo, log),
+          { jobId: `resource:${taskId}:${assistantMessage.id}` },
+        );
+      },
     },
     log,
   };
@@ -241,14 +275,14 @@ function toRunTaskTurnDeps(deps: TaskRunDeps): RunTaskTurnDeps {
  * ambient singletons + injected services into the turn's ports (see
  * {@link toRunTaskTurnDeps}). All setup / loop / finalize logic lives in core.
  */
-export async function startTaskUiStream(
+export async function runTaskTurnAsUIStream(
   deps: TaskRunDeps,
   taskId: string,
   userId: string,
   body: ReceivedMessageInput,
-  runScope?: RunScope,
+  scenario?: Scenario,
 ): Promise<ReadableStream> {
-  return runTaskTurn(toRunTaskTurnDeps(deps), { taskId, userId, body, runScope });
+  return runTaskTurn(toRunTaskTurnDeps(deps), { taskId, userId, body, scenario });
 }
 
 /**
@@ -286,13 +320,13 @@ export async function preflightTask(
  */
 export async function runTaskToStore(
   deps: TaskRunDeps,
-  params: { taskId: string; userId: string; body: ReceivedMessageInput; runScope?: RunScope },
+  params: { taskId: string; userId: string; body: ReceivedMessageInput; scenario?: Scenario },
 ): Promise<void> {
-  const { taskId, userId, body, runScope } = params;
+  const { taskId, userId, body, scenario } = params;
 
   let uiStream: ReadableStream;
   try {
-    uiStream = await startTaskUiStream(deps, taskId, userId, body, runScope);
+    uiStream = await runTaskTurnAsUIStream(deps, taskId, userId, body, scenario);
   } catch (err) {
     // Lock conflict → another run for this task is already active (e.g. a
     // duplicate submit / retry). That's not a job failure: no-op so BullMQ

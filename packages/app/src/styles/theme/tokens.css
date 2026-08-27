@@ -130,6 +130,19 @@
   --color-green-900: oklch(0.31 0.09 150);
   --color-green-950: oklch(0.26 0.075 150);
 
+  /* Teal (Buddy Teal — brand, aibuddy-web #0f766e ≈ teal-700) */
+  --color-teal-50: oklch(0.97 0.02 185);
+  --color-teal-100: oklch(0.93 0.04 185);
+  --color-teal-200: oklch(0.87 0.06 185);
+  --color-teal-300: oklch(0.79 0.085 185);
+  --color-teal-400: oklch(0.7 0.105 185);
+  --color-teal-500: oklch(0.62 0.11 185);
+  --color-teal-600: oklch(0.54 0.1 185);
+  --color-teal-700: oklch(0.47 0.088 185);
+  --color-teal-800: oklch(0.4 0.072 185);
+  --color-teal-900: oklch(0.33 0.058 185);
+  --color-teal-950: oklch(0.27 0.048 185);
+
   /* Amber */
   --color-amber-50: oklch(0.98 0.025 85);
   --color-amber-100: oklch(0.95 0.055 85);

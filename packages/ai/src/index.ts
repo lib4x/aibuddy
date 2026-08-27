@@ -12,12 +12,11 @@ export {
   usesAnthropicProtocol,
   usesGenuineAnthropicProtocol,
   usesOpenAIResponsesProtocol,
-  createCompactionModelFactory,
   createCachedInstructions,
   markTaskContextAnchor,
   markPrefixCacheBoundary,
 } from "./model";
-export type { ProviderKey, CompactionModelFactory, PrefixCacheOptions } from "./model";
+export type { ProviderKey, PrefixCacheOptions } from "./model";
 
 // Telemetry
 export { aiTelemetry } from "./telemetry";

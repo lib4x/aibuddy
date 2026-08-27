@@ -25,13 +25,13 @@ import {
   Activity,
   BookMarked,
   BookOpenText,
+  Briefcase,
   Building2,
   Calendar,
   CheckCircle,
   CircleHelp,
   ClipboardPlus,
   Clock,
-  Eye,
   FileDiff,
   FilePen,
   FileSearch,
@@ -51,10 +51,12 @@ import {
   NotebookText,
   Radar,
   SearchCheck,
+  Target,
   Terminal,
   TextSearch,
   User,
   UserMinus,
+  UserRound,
 } from "lucide-react";
 
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@aibuddy/common";
@@ -65,7 +67,6 @@ import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
-import { GateInlineComponent, GateInputControl } from "@/tools/components/gate";
 import { DraftScheduleInlineComponent } from "@/tools/components/draft-schedule";
 import { SearchCompaniesComponent } from "@/tools/components/exa-company-search";
 import { SearchPeopleComponent } from "@/tools/components/exa-people-search";
@@ -75,9 +76,14 @@ import FsGrep from "@/tools/components/fs-grep";
 import { FsLsComponent } from "@/tools/components/fs-ls";
 import { FsReadFileComponent } from "@/tools/components/fs-read-file";
 import { FsWriteFileComponent } from "@/tools/components/fs-write-file";
-import { ReadDocComponent, ReadSectionComponent, SearchDocsComponent } from "@/tools/components/knowledge";
-import { WorkbenchToolDetail } from "@/tools/components/workbench";
+import { GateInlineComponent, GateInputControl } from "@/tools/components/gate";
 import { InheritContextInline } from "@/tools/components/inherit-context";
+import { ReadDocComponent, ReadSectionComponent, SearchDocsComponent } from "@/tools/components/knowledge";
+import {
+  MatchingCandidateComponent,
+  MatchingJobComponent,
+  MatchingSaveMatchComponent,
+} from "@/tools/components/matching";
 import { MemoryRecallComponent, MemorySaveComponent } from "@/tools/components/memory";
 import { PlanStageComponent } from "@/tools/components/plan";
 import { ReflectComponent } from "@/tools/components/reflect";
@@ -88,6 +94,7 @@ import { TeamDissolveInline, TeamMessageInline, TeamReplanInline } from "@/tools
 import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
 import { ViewSkillComponent } from "@/tools/components/view-skill";
+import { WorkbenchCompanyReadComponent, WorkbenchToolDetail } from "@/tools/components/workbench";
 
 // ── 客户端工具配置类型 ────────────────────────────────────────
 
@@ -95,16 +102,7 @@ import { ViewSkillComponent } from "@/tools/components/view-skill";
  * Functional family — drives Header microcomponent selection (search pill,
  * file path, terminal command, agent card …) and identity styling.
  */
-export type ToolFamily =
-  | "flow"
-  | "fs"
-  | "exec"
-  | "search"
-  | "memory"
-  | "skill"
-  | "team"
-  | "schedule"
-  | "compaction";
+export type ToolFamily = "flow" | "fs" | "exec" | "search" | "memory" | "skill" | "team" | "schedule" | "compaction";
 
 /**
  * Click-to-expand semantics.
@@ -601,18 +599,11 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   },
   workbench_get_company: {
     name: "workbench_get_company",
-    icon: Eye,
-    tier: "T2",
+    icon: Building2,
+    tier: "T1",
     family: "search",
     expand: "none",
-    toRow: (part, { t }) => {
-      const out = part.output as { company?: { name?: string } } | undefined;
-      const input = part.input as { companyId?: string } | undefined;
-      return {
-        primary: t("tools.workbench.get_company", { defaultValue: "Get company" }),
-        secondary: out?.company?.name ?? input?.companyId,
-      };
-    },
+    component: WorkbenchCompanyReadComponent,
   },
   workbench_save_dossier_section: {
     name: "workbench_save_dossier_section",
@@ -628,6 +619,34 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
         secondary: input?.section ? truncate(input.section, 48) : undefined,
       };
     },
+  },
+
+  // ── Advanced — Job matching (candidate × job → JobMatch) ──
+  // Component-driven (like read_file / memory): a collapsible narrative line whose
+  // body lets the user inspect what the agent read/wrote — verify accuracy.
+  matching_get_candidate: {
+    name: "matching_get_candidate",
+    icon: UserRound,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: MatchingCandidateComponent,
+  },
+  matching_get_job: {
+    name: "matching_get_job",
+    icon: Briefcase,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: MatchingJobComponent,
+  },
+  matching_save_match: {
+    name: "matching_save_match",
+    icon: Target,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: MatchingSaveMatchComponent,
   },
 
   // ── Advanced — Agent Team (5 unified tools, shared by Coordinator and Member) ──

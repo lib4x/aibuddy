@@ -1,8 +1,9 @@
-import { scoreOpportunity } from "@aibuddy/common";
+import { normalizeFacetValue, scoreOpportunity } from "@aibuddy/common";
 
+import { selectByFilters, type FilterDef, type FilterState } from "@/lib/filter";
 import { cn } from "@/lib/utils";
 
-import { COMPANIES, JOB_TITLES, OPPS, SIG, type Company, type Density, type Fresh, type Opp, type SigKey } from "../data";
+import { COMPANIES, JOB_TITLES, OPPS, SIG, type Company, type Density, type Opp, type SigKey } from "../data";
 import { SIG_TONE } from "../styles";
 
 /**
@@ -26,32 +27,61 @@ export function scored(
 
 export type ScoredOpp = ReturnType<typeof scored>;
 
-export interface FilterInput {
-  q: string;
-  industry: string;
-  sigs: SigKey[];
-  minScore: number;
-  fresh: Fresh | "all";
-  showReverseSignals?: boolean;
-}
+/** The opportunity-radar filter set, as data — consumed by the shared `@/lib/filter` engine. */
+export const OPP_FILTERS: FilterDef<ScoredOpp>[] = [
+  {
+    kind: "enum",
+    id: "industry",
+    labelKey: "filter.industry",
+    get: (o) => o.coData.industry,
+    match: "includes",
+    allLabelKey: "industry.all",
+    source: [
+      { id: "AI", labelKey: "industry.ai" },
+      { id: "医疗", labelKey: "industry.medical" },
+      { id: "创新药", labelKey: "industry.pharma" },
+    ],
+  },
+  {
+    kind: "multi",
+    id: "sigs",
+    labelKey: "filter.signalType",
+    get: (o) => o.sig,
+    source: (Object.keys(SIG) as SigKey[]).map((k) => ({ id: k, labelKey: `sig.${k}` })),
+  },
+  { kind: "min", id: "minScore", labelKey: "filter.score", get: (o) => o.total, min: 40, max: 95, step: 1 },
+  {
+    kind: "enum",
+    id: "fresh",
+    labelKey: "filter.freshness",
+    get: (o) => o.fresh,
+    allLabelKey: "fresh.all",
+    source: [
+      { id: "today", labelKey: "fresh.today" },
+      { id: "week", labelKey: "fresh.week" },
+      { id: "month", labelKey: "fresh.month" },
+    ],
+  },
+];
 
+/**
+ * Score → structured-filter → keyword → rank. Structured filtering runs on the
+ * shared `@/lib/filter` engine over `OPP_FILTERS`; keyword search stays here (a
+ * page/sidebar concern). `state` is the workbench store's filter slice — `q` plus
+ * the four axes; unknown keys are ignored by the engine.
+ */
 export function filterOpps(
-  f: FilterInput,
+  state: FilterState,
   opps: Opp[] = OPPS,
   companiesById: Record<string, Company> = COMPANIES,
 ): ScoredOpp[] {
-  const q = f.q.trim();
-  return opps
-    .map((o) => scored(o, companiesById))
-    .filter((o) => {
-      if (f.industry !== "all" && !o.coData.industry.includes(f.industry)) return false;
-      if (f.sigs.length && !f.sigs.includes(o.sig)) return false;
-      if (o.total < f.minScore) return false;
-      if (f.fresh !== "all" && o.fresh !== f.fresh) return false;
-      if (f.showReverseSignals === false && o.sig === "risk") return false;
-      if (q && !(o.company + o.title + o.summary).includes(q)) return false;
-      return true;
-    })
+  const kw = typeof state.q === "string" ? state.q.trim() : "";
+  return selectByFilters(
+    opps.map((o) => scored(o, companiesById)),
+    OPP_FILTERS,
+    state,
+  )
+    .filter((o) => !kw || (o.company + o.title + o.summary).includes(kw))
     .sort((a, b) => b.total - a.total);
 }
 
@@ -63,6 +93,15 @@ export interface OppVM {
   industry: string;
   stage: string;
   meta: string;
+  /** 工商-ish facts for the reference-style grid — only present fields render. */
+  size: string;
+  city: string;
+  founded: string;
+  investors: string;
+  parent?: string;
+  /** Footer count-links. */
+  peopleCount: number;
+  jobsCount: number;
   title: string;
   short: string;
   summary: string;
@@ -108,9 +147,16 @@ export function oppVM(
     company: o.company,
     coId: o.coId,
     initial: o.coData.initial,
-    industry: o.coData.industry,
-    stage: o.coData.stage,
+    industry: normalizeFacetValue(o.coData.industry),
+    stage: normalizeFacetValue(o.coData.stage),
     meta: o.coData.size + " · " + o.coData.city,
+    size: o.coData.size,
+    city: o.coData.city,
+    founded: o.coData.founded,
+    investors: o.coData.investors,
+    parent: o.coData.parent?.name,
+    peopleCount: o.coData.people.length,
+    jobsCount: o.jobs.length,
     title: o.title,
     short: o.title.length > 22 ? o.title.slice(0, 22) + "…" : o.title,
     summary: o.summary,
@@ -133,8 +179,7 @@ export function oppVM(
         ]
       : [],
     cardClass: cn(
-      "rounded-[12px] border bg-card shadow-sm",
-      d === "compact" ? "px-4 py-3.5" : "px-5 py-[18px]",
+      "rounded-xl border bg-card px-5 py-[18px] shadow-sm",
       o.sig === "risk" ? "border-destructive/30" : "border-border",
     ),
     logoClass: cn(

@@ -15,7 +15,7 @@ import type { BudgetPolicy } from "../budget";
 import { compact, runPreflight, type CompactContext } from "../compact";
 import { createCompactionState, type CompactionState } from "../compaction-state";
 import { addressKey, toPartMessages } from "../part-message";
-import type { FoldFn, PartReducer } from "../reducers";
+import type { PartReducer, SummaryReducer } from "../reducers";
 import {
   ANCHOR_KEY,
   createSnapshotStore,
@@ -28,7 +28,7 @@ const neverShrink: PartReducer = async () => null;
 // Floor is the guaranteed backstop (engine always injects it), so it's required on the ctx. This stub
 // DECLINES (summary never smaller → reduce's "not smaller → skip" guard leaves it), so tests that assert
 // a no-fold outcome exercise it with the floor PRESENT, mirroring production.
-const uselessFloor: FoldFn = async () => ({ content: "", reducedTokens: Number.MAX_SAFE_INTEGER });
+const uselessFloor: SummaryReducer = async () => ({ content: "", reducedTokens: Number.MAX_SAFE_INTEGER });
 
 // Only trigger / stop drive reduce; the rest are along for the BudgetPolicy shape.
 const budget: BudgetPolicy = {
@@ -41,7 +41,15 @@ const budget: BudgetPolicy = {
 
 /** ctx for the core `compact` (reconstruct done by the caller). */
 function mkCtx(store: SnapshotStore, state: CompactionState, reduce: PartReducer = neverShrink): CompactContext {
-  return { store, state, reduce, budget, assistantId: "a1", fold: uselessFloor, normalizers: {} };
+  return {
+    store,
+    state,
+    partReducer: reduce,
+    budget,
+    assistantId: "a1",
+    summaryReducer: uselessFloor,
+    normalizers: {},
+  };
 }
 
 /** A conversation whose single tool output is `size` chars — tune to sit over/under budget. */
@@ -252,10 +260,10 @@ describe("runPreflight — cross-turn anchor seed", () => {
     await runPreflight([], {
       store,
       state,
-      reduce: neverShrink,
+      partReducer: neverShrink,
       budget,
       assistantId: "a1",
-      fold: uselessFloor,
+      summaryReducer: uselessFloor,
       normalizers: {},
     });
     expect(state.anchor()).toBe(500); // seeded from the persisted real anchor
@@ -267,10 +275,10 @@ describe("runPreflight — cross-turn anchor seed", () => {
     const ctx: CompactContext = {
       store,
       state,
-      reduce: neverShrink,
+      partReducer: neverShrink,
       budget: { ...budget, overhead: { instructionsTokens: 30_000, toolsTokens: 4200 } },
       assistantId: "a1",
-      fold: uselessFloor,
+      summaryReducer: uselessFloor,
       normalizers: {},
     };
     // step0 的真实 input 恒含 overhead;冷启种 overhead(34.2k)而非 0,predicted 才不比实测少一个 overhead。
@@ -322,10 +330,10 @@ describe("runPreflight — long-horizon: replays the persisted checkpoint → bo
     const m0 = await runPreflight(rawHistory, {
       store,
       state: createCompactionState(),
-      reduce: neverShrink,
+      partReducer: neverShrink,
       budget,
       assistantId: "a1",
-      fold: uselessFloor,
+      summaryReducer: uselessFloor,
       normalizers: {},
     });
 
@@ -361,10 +369,10 @@ describe("runPreflight — cold increment covers the WHOLE conversation, not jus
     const ctx: CompactContext = {
       store,
       state,
-      reduce: neverShrink,
+      partReducer: neverShrink,
       budget: { ...budget, overhead: { instructionsTokens: 100, toolsTokens: 0 } },
       assistantId: "a1",
-      fold: uselessFloor,
+      summaryReducer: uselessFloor,
       normalizers: {},
     };
     // A large pre-tail user message, an assistant turn, then a tiny trailing user input. With NO

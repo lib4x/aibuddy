@@ -48,14 +48,14 @@ describe("real anchor + increment", () => {
     expect(s.predictedTokens).toBe(62_000); // now really anchored
   });
 
-  it("undefined / zero usage leaves the anchor unchanged (graceful fallback)", () => {
+  it("undefined / zero usage keeps the anchor but accepts the latest increment", () => {
     const s = createCompactionState();
     s.observeUsage(usage(120_000, 0), 3_000);
     expect(s.anchor()).toBe(120_000);
     s.observeUsage(usage(undefined), 9_999);
     s.observeUsage(usage(0), 9_999);
     expect(s.anchor()).toBe(120_000); // held, not reset
-    expect(s.predictedTokens).toBe(123_000); // increment also held (120k + 3k)
+    expect(s.predictedTokens).toBe(129_999); // old anchor + latest increment
   });
 });
 

@@ -122,7 +122,7 @@ export function RoutingProbePanel({
       >
         <span className="text-muted-foreground text-xs">{t("experts.editor.routing.wouldGoTo")}</span>
         <span className="font-mono text-sm">{verdictLabel}</span>
-        <span className="text-muted-foreground text-[11px] leading-relaxed text-pretty">{verdictNote}</span>
+        <span className="text-muted-foreground text-2xs leading-relaxed text-pretty">{verdictNote}</span>
       </div>
 
       <div className="border-border/60 border-t pt-4">

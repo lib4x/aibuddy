@@ -1,70 +1,65 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
-import { cn } from "@/lib/utils";
-import { ROLES, type RoleKey } from "@/pages/workbench/data";
-import { useWorkbenchUIStore } from "@/pages/workbench/store/workbench-store";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { useRouter } from "@/context/router-context";
 
-const ROLE_ORDER: RoleKey[] = ["bd", "lead", "deliver", "exec"];
-
-function pillClass(active: boolean): string {
-  return cn(
-    "h-6.5 cursor-pointer rounded-full border-none px-3 text-xs font-medium",
-    active ? "bg-card text-foreground shadow-sm" : "bg-transparent text-muted-foreground",
-  );
+export interface WorkbenchCrumb {
+  label: ReactNode;
+  /** 有 `to` 且非末级 → 可点击返回；缺省 → 纯展示（如「企业 360」这类无列表页的分类层级）。 */
+  to?: string;
 }
 
 /**
- * 工作台页头 —— 设计稿顶栏里属于业务的两件东西（全局搜索、角色切换）
- * 放进 aibuddy 的 NavPanelHeader；品牌、头像由应用外壳提供，不重复。
+ * 工作台内容页头 —— 只承载「面包屑 + 该页快捷操作」。
+ *
+ * 已移除全局搜索与角色切换：搜索属全局导航、角色切换属「数据大盘」的视角开关，
+ * 都不该常驻在每个内容页的页头里。面包屑自动前置模块根「工作台」(→ /workbench)，
+ * 页面只传各自的层级尾巴；`right` 放该页专属的快捷功能。
  */
-export function WorkbenchHeader({ title, right }: { title: ReactNode; right?: ReactNode }) {
+export function WorkbenchHeader({ crumbs = [], right }: { crumbs?: WorkbenchCrumb[]; right?: ReactNode }) {
   const { t } = useTranslation("workbench");
-  const q = useWorkbenchUIStore((s) => s.q);
-  const setQ = useWorkbenchUIStore((s) => s.setQ);
-  const role = useWorkbenchUIStore((s) => s.role);
-  const setRole = useWorkbenchUIStore((s) => s.setRole);
+  const { Link } = useRouter();
+  const trail: WorkbenchCrumb[] = [{ label: t("group.workbench"), to: "/workbench" }, ...crumbs];
 
   return (
     <NavPanelHeader
       left={
-        <>
-          <span className="shrink-0 text-sm font-semibold">{title}</span>
-          <div className="bg-muted flex h-8 max-w-[420px] flex-1 items-center gap-2 rounded-md border border-transparent px-3">
-            <svg
-              className="text-muted-foreground"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t("header.searchPlaceholder")}
-              className="text-foreground flex-1 border-none bg-transparent text-sm outline-none"
-            />
-          </div>
-        </>
+        <Breadcrumb>
+          <BreadcrumbList className="flex-nowrap">
+            {trail.map((c, i) => {
+              const isLast = i === trail.length - 1;
+              return (
+                <Fragment key={i}>
+                  <BreadcrumbItem className="min-w-0">
+                    {isLast ? (
+                      <BreadcrumbPage className="truncate font-medium">{c.label}</BreadcrumbPage>
+                    ) : c.to ? (
+                      <BreadcrumbLink asChild>
+                        <Link to={c.to} className="truncate">
+                          {c.label}
+                        </Link>
+                      </BreadcrumbLink>
+                    ) : (
+                      <span className="truncate">{c.label}</span>
+                    )}
+                  </BreadcrumbItem>
+                  {!isLast && <BreadcrumbSeparator />}
+                </Fragment>
+              );
+            })}
+          </BreadcrumbList>
+        </Breadcrumb>
       }
-      right={
-        <>
-          {right}
-          <div className="bg-muted flex items-center gap-0.5 rounded-full p-[3px]">
-            {ROLE_ORDER.map((k) => (
-              <button key={k} type="button" onClick={() => setRole(k)} className={pillClass(role === k)}>
-                {ROLES[k].label}
-              </button>
-            ))}
-          </div>
-        </>
-      }
+      right={right}
     />
   );
 }

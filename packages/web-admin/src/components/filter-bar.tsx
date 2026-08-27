@@ -13,9 +13,7 @@ import { cn } from "@aibuddy/app/lib/utils";
  * 或有 `max-w` 容器时（users 的表格 toolbar、evaluations 的滚动区）用 `className="px-0"` 覆盖。
  */
 export function FilterBar({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex flex-wrap items-center gap-2 border-b px-4 py-2", className)}>{children}</div>
-  );
+  return <div className={cn("flex flex-wrap items-center gap-2 border-b px-4 py-2", className)}>{children}</div>;
 }
 
 /** 过滤项前缀的灰字标签（如「范围」「状态」），或行内的统计文字。 */

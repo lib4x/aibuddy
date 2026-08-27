@@ -17,10 +17,9 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { compactionEvalSchema, type CompactionEval } from "@aibuddy/common";
-
-import { cn } from "@aibuddy/app/lib/utils";
-import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
 import { getAuthToken } from "@aibuddy/app/api/auth-token";
+import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
+import { cn } from "@aibuddy/app/lib/utils";
 import type {
   AdminCompactionPass,
   AdminContextInspection,
@@ -54,7 +53,7 @@ const STATE_DOT: Record<AdminContextPartState, string> = {
 function StateChip({ state }: { state: AdminContextPartState }) {
   const { t } = useTranslation("admin");
   return (
-    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", STATE_STYLE[state])}>
+    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATE_STYLE[state])}>
       {t(`tasks.detail.context.state.${state}`)}
     </span>
   );
@@ -65,7 +64,7 @@ function StateChip({ state }: { state: AdminContextPartState }) {
 function ActivePassBadge() {
   const { t } = useTranslation("admin");
   return (
-    <span className="text-primary bg-primary/15 rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+    <span className="text-primary bg-primary/15 text-2xs rounded px-1.5 py-0.5 font-semibold tracking-wide uppercase">
       {t("tasks.detail.context.activeThroughPass")}
     </span>
   );
@@ -128,7 +127,7 @@ function PassNav({
             )}
           >
             <div className="flex items-center gap-2">
-              <span className={cn("text-[11px] font-semibold tracking-wide uppercase", on && "text-primary")}>
+              <span className={cn("text-xs font-semibold tracking-wide uppercase", on && "text-primary")}>
                 {t("tasks.detail.context.pass", { n: r.index })}
               </span>
               <span className="flex items-center gap-1.5">
@@ -160,7 +159,7 @@ function PassNav({
 
 function FateDot({ state, count, label }: { state: AdminContextPartState; count?: number; label?: string }) {
   return (
-    <span className="text-muted-foreground flex items-center gap-1 text-[11px] tabular-nums">
+    <span className="text-muted-foreground text-2xs flex items-center gap-1 tabular-nums">
       <span className={cn("size-1.5 rounded-sm", STATE_DOT[state])} />
       {label ?? count}
     </span>
@@ -180,7 +179,7 @@ function Pane({ side, tokens, text, fill }: { side: "orig" | "comp"; tokens: num
     >
       <div
         className={cn(
-          "flex items-center justify-between px-2.5 py-1 text-[10px] font-semibold tracking-wide uppercase",
+          "text-2xs flex items-center justify-between px-2.5 py-1 font-semibold tracking-wide uppercase",
           side === "orig"
             ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
             : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
@@ -225,7 +224,7 @@ function DiffBody({ part, fill }: { part: AdminContextPart; fill?: boolean }) {
         </pre>
       )}
       {part.offloadRef && (
-        <p className="text-muted-foreground/70 shrink-0 font-mono text-[11px]">
+        <p className="text-muted-foreground/70 text-2xs shrink-0 font-mono">
           recover: <span className="text-rose-500">read_file {part.offloadRef}</span>
         </p>
       )}
@@ -361,7 +360,7 @@ function CompactionEvalBlock({
         {data?.verdict ? (
           <span
             className={cn(
-              "flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase",
+              "text-2xs flex items-center gap-1 rounded px-1.5 py-0.5 font-bold tracking-wide uppercase",
               VERDICT_STYLE[data.verdict].chip,
             )}
           >
@@ -475,7 +474,7 @@ function PartTabs({
         />
         <span
           className={cn(
-            "flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase",
+            "text-2xs flex items-center gap-1 rounded px-2 py-0.5 font-bold tracking-wide uppercase",
             ROLE_STYLE.assistant,
           )}
         >
@@ -528,7 +527,7 @@ function PartTabs({
                   {pt.toolName ?? pt.type}
                   {pt.activeThroughPass && <span className="bg-primary size-1.5 rounded-full" />}
                 </span>
-                <span className="font-mono text-[11px] tabular-nums opacity-70">
+                <span className="text-2xs font-mono tabular-nums opacity-70">
                   {ch
                     ? `${formatTokens(pt.rawTokens)}→${formatTokens(pt.compactedTokens)}`
                     : formatTokens(pt.rawTokens)}
@@ -637,7 +636,7 @@ function MessageGroup({ group, defaultOpen }: { group: Group; defaultOpen: boole
         />
         <span
           className={cn(
-            "flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase",
+            "text-2xs flex items-center gap-1 rounded px-2 py-0.5 font-bold tracking-wide uppercase",
             ROLE_STYLE[group.role],
           )}
         >
@@ -664,9 +663,9 @@ function MessageGroup({ group, defaultOpen }: { group: Group; defaultOpen: boole
 function FoldedSourceRow({ part }: { part: AdminContextPart }) {
   return (
     <div className="flex items-center gap-2 py-0.5 text-xs opacity-70">
-      <span className="text-muted-foreground/70 shrink-0 text-[11px]">{partLabel(part)}</span>
+      <span className="text-muted-foreground/70 shrink-0 text-xs">{partLabel(part)}</span>
       <span className="text-muted-foreground/60 min-w-0 flex-1 truncate line-through">{firstLine(part.rawText)}</span>
-      <span className="text-muted-foreground/50 shrink-0 font-mono text-[11px] tabular-nums">
+      <span className="text-muted-foreground/50 text-2xs shrink-0 font-mono tabular-nums">
         {formatTokens(part.rawTokens)}
       </span>
     </div>
@@ -717,7 +716,7 @@ function TaskContextCard({
         />
         <Layers className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <span className="text-sm font-semibold">{t("tasks.detail.context.taskContext")}</span>
-        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600 dark:text-emerald-400">
           {t("tasks.detail.context.gen", { seq: gen.seq + 1 })}
         </span>
         {activeThroughPass && <ActivePassBadge />}
@@ -776,10 +775,10 @@ function TaskContextCard({
                 <div className="flex flex-col gap-2 px-4 pb-3">
                   {previous.map((g) => (
                     <div key={g.seq} className="border-border/60 bg-background/50 rounded-md border p-2.5">
-                      <p className="text-muted-foreground/70 mb-1 font-mono text-[11px]">
+                      <p className="text-muted-foreground/70 text-2xs mb-1 font-mono">
                         {t("tasks.detail.context.gen", { seq: g.seq + 1 })} · {formatTokens(g.reducedTokens)}
                       </p>
-                      <pre className="text-foreground/70 max-h-40 overflow-auto font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
+                      <pre className="text-foreground/70 text-2xs max-h-40 overflow-auto font-mono leading-relaxed break-words whitespace-pre-wrap">
                         {g.content}
                       </pre>
                     </div>
@@ -809,7 +808,7 @@ function Aside({ inspection }: { inspection: AdminContextInspection }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="border-border bg-card rounded-lg border p-3.5">
-        <h3 className="text-muted-foreground mb-3 text-[11px] font-semibold tracking-wide uppercase">
+        <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
           {t("tasks.detail.context.reductions")}
         </h3>
         <div className="flex flex-col gap-2.5">
@@ -838,7 +837,7 @@ function Aside({ inspection }: { inspection: AdminContextInspection }) {
 
       {inspection.toolReductions.length > 0 && (
         <div className="border-border bg-card rounded-lg border p-3.5">
-          <h3 className="text-muted-foreground mb-3 text-[11px] font-semibold tracking-wide uppercase">
+          <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
             {t("tasks.detail.context.toolReductions")}
           </h3>
           <div className="flex flex-col gap-1.5">

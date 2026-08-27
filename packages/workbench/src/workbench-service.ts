@@ -1,5 +1,6 @@
 import {
   freshnessScore,
+  normalizeFacetValue,
   scoreOpportunity,
   type Company,
   type CompanyDetail,
@@ -15,12 +16,12 @@ import {
   type SignalImpact,
   type UpsertCompanyInput,
 } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
-import type { WorkbenchRepository } from "./workbench-repository";
 // recordSignal's result contract is owned by workbench.tool's port — see agent/tools/ports.ts.
 import type { RecordSignalResult } from "@aibuddy/tool";
+
+import type { WorkbenchRepository } from "./workbench-repository";
 
 const log = getLogger("workbench-service");
 
@@ -101,15 +102,20 @@ export interface WorkbenchService {
    * dossier + company. The deep dossier (headcount/org/salary/reviews) is untouched
    * and stays empty until the targeted careers-site pass or manual entry fills it.
    */
-  saveCompanyResearch(input: SaveCompanyResearchInput): Promise<Company>;
+  saveCompanyResearch(
+    input: SaveCompanyResearchInput,
+    meta?: { filledBy?: "ai" | "human"; source?: string },
+  ): Promise<Company>;
 
   /**
    * Deep enrichment: save a dossier section (`org` / `hiring` / `reputation`) sourced
    * by the TARGETED pass (the company's own careers site / manual). Merges the section's
    * arrays into the dossier and flips its `sectionStatus` to `confirmed`. Only the
    * fields the caller supplies overwrite; the rest of the dossier is untouched.
+   * `meta.filledBy` records who wrote it for the 谁补的 badge — defaults to `ai`
+   * (the agent enrichment pass is the default caller; the manual route passes `human`).
    */
-  saveDossierSection(input: SaveDossierSectionInput): Promise<Company>;
+  saveDossierSection(input: SaveDossierSectionInput, meta?: { filledBy?: "ai" | "human" }): Promise<Company>;
 
   // ── Human review (the backstop for auto-filed companies) ──
   /** The `needs_review` companies + the signals that caused each, for the reviewer to judge. */
@@ -129,10 +135,7 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
     async getCompanyDetail(companyId: string): Promise<CompanyDetail> {
       const company = await repo.getCompany(companyId);
       if (!company) throw AppError.notFound("Company not found");
-      const [dossier, signals] = await Promise.all([
-        repo.getDossier(companyId),
-        repo.listSignalsByCompany(companyId),
-      ]);
+      const [dossier, signals] = await Promise.all([repo.getDossier(companyId), repo.listSignalsByCompany(companyId)]);
       return { company, dossier, signals };
     },
 
@@ -164,6 +167,10 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
 
     async upsertCompany(input: UpsertCompanyInput): Promise<Company> {
       const { id, ...fields } = input;
+      // Normalize short facet columns on write — enrichment may emit verbose free-text
+      // with annotations ("人工智能（…）", "已上市（…）"); keep the DB + filter facet clean.
+      if (fields.industry !== undefined) fields.industry = normalizeFacetValue(fields.industry);
+      if (fields.stage !== undefined) fields.stage = normalizeFacetValue(fields.stage);
       if (id) {
         const existing = await repo.getCompany(id);
         if (!existing) throw AppError.notFound("Company not found");
@@ -250,10 +257,7 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
     async beginEnrichment(companyId: string): Promise<{ started: boolean; detail: CompanyDetail }> {
       const company = await repo.getCompany(companyId);
       if (!company) throw AppError.notFound("Company not found");
-      const [existing, signals] = await Promise.all([
-        repo.getDossier(companyId),
-        repo.listSignalsByCompany(companyId),
-      ]);
+      const [existing, signals] = await Promise.all([repo.getDossier(companyId), repo.listSignalsByCompany(companyId)]);
       // A pass is already in flight — don't spawn a second task, just report state.
       if (existing?.status === "enriching") {
         return { started: false, detail: { company, dossier: existing, signals } };
@@ -274,7 +278,10 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
       log.info("workbench.company.enrich_finalized_stuck", { companyId });
     },
 
-    async saveCompanyResearch(input: SaveCompanyResearchInput): Promise<Company> {
+    async saveCompanyResearch(
+      input: SaveCompanyResearchInput,
+      meta?: { filledBy?: "ai" | "human"; source?: string },
+    ): Promise<Company> {
       const company = await repo.getCompany(input.companyId);
       if (!company) throw AppError.notFound("Company not found");
 
@@ -291,12 +298,18 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
         for (const s of exhausted) sectionStatus[s] = "public_exhausted";
         if (input.insight) sectionStatus.insight = "confirmed";
         if (input.pitch) sectionStatus.pitch = "confirmed";
+        // Stamp who filled it (default `ai` — the enrich pass; the manual route passes `human`).
+        const prov = { filledBy: meta?.filledBy ?? "ai", source: meta?.source ?? "", fetchedAt: now } as const;
+        const sectionProvenance = { ...base.sectionProvenance };
+        if (input.insight) sectionProvenance.insight = prov;
+        if (input.pitch) sectionProvenance.pitch = prov;
         const merged: CompanyDossier = {
           ...base,
           companyId: input.companyId,
           insight: input.insight ?? base.insight,
           pitch: input.pitch ?? base.pitch,
           sectionStatus,
+          sectionProvenance,
           status: "needs_review",
           updatedAt: now,
         };
@@ -312,7 +325,7 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
       return (await repo.getCompany(input.companyId)) ?? company;
     },
 
-    async saveDossierSection(input: SaveDossierSectionInput): Promise<Company> {
+    async saveDossierSection(input: SaveDossierSectionInput, meta?: { filledBy?: "ai" | "human" }): Promise<Company> {
       const { companyId } = input;
       if (!companyId) throw AppError.validation("companyId is required");
       const company = await repo.getCompany(companyId);
@@ -348,6 +361,12 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
       const sectionStatus: Partial<Record<DossierSection, DataStatus>> = { ...base.sectionStatus };
       sectionStatus[input.section] = "confirmed";
       merged.sectionStatus = sectionStatus;
+      // Stamp who filled it for the 谁补的 badge (section-level). Default `ai` — the
+      // agent enrichment pass is the default caller; the manual route passes `human`.
+      merged.sectionProvenance = {
+        ...base.sectionProvenance,
+        [input.section]: { filledBy: meta?.filledBy ?? "ai", source: input.evidence, fetchedAt: now },
+      };
       merged.status = "needs_review";
       merged.updatedAt = now;
       await repo.upsertDossier(merged);

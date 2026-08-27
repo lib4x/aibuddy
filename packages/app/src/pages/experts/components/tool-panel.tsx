@@ -81,7 +81,7 @@ export function ToolPanel({ tools, allTools, lockedKeys = [], onChange }: ToolPa
       <label className="border-border bg-muted/30 flex cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-2.5">
         <span className="flex flex-col gap-0.5">
           <span className="text-sm font-medium">{t("experts.editor.allTools")}</span>
-          <span className="text-muted-foreground text-[11px]">{t("experts.editor.tools.allToolsHint")}</span>
+          <span className="text-muted-foreground text-xs">{t("experts.editor.tools.allToolsHint")}</span>
         </span>
         <Checkbox
           checked={allTools}
@@ -96,7 +96,7 @@ export function ToolPanel({ tools, allTools, lockedKeys = [], onChange }: ToolPa
 
         return (
           <fieldset key={group} className="min-w-0">
-            <legend className="text-muted-foreground mb-2 font-mono text-[10px] tracking-[0.09em] uppercase">
+            <legend className="text-muted-foreground text-2xs mb-2 font-mono tracking-[0.09em] uppercase">
               {groupLabels[group]}
             </legend>
             <div className="grid gap-2 sm:grid-cols-2">

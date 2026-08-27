@@ -16,6 +16,7 @@ import { createTeamModule } from "./modules/team";
 import { createUploadModule } from "./modules/upload";
 import { createUserModule } from "./modules/user";
 import { createWorkbenchModule } from "./modules/workbench";
+import { createCareerModule } from "./modules/career";
 import { createRequest } from "./request";
 
 export function createApiClient(baseURL = "") {
@@ -40,6 +41,7 @@ export function createApiClient(baseURL = "") {
     upload: createUploadModule(request),
     user: createUserModule(request),
     workbench: createWorkbenchModule(request),
+    career: createCareerModule(request),
   };
 }
 

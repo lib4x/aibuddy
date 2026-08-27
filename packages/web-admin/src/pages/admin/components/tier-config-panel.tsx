@@ -4,7 +4,6 @@ import { SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ModelTier } from "@aibuddy/common";
-
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
@@ -95,7 +94,10 @@ function EditTierConfigDialog({
     try {
       await new Promise<void>((resolve, reject) => {
         updateTierConfig.mutate(
-          { tier: config.tier, data: { defaultModelId, compactionModelId, monthlyCredits, overageStrategy, overageLimit } },
+          {
+            tier: config.tier,
+            data: { defaultModelId, compactionModelId, monthlyCredits, overageStrategy, overageLimit },
+          },
           { onSuccess: () => resolve(), onError: reject },
         );
       });

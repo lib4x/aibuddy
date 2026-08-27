@@ -3,17 +3,11 @@ import { z } from "zod";
 import type { DataPartEventType, DataParts } from "@aibuddy/common";
 import type { PlanState } from "@aibuddy/common/tools/plan.tool";
 import type { TodoItem } from "@aibuddy/common/tools/write-todos.tool";
-
 import type { ISandbox } from "@aibuddy/sandbox";
 // Tool-facing contract types (ToolContext + its team/run-scope/subagent shapes) + tool-discovery
 // live in @aibuddy/tool now; RuntimeContext (below) structurally satisfies ToolContext.
-import type {
-  RunScope,
-  SubagentRecord,
-  TeamContext,
-  ToolContext,
-  ToolDiscoveryPool,
-} from "@aibuddy/tool";
+import type { Scenario, SubagentRecord, TeamContext, ToolContext, ToolDiscoveryPool } from "@aibuddy/tool";
+
 import type { NativeDeferral } from "./tool-defer";
 
 // ============================================================================
@@ -52,7 +46,7 @@ export function wrapTaskReminder(body: string): string {
 // RuntimeContext schema — validates input & injects methods
 // ============================================================================
 //
-// The tool-facing contract types it references (ToolContext, TeamContext, RunScope,
+// The tool-facing contract types it references (ToolContext, TeamContext, Scenario,
 // SubagentRecord) live in @aibuddy/tool; this schema produces RuntimeContext, which
 // structurally satisfies ToolContext (see the `satisfies` guard below).
 //
@@ -143,14 +137,15 @@ export const runtimeContextSchema = z
         "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
       ),
 
-    // Run-scoped metadata — a per-run binding a spawn path sets so tools default to
-    // it instead of the model having to carry ids through prose. In-memory (rides the
-    // run/job invocation, NOT persisted like task.model_slug); absent for normal runs.
-    runScope: z
-      .custom<RunScope>()
+    // Scenario — what a run IS, set by its entry/spawn path. Decides the tool loadout
+    // (upstream, via resolveLoadout) and carries the entity bindings tools default to,
+    // so the model needn't thread ids through prose. In-memory (rides the run/job
+    // invocation, NOT persisted like task.model_slug); absent (= task) for normal runs.
+    scenario: z
+      .custom<Scenario>()
       .optional()
       .describe(
-        "Per-run scope bindings (e.g. the workbench company a background enrich run targets). Tools read it as a default so ids need not be threaded through the model. Set by the spawn path; undefined for ordinary user runs.",
+        "The run's scenario (e.g. the workbench company a background enrich run targets). Tools read its bindings as a default so ids need not be threaded through the model. Set by the spawn path; undefined (= general task) for ordinary user runs.",
       ),
   })
   .transform((ctx) => {

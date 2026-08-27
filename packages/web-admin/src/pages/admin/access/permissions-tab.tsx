@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Activity, BrainCircuit, Library, MoreVertical, Plus, Search, SquarePen, Trash2, TriangleAlert, Users } from "lucide-react";
+import {
+  Activity,
+  BrainCircuit,
+  Library,
+  MoreVertical,
+  Plus,
+  Search,
+  SquarePen,
+  Trash2,
+  TriangleAlert,
+  Users,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -9,15 +20,8 @@ import {
   type PermissionCategory,
   type PermissionGroupWithPermissions,
 } from "@aibuddy/common";
-
 import { Button } from "@aibuddy/app/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@aibuddy/app/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@aibuddy/app/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +32,7 @@ import {
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
+import { cn } from "@aibuddy/app/lib/utils";
 import {
   useCreatePermission,
   useCreatePermissionGroup,
@@ -38,7 +43,6 @@ import {
   useUpdatePermission,
   useUpdatePermissionGroup,
 } from "@aibuddy/web-admin/hooks/use-rbac";
-import { cn } from "@aibuddy/app/lib/utils";
 
 // Per-category icon so group rows mirror the role list's icon square.
 const CATEGORY_ICON: Record<PermissionCategory, LucideIcon> = {
@@ -87,7 +91,13 @@ export function PermissionsTab() {
   // ── dialogs ────────────────────────────────────────────────────────────
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupMode, setGroupMode] = useState<"new" | "edit">("new");
-  const [groupForm, setGroupForm] = useState<GroupForm>({ id: "", name: "", route: "/admin/", category: "access", description: "" });
+  const [groupForm, setGroupForm] = useState<GroupForm>({
+    id: "",
+    name: "",
+    route: "/admin/",
+    category: "access",
+    description: "",
+  });
 
   const [permOpen, setPermOpen] = useState(false);
   const [permMode, setPermMode] = useState<"new" | "edit">("new");
@@ -113,9 +123,18 @@ export function PermissionsTab() {
     const route = groupForm.route.trim();
     if (!name || !route) return;
     if (groupMode === "new") {
-      const id = groupForm.id.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+      const id = groupForm.id
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, "");
       if (!id || catalog.some((g) => g.id === id)) return;
-      await createGroup.mutateAsync({ id, name, route, category: groupForm.category, description: groupForm.description });
+      await createGroup.mutateAsync({
+        id,
+        name,
+        route,
+        category: groupForm.category,
+        description: groupForm.description,
+      });
       setSelectedId(id);
     } else {
       updateGroup.mutate({
@@ -154,7 +173,10 @@ export function PermissionsTab() {
     const name = permForm.name.trim();
     if (!name) return;
     if (permMode === "new") {
-      const action = permForm.action.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+      const action = permForm.action
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, "");
       if (!action) return;
       await createPerm.mutateAsync({ groupId: group.id, key: action, name, description: permForm.description });
     } else if (permEditKey) {
@@ -201,74 +223,78 @@ export function PermissionsTab() {
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {byCat.map(({ cat, groups }) => (
             <div key={cat} className="mb-1">
-              <div className="text-muted-foreground/50 px-2 pt-3 pb-1.5 font-mono text-[10px] tracking-[0.14em] uppercase">
+              <div className="text-muted-foreground/50 text-2xs px-2 pt-3 pb-1.5 font-mono tracking-[0.14em] uppercase">
                 {t(`cat.${cat}`)}
               </div>
               <div className="flex flex-col gap-0.5">
                 {groups.map((g) => {
-                const isSel = g.id === selectedId;
-                const CatIcon = CATEGORY_ICON[g.category];
-                return (
-                  <div
-                    key={g.id}
-                    className={cn(
-                      "group relative flex items-center rounded-md transition-colors",
-                      isSel ? "bg-accent" : "hover:bg-accent/50",
-                    )}
-                  >
-                    <button
-                      onClick={() => setSelectedId(g.id)}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pr-8 pl-2 text-left"
-                    >
-                      <div
-                        className={cn(
-                          "grid size-7 shrink-0 place-items-center rounded-md",
-                          isSel ? "bg-primary text-primary-foreground" : "bg-accent text-muted-foreground",
-                        )}
-                      >
-                        <CatIcon className="size-3.5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-[13px] font-medium">{g.name}</span>
-                          {g.warn && <TriangleAlert className="size-3 shrink-0 text-amber-600 dark:text-amber-500" />}
-                        </div>
-                        <div className="text-muted-foreground/70 truncate font-mono text-[11px] leading-tight">
-                          {g.route}
-                        </div>
-                      </div>
-                      <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
-                        {g.permissions.length}
-                      </span>
-                    </button>
+                  const isSel = g.id === selectedId;
+                  const CatIcon = CATEGORY_ICON[g.category];
+                  return (
                     <div
+                      key={g.id}
                       className={cn(
-                        "absolute right-1 transition-opacity",
-                        isSel ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                        "group relative flex items-center rounded-md transition-colors",
+                        isSel ? "bg-accent" : "hover:bg-accent/50",
                       )}
                     >
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="text-muted-foreground size-7 hover:bg-transparent">
-                            <MoreVertical className="size-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => openEditGroup(g)}>
-                            <SquarePen className="size-4" />
-                            {t("perms.editGroup", "Edit group")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onClick={() => removeGroup(g)}>
-                            <Trash2 className="size-4" />
-                            {t("perms.deleteGroup", "Delete group")}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <button
+                        onClick={() => setSelectedId(g.id)}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pr-8 pl-2 text-left"
+                      >
+                        <div
+                          className={cn(
+                            "grid size-7 shrink-0 place-items-center rounded-md",
+                            isSel ? "bg-primary text-primary-foreground" : "bg-accent text-muted-foreground",
+                          )}
+                        >
+                          <CatIcon className="size-3.5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-medium">{g.name}</span>
+                            {g.warn && <TriangleAlert className="size-3 shrink-0 text-amber-600 dark:text-amber-500" />}
+                          </div>
+                          <div className="text-muted-foreground/70 text-2xs truncate font-mono leading-tight">
+                            {g.route}
+                          </div>
+                        </div>
+                        <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+                          {g.permissions.length}
+                        </span>
+                      </button>
+                      <div
+                        className={cn(
+                          "absolute right-1 transition-opacity",
+                          isSel ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                        )}
+                      >
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="text-muted-foreground size-7 hover:bg-transparent"
+                            >
+                              <MoreVertical className="size-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEditGroup(g)}>
+                              <SquarePen className="size-4" />
+                              {t("perms.editGroup", "Edit group")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onClick={() => removeGroup(g)}>
+                              <Trash2 className="size-4" />
+                              {t("perms.deleteGroup", "Delete group")}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -280,7 +306,7 @@ export function PermissionsTab() {
         <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
           <div className="mx-auto max-w-3xl">
             <div className="mb-1.5 flex items-baseline justify-between gap-3">
-              <div className="text-[15px] font-semibold">
+              <div className="text-base font-semibold">
                 {t("perms.sectionTitle", "Permissions")}
                 <span className="text-muted-foreground ml-2 text-xs font-normal">{t("perms.sectionHint")}</span>
                 <span className="text-muted-foreground/60 ml-2 font-mono text-xs">
@@ -309,14 +335,19 @@ export function PermissionsTab() {
                       {p.key}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-medium">{p.name}</div>
+                      <div className="text-sm font-medium">{p.name}</div>
                       {p.description && <div className="text-muted-foreground truncate text-xs">{p.description}</div>}
                     </div>
-                    <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                    <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
                       {t("perms.usedBy", { count: usedBy(p.key) })}
                     </span>
                     <div className="flex shrink-0 gap-0.5">
-                      <Button variant="ghost" size="icon" className="text-muted-foreground size-8" onClick={() => openEditPerm(p)}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-muted-foreground size-8"
+                        onClick={() => openEditPerm(p)}
+                      >
                         <SquarePen className="size-4" />
                       </Button>
                       <Button
@@ -382,7 +413,7 @@ export function PermissionsTab() {
                 value={groupForm.route}
                 onChange={(e) => setGroupForm((f) => ({ ...f, route: e.target.value }))}
                 placeholder="/admin/reports"
-                className="font-mono text-[13px]"
+                className="font-mono text-sm"
               />
             </div>
             <div className="grid gap-1.5">
@@ -392,9 +423,9 @@ export function PermissionsTab() {
                 disabled={groupMode === "edit"}
                 onChange={(e) => setGroupForm((f) => ({ ...f, id: e.target.value }))}
                 placeholder="reports"
-                className="font-mono text-[13px]"
+                className="font-mono text-sm"
               />
-              <span className="text-muted-foreground/70 text-[11px]">
+              <span className="text-muted-foreground/70 text-2xs">
                 {groupMode === "edit" ? t("dialog.prefixLocked") : t("dialog.prefixHint")}
               </span>
             </div>
@@ -418,7 +449,10 @@ export function PermissionsTab() {
             </div>
             <div className="grid gap-1.5">
               <Label className="text-muted-foreground text-xs">{t("dialog.desc")}</Label>
-              <Input value={groupForm.description} onChange={(e) => setGroupForm((f) => ({ ...f, description: e.target.value }))} />
+              <Input
+                value={groupForm.description}
+                onChange={(e) => setGroupForm((f) => ({ ...f, description: e.target.value }))}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -447,7 +481,7 @@ export function PermissionsTab() {
                   permMode === "edit" && "opacity-70",
                 )}
               >
-                <span className="bg-muted text-muted-foreground border-input flex items-center border-r px-2.5 font-mono text-[13px]">
+                <span className="bg-muted text-muted-foreground border-input flex items-center border-r px-2.5 font-mono text-sm">
                   {group?.id}:
                 </span>
                 <input
@@ -455,10 +489,10 @@ export function PermissionsTab() {
                   disabled={permMode === "edit"}
                   onChange={(e) => setPermForm((f) => ({ ...f, action: e.target.value }))}
                   placeholder="read"
-                  className="min-w-0 flex-1 bg-transparent px-2.5 py-2 font-mono text-[13px] outline-none disabled:cursor-not-allowed"
+                  className="min-w-0 flex-1 bg-transparent px-2.5 py-2 font-mono text-sm outline-none disabled:cursor-not-allowed"
                 />
               </div>
-              <span className="text-muted-foreground/70 text-[11px]">
+              <span className="text-muted-foreground/70 text-2xs">
                 {permMode === "edit" ? t("dialog.keyLocked") : t("dialog.keyHint")}
               </span>
             </div>
@@ -472,7 +506,10 @@ export function PermissionsTab() {
             </div>
             <div className="grid gap-1.5">
               <Label className="text-muted-foreground text-xs">{t("dialog.desc")}</Label>
-              <Input value={permForm.description} onChange={(e) => setPermForm((f) => ({ ...f, description: e.target.value }))} />
+              <Input
+                value={permForm.description}
+                onChange={(e) => setPermForm((f) => ({ ...f, description: e.target.value }))}
+              />
             </div>
           </div>
           <DialogFooter>

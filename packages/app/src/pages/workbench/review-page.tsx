@@ -3,14 +3,14 @@ import { useTranslation } from "react-i18next";
 
 import type { Company, Signal } from "@aibuddy/common";
 
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRouter } from "@/context/router-context";
 import { useConfirmCompany, useRejectCompany, useReviewQueue } from "@/hooks/queries/use-workbench";
 
 import { WorkbenchHeader } from "./components/workbench-header";
-import { SIG_TONE } from "./styles";
 import type { SigKey } from "./data";
+import { SIG_TONE } from "./styles";
 
 const BTN = "h-8 cursor-pointer rounded-md px-3 text-xs font-medium disabled:cursor-default disabled:opacity-50";
 
@@ -25,7 +25,13 @@ function CompanyFacts({ c }: { c: Company }) {
     c.domain,
     c.unifiedSocialCreditCode,
   ].filter(Boolean);
-  return <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">{facts.map((f, i) => <span key={i}>{f}</span>)}</div>;
+  return (
+    <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">
+      {facts.map((f, i) => (
+        <span key={i}>{f}</span>
+      ))}
+    </div>
+  );
 }
 
 function SignalRow({ s }: { s: Signal }) {
@@ -34,7 +40,7 @@ function SignalRow({ s }: { s: Signal }) {
   return (
     <div className="border-muted rounded-md border px-3 py-2">
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium", SIG_TONE[s.type as SigKey])}>
+        <span className={cn("text-2xs rounded-full px-2 py-0.5 font-medium", SIG_TONE[s.type as SigKey])}>
           {t(`sig.${s.type}`)}
         </span>
         <span className="text-foreground flex-1 text-sm">{s.title}</span>
@@ -55,7 +61,9 @@ function SignalRow({ s }: { s: Signal }) {
         )}
       </div>
       {s.provenance.evidence && (
-        <div className="text-muted-foreground/80 mt-1 text-xs leading-relaxed text-pretty">「{s.provenance.evidence}」</div>
+        <div className="text-muted-foreground/80 mt-1 text-xs leading-relaxed text-pretty">
+          「{s.provenance.evidence}」
+        </div>
       )}
     </div>
   );
@@ -71,7 +79,7 @@ export function ReviewPage() {
 
   return (
     <div className="bg-background relative flex min-w-0 flex-1 flex-col">
-      <WorkbenchHeader title={t("common.headerTitle")} />
+      <WorkbenchHeader crumbs={[{ label: t("review.title") }]} />
       <ScrollArea className="h-full w-full">
         <div className="px-7 pt-6 pb-18">
           <div className="mb-1.5 text-2xl font-semibold tracking-tight">{t("review.title")}</div>
@@ -102,7 +110,7 @@ export function ReviewPage() {
                             {company.name}
                             <ArrowUpRight className="text-muted-foreground group-hover:text-foreground h-4 w-4" />
                           </button>
-                          <span className="text-warning bg-warning/10 rounded-full px-2 py-0.5 text-2xs font-medium">
+                          <span className="text-warning bg-warning/10 text-2xs rounded-full px-2 py-0.5 font-medium">
                             {t("review.needsReview")}
                           </span>
                         </div>
@@ -127,7 +135,10 @@ export function ReviewPage() {
                           type="button"
                           disabled={acting}
                           onClick={() => reject.mutate(company.id)}
-                          className={cn(BTN, "bg-card text-destructive border-border inline-flex items-center gap-1 border")}
+                          className={cn(
+                            BTN,
+                            "bg-card text-destructive border-border inline-flex items-center gap-1 border",
+                          )}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           {t("review.reject")}

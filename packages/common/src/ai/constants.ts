@@ -113,6 +113,19 @@ export const TOOL_NAME_WORKBENCH_GET_COMPANY = "workbench_get_company" as const;
 /** Deep enrichment: save deep dossier sections (org / hiring / reputation) — the targeted (careers-site / manual) pass. */
 export const TOOL_NAME_WORKBENCH_SAVE_DOSSIER = "workbench_save_dossier_section" as const;
 
+// ============================================================================
+// 人岗匹配工具（Matching — one config key, 3 tool names; candidate × job → JobMatch）
+// ============================================================================
+
+/** Config key (tier allowedTools / TOOL_CONFIG_METAS). */
+export const TOOL_NAME_MATCHING = "matching" as const;
+/** Read a candidate profile (the scoped candidate, or a supplied id) — read-before-analyze. */
+export const TOOL_NAME_MATCHING_GET_CANDIDATE = "matching_get_candidate" as const;
+/** Read a job posting (the scoped job, or a supplied id) — requirements to judge against. */
+export const TOOL_NAME_MATCHING_GET_JOB = "matching_get_job" as const;
+/** Save the candidate↔job analysis (score / requirement hits / gaps / plan / interview). */
+export const TOOL_NAME_MATCHING_SAVE_MATCH = "matching_save_match" as const;
+
 // ============================================================
 // 记忆工具（Memory Tools）
 // ============================================================
@@ -220,6 +233,10 @@ export type ToolName =
   | typeof TOOL_NAME_WORKBENCH_SAVE_RESEARCH
   | typeof TOOL_NAME_WORKBENCH_GET_COMPANY
   | typeof TOOL_NAME_WORKBENCH_SAVE_DOSSIER
+  | typeof TOOL_NAME_MATCHING
+  | typeof TOOL_NAME_MATCHING_GET_CANDIDATE
+  | typeof TOOL_NAME_MATCHING_GET_JOB
+  | typeof TOOL_NAME_MATCHING_SAVE_MATCH
   | typeof TOOL_NAME_MEMORY
   | typeof TOOL_NAME_SAVE_MEMORY
   | typeof TOOL_NAME_RECALL_MEMORY
@@ -438,6 +455,13 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "radar",
   },
   {
+    key: TOOL_NAME_MATCHING,
+    label: "Job Matching",
+    description: "Analyze a candidate against a job — score, requirement hits, gaps, career plan, and interview prep",
+    group: "advanced",
+    icon: "target",
+  },
+  {
     key: TOOL_NAME_REFLECT,
     label: "Self-Reflection",
     description: "Pause to evaluate the current approach and adjust the plan",
@@ -566,6 +590,11 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_WORKBENCH_SAVE_RESEARCH,
     TOOL_NAME_WORKBENCH_GET_COMPANY,
     TOOL_NAME_WORKBENCH_SAVE_DOSSIER,
+  ],
+  [TOOL_NAME_MATCHING]: [
+    TOOL_NAME_MATCHING_GET_CANDIDATE,
+    TOOL_NAME_MATCHING_GET_JOB,
+    TOOL_NAME_MATCHING_SAVE_MATCH,
   ],
   // Advanced
   [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],

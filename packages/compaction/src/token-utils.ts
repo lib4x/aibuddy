@@ -1,27 +1,11 @@
 /**
- * Token estimation utilities.
- *
- * 设计哲学（参考 Claude Code services/tokenEstimation.ts，per-block 分发 + char 启发式）：
- *
- *   - 入口 `estimateTokens(data)` 是 polymorphic dispatcher：
- *     数组 → 递归相加；string → tokenize；message-shaped → estimateMessageTokens；
- *     part-shaped → estimateBlockTokens；ad-hoc object → stripBinary + stringify 兜底
- *   - block 级估算按 type 分发（text / image / file / tool-call / tool-result / reasoning），
- *     避免整体 JSON.stringify 一坨大括号高估 tool-call、低估文本
- *   - image / file part 固定 IMAGE_TOKEN_ESTIMATE，跟 Anthropic 实际计费对齐
- *
- * NOTE: 永远是估算，不是精确值——char 启发式跨语言有偏差，framing 常量是经验值（靠
- * real-data 测试校准），image 用固定 IMAGE_TOKEN_ESTIMATE。响应 usage **替代不了**本
- * 估算器：决策都在请求发出前做、测的是从没上过 wire 的假设集，usage 只反映已压缩的实发
- * payload，仅作事后校准 oracle。离线基准见 `__tests__/token-utils.real-data.test.ts`。
- *
- * 因此函数命名为 `estimateTokens` 而非 `countTokens`。
+ * Heuristic preflight token estimation by message/block type. It is calibrated by
+ * `token-utils.real-data.test.ts`; provider usage is only available after these decisions.
  */
 
 import type { ModelMessage, ToolSet, UIMessage } from "ai";
 
 import type { AppMessage, AppMessagePart } from "@aibuddy/common";
-
 import type { Logger } from "@aibuddy/logger";
 
 /**
@@ -31,12 +15,9 @@ import type { Logger } from "@aibuddy/logger";
 const LATIN_CHARS_PER_TOKEN = 4;
 const JSON_CHARS_PER_TOKEN = 2;
 const CJK_CHARS_PER_TOKEN = 1.5;
+const NON_ASCII_CHARS_PER_TOKEN = 1.5;
 
-/**
- * 判断一个 UTF-16 code unit 是否落在 CJK / 假名 / 谚文 / 全角区段。覆盖 BMP 常见区段，
- * 不处理补充平面（CJK Ext B+，代理对，罕见）——按非 CJK 计，误差可忽略。
- */
-function isCjkCharCode(c: number): boolean {
+function isCjkCodePoint(c: number): boolean {
   return (
     (c >= 0x3000 && c <= 0x303f) || // CJK 标点
     (c >= 0x3040 && c <= 0x30ff) || // 平假名 + 片假名
@@ -44,7 +25,8 @@ function isCjkCharCode(c: number): boolean {
     (c >= 0x4e00 && c <= 0x9fff) || // CJK 统一表意
     (c >= 0xac00 && c <= 0xd7af) || // 谚文（韩文）
     (c >= 0xf900 && c <= 0xfaff) || // CJK 兼容表意
-    (c >= 0xff00 && c <= 0xffef) //   全角 / 半角
+    (c >= 0xff00 && c <= 0xffef) || //   全角 / 半角
+    (c >= 0x20000 && c <= 0x2fa1f) // CJK 扩展 B–F + 兼容补充
   );
 }
 
@@ -60,12 +42,10 @@ function looksLikeJson(s: string): boolean {
   return (a === "{" && b === "}") || (a === "[" && b === "]");
 }
 
-/**
- * 多模态固定开销：image / file part 的 base64 / dataURL 直接 stringify
- * 会被 tokenize 为几千 tokens（取决于 base64 长度），但 Anthropic 实际计费
- * 固定 ~2000 tokens/image。预处理替换为占位符 + 加固定开销估算，避免严重高估。
- */
+/** Anthropic-calibrated defaults; unknown files deliberately use a conservative floor. */
 const IMAGE_TOKEN_ESTIMATE = 2000;
+const UNKNOWN_FILE_TOKEN_ESTIMATE = 8000;
+const SERIALIZATION_FALLBACK_TOKENS = 500;
 
 /**
  * Wire framing 常量 —— Anthropic API 对每条 message / 每个 content block 都有
@@ -130,38 +110,45 @@ export type TokenEstimateInput =
   | { readonly [key: string]: unknown }
   | readonly unknown[];
 
-/**
- * 检测一个值是否疑似含 image / file binary data（base64 / data URL / 大型字符串）。
- * 浅扫顶层字段；不递归（避免性能开销）。
- */
-function looksLikeImagePart(part: unknown): part is BinaryPart {
-  if (!part || typeof part !== "object") return false;
+function binaryPartKind(part: unknown): "image" | "file" | null {
+  if (!part || typeof part !== "object") return null;
   const p = part as BinaryPart;
-  if (p.type === "image" || p.type === "file") return true;
+  if (p.type === "image") return "image";
   const mt = p.mediaType ?? p.media_type;
-  return typeof mt === "string" && mt.startsWith("image/");
+  if (typeof mt === "string" && mt.startsWith("image/")) return "image";
+  return p.type === "file" ? "file" : null;
 }
 
 /** 替换 image / file binary 字段为占位符，保留 metadata。返回值与输入同形（递归保形）。*/
-function stripBinaryData<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(stripBinaryData) as T;
+function stripBinaryData<T>(value: T, seen = new WeakSet<object>()): T {
   if (value && typeof value === "object") {
-    if (looksLikeImagePart(value)) {
+    if (seen.has(value)) return "[circular]" as T;
+    seen.add(value);
+  }
+  if (Array.isArray(value)) return value.map((item) => stripBinaryData(item, seen)) as T;
+  if (value && typeof value === "object") {
+    if (binaryPartKind(value)) {
       return { ...value, image: "[binary stripped]", data: "[binary stripped]", url: "[binary stripped]" } as T;
     }
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = stripBinaryData(v);
+    for (const [k, v] of Object.entries(value)) out[k] = stripBinaryData(v, seen);
     return out as T;
   }
   return value;
 }
 
-/** 浅扫数据中含多少 image / file part（用于 ad-hoc object 兜底分支的固定开销估算） */
-function countImageParts(value: unknown): number {
-  if (Array.isArray(value)) return value.reduce<number>((acc, v) => acc + countImageParts(v), 0);
+function estimateEmbeddedBinaryTokens(value: unknown, seen = new WeakSet<object>()): number {
   if (value && typeof value === "object") {
-    if (looksLikeImagePart(value)) return 1;
-    return Object.values(value).reduce<number>((acc, v) => acc + countImageParts(v), 0);
+    if (seen.has(value)) return 0;
+    seen.add(value);
+  }
+  if (Array.isArray(value))
+    return value.reduce<number>((sum, item) => sum + estimateEmbeddedBinaryTokens(item, seen), 0);
+  if (value && typeof value === "object") {
+    const kind = binaryPartKind(value);
+    if (kind === "image") return IMAGE_TOKEN_ESTIMATE;
+    if (kind === "file") return estimateFileTokens(value as Record<string, unknown>);
+    return Object.values(value).reduce<number>((sum, item) => sum + estimateEmbeddedBinaryTokens(item, seen), 0);
   }
   return 0;
 }
@@ -176,17 +163,41 @@ function countImageParts(value: unknown): number {
 function tokenizeText(s: string, isJson: boolean): number {
   if (!s) return 0;
   let cjk = 0;
-  for (let i = 0; i < s.length; i++) {
-    if (isCjkCharCode(s.charCodeAt(i))) cjk++;
+  let ascii = 0;
+  let nonAscii = 0;
+  for (const char of s) {
+    const codePoint = char.codePointAt(0) ?? 0;
+    if (isCjkCodePoint(codePoint)) cjk++;
+    else if (codePoint <= 0x7f) ascii++;
+    else nonAscii++;
   }
-  const rest = s.length - cjk;
-  const restPerToken = isJson ? JSON_CHARS_PER_TOKEN : LATIN_CHARS_PER_TOKEN;
-  return Math.ceil(cjk / CJK_CHARS_PER_TOKEN + rest / restPerToken);
+  const asciiPerToken = isJson ? JSON_CHARS_PER_TOKEN : LATIN_CHARS_PER_TOKEN;
+  return Math.ceil(cjk / CJK_CHARS_PER_TOKEN + nonAscii / NON_ASCII_CHARS_PER_TOKEN + ascii / asciiPerToken);
 }
 
 /** 估算一个值 JSON 序列化后的 token 数（tool input / json output / 兜底 stringify 共用）。*/
 function tokenizeJson(value: unknown): number {
-  return tokenizeText(JSON.stringify(value), true);
+  try {
+    const seen = new WeakSet<object>();
+    const json = JSON.stringify(value, (_key, current: unknown) => {
+      if (typeof current === "bigint") return current.toString();
+      if (current && typeof current === "object") {
+        if (seen.has(current)) return "[circular]";
+        seen.add(current);
+      }
+      return current;
+    });
+    return json === undefined ? 0 : tokenizeText(json, true);
+  } catch {
+    return SERIALIZATION_FALLBACK_TOKENS;
+  }
+}
+
+function estimateFileTokens(part: Record<string, unknown>): number {
+  const data = part.data;
+  if (typeof data === "string") return Math.max(UNKNOWN_FILE_TOKEN_ESTIMATE, Math.ceil(data.length / 4));
+  if (data instanceof Uint8Array) return Math.max(UNKNOWN_FILE_TOKEN_ESTIMATE, Math.ceil(data.byteLength / 3));
+  return UNKNOWN_FILE_TOKEN_ESTIMATE;
 }
 
 /**
@@ -223,12 +234,10 @@ export function estimateTokens(data: TokenEstimateInput): number {
     return estimateBlockTokens(obj);
   }
 
-  // Ad-hoc object 兜底：保留旧行为（用于 { input, output } 工具 IO 包、ToolSet 等）。
-  // countImageParts 仅在此分支递归扫,因为 message-shaped / part-shaped 已经在 dispatch
-  // 阶段被 per-block 路径精确处理,不需要二次扫。
-  const imageCount = countImageParts(obj);
-  const stripped = imageCount > 0 ? stripBinaryData(obj) : obj;
-  return tokenizeJson(stripped) + imageCount * IMAGE_TOKEN_ESTIMATE;
+  // Message/part branches already account for binary blocks directly.
+  const binaryTokens = estimateEmbeddedBinaryTokens(obj);
+  const stripped = binaryTokens > 0 ? stripBinaryData(obj) : obj;
+  return tokenizeJson(stripped) + binaryTokens;
 }
 
 /**
@@ -280,7 +289,9 @@ function estimateBlockTokens(block: unknown): number {
 
   // 优先 image / file 识别(type-based 或 mediaType-based)
   // IMAGE_TOKEN_ESTIMATE = 2000 已经覆盖 envelope,不再加 block framing
-  if (looksLikeImagePart(b)) return IMAGE_TOKEN_ESTIMATE;
+  const binaryKind = binaryPartKind(b);
+  if (binaryKind === "image") return IMAGE_TOKEN_ESTIMATE;
+  if (binaryKind === "file") return estimateFileTokens(b);
 
   if (type === "text" || type === "reasoning") {
     return TEXT_BLOCK_FRAMING_TOKENS + tokenizeText(typeof b.text === "string" ? b.text : "", false);
@@ -297,15 +308,18 @@ function estimateBlockTokens(block: unknown): number {
     return TOOL_RESULT_FRAMING_TOKENS + estimateOutputTokens(b.output);
   }
 
-  // UIMessage tool-* parts (e.g. "tool-read_file") + "dynamic-tool"
-  // UI tool part 在 wire 层会被 AI SDK 拆成 tool_use(assistant)+ tool_result(user)
-  // 两个 block,所以加两段 framing
+  // Completed UI tool parts become a tool-use block followed by a tool-result block.
   if (typeof type === "string" && (type.startsWith("tool-") || type === "dynamic-tool")) {
-    let sum = TOOL_USE_FRAMING_TOKENS + TOOL_RESULT_FRAMING_TOKENS;
-    if (typeof b.toolName === "string") sum += tokenizeText(b.toolName, false);
+    let sum = TOOL_USE_FRAMING_TOKENS;
+    const toolName = typeof b.toolName === "string" ? b.toolName : type.startsWith("tool-") ? type.slice(5) : "";
+    if (toolName) sum += tokenizeText(toolName, false);
     if (b.input !== undefined) sum += tokenizeJson(b.input);
-    if (b.output !== undefined) sum += estimateOutputTokens(b.output);
-    if (typeof b.errorText === "string") sum += tokenizeText(b.errorText, false);
+    const hasResult = b.state === "output-available" || b.state === "output-error" || b.state === "output-denied";
+    if (hasResult) {
+      sum += TOOL_RESULT_FRAMING_TOKENS;
+      if (b.output !== undefined) sum += estimateOutputTokens(b.output);
+      if (typeof b.errorText === "string") sum += tokenizeText(b.errorText, false);
+    }
     return sum;
   }
 

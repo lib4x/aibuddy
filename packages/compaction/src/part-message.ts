@@ -1,22 +1,4 @@
-/**
- * 【表示 representation】PartMessage —— 压缩的规范化、内容寻址工作表示。
- *
- * 一段对话就是一个扁平有序的 `PartMessage[]`。每个元素是**一个**消息 part(一个文本块、一次 tool call+result、一个 reasoning 块、一个文件……),
- * 外面裹一层**内容寻址的 `PartAddress`**,使它无论源是 UIMessage(turn 起手、有 id)
- * 还是 ModelMessage(step 中途、id 被重铸)都能被同样定位。身份是这个 address —— 不是消息 id、不是数组下标。
- *
- * 寻址方案(`PartAddress.by`,**不是** part 的 `part.type`):
- *   - `tool`     —— tool call/result,按 SDK 稳定的 `toolCallId` 寻址。
- *   - `content`  —— 有分量的文本块,按规范化内容的 hash 寻址。
- *   - `ephemeral` —— 其余一切(短文本、reasoning、file、step-start),按当次位置寻址(地址易逝)。**从不**作压缩目标:
- *                  要么太小不值,要么带 provider 耦合(reasoning 签名)、禁止对它单独寻址。
- *
- * 本文件也承载 SDK 消息形态 ↔ `PartMessage[]` 的双向转换(下半部分:reconstruct 入 / project 出)。
- *
- * **仅后端**(压缩是 `@aibuddy/core` 的事 —— server + desktop-main,皆 Node),故 `hashText` 用 `node:crypto`,放在
- * compaction 子系统内而非 `@aibuddy/common`,因为前端从不用它 —— 它过不了 common 的「所有人共享」检验,也绝不能
- * 把 `node:crypto` 拖进任何浏览器 bundle。
- */
+/** Flat, content-addressed working representation used by the compaction pipeline. */
 
 import { createHash } from "node:crypto";
 import {
@@ -28,7 +10,7 @@ import {
   type UIMessage,
 } from "ai";
 
-import { estimateTokens, toModelMessages } from "./utils/messages";
+import { estimateTokens, toModelMessages as uiMessagesToModelMessages } from "./utils/messages";
 import { toUIMessages } from "./utils/model-to-ui";
 
 /**
@@ -37,47 +19,21 @@ import { toUIMessages } from "./utils/model-to-ui";
  */
 export type UIPart = UIMessage["parts"][number] | ToolUIPart | DynamicToolUIPart;
 
-/**
- * 一个 part 的地址 —— **怎么定位**它,而非 part 的种类。`addressKey(address)` 是 map key。`by` 是**寻址方案**,
- * **不是** part 的性质(`part.type`):一个短文本 part 是 text part,但按 `by: "ephemeral"` 寻址,而非 `by: "content"`。
- *
- * 语义 —— 压缩其余部分依赖的契约:
- *   - `tool`     —— **源无关 + 唯一**。`toolCallId` 是 SDK 稳定的、能挺过 ModelMessage 往返,
- *                  故同一次 call 从任何源都寻址到相同地址。
- *   - `content`  —— **源无关**但**非单射**。按规范化内容 hash 为键:同一内容总得同一地址(跨源不变式),且两个**不同**
- *                  但内容相同的 part 共用**一个**地址(有意为之 —— dedup)。故按 address 为键的 Map 必须预期 一 key → 多 part。
- *   - `ephemeral` —— 是地址,但**不是**稳定身份、**不**源无关(故名"易逝")。`at` 只是该 part 在**当前这次**重建里的
- *                  位置,跨源 / 跨重建会变。易逝寻址的 part **从不**作压缩目标、**从不**跨源寻址、**从不**当 summary 锚;
- *                  `at` 存在纯粹是为了在单趟内保持 addressKey 互异。**别**把持久状态 key 在它上面、**别**跨重建比较它。
- */
+/** Tool IDs and content hashes are stable; ephemeral positions are never persisted or used as summary anchors. */
 export type PartAddress =
   | { by: "tool"; toolCallId: string }
   | { by: "content"; hash: string }
   | { by: "ephemeral"; at: `${number}:${number}` };
 
-/** 一个 part 加上它的寻址 / 作用域信封。`part` 是 SDK part,从不被重新解释。 */
+/** SDK part plus the addressing and ordering data used during compaction. */
 export interface PartMessage {
   role: "user" | "assistant";
-  /** 内容寻址的身份 —— 压缩据此跨源定位这个 part。 */
   address: PartAddress;
-  /** 这个 part 的估算 token —— 预算 / 度量单位 + 下面的候选门槛。 */
   tokens: number;
-  /** SDK part 本身。这里内容从不被重新解释,只重新组织 / 寻址。 */
   part: UIPart;
-  /**
-   * 源消息在本次扁平化里的下标 —— **step 定位用**。
-   * 一条 assistant 消息 ≈ agent loop 的一步(一次模型生成 + 其工具结果,在 UIMessage 里合并进同一条 assistant 消息)。
-   * 故"最近 N 步"= 尾部 N 条 assistant 消息,靠此字段划界。
-   * 位置性(非稳定身份),只在**单趟 reduce 内**用来判"谁在裸窗";经 `replay` 的 `...pm` 展开保留。
-   * 合成 part(summary 头)不带,视为"非真实消息 / 老内容"。
-   */
-  msgIdx?: number;
-  /**
-   * 当这个 part 与一个**带签名**的 reasoning 块共处同一 assistant 消息时为 true。
-   * 名副其实:这种 part **不可被 DROP / 结构性移除**(drop 换指针、normalize 换 user 文本都会移除它、弄孤 provider要校验的思考签名);
-   * 但**仍可被 SHRINK**(保形、原地变小,结构不变)。故命名只否定 "drop",不否定 "touch"。
-   * 在 reconstruct 打标,那里消息边界 + 签名可见。
-   */
+  /** Model-generation boundary, used for recent-step protection and aligned reduction. */
+  stepIdx?: number;
+  /** Structural removal would invalidate a signed reasoning step; in-place shrinking remains safe. */
   undroppable?: boolean;
 }
 
@@ -140,48 +96,67 @@ export function addressKey(address: PartAddress): string {
  */
 export function toolNameOf(part: UIPart): string | null {
   if (!isToolUIPart(part)) return null;
-  if (part.type === "dynamic-tool") {
-    const n = (part as { toolName?: unknown }).toolName;
-    return typeof n === "string" ? n : null;
-  }
+  if (part.type === "dynamic-tool") return part.toolName;
   return part.type.startsWith("tool-") ? part.type.slice("tool-".length) : null;
 }
 
 // ============================================================================
-// SDK 消息形态 ↔ PartMessage[] 的双向转换
-//
-//   ModelMessage[]  ──toPartMessages──▶  PartMessage[]  ──projectToModelMessages──▶  ModelMessage[]
-//
-// `toPartMessages` 把 `ModelMessage[]` 摊平成每 part 一个 `PartMessage`,各自打上内容寻址的 `PartAddress`。preflight 与
-// step **同源**:preflight 先 `toModelMessages(ui)` 转成 ModelMessage 再进来(见 compact.ts),step 本就是 ModelMessage,
-// 故两处同一逻辑内容寻址到相同地址。`projectToModelMessages` 是逆操作:把连续的同 role parts 重新归组成消息。
-//
-// 往返不变式(测试守护):`projectToModelMessages(toPartMessages(m))` 保持 m 的 provider 结构 —— role 块、
-// tool-call / result 配对、reasoning 签名、顺序。
+// SDK messages ↔ the flat compaction representation.
 // ============================================================================
 
-/** 消息携带**带签名**的 reasoning 块(providerMetadata = 思考签名)时为 true。 */
-function hasSignedReasoning(msg: UIMessage): boolean {
-  return msg.parts.some(
-    (p) => p.type === "reasoning" && Boolean((p as { providerMetadata?: unknown }).providerMetadata),
+function hasReasoningSignature(part: UIPart): boolean {
+  if (part.type !== "reasoning") return false;
+  const metadata = (part as { providerMetadata?: Record<string, unknown> }).providerMetadata;
+  const anthropic = metadata?.anthropic;
+  return (
+    anthropic !== null &&
+    typeof anthropic === "object" &&
+    typeof (anthropic as Record<string, unknown>).signature === "string"
   );
 }
 
-/** 摊平消息 → PartMessage[],给每个 part 打上 address + tokens。 */
-function flatten(messages: readonly UIMessage[]): PartMessage[] {
+function localStepIndexes(parts: readonly UIPart[]): number[] {
+  const indexes: number[] = [];
+  let step = 0;
+  let hasContent = false;
+  for (const part of parts) {
+    if (part.type === "step-start" && hasContent) {
+      step++;
+      hasContent = false;
+    }
+    indexes.push(step);
+    if (part.type !== "step-start") hasContent = true;
+  }
+  return indexes;
+}
+
+function flattenToPartMessages(messages: readonly UIMessage[]): PartMessage[] {
   const out: PartMessage[] = [];
+  let nextStepIdx = 0;
   for (let msgIdx = 0; msgIdx < messages.length; msgIdx++) {
     const msg = messages[msgIdx];
     if (msg.role !== "user" && msg.role !== "assistant") continue; // system / meta 从不进模型路径
     const role = msg.role;
-    // 带签名 reasoning 的 assistant 消息:丢它任一 part 都会改动该轮、弄孤 provider 要校验的思考签名。标记为不可 drop。
-    const undroppable = role === "assistant" && hasSignedReasoning(msg);
+    const localSteps = role === "assistant" ? localStepIndexes(msg.parts as UIPart[]) : [];
+    const signedSteps = new Set(
+      localSteps.filter((step, index) => hasReasoningSignature(msg.parts[index] as UIPart) && step >= 0),
+    );
     for (let partIdx = 0; partIdx < msg.parts.length; partIdx++) {
       const part = msg.parts[partIdx];
       const tokens = estimateTokens(part);
       const address = deriveAddress(part, tokens, `${msgIdx}:${partIdx}`);
-      out.push({ address, role, tokens, part, msgIdx, ...(undroppable ? { undroppable: true } : {}) });
+      const stepIdx = role === "assistant" ? nextStepIdx + localSteps[partIdx] : undefined;
+      const undroppable = role === "assistant" && signedSteps.has(localSteps[partIdx]);
+      out.push({
+        address,
+        role,
+        tokens,
+        part,
+        ...(stepIdx !== undefined ? { stepIdx } : {}),
+        ...(undroppable ? { undroppable: true } : {}),
+      });
     }
+    if (role === "assistant") nextStepIdx += (localSteps.at(-1) ?? -1) + 1;
   }
   return out;
 }
@@ -189,16 +164,16 @@ function flatten(messages: readonly UIMessage[]): PartMessage[] {
 /**
  * 把 loop 内 / preflight 转来的 `ModelMessage[]` 摊平成 `PartMessage[]`:先 `toUIMessages` 回 UIMessage(part 粒度),
  * 再 `flatten`。preflight 也先 `toModelMessages(ui)`(见 compact.ts)走这同一条路,故两处地址完全一致。
- * 逆操作是 `projectToModelMessages`。
+ * 逆操作是 `toModelMessages`。
  */
-export function toPartMessages(messages: ModelMessage[]): PartMessage[] {
-  return flatten(toUIMessages(messages));
+export function toPartMessages(messages: readonly ModelMessage[]): PartMessage[] {
+  return flattenToPartMessages(toUIMessages([...messages]));
 }
 
-/** 把连续的同 role parts 重新归组回 UIMessages(id 重新生成 —— id 是噪音)。 */
-function regroup(parts: PartMessage[]): UIMessage[] {
+/** Groups adjacent parts by role before converting back to model messages. */
+function groupPartsIntoUIMessages(parts: readonly PartMessage[]): UIMessage[] {
   const out: UIMessage[] = [];
-  let curRole: string | null = null;
+  let curRole: PartMessage["role"] | null = null;
   let curParts: UIPart[] = [];
   const flush = (): void => {
     if (curParts.length > 0 && curRole !== null) {
@@ -218,6 +193,6 @@ function regroup(parts: PartMessage[]): UIMessage[] {
 }
 
 /** 把 PartMessage[] 投影回 ModelMessage[] 供模型调用(regroup → SDK 转换)。 */
-export function project(parts: PartMessage[]): Promise<ModelMessage[]> {
-  return toModelMessages(regroup(parts));
+export function toModelMessages(parts: readonly PartMessage[]): Promise<ModelMessage[]> {
+  return uiMessagesToModelMessages(groupPartsIntoUIMessages(parts));
 }

@@ -3,20 +3,20 @@ import { Icon } from "@iconify/react";
 import { CalendarClock, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@aibuddy/app/lib/utils";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
+import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { useRouter } from "@aibuddy/app/context/router-context";
+import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminTasksQuery, AdminTaskStats } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useAdminTasks, useAdminTaskStats } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
-import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
 import { formatDateTime, formatTokens } from "./components/task-format";
 import { TaskStatusBadge } from "./components/task-status";
 import { TasksByDayChart } from "./components/tasks-by-day-chart";

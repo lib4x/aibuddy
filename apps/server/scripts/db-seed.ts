@@ -16,7 +16,7 @@
 import "dotenv/config";
 
 import { hashPassword } from "better-auth/crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { MODEL_CATALOG, TOOL_CONFIG_METAS } from "@aibuddy/common";
 
@@ -24,9 +24,18 @@ import { db } from "../src/db";
 import {
   account,
   agent,
+  candidate,
+  candidateActivitySignal,
+  candidateEducation,
+  candidateExperience,
+  candidateSkill,
+  candidateTouch,
   company,
-  companyDossier,
+  companyBenefit,
+  companyRegistration,
+  companyValue,
   invitationCode,
+  jobPosting,
   mcpServer,
   model,
   opportunity,
@@ -39,13 +48,8 @@ import {
   user,
   userRole,
 } from "../src/db/schemas";
-import {
-  WORKBENCH_COMPANIES,
-  WORKBENCH_COMPANY_IDS,
-  WORKBENCH_DOSSIERS,
-  WORKBENCH_OPPORTUNITIES,
-  WORKBENCH_SIGNALS,
-} from "./workbench-seed-data";
+import { IMPORT_COMPANIES, IMPORT_JOBS, IMPORT_PROBE_USCC } from "./company-jobs-seed-data";
+import { CAREER_CANDIDATE, POOL_CANDIDATE_IDS, POOL_CANDIDATES } from "./talent-seed-data";
 
 // ============================================================================
 // Helpers
@@ -381,10 +385,34 @@ async function seedRbac() {
         { action: "manage", name: "管理", description: "增删改角色、分配权限" },
       ],
     },
-    { id: "models", name: "模型", route: "/admin/models", category: "ai", perms: [{ action: "manage", name: "管理", description: "模型增删改" }] },
-    { id: "agents", name: "系统智能体", route: "/admin/agents", category: "ai", perms: [{ action: "manage", name: "管理", description: "系统 agent 增删改" }] },
-    { id: "mcp", name: "MCP 服务器", route: "/admin/mcp", category: "ai", perms: [{ action: "manage", name: "管理", description: "MCP 服务器增删改" }] },
-    { id: "skills", name: "系统技能", route: "/admin/skills", category: "ai", perms: [{ action: "manage", name: "管理", description: "技能上传 / 删除" }] },
+    {
+      id: "models",
+      name: "模型",
+      route: "/admin/models",
+      category: "ai",
+      perms: [{ action: "manage", name: "管理", description: "模型增删改" }],
+    },
+    {
+      id: "agents",
+      name: "系统智能体",
+      route: "/admin/agents",
+      category: "ai",
+      perms: [{ action: "manage", name: "管理", description: "系统 agent 增删改" }],
+    },
+    {
+      id: "mcp",
+      name: "MCP 服务器",
+      route: "/admin/mcp",
+      category: "ai",
+      perms: [{ action: "manage", name: "管理", description: "MCP 服务器增删改" }],
+    },
+    {
+      id: "skills",
+      name: "系统技能",
+      route: "/admin/skills",
+      category: "ai",
+      perms: [{ action: "manage", name: "管理", description: "技能上传 / 删除" }],
+    },
     {
       id: "schedules",
       name: "调度",
@@ -405,9 +433,27 @@ async function seedRbac() {
         { action: "manage", name: "中止", description: "强制中止任务" },
       ],
     },
-    { id: "monitoring", name: "监控", route: "/admin/monitoring", category: "ops", perms: [{ action: "read", name: "查看", description: "查看监控与队列" }] },
-    { id: "knowledge", name: "知识库审核", route: "/admin/knowledge", category: "content", perms: [{ action: "review", name: "审核", description: "审核系统知识文档" }] },
-    { id: "billing", name: "计费", route: "/admin/billing", category: "content", perms: [{ action: "manage", name: "管理", description: "订阅 / 额度 / tier / 邀请码" }] },
+    {
+      id: "monitoring",
+      name: "监控",
+      route: "/admin/monitoring",
+      category: "ops",
+      perms: [{ action: "read", name: "查看", description: "查看监控与队列" }],
+    },
+    {
+      id: "knowledge",
+      name: "知识库审核",
+      route: "/admin/knowledge",
+      category: "content",
+      perms: [{ action: "review", name: "审核", description: "审核系统知识文档" }],
+    },
+    {
+      id: "billing",
+      name: "计费",
+      route: "/admin/billing",
+      category: "content",
+      perms: [{ action: "manage", name: "管理", description: "订阅 / 额度 / tier / 邀请码" }],
+    },
   ];
 
   const allKeys: string[] = [];
@@ -435,7 +481,9 @@ async function seedRbac() {
         `perm ${key}`,
         () => db.query.rbacPermission.findFirst({ where: eq(rbacPermission.key, key) }),
         async () => {
-          await db.insert(rbacPermission).values({ groupId: g.id, key, name: p.name, description: p.description, sort: pi });
+          await db
+            .insert(rbacPermission)
+            .values({ groupId: g.id, key, name: p.name, description: p.description, sort: pi });
         },
       );
     }
@@ -463,18 +511,140 @@ async function seedRbac() {
 // 8. Workbench — companies / signals / opportunities (recruiting BD radar)
 // ============================================================================
 
-async function seedWorkbench() {
-  console.log("\n--- Workbench ---");
+// NOTE: the old workbench mock (澜图 / 衡术 companies + signals + opportunities + dossiers) is no
+// longer seeded — the real companies come from the tmp/jobs import (seedImportedJobs). The
+// workbench-seed-data.ts fixture is kept dormant in the repo in case the BD demo needs reviving.
+
+async function seedCareer() {
+  console.log("\n--- Career (demo résumé) ---");
+  // The self-owned résumé (Jonathan) attaches to the admin user (its id is generated per seed).
+  const admin = await db.query.user.findFirst({ where: eq(user.email, "admin@aibuddy.day") });
+  if (!admin) return;
   await upsert(
-    "workbench companies + signals + opportunities",
-    () => db.query.company.findFirst({ where: eq(company.id, WORKBENCH_COMPANY_IDS[0]) }),
+    "demo candidate (Jonathan)",
+    () => db.query.candidate.findFirst({ where: eq(candidate.id, CAREER_CANDIDATE.id) }),
     async () => {
-      await db.insert(company).values([...WORKBENCH_COMPANIES]);
-      await db.insert(companyDossier).values([...WORKBENCH_DOSSIERS]);
-      await db.insert(signal).values([...WORKBENCH_SIGNALS]);
-      await db.insert(opportunity).values([...WORKBENCH_OPPORTUNITIES]);
+      // Candidate is normalized: main row here, the résumé collections into child tables.
+      const { experience, education, skills, ...main } = CAREER_CANDIDATE;
+      await db.insert(candidate).values({ ...main, ownerUserId: admin.id });
+      await db
+        .insert(candidateExperience)
+        .values(experience.map((e, i) => ({ ...e, candidateId: CAREER_CANDIDATE.id, ordinal: i })));
+      await db
+        .insert(candidateEducation)
+        .values(education.map((e, i) => ({ ...e, candidateId: CAREER_CANDIDATE.id, ordinal: i })));
+      await db
+        .insert(candidateSkill)
+        .values(skills.map((s, i) => ({ ...s, candidateId: CAREER_CANDIDATE.id, ordinal: i })));
     },
   );
+
+  // Pooled candidates (not self-owned) — populate the 人才库 list with résumé-timeline cards.
+  await upsert(
+    "demo pool candidates",
+    () => db.query.candidate.findFirst({ where: eq(candidate.id, POOL_CANDIDATE_IDS[0]) }),
+    async () => {
+      for (const c of POOL_CANDIDATES) {
+        const { experience, education, skills, touches, activitySignals, ...main } = c;
+        await db.insert(candidate).values(main);
+        await db
+          .insert(candidateExperience)
+          .values(experience.map((e, i) => ({ ...e, candidateId: c.id, ordinal: i })));
+        await db.insert(candidateEducation).values(education.map((e, i) => ({ ...e, candidateId: c.id, ordinal: i })));
+        await db.insert(candidateSkill).values(skills.map((s, i) => ({ ...s, candidateId: c.id, ordinal: i })));
+        await db.insert(candidateTouch).values(touches.map((tch, i) => ({ ...tch, candidateId: c.id, ordinal: i })));
+        if (activitySignals?.length)
+          await db
+            .insert(candidateActivitySignal)
+            .values(activitySignals.map((s, i) => ({ ...s, candidateId: c.id, ordinal: i })));
+      }
+    },
+  );
+}
+
+async function seedImportedJobs() {
+  console.log("\n--- Imported jobs + companies (tmp/jobs) ---");
+  await upsert(
+    "imported jobs + companies",
+    () => db.query.company.findFirst({ where: eq(company.unifiedSocialCreditCode, IMPORT_PROBE_USCC) }),
+    async () => {
+      for (const c of IMPORT_COMPANIES) {
+        const { registration, benefits, values, ...main } = c;
+        await db.insert(company).values({ ...main, status: "confirmed" });
+        await db.insert(companyRegistration).values({ companyId: c.id, ...registration });
+        if (benefits.length)
+          await db.insert(companyBenefit).values(benefits.map((name, i) => ({ companyId: c.id, ordinal: i, name })));
+        if (values.length)
+          await db.insert(companyValue).values(values.map((text, i) => ({ companyId: c.id, ordinal: i, text })));
+      }
+      await db.insert(jobPosting).values(IMPORT_JOBS.map((j) => ({ ...j })));
+
+      // Derive one 招聘 signal + one 商机 per company from its real openings — fills the BD radar.
+      for (const c of IMPORT_COMPANIES) {
+        const coJobs = IMPORT_JOBS.filter((j) => j.companyId === c.id);
+        if (!coJobs.length) continue;
+        const roles = coJobs.map((j) => j.title);
+        const maxPay = Math.max(...coJobs.map((j) => j.salary.max));
+        const signalId = crypto.randomUUID();
+        await db.insert(signal).values({
+          id: signalId,
+          companyId: c.id,
+          type: "hire",
+          impact: maxPay >= 60 ? "strong" : "medium",
+          occurredAt: "2026-08",
+          title: `在招 ${roles.length} 个 AI 岗位`,
+          detail: `${c.name} 正在招聘：${roles.join("、")}。`,
+          impliedRoles: roles,
+          dedupeKey: `import:hire:${c.id}`,
+          provenance: { source: "BOSS 直聘", confidence: "high", fetchedAt: "2026-08-25T00:00:00.000Z" },
+        });
+        await db.insert(opportunity).values({
+          id: crypto.randomUUID(),
+          companyId: c.id,
+          signalId,
+          signalType: "hire",
+          // 商机标题不含公司名 —— 卡片已把公司名作为标题展示,避免重复。
+          title: `AI 团队扩张`,
+          summary: `在招 ${roles.join(" / ")}，可切入 AI 人才交付。`,
+          source: "BOSS 直聘",
+          signalStrength: Math.min(95, 70 + (roles.length - 1) * 10),
+          freshness: 90,
+          fit: 75,
+          fitPending: false,
+          relatedRoles: roles,
+          estimatedFee: { min: Math.round(maxPay * 0.2), max: Math.round(maxPay * 0.3), currency: "CNY" },
+          stage: "radar",
+          ownerId: null,
+        });
+      }
+    },
+  );
+}
+
+// 简历反推插旗 —— link résumé experience rows to tracked companies by name/alias
+// containment. This is the edge 人才流动 (OrgTab inflow/outflow) is derived from.
+// Idempotent: only fills rows whose companyId is still null. In production this is
+// the candidate-enrichment step's job; here it's a one-shot so the demo has data.
+async function linkResumeExperience() {
+  console.log("\n--- 简历反推插旗 (link experience → tracked company) ---");
+  const companies = await db.select({ id: company.id, name: company.name, aliases: company.aliases }).from(company);
+  const rows = await db
+    .select({ id: candidateExperience.id, company: candidateExperience.company })
+    .from(candidateExperience)
+    .where(isNull(candidateExperience.companyId));
+  let linked = 0;
+  for (const r of rows) {
+    const ec = r.company.trim();
+    if (!ec) continue;
+    const hit = companies.find(
+      (c) =>
+        c.name.includes(ec) || (c.aliases as string[]).some((a) => Boolean(a) && (ec.includes(a) || a.includes(ec))),
+    );
+    if (!hit) continue;
+    await db.update(candidateExperience).set({ companyId: hit.id }).where(eq(candidateExperience.id, r.id));
+    linked++;
+  }
+  console.log(`  linked ${linked}/${rows.length} experience rows`);
 }
 
 async function main() {
@@ -494,7 +664,9 @@ async function main() {
     await seedInvitationCodes();
     await seedAgents();
     await seedMcpServers();
-    await seedWorkbench();
+    await seedCareer();
+    await seedImportedJobs();
+    await linkResumeExperience();
 
     console.log("\nSeed complete.");
     process.exit(0);

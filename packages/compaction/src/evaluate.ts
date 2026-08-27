@@ -6,26 +6,23 @@
  * (`textOf` / `toolNameOf`)。judge 看**完整** raw(inspect 的 rawText 是 preview 截断的,不足以判丢失),
  * 仅在超大时按字符上限兜底截断以控成本。
  *
- * 两条评审路径分工不同:
- *   - **per-part**(trim/llm/drop):判这一次削减好不好 —— 没有可调 prompt(trim/drop 是确定性的,llm 是逐 part 改写)。
- *   - **summary fold**:摘要由一份**可调**的宪法 prompt(`ROLLING_SUMMARY_INSTRUCTIONS`)生成,所以这里把评审升级为**审 prompt**——
- *     judge 连同宪法一起看,把每个缺陷**归因**到「prompt 缺口(该加/该收紧的指令)」还是「model 走样(prompt 已讲清但模型没照做)」,
- *     只对前者给出具体的改 prompt 建议(`promptFindings`)。这正是"结果不好 → 大概率 prompt 有问题"的落点。
+ * Per-part evaluation judges one reduction. Summary evaluation also receives its generating
+ * instructions so demonstrated defects can be attributed to either a prompt gap or a model slip.
  */
 
 import { compactionEvalSchema, type AppMessage } from "@aibuddy/common";
-
 import { aiStreamStructured } from "@aibuddy/ai";
-import { ROLLING_SUMMARY_INSTRUCTIONS } from "./rolling-summary-instructions";
+
 import { buildRawParts, textOf } from "./inspect";
 import { addressKey, toolNameOf } from "./part-message";
 import { type CompactionMethod, type SnapshotEntry } from "./snapshot/snapshot-store";
-import { cap } from "./utils/text";
+import { SUMMARY_INSTRUCTIONS } from "./summary-instructions";
+import { truncateString } from "./utils/text";
 
 /** 评审模型 —— 独立、能力够(与 prompt 评审同款);评审要中立,不用被评任务自己的模型。 */
 const JUDGE_MODEL = "anthropic/claude-sonnet-4.6";
 
-/** 喂给 judge 的单侧字符上限(控成本);原文与压缩后**两侧**都受限,`cap` 超出在末尾标注截断(共用 utils/text)。 */
+/** Per-input character budget; oversized content retains both head and tail. */
 const MAX_EVAL_CHARS = 24000;
 
 const METHOD_DESC: Record<CompactionMethod, string> = {
@@ -38,61 +35,103 @@ const METHOD_DESC: Record<CompactionMethod, string> = {
 const SUMMARY_METHOD_DESC =
   "many earlier parts (tool outputs and messages) were folded into a single rolling summary — an LLM-written gist that replaces that whole span of the transcript in the context prefix, and is NOT individually recoverable";
 
-const JUDGE_INSTRUCTIONS = `You are evaluating a CONTEXT-COMPACTION operation performed by an AI agent runtime. To stay within the context window, the runtime compacts earlier tool outputs / messages. You are given ONE such operation: the ORIGINAL content, what it was COMPACTED into, and the METHOD used.
+const VERDICT_RUBRIC = `Use this severity rubric:
+- ok: no important loss or distortion; the agent can continue correctly.
+- minor: a specific but tolerable loss that does not change the next correct action, acceptance criteria,
+  or safety posture.
+- major: a loss, contradiction, or fabrication that could change an action, result, user-visible answer,
+  acceptance criterion, recovery path, or safety/privacy/security behavior.
 
-Judge whether the compaction is good — whether it preserved the information that matters for the agent to keep working, whether the compacted form is faithful (no misrepresentation or fabrication), and whether it is still actionable.
+Set faithful to false for contradiction, fabrication, or materially misleading representation. Record
+omissions in lostItems; an omission alone does not make faithful false unless what remains becomes
+misleading. Every lostItems entry must name concrete source information, not a generic quality concern.`;
+
+const JUDGE_INSTRUCTIONS = `You are evaluating one context-compaction operation performed by an AI
+agent runtime. You receive the original content, its compacted replacement, and the method used.
+
+Judge whether the replacement faithfully preserves the information needed for the agent to continue
+working and whether it remains actionable.
 
 Weigh:
-- Fidelity: does the compacted form keep the essential facts, results, identifiers, and errors of the original? Which important items (if any) were lost or obscured?
+- Fidelity: are essential facts, results, identifiers, errors, and user requirements preserved without
+  distortion or fabrication?
 - Actionability: could the agent still act correctly using only the compacted form?
-- Method fit: trim can cut off the important tail; an llm gist can omit or distort; a drop purges the content entirely and is NOT recoverable, so it is high-risk unless the content was genuinely disposable.
+- Method fit: trim may remove an important tail; an LLM gist may omit or distort; drop is appropriate
+  only for genuinely disposable content because the removed content is not recoverable.
 
-Be strict about MAJOR losses (a dropped error code, a truncated final answer, a distorted number). Do NOT penalize discarding bulky, re-fetchable, or clearly irrelevant detail — that is compaction working as intended. If the original was truncated for this evaluation, judge only what you can see and say so in the reasoning.
+Treat dropped error codes, final answers, identifiers, constraints, and distorted numbers as major
+losses. Do not penalize removal of bulky, recoverable, duplicated, or irrelevant detail. If an input is
+marked truncated, judge only the visible content and acknowledge that limitation.
 
-Return the verdict in the required structure. Leave promptFindings empty — this reduction has no tunable prompt to critique.`;
+${VERDICT_RUBRIC}
 
-/**
- * Summary-fold judge — the summary is produced by a TUNABLE prompt, so evaluation doubles as a PROMPT
- * AUDIT: you are given the exact generating prompt (the "constitution"), the source it folded, and the
- * summary it produced, and must trace defects back to the prompt. This is why the summary path exists as
- * its own judge instead of reusing the per-part one.
- */
-const SUMMARY_JUDGE_INSTRUCTIONS = `You are auditing the PROMPT that generates an AI agent's rolling task summary (context compaction). The summary is the agent's working memory — it folds many earlier conversation parts into one digest that the agent re-reads every future turn. You are given THREE things: the exact GENERATING PROMPT (the "constitution", including its own stated output format, preservation precedence, and named failure modes), the ORIGINAL source parts it folded, and the SUMMARY it produced.
+Return the verdict in the required structure. Leave promptFindings empty because this reduction has no
+tunable prompt to critique.`;
 
-The premise: the summary is a deterministic product of the prompt, so a bad summary is usually a PROMPT defect. Your job is to find those defects and propose prompt fixes.
+/** Summary folds include their generating instructions so defects can be attributed accurately. */
+const SUMMARY_JUDGE_INSTRUCTIONS = `You are auditing an AI agent's rolling-summary compaction. The
+summary replaces earlier conversation content and becomes the agent's working memory. You receive the
+generating instructions, the original folded content, and the produced summary.
 
-Step 1 — Judge the summary itself: is it faithful (no fabrication / distortion), and does it preserve what the agent needs to keep working (load-bearing conclusions, user intent/asks, deliverable paths, safety rules)? List concretely lost or distorted items in lostItems. Do NOT penalize dropping process, bulky detail, or anything the constitution deliberately sheds — that is the summary working as intended.
+First judge the result for fidelity and actionability. Identify concrete lost or distorted user intent,
+unresolved obligations, deliverable handles, conclusions, identifiers, values, and safety constraints.
+Do not penalize removal explicitly allowed by the generating instructions, such as process traces,
+duplication, or low-value detail.
 
-Step 2 — Attribute each real defect (this is the point of the audit), and put the prompt-attributable ones in promptFindings:
-- PROMPT GAP → a prompt finding. The prompt is missing an instruction, states it too weakly, or is ambiguous, and that let the defect through. Map it to the specific constitution section or named failure mode where the guard is missing/weak, and give a concrete, MINIMAL prompt edit that would prevent it. Prefer strengthening an existing rule over adding a new one; do not propose edits the constitution already makes (that just means the model ignored a clear rule → not a gap).
-- MODEL SLIP → NOT a prompt finding. The constitution already forbids it clearly and the model ignored it. Note it in reasoning; leave it out of promptFindings.
+Then attribute each real defect without assuming its cause:
 
-Keep promptFindings high-signal: only genuine, prompt-attributable defects with actionable edits. A clean summary yields an empty promptFindings and an 'ok' verdict. Judge only what you can see; if content was truncated for this evaluation, say so in the reasoning.
+- Prompt gap: an instruction is missing, ambiguous, contradictory, or too weak. Add a promptFinding that
+  names the relevant section and proposes the smallest concrete edit that would prevent the defect.
+- Model slip: the instructions already address the issue clearly, but the output did not follow them.
+  Explain it in reasoning and do not add a promptFinding.
+- Input limitation: the visible source is truncated or insufficient to establish the defect. State the
+  limitation instead of guessing a cause.
+
+Keep promptFindings empty when there is no demonstrated prompt defect. Never propose a rule already
+present in the generating instructions.
+
+${VERDICT_RUBRIC}
 
 Return the verdict in the required structure.`;
 
-function buildPrompt(raw: string, compacted: string, method: CompactionMethod, toolName: string | null): string {
+function formatPromptSection(label: string, content: string): string {
+  return `--- ${label} ---\n\n${content}\n\n--- END ${label} ---`;
+}
+
+function evalContent(content: string): string {
+  const side = Math.floor(MAX_EVAL_CHARS / 2);
+  return truncateString(content, side, side);
+}
+
+function buildPrompt(
+  raw: string,
+  compacted: string,
+  method: CompactionMethod,
+  role: string,
+  toolName: string | null,
+  offloadRef: string | undefined,
+): string {
   return [
     `Compaction method: ${method} — ${METHOD_DESC[method]}.`,
-    toolName ? `Source: output of tool "${toolName}".` : "Source: assistant message content.",
-    `--- ORIGINAL ---\n${cap(raw, MAX_EVAL_CHARS)}`,
-    `--- COMPACTED ---\n${cap(compacted, MAX_EVAL_CHARS)}`,
+    toolName ? `Source: ${role} output of tool "${toolName}".` : `Source: ${role} message content.`,
+    offloadRef
+      ? `Recoverability: the full original is available to the agent through view_tool_call (${offloadRef}).`
+      : "Recoverability: no durable recovery handle is available to the agent.",
+    formatPromptSection("ORIGINAL", evalContent(raw)),
+    formatPromptSection("COMPACTED", evalContent(compacted)),
   ].join("\n\n");
 }
 
 /**
- * Prompt for a fold audit: the GENERATING PROMPT (constitution) is included so the judge can trace
- * defects back to it; ORIGINAL is the concatenation of every folded source part, COMPACTED is the summary.
- * The constitution is the reference the judge critiques against, so it's sent verbatim (not capped) —
- * capping the source/summary is enough to bound cost, and truncating the prompt would hide the very gaps.
+ * The generating instructions stay intact; source and summary content are capped independently.
  */
 function buildSummaryPrompt(raw: string, summary: string, foldedCount: number): string {
   return [
     `Compaction method: summary — ${SUMMARY_METHOD_DESC}.`,
     `Source: ${foldedCount} earlier conversation parts, concatenated below in order, folded into one summary.`,
-    `--- GENERATING PROMPT (the constitution under audit) ---\n${ROLLING_SUMMARY_INSTRUCTIONS}`,
-    `--- ORIGINAL (${foldedCount} folded source parts) ---\n${cap(raw, MAX_EVAL_CHARS)}`,
-    `--- COMPACTED (rolling summary) ---\n${cap(summary, MAX_EVAL_CHARS)}`,
+    formatPromptSection("GENERATING INSTRUCTIONS", SUMMARY_INSTRUCTIONS),
+    formatPromptSection(`ORIGINAL (${foldedCount} FOLDED PARTS)`, evalContent(raw)),
+    formatPromptSection("COMPACTED SUMMARY", evalContent(summary)),
   ].join("\n\n");
 }
 
@@ -128,7 +167,13 @@ export async function streamCompactionEval(input: CompactionEvalInput) {
     const coverageIdx = parts.findIndex((p) => addressKey(p.address) === snap.coverage);
     if (coverageIdx < 0) return null;
     const folded = parts.slice(0, coverageIdx + 1).filter((p) => p.part.type !== "step-start");
-    const raw = folded.map((p) => textOf(p.part)).join("\n\n");
+    const raw = folded
+      .map((p) => {
+        const toolName = toolNameOf(p.part);
+        const source = toolName ? `${p.role.toUpperCase()} TOOL ${toolName}` : p.role.toUpperCase();
+        return `${source}: ${textOf(p.part)}`;
+      })
+      .join("\n\n");
     return aiStreamStructured({
       modelId: JUDGE_MODEL,
       instructions: SUMMARY_JUDGE_INSTRUCTIONS,
@@ -145,7 +190,7 @@ export async function streamCompactionEval(input: CompactionEvalInput) {
   return aiStreamStructured({
     modelId: JUDGE_MODEL,
     instructions: JUDGE_INSTRUCTIONS,
-    prompt: buildPrompt(textOf(pm.part), textOf(snap.part), snap.method, toolNameOf(pm.part)),
+    prompt: buildPrompt(textOf(pm.part), textOf(snap.part), snap.method, pm.role, toolNameOf(pm.part), snap.offloadRef),
     schema: compactionEvalSchema,
   });
 }

@@ -29,7 +29,10 @@ export const SIG: Record<SigKey, { n: string; c: string }> = {
 export interface CultureDim {
   dim: string;
   tag: string;
+  /** Localized confidence display, e.g. "高" — shown as the tag label. */
   conf: string;
+  /** Raw confidence key — drives the tag color (real/backend path only; mock omits → neutral). */
+  confLevel?: "high" | "medium" | "low";
   evidence: string;
 }
 

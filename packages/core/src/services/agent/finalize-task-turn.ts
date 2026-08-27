@@ -14,14 +14,16 @@
  *   - credit consumption + search-resource indexing (server-only) — likewise after
  */
 
+import type { LanguageModel } from "ai";
+
 import type { AppMessage } from "@aibuddy/common";
 import { INTERRUPTED_TOOL_ERROR_TEXT, terminatePendingToolParts } from "@aibuddy/common";
+import type { Logger } from "@aibuddy/logger";
+import { extractMemories, type MemoryService } from "@aibuddy/memory";
 
 import type { CompactionDeps, CompactionRepos, StepUsageData, SubagentRecord } from "../../agent";
 import { saveTurnAnchor } from "../../agent";
-import { extractMemories, type MemoryService } from "@aibuddy/memory";
 import type { JobQueue } from "../../infra/job-queue";
-import type { Logger } from "@aibuddy/logger";
 import type { TaskService } from "../task-service";
 
 export interface FinalizeTaskTurnParams {
@@ -47,7 +49,12 @@ export interface FinalizeTaskTurnDeps {
   jobQueue: JobQueue;
   /** Absent ⇒ memory extraction is skipped (feature not wired on this platform). */
   memoryService?: MemoryService;
-  /** Absent ⇒ turn-anchor + memory extraction are skipped (no compaction wired). */
+  memoryExtractionModel?: {
+    languageModel: LanguageModel;
+    modelId: string;
+    credentialSource: "platform" | "user";
+  };
+  /** Absent ⇒ turn-anchor persistence is skipped. */
   compactionDeps?: CompactionDeps;
   compactionRepos?: CompactionRepos;
   log?: Logger;
@@ -64,7 +71,7 @@ export type FinalizeTaskTurnResult = Awaited<ReturnType<TaskService["finalizeTur
  * 4. `saveExecutionRecords` (token usage + subagent executions)
  * 5. memory extraction (background, enqueued)
  *
- * Steps 3 + 5 are gated on `compactionDeps`; step 5 additionally on `memoryService`.
+ * Step 3 is gated on `compactionDeps`; step 5 requires memory service + its own model configuration.
  */
 export async function finalizeTaskTurn(
   params: FinalizeTaskTurnParams,
@@ -81,7 +88,7 @@ export async function finalizeTaskTurn(
     subagentExecs,
     messages,
   } = params;
-  const { taskService, jobQueue, memoryService, compactionDeps, compactionRepos, log } = deps;
+  const { taskService, jobQueue, memoryService, memoryExtractionModel, compactionDeps, compactionRepos, log } = deps;
 
   // 1. 优雅 abort 下在途工具停在 input-available 的孤儿 part —— 收尾成终态,否则前端永久 shimmer。
   if (isAborted && Array.isArray(assistantMessage.parts)) {
@@ -107,23 +114,21 @@ export async function finalizeTaskTurn(
   await taskService.saveExecutionRecords(taskId, userId, assistantMessage.id, stepUsages, subagentExecs);
 
   // 5. 记忆抽取(后台入队)。
-  if (memoryService && compactionDeps) {
-    const compactionModelId = compactionDeps.compactionModel.id;
+  if (memoryService && memoryExtractionModel) {
     jobQueue.enqueue(
       "memory.extraction",
       {
         taskId,
         userId,
         assistantMessageId: assistantMessage.id,
-        compactionModelId,
-        compactionUseUserKey: compactionDeps.useUserKey ?? false,
+        modelId: memoryExtractionModel.modelId,
+        credentialSource: memoryExtractionModel.credentialSource,
       },
       () =>
         extractMemories({
           messages,
           memoryService,
-          createModel: compactionDeps.createModel,
-          compactionModelId,
+          model: memoryExtractionModel.languageModel,
           log,
         }),
       { jobId: `memory:${taskId}:${assistantMessage.id}` },

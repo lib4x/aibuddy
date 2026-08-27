@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CircleAlert, CircleX, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
@@ -814,76 +814,24 @@ export function ToolErrorEmpty({ part, title, description }: ToolErrorEmptyProps
     );
   }
 
+  // Inline / inline-expanded / hitl: the collapsed row already carries the error
+  // signal (red ✕ icon + destructive-dyed verb — see ToolCompactRow), so NO repeated
+  // icon here. Lead with the tool's LOCALIZED `title` (读取失败 / 保存失败 …); the raw
+  // backend message (English, not localized in this codebase) rides below as muted
+  // technical detail — only when it adds something beyond the title. Long/echoed
+  // errors wrap + scroll (bounded).
+  const rawDetail = description ?? getPartErrorText(part);
   return (
-    <ToolInlineEmptyCompact
-      icon={<CircleX className="text-destructive/70 size-3.5" strokeWidth={1.5} />}
-      title={title}
-      description={detail}
-      // In the stream, an error is a scannable signal — clamp to a few lines and
-      // put the full text on hover (the raw stack lives in the admin inspector).
-      descriptionTitle={detail}
-      clampDescription
-    />
-  );
-}
-
-/**
- * 紧凑空态原子：小 icon + 单行 title + 可选 muted description。
- * 不带 padding（由 ToolContent / 父容器决定），高度跟内容走，自然 ~60–80px。
- *
- * Always borderless — an empty / error is an *absence* of content, so it must be the LIGHTEST
- * element in the stream, flowing as a quiet narrative row beneath its collapsed tool line (same
- * register as the rows around it). Never box it: framing an absence makes the "nothing found"
- * notice heavier than the real content rows, which reads as inverted hierarchy. (Result bodies
- * still get their OutputCell frame — content is worth boxing; an absence is not.)
- */
-function ToolInlineEmptyCompact({
-  icon,
-  title,
-  description,
-  descriptionTitle,
-  clampDescription = false,
-}: {
-  icon: ReactNode;
-  title: ReactNode;
-  description?: ReactNode;
-  /** Full text for the hover `title` when `description` is clamped. */
-  descriptionTitle?: string;
-  /** Clamp the description to a few lines (used for error text of unknown length). */
-  clampDescription?: boolean;
-}) {
-  // Left-aligned bare row (icon + title/description column) — mirrors the collapsed ToolCompactRow
-  // grammar so an empty reads as one quiet narrative line, not a centered "mini empty card".
-  // Scale: an empty is a SUBORDINATE notice (content is absent), so the whole block sits at the
-  // text-xs tier — below the text-sm collapsed row and result content — and is told apart title vs
-  // description by weight + contrast, not size (text-2xs is reserved for badges, not readable text).
-  // Rhythm: title↔description are a TIGHT pair (snug line-heights + a hair of gap) so their spacing
-  // is clearly less than the icon↔text gap — proximity groups them into one message.
-  // No horizontal padding: the icon lands in the SAME left column as the collapsed row's icon
-  // above it (both size-3.5, both gap-2 to text) so the empty reads as a clean sibling line in the
-  // stream, not an indented island. Title is normal-weight muted (≤ the rows' contrast) — an empty
-  // must never be the heaviest text in the stream; the (!) icon is the only signal it needs.
-  return (
-    <div className="flex items-center gap-2 py-1">
-      <span className="shrink-0">{icon}</span>
-      <div className="min-w-0 space-y-0.5">
-        <span className="text-muted-foreground block text-xs leading-tight">{title}</span>
-        {description && (
-          <span
-            title={descriptionTitle}
-            className={cn(
-              // wrap-break-word: an unbreakable token (long path / echoed JSON) must
-              // wrap instead of overflowing and forcing a horizontal scroll.
-              "text-muted-foreground/70 block text-xs leading-snug wrap-break-word",
-              // line-clamp caps vertical growth so a giant error can't turn one tool
-              // row into a wall of text; full text is on hover / in the admin inspector.
-              clampDescription && "line-clamp-3",
-            )}
-          >
-            {description}
-          </span>
-        )}
-      </div>
+    <div className="border-destructive/40 bg-destructive/5 mt-0.5 rounded-md border-l-2 px-3 py-2">
+      <div className="text-foreground/80 text-xs font-medium">{title}</div>
+      {rawDetail && rawDetail !== title ? (
+        <div
+          title={rawDetail}
+          className="text-muted-foreground mt-1 max-h-32 overflow-y-auto text-xs leading-relaxed wrap-break-word"
+        >
+          {rawDetail}
+        </div>
+      ) : null}
     </div>
   );
 }

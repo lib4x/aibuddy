@@ -1,6 +1,7 @@
 import { AppError } from "@aibuddy/errors";
-import { sandboxUploadPath, type UploadStaging } from "../infra/upload-staging";
 import { getLogger } from "@aibuddy/logger";
+
+import { sandboxUploadPath, type StagedUploadStore } from "../infra/upload-staging";
 import type { UploadRecord, UploadRepository } from "../repositories/upload-repository";
 
 /**
@@ -8,7 +9,7 @@ import type { UploadRecord, UploadRepository } from "../repositories/upload-repo
  * on INSIDE the sandbox (read_file / scripts), not public R2 assets.
  *
  * Uploads happen at compose time, before the task (and its sandbox) exists, so
- * bytes go to a pluggable staging store (`UploadStaging` — R2 in prod, local fs
+ * bytes go to a pluggable staging store (`StagedUploadStore` — R2 in prod, local fs
  * in dev); `path` is the address the file WILL have inside the sandbox once
  * `seedUploadsIntoSandbox` materializes it at run start. `getById` + staging back
  * the UI serving endpoint (`GET /api/attachments/:id`).
@@ -32,7 +33,7 @@ export interface AttachmentService {
   getById(id: string): Promise<UploadRecord>;
 }
 
-export function createAttachmentService(repo: UploadRepository, staging: UploadStaging): AttachmentService {
+export function createAttachmentService(repo: UploadRepository, stagedUploads: StagedUploadStore): AttachmentService {
   return {
     async upload(userId: string, file: File): Promise<AttachmentResult> {
       const id = crypto.randomUUID();
@@ -40,7 +41,7 @@ export function createAttachmentService(repo: UploadRepository, staging: UploadS
       const mediaType = file.type || "application/octet-stream";
       const buffer = Buffer.from(await file.arrayBuffer());
 
-      await staging.stage({ userId, uploadId: id, filename }, buffer, mediaType);
+      await stagedUploads.stage({ userId, uploadId: id, filename }, buffer, mediaType);
       const path = sandboxUploadPath(id, filename);
 
       const record = await repo.insert({

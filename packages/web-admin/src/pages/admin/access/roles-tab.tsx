@@ -3,16 +3,9 @@ import { ChevronRight, Copy, MoreVertical, Plus, Search, Trash2, TriangleAlert }
 import { useTranslation } from "react-i18next";
 
 import { PERMISSION_CATEGORIES, type Role } from "@aibuddy/common";
-
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Checkbox } from "@aibuddy/app/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@aibuddy/app/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@aibuddy/app/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +15,7 @@ import {
 } from "@aibuddy/app/components/ui/dropdown-menu";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
+import { cn } from "@aibuddy/app/lib/utils";
 import {
   useCreateRole,
   useDeleteRole,
@@ -29,7 +23,6 @@ import {
   useRoles,
   useUpdateRole,
 } from "@aibuddy/web-admin/hooks/use-rbac";
-import { cn } from "@aibuddy/app/lib/utils";
 
 interface Draft {
   displayName: string;
@@ -41,7 +34,12 @@ interface Draft {
 const levelGlyph = (level: number) => (level >= 100 ? "★" : level >= 20 ? "◑" : "○");
 
 function fromRole(r: Role): Draft {
-  return { displayName: r.displayName, level: r.level, description: r.description ?? "", keys: new Set(r.permissionKeys) };
+  return {
+    displayName: r.displayName,
+    level: r.level,
+    description: r.description ?? "",
+    keys: new Set(r.permissionKeys),
+  };
 }
 
 export function RolesTab() {
@@ -232,10 +230,10 @@ export function RolesTab() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[13px] font-medium">{r.displayName}</span>
-                      <span className="text-muted-foreground/60 font-mono text-[10px] tabular-nums">L{r.level}</span>
+                      <span className="truncate text-sm font-medium">{r.displayName}</span>
+                      <span className="text-muted-foreground/60 text-2xs font-mono tabular-nums">L{r.level}</span>
                     </div>
-                    <div className="text-muted-foreground truncate text-[11px] leading-tight">
+                    <div className="text-muted-foreground text-2xs truncate leading-tight">
                       {meta} · {users}
                     </div>
                   </div>
@@ -311,11 +309,11 @@ export function RolesTab() {
 
               {/* permissions */}
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
-                <div className="text-[15px] font-semibold">
+                <div className="text-base font-semibold">
                   {t("roles.permsTitle", "Permissions")}
                   <span className="text-muted-foreground ml-2 text-xs font-normal">{t("roles.permsHint")}</span>
                 </div>
-                <div className="text-muted-foreground text-[13px] tabular-nums">
+                <div className="text-muted-foreground text-sm tabular-nums">
                   {t("roles.summary", { n: grantedCount, pages: pagesCovered, total: totalPages })}
                 </div>
               </div>
@@ -326,7 +324,7 @@ export function RolesTab() {
               {byCat.map(({ cat, groups }) => (
                 <div key={cat} className="mt-5">
                   <div className="mb-2.5 flex items-center gap-3">
-                    <span className="text-muted-foreground/60 shrink-0 font-mono text-[10px] font-medium tracking-[0.14em] uppercase">
+                    <span className="text-muted-foreground/60 text-2xs shrink-0 font-mono font-medium tracking-[0.14em] uppercase">
                       {t(`cat.${cat}`)}
                     </span>
                     <span aria-hidden className="bg-border h-px flex-1" />
@@ -334,7 +332,7 @@ export function RolesTab() {
                       const catPerms = groups.flatMap((g) => g.permissions);
                       const on = catPerms.filter((p) => draft.keys.has(p.key)).length;
                       return on > 0 ? (
-                        <span className="text-muted-foreground/50 shrink-0 font-mono text-[10px] tabular-nums">
+                        <span className="text-muted-foreground/50 text-2xs shrink-0 font-mono tabular-nums">
                           {on}/{catPerms.length}
                         </span>
                       ) : null;
@@ -344,13 +342,14 @@ export function RolesTab() {
                     {groups.map((g) => {
                       const gKeys = g.permissions.map((p) => p.key);
                       const on = gKeys.filter((k) => draft.keys.has(k)).length;
-                      const checkState: boolean | "indeterminate" = on === 0 ? false : on === gKeys.length ? true : "indeterminate";
+                      const checkState: boolean | "indeterminate" =
+                        on === 0 ? false : on === gKeys.length ? true : "indeterminate";
                       const isExp = expanded.has(g.id);
                       return (
                         <div key={g.id} className={cn("overflow-hidden rounded-lg border", on > 0 && "border-input")}>
                           <div className="flex items-center gap-2.5 px-3 py-1.5">
                             <button
-                              className="text-muted-foreground grid size-5 shrink-0 place-items-center rounded hover:bg-muted"
+                              className="text-muted-foreground hover:bg-muted grid size-5 shrink-0 place-items-center rounded"
                               onClick={() => toggleExpand(g.id)}
                               aria-label="expand"
                             >
@@ -358,18 +357,20 @@ export function RolesTab() {
                             </button>
                             <Checkbox checked={checkState} onCheckedChange={() => toggleGroup(gKeys)} />
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 text-[13px] font-medium">
+                              <div className="flex items-center gap-2 text-sm font-medium">
                                 {g.name}
-                                <span className="text-muted-foreground/70 font-mono text-[11px] font-normal">{g.route}</span>
+                                <span className="text-muted-foreground/70 text-2xs font-mono font-normal">
+                                  {g.route}
+                                </span>
                                 {g.warn && (
-                                  <span className="text-amber-600 dark:text-amber-500 inline-flex items-center gap-1 text-[10px]">
+                                  <span className="text-2xs inline-flex items-center gap-1 text-amber-600 dark:text-amber-500">
                                     <TriangleAlert className="size-3" />
                                     {g.warn}
                                   </span>
                                 )}
                               </div>
                             </div>
-                            <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                            <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
                               {t("roles.functions", { on, total: gKeys.length })}
                             </span>
                           </div>
@@ -381,9 +382,13 @@ export function RolesTab() {
                                   className="flex cursor-pointer items-center gap-3 border-b border-dashed py-1.5 last:border-b-0"
                                 >
                                   <Checkbox checked={draft.keys.has(p.key)} onCheckedChange={() => toggleKey(p.key)} />
-                                  <span className="text-muted-foreground min-w-[7.5rem] font-mono text-[11.5px]">{p.key}</span>
-                                  <span className="text-[12.5px] font-medium">{p.name}</span>
-                                  {p.description && <span className="text-muted-foreground text-xs">{p.description}</span>}
+                                  <span className="text-muted-foreground min-w-[7.5rem] font-mono text-xs">
+                                    {p.key}
+                                  </span>
+                                  <span className="text-xs font-medium">{p.name}</span>
+                                  {p.description && (
+                                    <span className="text-muted-foreground text-xs">{p.description}</span>
+                                  )}
                                 </label>
                               ))}
                             </div>
@@ -449,7 +454,12 @@ export function RolesTab() {
           <div className="grid gap-4 py-1">
             <div className="grid gap-1.5">
               <Label className="text-muted-foreground text-xs">{t("roles.newRoleName", "Name (machine key)")}</Label>
-              <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="support" className="font-mono" />
+              <Input
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="support"
+                className="font-mono"
+              />
             </div>
             <div className="grid gap-1.5">
               <Label className="text-muted-foreground text-xs">{t("roles.newRoleDisplay", "Display name")}</Label>

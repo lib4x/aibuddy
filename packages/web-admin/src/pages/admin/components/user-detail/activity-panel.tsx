@@ -2,10 +2,10 @@ import { useState } from "react";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
 
+import { Pagination } from "@aibuddy/app/components/pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import { cn } from "@aibuddy/app/lib/utils";
 import { useAdminUserActivitySummary } from "@aibuddy/web-admin/hooks/use-admin";
-import { Pagination } from "@aibuddy/app/components/pagination";
 
 import { PanelLoadingCard } from "./panel-loading-card";
 
@@ -60,9 +60,7 @@ export function ActivityPanel({ userId }: { userId: string }) {
                       )}
                     />
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="truncate text-sm font-medium">
-                        {task.title ?? t("userDetail.activity.untitled")}
-                      </p>
+                      <p className="truncate text-sm font-medium">{task.title ?? t("userDetail.activity.untitled")}</p>
                       <p className="text-muted-foreground text-xs">
                         {dayjs(task.lastMessageAt ?? task.createdAt).format("YYYY-MM-DD HH:mm")} ·{" "}
                         {t("userDetail.activity.messages", { count: task.messageCount })}

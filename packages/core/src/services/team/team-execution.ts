@@ -27,18 +27,18 @@ import {
 } from "@aibuddy/common";
 import type { TeamMember, TeamMemberMessageTrigger } from "@aibuddy/common";
 import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@aibuddy/common/ai/constants";
+import { createModel, usesAnthropicProtocol } from "@aibuddy/ai";
+import { describeError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
+import type { SubagentDefinition, ToolContext } from "@aibuddy/tool";
 
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";
 import { runtimeContextSchema, type RuntimeContext } from "../../agent/context";
-import type { ToolContext } from "@aibuddy/tool";
 import { buildAgentInstructions } from "../../agent/prompts/agent-instructions";
 import { TEAM_MEMBER_INSTRUCTIONS } from "../../agent/prompts/team-instructions";
 import { loadoutStopConditions } from "../../agent/tools";
-import type { SubagentDefinition } from "@aibuddy/tool";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
-import { getLogger } from "@aibuddy/logger";
-import { describeError } from "@aibuddy/errors";
 import type { CreditService } from "../credit-service";
 import type { TeamCoordinator } from "./team-coordinator";
 
@@ -575,7 +575,11 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
           maxSteps: memberMaxSteps,
           toolKeys: memberToolKeys,
           stopConditions: [...loadoutStopConditions(memberToolKeys), isStepCount(memberMaxSteps)],
-          compactionModel: rt.def.compactionModel,
+          reasoningProtocol: usesAnthropicProtocol(rt.def.model.id) ? "anthropic" : "other",
+        },
+        models: {
+          execution: createModel(rt.def.model.id),
+          compaction: createModel(rt.def.compactionModel.id),
         },
         input: {
           kind: "member",

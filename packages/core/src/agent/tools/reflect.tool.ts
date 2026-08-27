@@ -1,8 +1,7 @@
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import { reflectBaseConfig, reflectInputSchema, type ReflectOutput } from "@aibuddy/common/tools/reflect.tool";
-
-import { dropCompaction } from "@aibuddy/tool";
+import { defineTool, dropCompaction } from "@aibuddy/tool";
 import type { ServerToolConfig } from "@aibuddy/tool";
 
 const REFLECT_TOOL_DESCRIPTION = `Pause to reflect on your current progress, assess whether you are on the right track, and decide on the best next step. The reflection is recorded but not shown to the user — it is a private thinking space.
@@ -23,7 +22,7 @@ export const reflectServerConfig: ServerToolConfig<typeof reflectInputSchema, Re
   ...reflectBaseConfig,
   instructions: async () => "",
   createTools: async () => ({
-    [reflectBaseConfig.name]: tool({
+    [reflectBaseConfig.name]: defineTool({
       description: REFLECT_TOOL_DESCRIPTION,
       inputSchema: zodSchema(reflectInputSchema),
       execute: async ({ thoughts }): Promise<ReflectOutput> => {

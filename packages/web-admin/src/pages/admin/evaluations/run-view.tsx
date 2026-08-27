@@ -48,7 +48,7 @@ export function RunView() {
             <div className="flex min-w-0 flex-col gap-2">
               <div className="flex items-center gap-2">
                 <code className="text-muted-foreground text-xs">{run.id}</code>
-                <Badge variant="outline" className="text-[10px] font-normal">
+                <Badge variant="outline" className="text-2xs font-normal">
                   {t("run.statusLate")}
                 </Badge>
               </div>
@@ -61,7 +61,7 @@ export function RunView() {
               {stats.map((s) => (
                 <div key={s.id} className="flex flex-col items-end gap-1">
                   <span className="text-xl font-semibold tabular-nums">{s.value}</span>
-                  <span className="text-muted-foreground text-[11px]">{t(`run.stat.${s.id}`)}</span>
+                  <span className="text-muted-foreground text-2xs">{t(`run.stat.${s.id}`)}</span>
                 </div>
               ))}
             </div>
@@ -112,7 +112,7 @@ export function RunView() {
                 <span className={cn("size-2 shrink-0 rounded-full", LEVEL_DOT[h.level])} />
                 <div className="flex min-w-0 flex-col">
                   <span className={cn("text-sm font-semibold tabular-nums", LEVEL_TEXT[h.level])}>{h.value}</span>
-                  <span className="text-muted-foreground truncate text-[11px]" title={h.note}>
+                  <span className="text-muted-foreground text-2xs truncate" title={h.note}>
                     {t(`run.health.${h.id}`)}
                   </span>
                 </div>
@@ -124,10 +124,10 @@ export function RunView() {
 
           <div className="bg-muted/40 flex flex-wrap gap-4 rounded-lg p-4">
             <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="text-muted-foreground text-[11px] uppercase">{t("run.judgeComment")}</span>
+              <span className="text-muted-foreground text-2xs uppercase">{t("run.judgeComment")}</span>
               <span className="text-muted-foreground text-xs leading-relaxed">{t("run.judgeCommentText")}</span>
             </div>
-            <span className="text-muted-foreground ml-auto self-end text-[11px] tabular-nums">
+            <span className="text-muted-foreground text-2xs ml-auto self-end tabular-nums">
               {t("run.footer", {
                 turns: run.turns.length,
                 steps: totalSteps,
@@ -165,24 +165,24 @@ export function RunView() {
                         <span className="text-sm">
                           {m.id} · {m.name}
                         </span>
-                        <span className="text-muted-foreground text-[11px] tabular-nums">
+                        <span className="text-muted-foreground text-2xs tabular-nums">
                           {t("run.specTurnRange", { from: m.turnRange[0], to: m.turnRange[1] })}
                         </span>
                       </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs leading-relaxed">{m.criteria}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-[10px] font-normal">
+                      <Badge variant="outline" className="text-2xs font-normal">
                         {t(`run.source.${m.source}`)}
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <code className="text-muted-foreground text-[11px] leading-relaxed break-all">
+                      <code className="text-muted-foreground text-xs leading-relaxed break-all">
                         {m.implementation}
                       </code>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={m.achieved ? "secondary" : "outline"} className="text-[10px] font-normal">
+                      <Badge variant={m.achieved ? "secondary" : "outline"} className="text-2xs font-normal">
                         {m.achieved ? t("run.achieved") : t("run.achievedLate")}
                       </Badge>
                     </TableCell>
@@ -245,7 +245,7 @@ export function RunView() {
               <div key={f.text} className="flex items-start gap-3">
                 <Badge
                   variant={f.kind === "risk" ? "destructive" : "outline"}
-                  className="mt-0.5 shrink-0 text-[10px] font-normal"
+                  className="text-2xs mt-0.5 shrink-0 font-normal"
                 >
                   {t(`run.finding.${f.kind}`)}
                 </Badge>

@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type {
+  DossierSectionDraft,
+  EnrichFocusInput,
+  SaveCompanyResearchInput,
+  SaveDossierSectionInput,
+} from "@aibuddy/common";
+
 import { useWorkbenchClient } from "../../context/service-context";
 
 export function useCompanies() {
@@ -22,16 +29,105 @@ export function useCompanyDetail(id: string) {
   });
 }
 
+export function useCompanyJobs(id: string) {
+  const workbench = useWorkbenchClient();
+  return useQuery({
+    queryKey: ["workbench", "company", id, "jobs"],
+    queryFn: () => workbench.listCompanyJobs(id),
+    enabled: Boolean(id),
+  });
+}
+
+export function useTalentFlow(id: string) {
+  const workbench = useWorkbenchClient();
+  return useQuery({
+    queryKey: ["workbench", "company", id, "talent-flow"],
+    queryFn: () => workbench.getTalentFlow(id),
+    enabled: Boolean(id),
+  });
+}
+
+export function useWorkbenchJobDetail(id: string) {
+  const workbench = useWorkbenchClient();
+  return useQuery({
+    queryKey: ["workbench", "job", id],
+    queryFn: () => workbench.getJobDetail(id),
+    enabled: Boolean(id),
+  });
+}
+
+export function useTalents() {
+  const workbench = useWorkbenchClient();
+  return useQuery({
+    queryKey: ["workbench", "talents"],
+    queryFn: () => workbench.listTalents(),
+  });
+}
+
+export function useTalentDetail(id: string) {
+  const workbench = useWorkbenchClient();
+  return useQuery({
+    queryKey: ["workbench", "talent", id],
+    queryFn: () => workbench.getTalent(id),
+    enabled: Boolean(id),
+  });
+}
+
+export function useRegeneratePortrait() {
+  const workbench = useWorkbenchClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // AI 人才画像 — generate + persist, then seed the detail cache with the fresh profile.
+    mutationFn: (id: string) => workbench.regeneratePortrait(id),
+    onSuccess: (candidate) => {
+      queryClient.setQueryData(["workbench", "talent", candidate.id], candidate);
+    },
+  });
+}
+
 export function useEnrichCompany() {
   const workbench = useWorkbenchClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => workbench.enrichCompany(id),
+    // `focus` narrows the pass to one gap (逐槽「AI 补齐」); omit for a full-dossier pass.
+    mutationFn: ({ id, focus }: { id: string; focus?: EnrichFocusInput }) => workbench.enrichCompany(id, focus),
     onSuccess: (detail) => {
       // Server returns the 360 already flagged `enriching` — seed the cache so the
       // badge flips immediately, then let refetchInterval track the pass to completion.
       queryClient.setQueryData(["workbench", "company", detail.company.id], detail);
     },
+  });
+}
+
+export function useSaveDossierSection(id: string) {
+  const workbench = useWorkbenchClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // 人工补齐 — write a dossier section from a manual form, then refresh the 360.
+    mutationFn: (input: SaveDossierSectionInput) => workbench.saveDossierSection(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["workbench", "company", id] });
+    },
+  });
+}
+
+export function useSaveCompanyResearch(id: string) {
+  const workbench = useWorkbenchClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // 人工补齐 · insight/pitch — write 商机结论 + 开场白, then refresh the 360.
+    mutationFn: (input: SaveCompanyResearchInput) => workbench.saveCompanyResearch(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["workbench", "company", id] });
+    },
+  });
+}
+
+export function useDraftDossierSection(id: string) {
+  const workbench = useWorkbenchClient();
+  return useMutation({
+    // AI 起草 — returns a non-persisted draft to prefill the manual form; no cache write.
+    mutationFn: (focus: EnrichFocusInput): Promise<DossierSectionDraft> => workbench.draftDossierSection(id, focus),
   });
 }
 

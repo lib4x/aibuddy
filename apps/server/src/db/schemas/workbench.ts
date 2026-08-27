@@ -79,6 +79,72 @@ export const companyDossier = pgTable("company_dossier", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+// ── 工商信息 (1:1) — 结构化列,不用大 jsonb。整读核验数据,详情页展示。 ──
+export const companyRegistration = pgTable("company_registration", {
+  companyId: uuid("company_id")
+    .primaryKey()
+    .references(() => company.id, { onDelete: "cascade" }),
+  /** 法定代表人 */
+  legalRepresentative: varchar("legal_representative", { length: 255 }),
+  /** 企业类型,如「股份有限公司（上市）」 */
+  entityType: varchar("entity_type", { length: 255 }),
+  /** 经营状态,如「存续」 */
+  status: varchar("status", { length: 60 }),
+  /** 注册资本(含币种,原样) */
+  registeredCapital: varchar("registered_capital", { length: 120 }),
+  /** 注册地址 */
+  registeredAddress: varchar("registered_address", { length: 500 }),
+  /** 营业期限 */
+  businessTerm: varchar("business_term", { length: 120 }),
+  /** 所属地区(省) */
+  region: varchar("region", { length: 120 }),
+  /** 成立时间(完整日期) */
+  foundedDate: varchar("founded_date", { length: 32 }),
+  /** 核准日期 */
+  approvalDate: varchar("approval_date", { length: 32 }),
+  /** 登记机关 */
+  registrationAuthority: varchar("registration_authority", { length: 255 }),
+  /** 经营范围(长文本) */
+  businessScope: text("business_scope"),
+  /** 股票代码(上市) */
+  stockCode: varchar("stock_code", { length: 32 }),
+  /** 工作时间 */
+  workSchedule: varchar("work_schedule", { length: 255 }),
+  /** 规模区间(展示用),如「100-499人」 */
+  headcountLabel: varchar("headcount_label", { length: 60 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ── 公司福利 (1:N) ──
+export const companyBenefit = pgTable(
+  "company_benefit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull().default(0),
+    /** 福利名,如「五险一金」「股票期权」 */
+    name: varchar("name", { length: 120 }).notNull(),
+  },
+  (t) => [index("company_benefit_company_id_idx").on(t.companyId)],
+);
+
+// ── 企业价值观 (1:N) ──
+export const companyValue = pgTable(
+  "company_value",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull().default(0),
+    /** 价值观条目,如「长期主义」 */
+    text: varchar("text", { length: 255 }).notNull(),
+  },
+  (t) => [index("company_value_company_id_idx").on(t.companyId)],
+);
+
 export const signal = pgTable(
   "signal",
   {
@@ -102,10 +168,7 @@ export const signal = pgTable(
     provenance: jsonb("provenance").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [
-    index("signal_company_id_idx").on(t.companyId),
-    index("signal_discovered_at_idx").on(t.discoveredAt),
-  ],
+  (t) => [index("signal_company_id_idx").on(t.companyId), index("signal_discovered_at_idx").on(t.discoveredAt)],
 );
 
 export const opportunity = pgTable(
@@ -154,8 +217,23 @@ export const opportunity = pgTable(
 
 export const companyRelations = relations(company, ({ one, many }) => ({
   dossier: one(companyDossier, { fields: [company.id], references: [companyDossier.companyId] }),
+  registration: one(companyRegistration, { fields: [company.id], references: [companyRegistration.companyId] }),
+  benefits: many(companyBenefit),
+  values: many(companyValue),
   signals: many(signal),
   opportunities: many(opportunity),
+}));
+
+export const companyRegistrationRelations = relations(companyRegistration, ({ one }) => ({
+  company: one(company, { fields: [companyRegistration.companyId], references: [company.id] }),
+}));
+
+export const companyBenefitRelations = relations(companyBenefit, ({ one }) => ({
+  company: one(company, { fields: [companyBenefit.companyId], references: [company.id] }),
+}));
+
+export const companyValueRelations = relations(companyValue, ({ one }) => ({
+  company: one(company, { fields: [companyValue.companyId], references: [company.id] }),
 }));
 
 export const companyDossierRelations = relations(companyDossier, ({ one }) => ({

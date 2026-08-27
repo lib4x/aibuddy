@@ -6,11 +6,16 @@ export { createToolDiscovery } from "@aibuddy/tool";
 export type {
   ToolDiscoveryPool,
   DiscoverableToolEntry,
-  RunScope,
+  Scenario,
+  ScenarioKind,
   TeamContext,
   SubagentDefinition,
   SubagentRecord,
 } from "@aibuddy/tool";
+export { matchScenario, enrichScenario, deepEnrichScenario, scenarioBindings } from "@aibuddy/tool";
+
+// Scenario → tool loadout resolver.
+export { resolveLoadout } from "./loadout";
 
 // Agent setup helpers — small atomic context-baseline actions shared by the
 // three main-flow callers (task-orchestrator / agent-handler / chat-execution-service).
@@ -83,9 +88,12 @@ export type { SaveTurnAnchorParams, TurnEndContext } from "@aibuddy/compaction";
 export type {
   AgentCompactionRepos,
   AgentLoopParams,
+  AgentLoopModels,
   UIStreamParams,
   StepUsageData,
   RuntimeConfig,
+  AgentModelSetup,
+  ResolvedAgentRuntime,
   ReasoningEffort,
   ContextWaitAndResume,
 } from "./types";

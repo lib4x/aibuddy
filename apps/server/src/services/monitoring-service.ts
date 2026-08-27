@@ -14,7 +14,7 @@
 import type { MonitoringInstance, MonitoringSnapshot, QueueSnapshot } from "@aibuddy/common";
 
 import { createLogger } from "@/lib/logger";
-import { QUEUE_CONCURRENCY, QUEUE_CONSUMER, QUEUE_DISPLAY_ORDER, getQueues } from "@/lib/queues";
+import { getQueues, QUEUE_CONCURRENCY, QUEUE_CONSUMER, QUEUE_DISPLAY_ORDER } from "@/lib/queues";
 import { countProcesses, listRuntimeInstances } from "@/lib/runtime-registry";
 
 const log = createLogger("monitoring");
@@ -47,7 +47,9 @@ function partialMinute(metrics: { meta: { count: number; prevCount: number; prev
   return sameMinute ? Math.max(0, metrics.meta.count - metrics.meta.prevCount) : 0;
 }
 
-async function collectQueues(instances: MonitoringInstance[]): Promise<{ queues: QueueSnapshot[]; available: boolean }> {
+async function collectQueues(
+  instances: MonitoringInstance[],
+): Promise<{ queues: QueueSnapshot[]; available: boolean }> {
   const queues = getQueues();
   if (!queues) return { queues: [], available: false };
 
@@ -57,17 +59,16 @@ async function collectQueues(instances: MonitoringInstance[]): Promise<{ queues:
       // getJobCounts is O(1) per state; the two range reads fetch a single job
       // each. Both are cheap enough to sit behind the snapshot's 2s cache.
       // METRICS_WINDOW points is one read of a capped list, not a scan.
-      const [counts, oldestWaiting, oldestActive, completedMetrics, failedMetrics, schedulerCount] =
-        await Promise.all([
-          queue.getJobCounts("active", "waiting", "delayed", "failed", "completed"),
-          queue.getWaiting(0, 0),
-          queue.getActive(0, 0),
-          queue.getMetrics("completed", 0, METRICS_WINDOW - 1),
-          queue.getMetrics("failed", 0, METRICS_WINDOW - 1),
-          // Only where schedules actually live; elsewhere it is always 0 and the
-          // extra call is noise.
-          SCHEDULED_QUEUES.has(name) ? queue.getJobSchedulersCount() : Promise.resolve(null),
-        ]);
+      const [counts, oldestWaiting, oldestActive, completedMetrics, failedMetrics, schedulerCount] = await Promise.all([
+        queue.getJobCounts("active", "waiting", "delayed", "failed", "completed"),
+        queue.getWaiting(0, 0),
+        queue.getActive(0, 0),
+        queue.getMetrics("completed", 0, METRICS_WINDOW - 1),
+        queue.getMetrics("failed", 0, METRICS_WINDOW - 1),
+        // Only where schedules actually live; elsewhere it is always 0 and the
+        // extra call is noise.
+        SCHEDULED_QUEUES.has(name) ? queue.getJobSchedulersCount() : Promise.resolve(null),
+      ]);
       const perWorker = QUEUE_CONCURRENCY[name];
       const now = Date.now();
       return {
@@ -116,7 +117,22 @@ async function build(): Promise<MonitoringSnapshot> {
   };
 }
 
-export function createMonitoringService() {
+/**
+ * Serves the admin monitoring snapshot — a cached, deduped read over the
+ * heartbeat's process metrics and BullMQ's queue counters. No time-series store
+ * and no new collection path: everything is derived from data that already exists.
+ */
+export interface MonitoringService {
+  /**
+   * Returns the current monitoring snapshot.
+   *
+   * CACHED for {@link CACHE_TTL_MS} and de-duped across concurrent callers, so N
+   * open monitoring tabs collapse into one upstream read rather than N.
+   */
+  getSnapshot(): Promise<MonitoringSnapshot>;
+}
+
+export function createMonitoringService(): MonitoringService {
   return {
     async getSnapshot(): Promise<MonitoringSnapshot> {
       if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.snapshot;
@@ -143,5 +159,3 @@ export function createMonitoringService() {
     },
   };
 }
-
-export type MonitoringService = ReturnType<typeof createMonitoringService>;

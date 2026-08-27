@@ -38,13 +38,47 @@ export interface TeamContext {
 }
 
 /**
- * Run-scoped metadata bag — a per-run binding set by a spawn path (not the model), read
- * by tools as a DEFAULT (e.g. workbench tools fall back to `runScope.companyId`).
+ * Scenario — what a run IS, set by its entry/spawn path (not the model). A run's
+ * tool loadout is derived from `kind` (see core `resolveLoadout`), and its entity
+ * bindings are read by tools as DEFAULTS (e.g. workbench tools fall back to the
+ * scoped `companyId`). A discriminated union so each kind carries exactly the
+ * bindings it needs — a `match` scenario can't be built without both ids.
+ *
+ * Absent scenario ⇒ the general `task` loadout (the broad interactive default).
  */
-export interface RunScope {
-  /** The workbench company this run targets; workbench tools default their companyId to it. */
+export type Scenario =
+  | { kind: "task" }
+  | { kind: "match"; candidateId: string; jobId: string }
+  | { kind: "enrich"; companyId: string }
+  | { kind: "deep_enrich"; companyId: string };
+
+export type ScenarioKind = Scenario["kind"];
+
+/**
+ * Flatten a scenario's entity bindings for tools that read a scoped id as a
+ * default. Keeps tool code free of per-kind narrowing — one place owns the map.
+ */
+export function scenarioBindings(scenario?: Scenario): {
   companyId?: string;
+  candidateId?: string;
+  jobId?: string;
+} {
+  if (!scenario) return {};
+  switch (scenario.kind) {
+    case "match":
+      return { candidateId: scenario.candidateId, jobId: scenario.jobId };
+    case "enrich":
+    case "deep_enrich":
+      return { companyId: scenario.companyId };
+    default:
+      return {};
+  }
 }
+
+/** Named constructors — the type-safe spawn-site entry (both ids required for a match). */
+export const matchScenario = (candidateId: string, jobId: string): Scenario => ({ kind: "match", candidateId, jobId });
+export const enrichScenario = (companyId: string): Scenario => ({ kind: "enrich", companyId });
+export const deepEnrichScenario = (companyId: string): Scenario => ({ kind: "deep_enrich", companyId });
 
 export type ToolContext = {
   /** Task / conversation id —— task / complete 读。 */
@@ -65,8 +99,8 @@ export type ToolContext = {
   readonly subagentRecords: SubagentRecord[];
   /** Team 身份 —— team / complete 分支用；非 team 场景为 undefined。 */
   readonly team?: TeamContext;
-  /** Run 级作用域绑定 —— spawn 路径设，工具当默认值读；普通 run 为 undefined。 */
-  readonly runScope?: RunScope;
+  /** 场景绑定 —— entry/spawn 路径设（决定 loadout + 工具默认值）；普通 run 为 undefined（= task）。 */
+  readonly scenario?: Scenario;
   /**
    * Upsert a keyed, per-step reminder (injected into the last user message each step, outside
    * the cache prefix — NOT persisted into the tool result). Prefix the key with `once:` for a

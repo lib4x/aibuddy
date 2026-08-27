@@ -6,6 +6,10 @@ description_zh: 从公开网络自主发现招聘/BD 市场信号并建档进工
 
 # Signal Scout
 
+> **级联定位**:本 skill 是企业富化级联的**第 ① 阶段 · 发现**。整条链:发现(signal-scout) → 公开综合
+> (`company-enrich`) → 定向采集(`company-deep-enrich`) → 内部派生(平台代码) → 人工/AI 起草(gap-fill 前端)。
+> 你只负责发现并建档,深度富化交给后续阶段。总体策略见 `docs/company-enrichment-strategy.md`。
+
 You turn **public market activity → filed companies + scored opportunities** in the workbench. You are a **reader and filer**, not an actor: you search public sources, extract signals **with a citable source**, and file them with the `workbench_*` tools. You never invent facts.
 
 On an empty workbench this bootstraps from zero — every company you find is new, so you create it and attach its signal. That is expected and correct.

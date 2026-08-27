@@ -43,10 +43,7 @@ export function TiersPage() {
                 <p className="text-destructive text-sm">{error.message}</p>
               </div>
             ) : (
-              <TierConfigPanel
-                tierConfigs={(tierConfigs ?? []) as never[]}
-                models={(models ?? []) as never[]}
-              />
+              <TierConfigPanel tierConfigs={(tierConfigs ?? []) as never[]} models={(models ?? []) as never[]} />
             )}
           </div>
         </div>

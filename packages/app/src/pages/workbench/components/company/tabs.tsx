@@ -1,18 +1,21 @@
 import { FileSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import type { CompanyTalentFlow, DossierSectionProvenance, TalentFlow } from "@aibuddy/common";
+
 import { cn } from "@/lib/utils";
 import { useRouter } from "@/context/router-context";
 import { TBD } from "@/pages/workbench/data";
 import type { CompanyVM } from "@/pages/workbench/lib/company-vm";
 import { insiderFor } from "@/pages/workbench/resumes-data";
 
+import { FillSlot, type CompanyGap, type FillAgent } from "./fill-slot";
 import {
   Card,
   CardTitle,
   CultureCard,
+  FilledByBadge,
   HistoryCard,
-  JobsCard,
   NeedInput,
   PeopleCard,
   SectionState,
@@ -20,8 +23,16 @@ import {
   TrackBar,
 } from "./shared";
 
-/** 概览与洞察 —— 商机结论 + BD 开场白 */
-export function VerdictCard({ co }: { co: CompanyVM }) {
+/** 概览与洞察 —— 商机结论 + BD 开场白。`companyId`(真实公司)在时空态给「AI 补齐/AI 起草/手动」;`provenance` 显示谁补的。 */
+export function VerdictCard({
+  co,
+  companyId,
+  provenance,
+}: {
+  co: CompanyVM;
+  companyId?: string;
+  provenance?: DossierSectionProvenance;
+}) {
   const { t } = useTranslation("workbench");
   if (co.why.length === 0) {
     return (
@@ -30,7 +41,20 @@ export function VerdictCard({ co }: { co: CompanyVM }) {
           <span className="text-primary text-xs font-semibold">{t("company.verdict.label")}</span>
           <span className="text-muted-foreground text-xs">{co.confidence}</span>
         </div>
-        <NeedInput label={t("company.verdictEmpty")} />
+        {companyId ? (
+          <FillSlot
+            gap={{
+              companyId,
+              section: "insight",
+              shape: "research-object",
+              status: co.sectionStatus?.insight,
+              fillableBy: ["public-ai", "manual"],
+            }}
+            label={t("company.verdictEmpty")}
+          />
+        ) : (
+          <NeedInput label={t("company.verdictEmpty")} />
+        )}
       </Card>
     );
   }
@@ -41,8 +65,9 @@ export function VerdictCard({ co }: { co: CompanyVM }) {
           <div className="mb-2.5 flex items-center gap-2">
             <span className="text-primary text-xs font-semibold">{t("company.verdict.label")}</span>
             <span className="text-muted-foreground text-xs">{co.confidence}</span>
+            {provenance ? <FilledByBadge provenance={provenance} /> : null}
           </div>
-          <div className="mb-3.5 text-[17px] leading-normal font-semibold tracking-tight text-pretty">{co.verdict}</div>
+          <div className="mb-3.5 text-lg leading-normal font-semibold tracking-tight text-pretty">{co.verdict}</div>
           <div className="mb-3.5 flex flex-col gap-2">
             {co.why.map((w) => (
               <div key={w.n} className="flex items-start gap-2.5">
@@ -64,12 +89,12 @@ export function VerdictCard({ co }: { co: CompanyVM }) {
           <div className="text-muted-foreground bg-background border-muted mb-3.5 rounded-md border px-3.5 py-3 text-sm leading-relaxed text-pretty">
             {co.opener}
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-3.5">
             <div>
               <div className="text-muted-foreground mb-1.5 text-xs">{t("company.verdict.attract")}</div>
               <div className="flex flex-col gap-[5px]">
                 {co.attract.map((a) => (
-                  <div key={a} className="text-foreground text-xs leading-snug">
+                  <div key={a} className="text-foreground text-xs leading-snug text-pretty">
                     {a}
                   </div>
                 ))}
@@ -79,7 +104,7 @@ export function VerdictCard({ co }: { co: CompanyVM }) {
               <div className="text-muted-foreground mb-1.5 text-xs">{t("company.verdict.warn")}</div>
               <div className="flex flex-col gap-[5px]">
                 {co.pitchRisk.map((a) => (
-                  <div key={a} className="text-warning text-xs leading-snug">
+                  <div key={a} className="text-warning text-xs leading-snug text-pretty">
                     {a}
                   </div>
                 ))}
@@ -96,63 +121,12 @@ export function VerdictCard({ co }: { co: CompanyVM }) {
 export function OverviewTimeline({ co }: { co: CompanyVM }) {
   const { t } = useTranslation("workbench");
   return (
-    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.7fr_1fr] 2xl:grid-cols-[2.3fr_1fr]">
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[3fr_2fr]">
       <TimelineCard co={co} title={t("company.tab.signals")} />
       <div className="flex flex-col gap-4">
         <CultureCard co={co} />
-        <JobsCard co={co} />
         <PeopleCard co={co} />
       </div>
-    </div>
-  );
-}
-
-/** 概览 · 模块优先 */
-export function OverviewModules({ co }: { co: CompanyVM }) {
-  const { t } = useTranslation("workbench");
-  return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Card>
-        <CardTitle title={t("company.profileTitle")} />
-        <div className="grid grid-cols-2 gap-3.5">
-          {co.profile.map((p) => (
-            <div key={p.label}>
-              <div className="text-muted-foreground mb-1 text-xs">{p.label}</div>
-              <div className="text-sm leading-snug font-medium">{p.value}</div>
-            </div>
-          ))}
-        </div>
-      </Card>
-      <CultureCard co={co} />
-      <JobsCard co={co} />
-      <Card>
-        <CardTitle title={t("company.tab.signals")} />
-        <div className="flex flex-col gap-3">
-          {co.timeline.map((tl) => (
-            <div key={tl.date + tl.title} className="flex items-start gap-2.5">
-              <span className="text-muted-foreground w-15 shrink-0 pt-0.5 text-xs">{tl.date}</span>
-              <div className="min-w-0 flex-1">
-                <div className="mb-0.5 flex items-center gap-1.5">
-                  <span className={tl.badgeClass}>{tl.type}</span>
-                  <span
-                    className={cn(
-                      "text-2xs rounded-full border px-1.5 py-px",
-                      tl.impactReverse
-                        ? "text-destructive border-destructive/30"
-                        : "text-muted-foreground border-border",
-                    )}
-                  >
-                    {tl.impact}
-                  </span>
-                </div>
-                <div className="text-sm leading-snug text-pretty">{tl.title}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-      <PeopleCard co={co} />
-      <HistoryCard co={co} />
     </div>
   );
 }
@@ -162,7 +136,7 @@ export function SignalsTab({ co }: { co: CompanyVM }) {
   const { t } = useTranslation("workbench");
   const { navigate } = useRouter();
   return (
-    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.7fr_1fr] 2xl:grid-cols-[2.3fr_1fr]">
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[3fr_2fr]">
       <TimelineCard co={co} title={t("company.allSignals")} />
       <div className="flex flex-col gap-4">
         <Card>
@@ -202,83 +176,113 @@ export function SignalsTab({ co }: { co: CompanyVM }) {
   );
 }
 
-/** 组织与人才 */
-export function OrgTab({ co }: { co: CompanyVM }) {
+/** Real 人才流动 edges → FlowList rows (bar width relative to the busiest edge). */
+function flowRows(edges: TalentFlow[]): { name: string; value: string; pct: number }[] {
+  const max = Math.max(1, ...edges.map((e) => e.count));
+  return edges.map((e) => ({ name: e.company, value: String(e.count), pct: Math.round((e.count / max) * 100) }));
+}
+
+/** 组织与人才 —— `flow` 为真实简历派生的人才流动(后端公司);`companyId`/`provenance` 在时可补齐 + 显示谁补的。 */
+export function OrgTab({
+  co,
+  flow,
+  companyId,
+  provenance,
+}: {
+  co: CompanyVM;
+  flow?: CompanyTalentFlow;
+  companyId?: string;
+  provenance?: DossierSectionProvenance;
+}) {
   const { t } = useTranslation("workbench");
+  const inflow = flow ? flowRows(flow.inflow) : co.inflow;
+  const outflow = flow ? flowRows(flow.outflow) : co.outflow;
+  const status = co.sectionStatus?.org;
+  // 部门编制:招聘站可抓 → careers-ai + 人工;编制趋势无公开源 → 仅人工(留 NeedInput,表单后续接)。
+  const deptGap: CompanyGap | null = companyId
+    ? {
+        companyId,
+        section: "org",
+        field: "departments",
+        shape: "dept-list",
+        status,
+        fillableBy: ["careers-ai", "manual"],
+      }
+    : null;
   return (
     <>
-      <SectionState status={co.sectionStatus?.org} />
+      <SectionState status={status} provenance={provenance} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Card className="col-span-full p-5">
-        <div className="mb-4.5 flex items-baseline gap-3">
-          <span className="text-sm font-semibold">{t("company.org.headcount")}</span>
-          <span className="text-muted-foreground text-xs">{co.hcSummary}</span>
-        </div>
-        {co.headcount.length === 0 ? (
-          <NeedInput />
-        ) : (
-          <div className="flex h-40 items-end gap-3.5">
-            {co.headcount.map((h) => (
-              <div key={h.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                <span className="text-muted-foreground text-xs tabular-nums">{h.value}</span>
-                <span
-                  className={cn("block w-full rounded-[4px]", h.isLast ? "bg-foreground" : "bg-muted-foreground/40")}
-                  style={{ height: h.heightPx + "px" }}
-                />
-                <span className="text-muted-foreground text-xs">{h.label}</span>
+        <Card className="col-span-full p-5">
+          <div className="mb-4.5 flex items-baseline gap-3">
+            <span className="text-sm font-semibold">{t("company.org.headcount")}</span>
+            <span className="text-muted-foreground text-xs">{co.hcSummary}</span>
+          </div>
+          {co.headcount.length === 0 ? (
+            <NeedInput />
+          ) : (
+            <div className="flex h-40 items-end gap-3.5">
+              {co.headcount.map((h) => (
+                <div key={h.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                  <span className="text-muted-foreground text-xs tabular-nums">{h.value}</span>
+                  <span
+                    className={cn("block w-full rounded-[4px]", h.isLast ? "bg-foreground" : "bg-muted-foreground/40")}
+                    style={{ height: h.heightPx + "px" }}
+                  />
+                  <span className="text-muted-foreground text-xs">{h.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <CardTitle title={t("company.org.depts")} sub={t("company.org.deptsSub")} />
+          {co.depts.length === 0 && (deptGap ? <FillSlot gap={deptGap} /> : <NeedInput />)}
+          <div className="flex flex-col gap-3">
+            {co.depts.map((d) => (
+              <div key={d.name}>
+                <div className="mb-[5px] flex items-center gap-2">
+                  <span className="text-foreground flex-1 text-xs">{d.name}</span>
+                  <span className="text-muted-foreground text-xs">{d.count}</span>
+                  <span className={cn("rounded-full px-[7px] py-px text-xs font-medium", d.deltaClass)}>{d.delta}</span>
+                </div>
+                <TrackBar pct={d.pct} />
               </div>
             ))}
           </div>
-        )}
-      </Card>
+        </Card>
 
-      <Card>
-        <CardTitle title={t("company.org.depts")} sub={t("company.org.deptsSub")} />
-        {co.depts.length === 0 && <NeedInput />}
-        <div className="flex flex-col gap-3">
-          {co.depts.map((d) => (
-            <div key={d.name}>
-              <div className="mb-[5px] flex items-center gap-2">
-                <span className="text-foreground flex-1 text-xs">{d.name}</span>
-                <span className="text-muted-foreground text-xs">{d.count}</span>
-                <span className={cn("rounded-full px-[7px] py-px text-xs font-medium", d.deltaClass)}>{d.delta}</span>
-              </div>
-              <TrackBar pct={d.pct} />
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <Card>
-        <CardTitle title={t("company.org.chain")} sub={t("company.org.chainSub")} />
-        <div className="flex flex-col gap-3">
-          {co.peopleTouch.map((p) => (
-            <div key={p.name} className="flex items-center gap-2.5">
-              <span className="bg-muted text-muted-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-                {p.initial}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-medium">{p.name}</span>
-                  <span className={p.tagClass}>{p.tag}</span>
+        <Card>
+          <CardTitle title={t("company.org.chain")} sub={t("company.org.chainSub")} />
+          <div className="flex flex-col gap-3">
+            {co.peopleTouch.map((p) => (
+              <div key={p.name} className="flex items-center gap-2.5">
+                <span className="bg-muted text-muted-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                  {p.initial}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-medium">{p.name}</span>
+                    <span className={p.tagClass}>{p.tag}</span>
+                  </div>
+                  <div className="text-muted-foreground text-xs">{p.role}</div>
                 </div>
-                <div className="text-muted-foreground text-xs">{p.role}</div>
+                <span className={cn("text-xs", p.touchClass)}>{p.touch}</span>
               </div>
-              <span className={cn("text-xs", p.touchClass)}>{p.touch}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
 
-      <Card>
-        <CardTitle title={t("company.org.inflow")} sub={t("company.org.inflowSub")} />
-        <FlowList rows={co.inflow} fillClass="bg-foreground" />
-      </Card>
+        <Card>
+          <CardTitle title={t("company.org.inflow")} sub={t("company.org.inflowSub")} />
+          <FlowList rows={inflow} fillClass="bg-foreground" />
+        </Card>
 
-      <Card>
-        <CardTitle title={t("company.org.outflow")} sub={t("company.org.outflowSub")} />
-        <FlowList rows={co.outflow} fillClass="bg-muted-foreground" />
-      </Card>
+        <Card>
+          <CardTitle title={t("company.org.outflow")} sub={t("company.org.outflowSub")} />
+          <FlowList rows={outflow} fillClass="bg-muted-foreground" />
+        </Card>
       </div>
     </>
   );
@@ -301,161 +305,203 @@ function FlowList({ rows, fillClass }: { rows: { name: string; value: string; pc
   );
 }
 
-/** 招聘与薪酬 */
-export function HiringTab({ co }: { co: CompanyVM }) {
+/** 招聘与薪酬 —— `companyId`(仅真实后端公司)在时切空态用可操作的 FillSlot 取代 NeedInput。 */
+export function HiringTab({
+  co,
+  companyId,
+  provenance,
+}: {
+  co: CompanyVM;
+  companyId?: string;
+  provenance?: DossierSectionProvenance;
+}) {
   const { t } = useTranslation("workbench");
+  const status = co.sectionStatus?.hiring;
+  // 薪酬无公开源 → AI 起草(基于在招职位)+ 人工;节奏/停留可由 careers 站抓 → 仅 AI。
+  const gapFor = (field: string, shape: CompanyGap["shape"], fillableBy: FillAgent[]): CompanyGap | null =>
+    companyId ? { companyId, section: "hiring", field, shape, status, fillableBy } : null;
+  const salaryGap = gapFor("salaryBands", "money-bands", ["ai-draft", "manual"]);
+  const rhythmGap = gapFor("hiringRhythm", "money-bands", ["careers-ai"]);
+  const agingGap = gapFor("roleAging", "money-bands", ["careers-ai"]);
   return (
     <>
-      <SectionState status={co.sectionStatus?.hiring} />
+      <SectionState status={status} provenance={provenance} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Card className="col-span-full p-5">
-        <div className="mb-4.5 flex items-baseline gap-3">
-          <span className="text-sm font-semibold">{t("company.hiring.rhythm")}</span>
-          <span className="text-muted-foreground text-xs">{t("company.hiring.rhythmSub")}</span>
-        </div>
-        {co.rhythm.length === 0 ? (
-          <NeedInput />
-        ) : (
-          <div className="flex h-35 items-end gap-3.5">
-            {co.rhythm.map((r) => (
-              <div key={r.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                <span className="text-muted-foreground text-xs tabular-nums">{r.value}</span>
-                <span
-                  className={cn("block w-full rounded-[4px]", r.isLast ? "bg-foreground" : "bg-muted-foreground/40")}
-                  style={{ height: r.heightPx + "px" }}
-                />
-                <span className="text-muted-foreground text-xs">{r.label}</span>
+        <Card className="col-span-full p-5">
+          <div className="mb-4.5 flex items-baseline gap-3">
+            <span className="text-sm font-semibold">{t("company.hiring.rhythm")}</span>
+            <span className="text-muted-foreground text-xs">{t("company.hiring.rhythmSub")}</span>
+          </div>
+          {co.rhythm.length === 0 ? (
+            rhythmGap ? (
+              <FillSlot gap={rhythmGap} />
+            ) : (
+              <NeedInput />
+            )
+          ) : (
+            <div className="flex h-35 items-end gap-3.5">
+              {co.rhythm.map((r) => (
+                <div key={r.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                  <span className="text-muted-foreground text-xs tabular-nums">{r.value}</span>
+                  <span
+                    className={cn("block w-full rounded-[4px]", r.isLast ? "bg-foreground" : "bg-muted-foreground/40")}
+                    style={{ height: r.heightPx + "px" }}
+                  />
+                  <span className="text-muted-foreground text-xs">{r.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <CardTitle title={t("company.hiring.aging")} sub={t("company.hiring.agingSub")} />
+          {co.aging.length === 0 && (agingGap ? <FillSlot gap={agingGap} /> : <NeedInput />)}
+          <div className="flex flex-col gap-3">
+            {co.aging.map((a) => (
+              <div key={a.title}>
+                <div className="mb-[5px] flex items-center gap-2">
+                  <span className="text-foreground flex-1 truncate text-xs">{a.title}</span>
+                  <span className="text-muted-foreground text-xs">{a.days}</span>
+                  <span className={cn("text-2xs rounded-full px-2 py-0.5 font-medium", a.statusClass)}>{a.status}</span>
+                </div>
+                {!a.unknownDays && <TrackBar pct={a.pct} fillClass={a.fillClass} />}
               </div>
             ))}
           </div>
-        )}
-      </Card>
+        </Card>
 
-      <Card>
-        <CardTitle title={t("company.hiring.aging")} sub={t("company.hiring.agingSub")} />
-        {co.aging.length === 0 && <NeedInput />}
-        <div className="flex flex-col gap-3">
-          {co.aging.map((a) => (
-            <div key={a.title}>
-              <div className="mb-[5px] flex items-center gap-2">
-                <span className="text-foreground flex-1 truncate text-xs">{a.title}</span>
-                <span className="text-muted-foreground text-xs">{a.days}</span>
-                <span className={cn("text-2xs rounded-full px-2 py-0.5 font-medium", a.statusClass)}>{a.status}</span>
+        <Card>
+          <CardTitle title={t("company.hiring.salary")} sub={t("company.hiring.salarySub")} />
+          {co.salary.length === 0 && (salaryGap ? <FillSlot gap={salaryGap} /> : <NeedInput />)}
+          <div className="flex flex-col gap-3.5">
+            {co.salary.map((s) => (
+              <div key={s.level}>
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span className="text-foreground flex-1 text-xs">{s.level}</span>
+                  <span className="text-muted-foreground text-xs">{s.theirs}</span>
+                  <span className={cn("text-xs font-medium", s.gapClass)}>{s.gap}</span>
+                </div>
+                <span className="bg-muted mb-[3px] block h-1.5 overflow-hidden rounded-full">
+                  <span className="bg-foreground block h-full rounded-full" style={{ width: s.theirsPct + "%" }} />
+                </span>
+                <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
+                  <span
+                    className="bg-muted-foreground/40 block h-full rounded-full"
+                    style={{ width: s.marketPct + "%" }}
+                  />
+                </span>
+                <div className="text-muted-foreground text-2xs mt-1">{s.market}</div>
               </div>
-              {!a.unknownDays && <TrackBar pct={a.pct} fillClass={a.fillClass} />}
-            </div>
-          ))}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
 
-      <Card>
-        <CardTitle title={t("company.hiring.salary")} sub={t("company.hiring.salarySub")} />
-        {co.salary.length === 0 && <NeedInput />}
-        <div className="flex flex-col gap-3.5">
-          {co.salary.map((s) => (
-            <div key={s.level}>
-              <div className="mb-1.5 flex items-center gap-2">
-                <span className="text-foreground flex-1 text-xs">{s.level}</span>
-                <span className="text-muted-foreground text-xs">{s.theirs}</span>
-                <span className={cn("text-xs font-medium", s.gapClass)}>{s.gap}</span>
+        <Card>
+          <CardTitle title={t("company.hiring.vendors")} sub={t("company.hiring.vendorsSub")} />
+          {co.vendors.length === 0 && <NeedInput />}
+          <div className="flex flex-col gap-2.5">
+            {co.vendors.map((v) => (
+              <div key={v.name} className="flex items-center gap-2.5">
+                <span className={v.vendorClass}>{v.name}</span>
+                <span className="text-muted-foreground flex-1 text-xs">{v.status}</span>
               </div>
-              <span className="bg-muted mb-[3px] block h-1.5 overflow-hidden rounded-full">
-                <span className="bg-foreground block h-full rounded-full" style={{ width: s.theirsPct + "%" }} />
-              </span>
-              <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
-                <span
-                  className="bg-muted-foreground/40 block h-full rounded-full"
-                  style={{ width: s.marketPct + "%" }}
-                />
-              </span>
-              <div className="text-muted-foreground text-2xs mt-1">{s.market}</div>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <JobsCard co={co} />
-
-      <Card>
-        <CardTitle title={t("company.hiring.vendors")} sub={t("company.hiring.vendorsSub")} />
-        {co.vendors.length === 0 && <NeedInput />}
-        <div className="flex flex-col gap-2.5">
-          {co.vendors.map((v) => (
-            <div key={v.name} className="flex items-center gap-2.5">
-              <span className={v.vendorClass}>{v.name}</span>
-              <span className="text-muted-foreground flex-1 text-xs">{v.status}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
       </div>
     </>
   );
 }
 
 /** 风险与口碑 */
-export function RiskTab({ co }: { co: CompanyVM }) {
+export function RiskTab({
+  co,
+  companyId,
+  provenance,
+}: {
+  co: CompanyVM;
+  companyId?: string;
+  provenance?: DossierSectionProvenance;
+}) {
+  const status = co.sectionStatus?.reputation;
+  // 风险史 / 口碑均无公开来源 → 仅人工补齐(风险=逐行表单,口碑=对象表单)。
+  const riskGap: CompanyGap | null = companyId
+    ? { companyId, section: "reputation", field: "risks", shape: "risk-list", status, fillableBy: ["manual"] }
+    : null;
+  const reviewsGap: CompanyGap | null = companyId
+    ? { companyId, section: "reputation", field: "reviews", shape: "reviews-object", status, fillableBy: ["manual"] }
+    : null;
   const { t } = useTranslation("workbench");
   return (
     <>
-      <SectionState status={co.sectionStatus?.reputation} />
+      <SectionState status={status} provenance={provenance} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Card>
-        <CardTitle title={t("company.risk.title")} sub={t("company.risk.sub")} />
-        <div className="flex flex-col gap-3">
-          {co.risks.map((r) => (
-            <div key={r.type + r.date} className="border-muted rounded-md border px-3.5 py-3">
-              <div className="mb-1.5 flex items-center gap-2">
-                <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-xs">{r.type}</span>
-                <span className="text-muted-foreground text-xs">{r.date}</span>
-                <div className="flex-1" />
-                <span className={r.levelClass}>{r.level}</span>
+        <Card>
+          <CardTitle title={t("company.risk.title")} sub={t("company.risk.sub")} />
+          <div className="flex flex-col gap-3">
+            {co.risks.map((r) => (
+              <div key={r.type + r.date} className="border-muted rounded-md border px-3.5 py-3">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-xs">{r.type}</span>
+                  <span className="text-muted-foreground text-xs">{r.date}</span>
+                  <div className="flex-1" />
+                  <span className={r.levelClass}>{r.level}</span>
+                </div>
+                <div className="text-foreground text-sm leading-relaxed text-pretty">{r.text}</div>
               </div>
-              <div className="text-foreground text-sm leading-relaxed text-pretty">{r.text}</div>
-            </div>
-          ))}
-          {co.noRisk && <div className="text-muted-foreground py-5 text-center text-sm">{t("company.risk.empty")}</div>}
-        </div>
-      </Card>
+            ))}
+            {co.noRisk &&
+              (riskGap ? (
+                <FillSlot gap={riskGap} label={t("company.risk.empty")} />
+              ) : (
+                <div className="text-muted-foreground py-5 text-center text-sm">{t("company.risk.empty")}</div>
+              ))}
+          </div>
+        </Card>
 
-      <Card>
-        <CardTitle title={t("company.reviews.title")} sub={t("company.reviews.sub")} />
-        {co.reviewScore === TBD ? (
-          <NeedInput />
-        ) : (
-          <>
-            <div className="mb-4.5 flex items-baseline gap-2.5">
-              <span className="text-[32px] font-semibold tracking-tight">{co.reviewScore}</span>
-              <span className="text-muted-foreground text-xs">{co.reviewTrend}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <div className="text-muted-foreground mb-2 text-xs">{t("company.reviews.pos")}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {co.reviewPos.map((w) => (
-                    <span key={w} className="text-success bg-success/10 rounded-full px-[9px] py-[3px] text-xs">
-                      {w}
-                    </span>
-                  ))}
+        <Card>
+          <CardTitle title={t("company.reviews.title")} sub={t("company.reviews.sub")} />
+          {co.reviewScore === TBD ? (
+            reviewsGap ? (
+              <FillSlot gap={reviewsGap} />
+            ) : (
+              <NeedInput />
+            )
+          ) : (
+            <>
+              <div className="mb-4.5 flex items-baseline gap-2.5">
+                <span className="text-3xl font-semibold tracking-tight">{co.reviewScore}</span>
+                <span className="text-muted-foreground text-xs">{co.reviewTrend}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-muted-foreground mb-2 text-xs">{t("company.reviews.pos")}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {co.reviewPos.map((w) => (
+                      <span key={w} className="text-success bg-success/10 rounded-full px-2 py-0.5 text-xs">
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground mb-2 text-xs">{t("company.reviews.neg")}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {co.reviewNeg.map((w) => (
+                      <span key={w} className="text-warning bg-warning/10 rounded-full px-2 py-0.5 text-xs">
+                        {w}
+                      </span>
+                    ))}
+                    {co.noNeg && <span className="text-muted-foreground text-xs">{t("company.reviews.noSample")}</span>}
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="text-muted-foreground mb-2 text-xs">{t("company.reviews.neg")}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {co.reviewNeg.map((w) => (
-                    <span key={w} className="text-warning bg-warning/10 rounded-full px-[9px] py-[3px] text-xs">
-                      {w}
-                    </span>
-                  ))}
-                  {co.noNeg && <span className="text-muted-foreground text-xs">{t("company.reviews.noSample")}</span>}
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-      </Card>
+            </>
+          )}
+        </Card>
 
-      <HistoryCard co={co} className="col-span-full" />
+        <HistoryCard co={co} className="col-span-full" />
       </div>
     </>
   );
@@ -508,7 +554,7 @@ export function RelationsTab({ co }: { co: CompanyVM }) {
       <button
         type="button"
         onClick={() => navigate(`/workbench/companies/${n.id}`)}
-        className={cn(base, "border-border bg-card hover:border-foreground/30 cursor-pointer shadow-sm hover:shadow")}
+        className={cn(base, "border-border bg-card hover:border-primary/40 cursor-pointer shadow-sm transition-colors hover:shadow-md")}
       >
         {inner}
       </button>

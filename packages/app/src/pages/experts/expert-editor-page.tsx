@@ -641,11 +641,7 @@ function IdentityStep({
               className="resize-y text-sm"
               placeholder={t("experts.editor.field.descriptionPlaceholder")}
             />
-            <p
-              id="expert-description-count"
-              className="text-muted-foreground text-right text-[11px]"
-              aria-live="polite"
-            >
+            <p id="expert-description-count" className="text-muted-foreground text-right text-xs" aria-live="polite">
               {t("experts.editor.field.descriptionCount", { count: descriptionLength, max: DESCRIPTION_MAX })}
             </p>
           </FieldShell>

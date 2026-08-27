@@ -14,11 +14,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useRouter } from "@/context/router-context";
-import { useIsAdmin, useSession } from "@/hooks/use-auth";
 import { useAgent, useAgentList } from "@/hooks/queries/use-agent";
 import { useAddChannelMember, useChatList } from "@/hooks/queries/use-chat";
 import { useMcpServerList } from "@/hooks/queries/use-mcp";
 import { useModelList } from "@/hooks/queries/use-model";
+import { useIsAdmin, useSession } from "@/hooks/use-auth";
 import { useToolMetaMap } from "@/hooks/use-tool-meta";
 
 /**
@@ -154,7 +154,15 @@ export function ExpertsPage() {
 }
 
 // ── Category chip (neutral / mono) ────────────────────────────────────────────
-function CategoryChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function CategoryChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -214,7 +222,7 @@ function ExpertCard({
           </span>
         </div>
         {agent.teamCount > 0 && (
-          <span className="border-border bg-muted/50 text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs">
+          <span className="border-border bg-muted/50 text-muted-foreground text-2xs inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5">
             <Users className="size-3" />
             {t("experts.teamsInUse", { count: agent.teamCount })}
           </span>
@@ -357,7 +365,11 @@ function ExpertDetailSheet({
 
                 {/* Skills — system has no per-skill icon; names only */}
                 <CapSection icon={<Box className="size-3.5" />} label={t("experts.cap.skills")} count={skills.length}>
-                  {skills.length > 0 ? skills.map((s) => <Chip key={s}>{s}</Chip>) : <Empty>{t("experts.cap.none")}</Empty>}
+                  {skills.length > 0 ? (
+                    skills.map((s) => <Chip key={s}>{s}</Chip>)
+                  ) : (
+                    <Empty>{t("experts.cap.none")}</Empty>
+                  )}
                 </CapSection>
 
                 {/* MCP — each server's own Iconify icon */}
@@ -382,7 +394,10 @@ function ExpertDetailSheet({
                   <CapSection icon={<MessageSquareText className="size-3.5" />} label={t("experts.cap.starters")}>
                     <div className="flex w-full flex-col gap-1.5">
                       {starters.map((s, i) => (
-                        <div key={i} className="border-border bg-muted/30 text-foreground/80 rounded-lg border px-3 py-2 text-xs">
+                        <div
+                          key={i}
+                          className="border-border bg-muted/30 text-foreground/80 rounded-lg border px-3 py-2 text-xs"
+                        >
                           {s}
                         </div>
                       ))}
@@ -475,12 +490,16 @@ function JoinTeamDialog({ agent, onOpenChange }: { agent: Agent | null; onOpenCh
   };
 
   return (
-    <Dialog open={!!agent} onOpenChange={(open) => { if (!open) setJoined(new Set()); onOpenChange(open); }}>
+    <Dialog
+      open={!!agent}
+      onOpenChange={(open) => {
+        if (!open) setJoined(new Set());
+        onOpenChange(open);
+      }}
+    >
       <DialogContent className="max-w-md gap-0 p-0">
         <DialogHeader className="px-5 pt-5 pb-2">
-          <DialogTitle className="text-base">
-            {agent ? t("experts.joinTitle", { name: agent.name }) : ""}
-          </DialogTitle>
+          <DialogTitle className="text-base">{agent ? t("experts.joinTitle", { name: agent.name }) : ""}</DialogTitle>
         </DialogHeader>
 
         <div className="px-3 pb-2">
@@ -498,7 +517,13 @@ function JoinTeamDialog({ agent, onOpenChange }: { agent: Agent | null; onOpenCh
                       onClick={() => void add(team)}
                       className="hover:bg-muted/60 flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors disabled:cursor-default"
                     >
-                      <AgentAvatar size="default" shape="square" name={team.name ?? team.slug ?? "#"} avatar={team.avatar} flat />
+                      <AgentAvatar
+                        size="default"
+                        shape="square"
+                        name={team.name ?? team.slug ?? "#"}
+                        avatar={team.avatar}
+                        flat
+                      />
                       <div className="flex min-w-0 flex-1 flex-col">
                         <span className="text-foreground truncate text-sm font-medium">
                           {team.name ?? (team.slug ? `#${team.slug}` : "")}
@@ -520,7 +545,14 @@ function JoinTeamDialog({ agent, onOpenChange }: { agent: Agent | null; onOpenCh
         </div>
 
         <div className="border-border border-t p-3">
-          <Button variant="outline" className="w-full" onClick={() => { onOpenChange(false); navigate("/teams"); }}>
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => {
+              onOpenChange(false);
+              navigate("/teams");
+            }}
+          >
             <Plus className="size-4" />
             {t("experts.createTeam")}
           </Button>

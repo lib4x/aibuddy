@@ -39,6 +39,10 @@ function MainLayoutInner() {
   const isEvalOpen = usePromptEvaluatorStore((s) => s.isOpen);
   const closeEval = usePromptEvaluatorStore((s) => s.close);
 
+  // career / workbench are art-directed product surfaces — pin their brand color via a fixed
+  // token scope (see [data-surface="product"] in themes.css) so the global theme picker can't repaint them.
+  const isProductSurface = pathname.startsWith("/career") || pathname.startsWith("/workbench");
+
   // 路由变化时自动关闭 AI 助手、评估面板,以及移动端导航抽屉。
   useEffect(() => {
     closeAI();
@@ -70,7 +74,10 @@ function MainLayoutInner() {
               <PanelLeft className="size-4" />
             </Button>
           )}
-          <div className="bg-background border-border/60 flex flex-1 overflow-hidden rounded-md border">
+          <div
+            data-surface={isProductSurface ? "product" : undefined}
+            className="bg-background border-border/60 flex flex-1 overflow-hidden rounded-md border"
+          >
             <Outlet />
           </div>
           {isEvalOpen && <PromptEvaluatorPanel />}

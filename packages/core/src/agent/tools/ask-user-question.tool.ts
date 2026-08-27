@@ -1,11 +1,11 @@
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import {
   askUserQuestionBaseConfig,
   askUserQuestionInputSchema,
   type AskUserQuestionOutput,
 } from "@aibuddy/common/tools/ask-user-question.tool";
-
+import { defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig } from "@aibuddy/tool";
 
 const ASK_USER_QUESTION_INSTRUCTIONS = `### Clarification: \`ask_user_question\`
@@ -74,7 +74,7 @@ export const askUserQuestionServerConfig: ServerToolConfig<typeof askUserQuestio
   ...askUserQuestionBaseConfig,
   instructions: async () => ASK_USER_QUESTION_INSTRUCTIONS,
   createTools: async () => ({
-    [askUserQuestionBaseConfig.name]: tool({
+    [askUserQuestionBaseConfig.name]: defineTool({
       description: ASK_USER_QUESTION_DESCRIPTION,
       inputSchema: zodSchema(askUserQuestionInputSchema),
     }),

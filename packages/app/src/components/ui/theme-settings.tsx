@@ -11,7 +11,7 @@ import { Separator } from "./separator";
 // ─── 配置常量 ────────────────────────────────────────────────────────────────
 
 export type ThemeMode = "light" | "dark" | "system";
-export type PrimaryColor = "blue" | "indigo" | "purple" | "rose" | "amber" | "green" | "mono";
+export type PrimaryColor = "teal" | "blue" | "indigo" | "purple" | "rose" | "amber" | "green" | "mono";
 export type LightColor = "slate" | "gray" | "neutral";
 export type DarkColor = "zinc" | "slate" | "neutral" | "stone" | "gray";
 export type CardSkin = "bordered" | "shadow";
@@ -67,6 +67,7 @@ export function ThemeSettingsContent(props: ThemeSettingsProps) {
         "linear-gradient(135deg, var(--token-zinc-900) 0%, var(--token-zinc-900) 50%, var(--token-zinc-100) 50%, var(--token-zinc-100) 100%)",
       ring: "var(--token-zinc-400)",
     },
+    { name: "teal", label: t("appearance.colors.teal", "Teal"), color: "var(--color-teal-500)" },
     { name: "blue", label: t("appearance.colors.blue", "Blue"), color: "var(--token-blue-500)" },
     { name: "indigo", label: t("appearance.colors.indigo", "Indigo"), color: "var(--token-indigo-500)" },
     { name: "purple", label: t("appearance.colors.purple", "Purple"), color: "var(--token-purple-500)" },

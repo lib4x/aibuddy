@@ -2,9 +2,9 @@ import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, ToolCase } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@aibuddy/app/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aibuddy/app/components/ui/tooltip";
+import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminTaskStep } from "@aibuddy/web-admin/contracts/admin.contract";
 
 import { formatDuration, formatTokens } from "../task-format";

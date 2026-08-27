@@ -83,6 +83,7 @@
     "accentColor": "品牌色",
     "accentColorDesc": "自定义系统主要交互颜色",
     "colors": {
+      "teal": "伙伴青",
       "blue": "天际蓝",
       "indigo": "星空靛",
       "purple": "梦幻紫",

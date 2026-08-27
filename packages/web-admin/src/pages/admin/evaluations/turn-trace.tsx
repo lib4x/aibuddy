@@ -62,13 +62,13 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs tabular-nums">{t("run.turnLabel", { index: turn.index })}</span>
-                    <Badge variant="outline" className="text-[10px] font-normal">
+                    <Badge variant="outline" className="text-2xs font-normal">
                       {t(`run.kind.${turn.kind}`)}
                     </Badge>
                     <span className="text-muted-foreground text-xs tabular-nums">{hhmm(turn.at)}</span>
                     <span className="ml-auto flex items-center gap-3">
                       <span className="text-muted-foreground text-xs tabular-nums">${turn.cost.toFixed(2)}</span>
-                      <Badge variant={VERDICT_VARIANT[turn.verdict]} className="text-[10px] font-normal">
+                      <Badge variant={VERDICT_VARIANT[turn.verdict]} className="text-2xs font-normal">
                         {t(`run.verdict.${turn.verdict}`)}
                       </Badge>
                       <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
@@ -84,7 +84,7 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                           key={s.index}
                           title={s.finishReason}
                           className={cn(
-                            "flex size-[18px] items-center justify-center rounded text-[10px] tabular-nums",
+                            "text-2xs flex size-[18px] items-center justify-center rounded tabular-nums",
                             s.finishReason === "stop"
                               ? "bg-muted text-muted-foreground"
                               : turn.verdict === "fail"
@@ -138,7 +138,7 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                               ) : (
                                 <span className="flex flex-wrap gap-1">
                                   {s.tools.map((tool) => (
-                                    <code key={tool} className="bg-muted rounded px-1.5 py-0.5 text-[10px]">
+                                    <code key={tool} className="bg-muted text-2xs rounded px-1.5 py-0.5">
                                       {tool}
                                     </code>
                                   ))}
@@ -170,7 +170,7 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                 <div className="bg-muted/50 mt-2 flex flex-wrap items-center gap-2 rounded-md px-3 py-2">
                   <span
                     className={cn(
-                      "flex size-[17px] items-center justify-center rounded-full text-[10px]",
+                      "text-2xs flex size-[17px] items-center justify-center rounded-full",
                       milestone.achieved ? "bg-success text-background" : "bg-warning/20 text-warning",
                     )}
                   >
@@ -179,7 +179,7 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                   <span className="text-xs font-medium">
                     {milestone.id} · {milestone.name}
                   </span>
-                  <Badge variant="outline" className="text-[10px] font-normal">
+                  <Badge variant="outline" className="text-2xs font-normal">
                     {t(`run.source.${milestone.source}`)}
                   </Badge>
                   <span className="text-muted-foreground text-xs">{milestone.criteria}</span>

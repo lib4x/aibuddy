@@ -18,8 +18,13 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { ShieldKeyhole } from "@aibuddy/app/components/icons/shield-keyhole";
-
-import { SidebarContent, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@aibuddy/app/components/ui/sidebar";
+import {
+  SidebarContent,
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@aibuddy/app/components/ui/sidebar";
 import { useRouter } from "@aibuddy/app/context/router-context";
 import { ModuleSidebar } from "@aibuddy/app/layouts/module-sidebar";
 

@@ -52,7 +52,9 @@ export function SkillSelect({
                 checked={on}
                 aria-describedby={descId}
                 onCheckedChange={(checked) =>
-                  onChange(checked === true ? [...selected, skill.name] : selected.filter((name) => name !== skill.name))
+                  onChange(
+                    checked === true ? [...selected, skill.name] : selected.filter((name) => name !== skill.name),
+                  )
                 }
                 className="mt-0.5"
               />
@@ -105,7 +107,9 @@ export function McpSelect({
                 id={inputId}
                 checked={on}
                 onCheckedChange={(checked) =>
-                  onChange(checked === true ? [...selected, server.id] : selected.filter((value) => value !== server.id))
+                  onChange(
+                    checked === true ? [...selected, server.id] : selected.filter((value) => value !== server.id),
+                  )
                 }
               />
               <span className="min-w-0 truncate font-medium">{server.name}</span>

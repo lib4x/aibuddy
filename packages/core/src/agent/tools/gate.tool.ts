@@ -1,7 +1,7 @@
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import { gateBaseConfig, gateInputSchema, type GateInput, type GateOutput } from "@aibuddy/common/tools/gate.tool";
-
+import { defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig } from "@aibuddy/tool";
 
 const GATE_TOOL_INSTRUCTIONS = `### Decision gates: \`gate\`
@@ -35,7 +35,7 @@ export const gateServerConfig: ServerToolConfig<typeof gateInputSchema, GateOutp
   ...gateBaseConfig,
   instructions: async () => GATE_TOOL_INSTRUCTIONS,
   createTools: async () => ({
-    [gateBaseConfig.name]: tool({
+    [gateBaseConfig.name]: defineTool({
       description: GATE_TOOL_DESCRIPTION,
       inputSchema: zodSchema(gateInputSchema),
     }),

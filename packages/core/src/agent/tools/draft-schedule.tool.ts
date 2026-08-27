@@ -15,14 +15,14 @@
  *   - draft_schedule  — propose a NEW recurring trigger that fires NEW tasks across days/weeks
  */
 
-import { tool, zodSchema } from "ai";
+import { zodSchema } from "ai";
 
 import {
   draftScheduleBaseConfig,
   draftScheduleInputSchema,
   type DraftScheduleOutput,
 } from "@aibuddy/common/tools/draft-schedule.tool";
-
+import { defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig } from "@aibuddy/tool";
 
 const DRAFT_SCHEDULE_TOOL_INSTRUCTIONS = `### Recurring schedule: \`draft_schedule\`
@@ -79,7 +79,7 @@ export const draftScheduleServerConfig: ServerToolConfig<typeof draftScheduleInp
   ...draftScheduleBaseConfig,
   instructions: async () => DRAFT_SCHEDULE_TOOL_INSTRUCTIONS,
   createTools: async () => ({
-    [draftScheduleBaseConfig.name]: tool({
+    [draftScheduleBaseConfig.name]: defineTool({
       description: DRAFT_SCHEDULE_DESCRIPTION,
       inputSchema: zodSchema(draftScheduleInputSchema),
     }),

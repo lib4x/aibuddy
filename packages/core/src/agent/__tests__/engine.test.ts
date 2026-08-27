@@ -6,14 +6,13 @@
  */
 
 import type { LanguageModelUsage, ModelMessage } from "ai";
+import { MockLanguageModelV3 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
-import type { SnapshotRepository } from "@aibuddy/compaction";
+import type { CompactionDeps, SnapshotRepository } from "@aibuddy/compaction";
+import { ANCHOR_KEY, createCompactionEngine, estimateTokens } from "@aibuddy/compaction";
+
 import { toolRegistry } from "../tools";
-import { createCompactionEngine } from "@aibuddy/compaction";
-import { ANCHOR_KEY } from "@aibuddy/compaction";
-import type { CompactionDeps } from "@aibuddy/compaction";
-import { estimateTokens } from "@aibuddy/compaction";
 
 /** Minimal LanguageModelUsage for the step gate's observed anchor. */
 const usage = (inputTokens: number, outputTokens: number): LanguageModelUsage =>
@@ -23,11 +22,8 @@ function createDeps(contextWindow: number): CompactionDeps {
   return {
     taskId: "t-engine",
     storage: { write: async () => {} },
-    createModel: () => {
-      throw new Error("these cases reduce by drop alone; floor must not be reached (no model call)");
-    },
+    compactionModel: new MockLanguageModelV3(),
     contextWindow,
-    compactionModel: { id: "test-model", contextWindow: 200_000 },
     // Inject the real registry as the hook provider — same object the engine used to self-fetch.
     toolHooks: toolRegistry,
   };
@@ -87,6 +83,9 @@ describe("engine — step compactor", () => {
       put: async () => {
         throw new Error("boom: transient snapshot write failure");
       },
+      putMany: async () => {
+        throw new Error("boom: transient snapshot write failure");
+      },
     };
     const engine = await createCompactionEngine(createDeps(12_000), { instructions: "", tools: {} }, "a1", {
       snapshotRepo: failingRepo,
@@ -108,6 +107,7 @@ describe("engine — step compactor", () => {
     const anchoredRepo: SnapshotRepository = {
       list: async () => [{ key: ANCHOR_KEY, entry: { kind: "anchor", prevRealTokens: 50_000 } }],
       put: async () => {},
+      putMany: async () => {},
     };
     const engine = await createCompactionEngine(createDeps(200_000), { instructions: "", tools: {} }, "a1", {
       snapshotRepo: anchoredRepo,

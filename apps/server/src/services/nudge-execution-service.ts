@@ -23,8 +23,8 @@
 import { z } from "zod";
 
 import type { AgentDetail, ChatConversation, ChatMessageItem } from "@aibuddy/common";
-import { createAgentService } from "@aibuddy/core";
 import { aiGenerateStructured } from "@aibuddy/ai";
+import { createAgentService } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import { wsHub } from "@/lib/ws-hub";
@@ -69,7 +69,26 @@ const DEFAULT_IDLE_WINDOW_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_CONSECUTIVE = 2;
 const DEFAULT_HISTORY_LIMIT = 20;
 
-export function createNudgeExecutionService(deps: NudgeExecutionDeps, opts: NudgeExecutionOptions = {}) {
+/**
+ * Orchestrates one Nudge fire for a chat channel — invoked by the BullMQ nudge
+ * worker after the idle-window debounce elapses. Loads the conversation, applies
+ * the race-guard and chain-cap, runs the nudge agent's structured verdict, and
+ * dispatches per verdict (audit-only / post a message / post + wake the channel
+ * agent), always appending a `chat_nudge_run` audit row.
+ */
+export interface NudgeExecutionService {
+  /**
+   * Execute one nudge fire for the given conversation. No-op (audit-only or
+   * silent return) when the conversation is unbound, the race-guard trips, the
+   * chain is capped, the agent/model is missing, or analysis fails.
+   */
+  fire(conversationId: string): Promise<void>;
+}
+
+export function createNudgeExecutionService(
+  deps: NudgeExecutionDeps,
+  opts: NudgeExecutionOptions = {},
+): NudgeExecutionService {
   const idleWindowMs = opts.idleWindowMs ?? DEFAULT_IDLE_WINDOW_MS;
   const maxConsecutiveNudges = opts.maxConsecutiveNudges ?? DEFAULT_MAX_CONSECUTIVE;
   const historyLimit = opts.historyMessageLimit ?? DEFAULT_HISTORY_LIMIT;
@@ -259,8 +278,6 @@ export function createNudgeExecutionService(deps: NudgeExecutionDeps, opts: Nudg
 
   return { fire };
 }
-
-export type NudgeExecutionService = ReturnType<typeof createNudgeExecutionService>;
 
 // ---------------------------------------------------------------------------
 // Helpers

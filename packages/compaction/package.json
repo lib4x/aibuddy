@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "tsup",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:real-tokens": "vitest run src/__tests__/token-utils.real-data.test.ts --reporter=verbose"
   },
   "dependencies": {
     "@aibuddy/ai": "workspace:*",

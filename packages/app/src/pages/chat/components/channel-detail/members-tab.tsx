@@ -103,7 +103,9 @@ export function MembersTab({ channelId, members, isAdmin, currentUserId, onRemov
   if (!isAdmin) {
     return (
       <div className="flex flex-col gap-4">
-        {members.length === 0 && <p className="text-muted-foreground py-8 text-center text-xs">{t("channel.membersTab.empty")}</p>}
+        {members.length === 0 && (
+          <p className="text-muted-foreground py-8 text-center text-xs">{t("channel.membersTab.empty")}</p>
+        )}
         {agentMembers.length > 0 && (
           <RosterSection label={t("channel.membersTab.sectionAgents")} count={agentMembers.length}>
             {agentMembers.map((m) => (
@@ -114,7 +116,11 @@ export function MembersTab({ channelId, members, isAdmin, currentUserId, onRemov
         {humanMembers.length > 0 && (
           <RosterSection label={t("channel.membersTab.sectionPeople")} count={humanMembers.length}>
             {humanMembers.map((m) => (
-              <PersonRow key={`u-${m.id}`} member={m} roleLabel={m.role !== "member" ? t(`channel.roles.${m.role}`) : undefined} />
+              <PersonRow
+                key={`u-${m.id}`}
+                member={m}
+                roleLabel={m.role !== "member" ? t(`channel.roles.${m.role}`) : undefined}
+              />
             ))}
           </RosterSection>
         )}
@@ -138,7 +144,7 @@ export function MembersTab({ channelId, members, isAdmin, currentUserId, onRemov
             </span>
           ))}
           {members.length > 6 && (
-            <span className="bg-muted text-muted-foreground ring-background flex size-7 items-center justify-center rounded-md text-2xs ring-2">
+            <span className="bg-muted text-muted-foreground ring-background text-2xs flex size-7 items-center justify-center rounded-md ring-2">
               +{members.length - 6}
             </span>
           )}
@@ -243,7 +249,15 @@ export function MembersTab({ channelId, members, isAdmin, currentUserId, onRemov
 }
 
 // ── Search input ────────────────────────────────────────────────────────────
-function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+function SearchInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
   return (
     <div className="border-border focus-within:border-foreground/30 flex items-center gap-2 rounded-lg border px-3 transition-colors">
       <Search className="text-muted-foreground size-4 shrink-0" />
@@ -258,7 +272,15 @@ function SearchInput({ value, onChange, placeholder }: { value: string; onChange
 }
 
 // ── Category filter chip ──────────────────────────────────────────────────────
-function CategoryChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function CategoryChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -306,7 +328,7 @@ function AgentGalleryCard({
       <AgentAvatar size="sm" shape="square" name={agent.name} avatar={agent.avatar} />
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-sm font-medium">{agent.name}</span>
-        <span className="text-muted-foreground truncate text-2xs">{sub}</span>
+        <span className="text-muted-foreground text-2xs truncate">{sub}</span>
       </div>
       {selected ? (
         <span className="bg-primary text-primary-foreground ml-auto flex size-[1.125rem] shrink-0 items-center justify-center rounded-full">
@@ -358,7 +380,10 @@ function PersonRow({
       <AgentAvatar size="sm" shape="square" name={member.name ?? "?"} avatar={member.avatar} />
       <span className="min-w-0 truncate text-sm font-medium">{member.name ?? member.username ?? "—"}</span>
       {roleLabel && (
-        <Badge variant={member.role === "owner" ? "default" : "secondary"} className="text-2xs shrink-0 px-1.5 py-0 leading-tight">
+        <Badge
+          variant={member.role === "owner" ? "default" : "secondary"}
+          className="text-2xs shrink-0 px-1.5 py-0 leading-tight"
+        >
           {roleLabel}
         </Badge>
       )}
@@ -402,7 +427,9 @@ function CandidateRow({
         <AgentAvatar size="sm" shape="square" name={user.name || user.email} avatar={user.avatar} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm">{user.name || user.email}</span>
-          <span className="text-muted-foreground truncate text-xs">{user.username ? `@${user.username}` : user.email}</span>
+          <span className="text-muted-foreground truncate text-xs">
+            {user.username ? `@${user.username}` : user.email}
+          </span>
         </div>
         {pending ? (
           <span className="text-muted-foreground text-2xs shrink-0">{pendingLabel}</span>

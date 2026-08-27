@@ -1,10 +1,14 @@
 "use client";
 
+import { Building2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ToolComponentProps } from "@aibuddy/common";
+import type { CompanyDetail, Signal, SignalType, ToolComponentProps } from "@aibuddy/common";
 
 import { getToolStatus } from "@/lib/utils";
+import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
+import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 
 /**
  * Shared expanded-body renderer for the three `workbench_*` ingestion tools
@@ -51,6 +55,110 @@ interface Candidate {
   status?: string;
 }
 
+// ── workbench_get_company (read 360 — an inspectable narrative line, not a dead row) ──
+
+const SIGNAL_DOT: Record<SignalType, string> = {
+  fin: "bg-primary",
+  hire: "bg-cyan-600",
+  exec: "bg-warning",
+  biz: "bg-violet-600",
+  bid: "bg-slate-500",
+  risk: "bg-destructive",
+  brand: "bg-emerald-600",
+};
+const DOSSIER_SECTIONS = ["insight", "pitch", "org", "hiring", "reputation"] as const;
+
+export const WorkbenchCompanyReadComponent = ({ part }: ToolComponentProps<CompanyDetail>) => {
+  const { t } = useTranslation("common");
+  const { isPending } = getToolStatus(part);
+  const detail = part.output as CompanyDetail | undefined;
+  const company = detail?.company;
+
+  const verb = t("tools.workbench.readCompany", { defaultValue: "读取公司360" });
+  const primary =
+    isPending && !company
+      ? t("tools.workbench.reading", { defaultValue: "读取中…" })
+      : buildVerbWithTarget(verb, company?.name);
+  const secondary = detail
+    ? t("tools.workbench.signalCount", {
+        count: detail.signals.length,
+        defaultValue: `${detail.signals.length} 条信号`,
+      })
+    : undefined;
+
+  const body =
+    part.state === "output-error" ? (
+      <ToolErrorEmpty part={part} title={t("tools.workbench.readFailed", { defaultValue: "读取失败" })} />
+    ) : company ? (
+      <div className="pt-0.5">
+        <div className="text-muted-foreground text-xs">
+          {[
+            company.industry,
+            company.stage,
+            company.district ? `${company.city}·${company.district}` : company.city,
+            company.headcount != null ? t("tools.workbench.headcount", { n: company.headcount }) : null,
+            company.investors.join("/") || null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        {detail && detail.signals.length > 0 ? (
+          <>
+            <div className="text-muted-foreground text-2xs mt-3 mb-1.5 font-bold tracking-wide uppercase">
+              {t("tools.workbench.signals", { defaultValue: "在库信号" })}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {detail.signals.slice(0, 8).map((s: Signal) => (
+                <div key={s.id} className="flex items-center gap-2 text-xs">
+                  <span className={`size-1.5 shrink-0 rounded-full ${SIGNAL_DOT[s.type] ?? "bg-muted-foreground"}`} />
+                  <span className="text-foreground min-w-0 flex-1 truncate">{s.title}</span>
+                  <span className="text-muted-foreground/70 text-2xs shrink-0">{s.provenance.source}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+        {detail?.dossier?.sectionStatus ? (
+          <>
+            <div className="text-muted-foreground text-2xs mt-3 mb-1.5 font-bold tracking-wide uppercase">
+              {t("tools.workbench.dossier", { defaultValue: "Dossier 状态" })}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {DOSSIER_SECTIONS.map((sec) => {
+                const st = detail.dossier?.sectionStatus?.[sec];
+                const done = st === "confirmed";
+                return (
+                  <span
+                    key={sec}
+                    className={
+                      done
+                        ? "text-success bg-success/10 text-2xs rounded-full px-2 py-0.5 font-medium"
+                        : "text-muted-foreground bg-muted text-2xs rounded-full px-2 py-0.5"
+                    }
+                  >
+                    {sec} {done ? "✓" : "·"}
+                  </span>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
+      </div>
+    ) : undefined;
+
+  return (
+    <CollapsibleToolLine
+      part={part}
+      icon={<Building2 className="size-3.5" />}
+      primary={primary}
+      secondary={secondary}
+      scrollBody={false}
+    >
+      {body}
+    </CollapsibleToolLine>
+  );
+};
+
 export function WorkbenchToolDetail({ part }: ToolComponentProps) {
   const { t } = useTranslation("common");
   const { isPending } = getToolStatus(part);
@@ -89,9 +197,7 @@ export function WorkbenchToolDetail({ part }: ToolComponentProps) {
                   <div key={c.id} className="border-border rounded-md border px-2.5 py-1.5">
                     <div className="text-foreground text-xs font-medium">{c.name}</div>
                     <div className="text-muted-foreground text-2xs">
-                      {[c.industry, c.city, c.status, c.domain, c.unifiedSocialCreditCode]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {[c.industry, c.city, c.status, c.domain, c.unifiedSocialCreditCode].filter(Boolean).join(" · ")}
                     </div>
                   </div>
                 ))}

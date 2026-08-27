@@ -442,7 +442,7 @@ function ScoreDial({ score, size = "lg" }: { score: number; size?: "sm" | "lg" }
         >
           {score}
         </span>
-        <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+        <span className="text-muted-foreground text-2xs font-medium tracking-wide uppercase">
           {t("tasks.detail.eval.score")}
         </span>
       </div>
@@ -565,7 +565,7 @@ function EvaluationHero({
             <div className="flex items-center gap-3">
               <ScoreDial score={score} size="sm" />
               <div className="min-w-0">
-                <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+                <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                   {t("tasks.detail.eval.decision.title")}
                 </p>
                 <p className={cn("mt-0.5 text-xl font-semibold", toneClass[tone].text)}>
@@ -612,7 +612,7 @@ function EvaluationHero({
 
       <Card>
         <CardContent className="p-3">
-          <p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">
+          <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">
             {t("tasks.detail.eval.observedTitle")}
           </p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -632,7 +632,7 @@ function ObservedPill({ metric }: { metric: EvalMetric }) {
   const style = toneClass[metric.tone];
   return (
     <div className="bg-background/60 flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5">
-      <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]">
+      <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
         <Icon className={cn("size-3.5 shrink-0", style.text)} />
         <span className="truncate">{t(`tasks.detail.eval.metric.${metric.key}`)}</span>
       </span>
@@ -659,7 +659,7 @@ function DecisionFact({ item }: { item: SummaryMetric }) {
       </div>
       <div className="min-w-0">
         <p className="truncate text-xs font-medium">{t(`tasks.detail.eval.summary.${item.key}.title`)}</p>
-        <p className="text-muted-foreground mt-0.5 line-clamp-2 text-[11px] leading-snug">{item.detail}</p>
+        <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs leading-snug">{item.detail}</p>
       </div>
     </div>
   );
@@ -710,7 +710,7 @@ function RootCausePanel({ items }: { items: RootCauseItem[] }) {
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-sm font-medium">{item.title}</p>
                   {item.step > 0 && (
-                    <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-semibold", style.bg, style.text)}>
+                    <span className={cn("rounded px-1.5 py-0.5 text-xs font-semibold", style.bg, style.text)}>
                       #{item.step}
                     </span>
                   )}
@@ -754,13 +754,13 @@ export function EvalPanel({ task, steps }: { task: AdminTaskDetail; steps: Admin
         <CardContent>
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div className="border-border/60 rounded-lg border p-3">
-              <p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">
+              <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">
                 {t("tasks.detail.eval.chart.radar")}
               </p>
               <QualityRadar metrics={judgedChart} />
             </div>
             <div className="border-border/60 rounded-lg border p-3">
-              <p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">
+              <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">
                 {t("tasks.detail.eval.chart.weakness")}
               </p>
               <ScoreBars metrics={judgedChart} />

@@ -103,7 +103,44 @@ export interface R2ListedObject {
   lastModified?: Date;
 }
 
-export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
+/**
+ * Cloudflare R2 object-storage client — a discriminated union on `enabled`.
+ * Callers narrow on `r2.enabled` before use; the disabled variant (no R2
+ * configured) exposes the same surface but every operation throws.
+ */
+export interface R2ClientEnabled {
+  enabled: true;
+  /** Public base URL for uploaded objects ("" when not configured for public serving). */
+  publicUrl: string;
+  /** Upload an object; returns its public URL (or the key when no public URL is set). */
+  upload(key: string, body: Buffer, contentType?: string): Promise<string>;
+  /**
+   * Fetch one object as a Buffer. Returns `null` for a missing key — callers
+   * treat missing as "not found". Any other error (network, auth) still throws.
+   */
+  get(key: string): Promise<Buffer | null>;
+  /** List every object under `prefix`, paginating R2's 1000-entry batches. */
+  list(prefix: string): Promise<R2ListedObject[]>;
+  /** Delete one object. Idempotent — a missing key is not an error. */
+  delete(key: string): Promise<void>;
+  /** Existence + size probe without downloading. `null` when the object is absent. */
+  head(key: string): Promise<{ size: number } | null>;
+}
+
+/** Disabled variant — no R2 configured; every operation throws "R2 is not configured". */
+export interface R2ClientDisabled {
+  enabled: false;
+  publicUrl: string;
+  upload(key: string, body: Buffer, contentType?: string): Promise<never>;
+  get(key: string): Promise<never>;
+  list(prefix: string): Promise<never>;
+  delete(key: string): Promise<never>;
+  head(key: string): Promise<never>;
+}
+
+export type R2Client = R2ClientEnabled | R2ClientDisabled;
+
+export function createR2Client(config: R2Config | null = getConfigFromEnv()): R2Client {
   if (!config) {
     return {
       enabled: false as const,
@@ -154,11 +191,6 @@ export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
       return url;
     },
 
-    /**
-     * Fetch one object as a Buffer. Returns `null` for a missing key — callers
-     * (skill storage) treat missing as "not found" rather than an exception.
-     * Any other error (network, auth) still throws.
-     */
     async get(key: string): Promise<Buffer | null> {
       try {
         const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
@@ -170,11 +202,6 @@ export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
       }
     },
 
-    /**
-     * List every object under `prefix`, paginating through the 1000-entry
-     * batches R2 returns. Result is the flat object list — the storage layer
-     * groups by skill name via a slash split.
-     */
     async list(prefix: string): Promise<R2ListedObject[]> {
       const out: R2ListedObject[] = [];
       let continuationToken: string | undefined;
@@ -195,15 +222,10 @@ export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
       return out;
     },
 
-    /** Delete one object. Idempotent — missing key is not an error. */
     async delete(key: string): Promise<void> {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
 
-    /**
-     * Existence + size probe without downloading. Returns `null` when the
-     * object is absent, the size record otherwise.
-     */
     async head(key: string): Promise<{ size: number } | null> {
       try {
         const result = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
@@ -216,5 +238,3 @@ export function createR2Client(config: R2Config | null = getConfigFromEnv()) {
     },
   };
 }
-
-export type R2Client = ReturnType<typeof createR2Client>;

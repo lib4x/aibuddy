@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import type { SnapshotEntry, SnapshotRepository } from "@aibuddy/compaction";
 
@@ -34,6 +34,17 @@ export function createCompactionSnapshotRepository(db: Database, sourceType: str
         .onConflictDoUpdate({
           target: [taskCompactionSnapshot.sourceType, taskCompactionSnapshot.sourceId, taskCompactionSnapshot.key],
           set: { entry, evalVerdict: null },
+        });
+    },
+
+    async putMany(sourceId, writes) {
+      if (writes.length === 0) return;
+      await db
+        .insert(taskCompactionSnapshot)
+        .values(writes.map(({ key, entry }) => ({ sourceType, sourceId, key, entry })))
+        .onConflictDoUpdate({
+          target: [taskCompactionSnapshot.sourceType, taskCompactionSnapshot.sourceId, taskCompactionSnapshot.key],
+          set: { entry: sql`excluded.entry`, evalVerdict: null },
         });
     },
   };

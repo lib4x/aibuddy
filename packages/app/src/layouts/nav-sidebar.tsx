@@ -2,20 +2,20 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { PanelLeftClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { AibuddyWordmark } from "@/components/aibuddy-wordmark";
 import { Button } from "@/components/ui/button";
 import { Sidebar, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { useRouter } from "@/context/router-context";
 import { getModuleById } from "@/route-config";
 
 import { ChatSidebar } from "./chat-sidebar";
 import { NavRail } from "./nav-rail";
-import { WorkbenchSidebar } from "./workbench-sidebar";
 import { NavRoot } from "./nav-root";
 import { NavUserMenu } from "./nav-user-menu";
 import { SettingSidebar } from "./setting-sidebar";
+import { WorkbenchSidebar } from "./workbench-sidebar";
 
 export type DrillModule = "chats" | "workbench";
 
@@ -34,7 +34,9 @@ function derivePanel(pathname: string): NavPanel {
   if (pathname.startsWith("/admin")) return { kind: "section", section: "admin" };
   if (pathname.startsWith("/settings")) return { kind: "section", section: "settings" };
   if (pathname.startsWith("/teams")) return { kind: "drill", module: "chats" };
-  if (pathname.startsWith("/workbench")) return { kind: "drill", module: "workbench" };
+  // Workbench (BD radar) + career (job-seeker) share one recruiting-domain drill panel.
+  if (pathname.startsWith("/workbench") || pathname.startsWith("/career"))
+    return { kind: "drill", module: "workbench" };
   return { kind: "root" };
 }
 

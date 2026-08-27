@@ -2,18 +2,15 @@
  * runTaskTurn — the transport-neutral body of ONE task agent turn.
  *
  * This is the setup + stream orchestration that used to be hand-copied into every
- * host (server `task-runner.startTaskUiStream`, desktop `agent-handler`) and drifted.
+ * host (server `task-runner.runTaskTurnAsUIStream`, desktop `agent-handler`) and drifted.
  * It acquires the task lock, persists nothing (preflight owns the durable write),
  * loads the turn, prepares the sandbox, builds the runtime context + tool loadout,
  * runs the ReAct loop, and — on stream end — settles the turn via the already-shared
  * {@link finalizeTaskTurn}. It returns the transport-neutral
  * `ReadableStream<UIMessageChunk>`; the caller frames it (SSE / WS / IPC / Redis store).
  *
- * Host differences are injected via {@link RunTaskTurnDeps} rather than closed over:
- *   - required ports every host has (taskLock, abortRegistry)
- *   - optional features gated "absent ⇒ skipped" (remoteAbort, uploadStaging,
- *     preferenceService, knowledgeService, scheduleService, MCP, subagents, credit,
- *     turn-end event + background jobs)
+ * Host differences are injected via capability boundaries in {@link RunTaskTurnDeps}:
+ * execution control, user policy, context preparation, tools, and lifecycle hooks.
  *
  * What stays in the host (NOT here): the transport (how the stream is delivered /
  * recovered) and the durable preflight write (ownership / quota → HTTP 4xx).
@@ -32,6 +29,12 @@ import {
   type ModelTier,
   type ReceivedMessageInput,
 } from "@aibuddy/common";
+import { createModel } from "@aibuddy/ai";
+import { AppError, describeContextLength, describeError, formatErrorLine, isContextLengthError } from "@aibuddy/errors";
+import { createScopedKnowledgeService } from "@aibuddy/knowledge";
+import type { Logger } from "@aibuddy/logger";
+import { createUserMemoryService, MEMORY_RECALL_MODEL_ID } from "@aibuddy/memory";
+import { createSandbox, type ISandbox } from "@aibuddy/sandbox";
 
 import {
   addSetupReminders,
@@ -47,21 +50,15 @@ import {
   tryAttachToolDiscovery,
   type AgentCompactionRepos,
   type CompactionDeps,
-  type RunScope,
   type RuntimeContext,
+  type Scenario,
   type StepUsageData,
   type StreamWriter,
   type SubagentRecord,
 } from "../../agent";
-import { AppError } from "@aibuddy/errors";
 import type { JobQueue } from "../../infra/job-queue";
-import { createUserMemoryService } from "@aibuddy/memory";
-import { createSandbox, type ISandbox } from "@aibuddy/sandbox";
 import type { TaskLock } from "../../infra/task-lock";
-import { seedUploadsIntoSandbox, type UploadStaging } from "../../infra/upload-staging";
-import type { Logger } from "@aibuddy/logger";
-import { describeError, formatErrorLine, isContextLengthError, describeContextLength } from "@aibuddy/errors";
-import { createScopedKnowledgeService } from "@aibuddy/knowledge";
+import { seedUploadsIntoSandbox, type StagedUploadStore } from "../../infra/upload-staging";
 import type { PreferenceService } from "../preference-service";
 import type { TaskService } from "../task-service";
 import type { TitleService } from "../title-service";
@@ -100,8 +97,8 @@ export interface RunTaskTurnParams {
   taskId: string;
   userId: string;
   body: ReceivedMessageInput;
-  /** Per-run scope (e.g. workbench companyId a background enrich run targets). In-memory, not persisted. */
-  runScope?: RunScope;
+  /** The run's scenario (e.g. the workbench company a background enrich run targets). In-memory, not persisted. */
+  scenario?: Scenario;
 }
 
 /**
@@ -117,45 +114,60 @@ export interface RunTaskTurnOptions {
   shutdownAbortReason?: string;
 }
 
-export interface RunTaskTurnDeps {
-  // ── Required services (every host has these) ──
-  taskService: TaskService;
-  titleService: TitleService;
-  agentConfigService: AgentConfigService;
-  jobQueue: JobQueue;
-
-  // ── Required infra ports ──
+/** Concurrency and cancellation controls for one task turn. */
+export interface TaskTurnControl {
   taskLock: TaskLock;
   abortRegistry: TurnAbortRegistry;
+  /** Cross-process abort relay. Absent means cancellation is in-process only. */
+  remoteAbort?: RemoteAbortPort;
+}
+
+/** Host policy governing whether and at what tier a user can run a turn. */
+export interface TaskTurnPolicy {
+  resolveTier(userId: string): Promise<ModelTier>;
+  /** Pre-run quota gate. Absent means the host does not enforce a quota. */
+  checkQuota?(userId: string): Promise<void>;
+}
+
+/** Host resources used to assemble the turn's runtime context. */
+export interface TaskTurnContextDeps {
   /** Per-host compaction repos (server includes taskBudgetRepo; desktop omits it). */
   compactionRepos: AgentCompactionRepos;
-  /** Resolve the user's model tier (server: credit tier; desktop: pro/lite by API-key presence). */
-  resolveTier(userId: string): Promise<ModelTier>;
-
-  /** Tool-capability services forwarded to the agent loop (not called by runTaskTurn itself). */
-  capabilities: TurnCapabilities;
-  /** Static per-host feature toggles. Absent ⇒ all off (desktop). */
-  options?: RunTaskTurnOptions;
-
-  // ── Optional injected collaborators — absent ⇒ that step is skipped ──
-  /** Pre-run credit / quota gate. Absent ⇒ no quota check (desktop). */
-  checkQuota?(userId: string): Promise<void>;
-  /** Cross-process abort relay (server Redis). Absent ⇒ in-process only. */
-  remoteAbort?: RemoteAbortPort;
-  /** Seed this turn's uploaded files into the sandbox. Absent ⇒ no upload staging (desktop). */
-  uploadStaging?: UploadStaging;
-  /** Global default preference instructions. Absent ⇒ none. */
+  /** Seed uploaded files into the sandbox. Absent means uploads are unsupported. */
+  stagedUploads?: StagedUploadStore;
+  /** Global default preference instructions. Absent means no defaults are injected. */
   preferenceService?: PreferenceService;
-  /** Tear down MCP connections for the task on stream end (server: mcpClientManager). */
-  disconnectMcp?(taskId: string): void;
-  /** Emit the turn-end lifecycle event (server WS `task:event`; desktop omits — renderer refetches). */
+}
+
+/** Host-owned effects emitted at task-turn lifecycle boundaries. */
+export interface TaskTurnLifecycle {
+  /** Release host resources after the stream settles. */
+  onCleanup?(taskId: string): void;
+  /** Emit the turn-end lifecycle event. */
   onTaskEvent?(
     taskId: string,
     userId: string,
     event: { kind: TaskTurnEventKind; finishReason: string | undefined; errorMessage?: string },
   ): void;
-  /** Background side effects after the turn settles (server: credit consume + resource index). */
+  /** Run host-owned background effects after finalization. */
   onFinalized?(info: TaskTurnFinalizedInfo): void;
+}
+
+export interface RunTaskTurnDeps {
+  // Core collaborators that coordinate the turn.
+  taskService: TaskService;
+  titleService: TitleService;
+  agentConfigService: AgentConfigService;
+  jobQueue: JobQueue;
+
+  control: TaskTurnControl;
+  policy: TaskTurnPolicy;
+  context: TaskTurnContextDeps;
+  /** Tool capabilities forwarded to the agent loop. */
+  capabilities: TurnCapabilities;
+  lifecycle?: TaskTurnLifecycle;
+  /** Static per-host feature toggles. Absent ⇒ all off (desktop). */
+  options?: RunTaskTurnOptions;
   log?: Logger;
 }
 
@@ -198,6 +210,11 @@ interface ExecutionSession {
   compactionDeps?: CompactionDeps;
   context?: RuntimeContext;
   memoryService?: ReturnType<typeof createUserMemoryService>;
+  memoryExtractionModel?: {
+    languageModel: ReturnType<typeof createModel>;
+    modelId: string;
+    credentialSource: "platform" | "user";
+  };
   resolvedModelId?: string;
   error?: string;
 }
@@ -209,18 +226,19 @@ async function buildAgentSetup(
   sandbox: ISandbox,
   modelSlug: string | undefined,
   modelProvider: string | undefined,
-  planningMode: Parameters<AgentConfigService["buildRuntimeConfig"]>[4],
+  planningMode: Parameters<AgentConfigService["buildAgentRuntime"]>[4],
   hasKnowledge: boolean,
+  scenarioKind: Parameters<AgentConfigService["buildAgentRuntime"]>[5],
 ) {
-  const tier = await deps.resolveTier(userId);
-  const [agentConfig, subagentDefs] = await Promise.all([
-    deps.agentConfigService.buildRuntimeConfig(userId, tier, modelSlug, modelProvider, planningMode),
+  const tier = await deps.policy.resolveTier(userId);
+  const [agentRuntime, subagentDefs] = await Promise.all([
+    deps.agentConfigService.buildAgentRuntime(userId, tier, modelSlug, modelProvider, planningMode, scenarioKind),
     deps.options?.withSubagents
       ? deps.agentConfigService.buildSubagentDefs(userId, tier, { hasKnowledge })
       : Promise.resolve([]),
     sandbox.ensureReady(),
   ]);
-  return { agentConfig, subagentDefs };
+  return { agentConfig: agentRuntime.config, modelSetup: agentRuntime.modelSetup, subagentDefs };
 }
 
 async function finalizeTurnTail(
@@ -295,10 +313,11 @@ async function finalizeTurnTail(
       taskService: deps.taskService,
       jobQueue: deps.jobQueue,
       memoryService,
+      memoryExtractionModel: session.memoryExtractionModel,
       compactionDeps,
       compactionRepos: {
-        toolCompactionRepo: deps.compactionRepos.toolCompactionRepo,
-        snapshotRepo: deps.compactionRepos.snapshotRepo,
+        toolCompactionRepo: deps.context.compactionRepos.toolCompactionRepo,
+        snapshotRepo: deps.context.compactionRepos.snapshotRepo,
       },
       log,
     },
@@ -309,14 +328,14 @@ async function finalizeTurnTail(
   const errored = lifecycle.finishReason === "error";
   const awaiting = lifecycle.awaitingUserInputAt != null;
   const eventKind: TaskTurnEventKind = wasAborted ? "aborted" : errored ? "errored" : awaiting ? "hitl" : "completed";
-  deps.onTaskEvent?.(taskId, userId, {
+  deps.lifecycle?.onTaskEvent?.(taskId, userId, {
     kind: eventKind,
     finishReason: lifecycle.finishReason,
     ...(errored && session.error ? { errorMessage: session.error } : {}),
   });
 
   // Host-owned background side effects (server: credit consume + search-resource index).
-  deps.onFinalized?.({ taskId, userId, assistantMessage: aiMessage, roundUsage, subagentExecs });
+  deps.lifecycle?.onFinalized?.({ taskId, userId, assistantMessage: aiMessage, roundUsage, subagentExecs });
 
   log?.info("assistant.persisted", {
     taskId,
@@ -335,10 +354,10 @@ async function finalizeTurnTail(
  * caller frames the stream, and independently of whether a client is attached.
  */
 export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnParams): Promise<ReadableStream> {
-  const { taskId, userId, body, runScope } = params;
+  const { taskId, userId, body, scenario } = params;
   const log = deps.log;
 
-  const lockAcquired = await deps.taskLock.acquire(taskId);
+  const lockAcquired = await deps.control.taskLock.acquire(taskId);
   if (!lockAcquired) throw AppError.conflict("Task is already being processed");
 
   try {
@@ -346,7 +365,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
     // message was persisted synchronously in preflight on the request path — NOT here.
     const taskData = await deps.taskService.getTaskForExecution(userId, taskId);
     if (!taskData) throw AppError.notFound("Task not found");
-    await deps.checkQuota?.(userId);
+    await deps.policy.checkQuota?.(userId);
 
     // 2. Load task data (raw message stream; prefix rebuilt by buildTurnInput).
     const { uiMessages, assistantMessageId, oldAssistantMessage } = await deps.taskService.loadTaskData(taskId);
@@ -358,10 +377,10 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
 
     // Seed files the user attached THIS turn into the sandbox before the loop, so
     // read_file / shell reach them. Idempotent + best-effort. No staging ⇒ skipped.
-    if (deps.uploadStaging && "message" in body && Array.isArray(body.message.parts)) {
+    if (deps.context.stagedUploads && "message" in body && Array.isArray(body.message.parts)) {
       await seedUploadsIntoSandbox({
         sandbox,
-        staging: deps.uploadStaging,
+        uploads: deps.context.stagedUploads,
         userId,
         parts: body.message.parts,
         log,
@@ -369,18 +388,18 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
     }
 
     const session: ExecutionSession = {
-      abortController: deps.abortRegistry.create(taskId),
+      abortController: deps.control.abortRegistry.create(taskId),
       streamStartedAt: Date.now(),
       stepUsages: [],
     };
 
     // Cross-process abort relay (server worker). No-op / absent ⇒ in-process only.
-    const unsubscribeAbort = deps.remoteAbort
-      ? deps.remoteAbort.subscribe(taskId, () => session.abortController.abort("remote_stop"))
+    const unsubscribeAbort = deps.control.remoteAbort
+      ? deps.control.remoteAbort.subscribe(taskId, () => session.abortController.abort("remote_stop"))
       : () => {};
     // Cover the pre-subscribe window: a Stop pressed after enqueue but before this run
     // installed the subscription set only the durable flag — honor it now.
-    if (deps.remoteAbort && (await deps.remoteAbort.isRequested(taskId))) {
+    if (deps.control.remoteAbort && (await deps.control.remoteAbort.isRequested(taskId))) {
       session.abortController.abort("remote_stop");
     }
 
@@ -410,7 +429,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           data: { text: AgentStateKey.AGENT_BUILDING, type: "general" },
           transient: true,
         });
-        const { agentConfig, subagentDefs } = await buildAgentSetup(
+        const { agentConfig, modelSetup, subagentDefs } = await buildAgentSetup(
           deps,
           userId,
           sandbox,
@@ -418,6 +437,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           modelProvider,
           planningMode,
           knowledgeIds.length > 0,
+          scenario?.kind,
         );
 
         // Memory service (persistent, cross-session; per-user fs-backed store owned internally).
@@ -425,17 +445,19 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
         const memoryIndex = await memoryService.loadIndex();
 
         // Build the context ONCE, now the full per-request tool loadout is known.
-        const context = createRuntimeContext({ taskId, userId, sandbox, writer: toStreamWriter(writer), runScope });
+        const context = createRuntimeContext({ taskId, userId, sandbox, writer: toStreamWriter(writer), scenario });
         session.context = context;
         session.memoryService = memoryService;
 
-        const { deliveryService, knowledgeService, workbenchService, scheduleService } = deps.capabilities;
+        const { deliveryService, knowledgeService, workbenchService, matchingService, scheduleService } =
+          deps.capabilities;
         const toolServices = {
           memoryService,
           // Scope knowledge to the task's attached docs so the knowledge subagent only
           // ever sees this task's set. Absent knowledge service ⇒ subagent not offered.
           knowledgeService: knowledgeService ? createScopedKnowledgeService(knowledgeService, knowledgeIds) : undefined,
           workbenchService,
+          matchingService,
           deliveryService,
           waitAndResume: scheduleService
             ? async (input: { delaySeconds: number; prompt: string }) => {
@@ -467,11 +489,21 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
         // Strip team tools — team needs an idle-await-wake stream lifecycle the task's
         // request-response model doesn't have. Gated to chat-execution regardless of tier.
         const toolKeys = agentConfig.toolKeys.filter((k) => k !== TOOL_NAME_TEAM);
+        const models = {
+          execution: createModel(agentConfig.model.id, modelSetup.executionProviderKey),
+          compaction: createModel(modelSetup.compaction.model.id, modelSetup.compaction.providerKey),
+          memoryRecall: createModel(MEMORY_RECALL_MODEL_ID, modelSetup.memoryRecallProviderKey),
+        };
 
         context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.CONTEXT_BUILDING, type: "general" });
         // Compaction: buildCompactionDeps shares (config, context) with the in-loop step
         // compactor so the turn-end anchor + in-loop compaction can't drift on model / key.
-        session.compactionDeps = buildCompactionDeps(agentConfig, context);
+        session.compactionDeps = buildCompactionDeps(agentConfig, context, models.compaction);
+        session.memoryExtractionModel = {
+          languageModel: models.compaction,
+          modelId: modelSetup.compaction.model.id,
+          credentialSource: modelSetup.compaction.credentialSource,
+        };
 
         // MCP tools (optional) — await to connect kicked off before agent setup.
         let mcpTools: Awaited<NonNullable<typeof mcpToolsPromise>>;
@@ -485,7 +517,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
             toolKeys,
             mcpServerNames,
             agentConfig.model.id,
-            agentConfig.providerKey,
+            modelSetup.executionProviderKey,
           );
         }
 
@@ -501,8 +533,8 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
         // so they ride a keyed per-step `<task_reminder>` (outside the cached prefix) rather than
         // the constitution — a preference edit never invalidates the system-prompt cache, and the
         // tail placement is followed more reliably. Not folded into buildAgentInstructions below.
-        const preferenceInstructions = deps.preferenceService
-          ? await deps.preferenceService.buildInstructions({ userId })
+        const preferenceInstructions = deps.context.preferenceService
+          ? await deps.context.preferenceService.buildInstructions({ userId })
           : "";
         if (preferenceInstructions) context.setReminder("preferences", preferenceInstructions);
 
@@ -511,6 +543,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           runResult = await runAgentLoop({
             context,
             config: { ...agentConfig, toolKeys },
+            models,
             input: {
               messages: injectedMessages,
               mcpTools,
@@ -519,7 +552,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
             },
             assistantId: assistantMessageId,
             control: { abortSignal: session.abortController.signal },
-            compactionRepos: deps.compactionRepos,
+            compactionRepos: deps.context.compactionRepos,
             toolServices,
           });
         } catch (error) {
@@ -560,9 +593,9 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           log?.error("assistant.persist_failed", { taskId, error });
         } finally {
           unsubscribeAbort();
-          deps.abortRegistry.remove(taskId);
-          deps.disconnectMcp?.(taskId);
-          await deps.taskLock.release(taskId);
+          deps.control.abortRegistry.remove(taskId);
+          deps.lifecycle?.onCleanup?.(taskId);
+          await deps.control.taskLock.release(taskId);
         }
       },
 
@@ -583,8 +616,8 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
     });
   } catch (error) {
     // Setup threw before the stream's onEnd could wire up (which normally releases).
-    deps.abortRegistry.remove(taskId);
-    await deps.taskLock.release(taskId);
+    deps.control.abortRegistry.remove(taskId);
+    await deps.control.taskLock.release(taskId);
     throw error;
   }
 }

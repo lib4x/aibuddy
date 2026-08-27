@@ -47,6 +47,9 @@ function fakeRepo(): SnapshotRepository & { rows: Map<string, SnapshotEntry> } {
     async put(_taskId, key, entry) {
       rows.set(key, entry);
     },
+    async putMany(_taskId, writes) {
+      for (const { key, entry } of writes) rows.set(key, entry);
+    },
   };
 }
 
@@ -126,6 +129,49 @@ describe("snapshot store — durability seam", () => {
     const s = createSnapshotStore({ taskId: "t1", repo });
     await s.put("t:tc_1", partSnap("llm", "x"));
     expect(repo.rows.get("t:tc_1")).toMatchObject({ kind: "part", method: "llm" });
+  });
+
+  it("does not expose an entry when durable put fails", async () => {
+    const repo: SnapshotRepository = {
+      async list() {
+        return [];
+      },
+      async put() {
+        throw new Error("database unavailable");
+      },
+      async putMany() {
+        throw new Error("database unavailable");
+      },
+    };
+    const s = createSnapshotStore({ taskId: "t1", repo });
+    await expect(s.put("t:tc_1", partSnap("llm", "x"))).rejects.toThrow("database unavailable");
+    expect(s.get("t:tc_1")).toBeUndefined();
+    expect(s.parts().size).toBe(0);
+  });
+
+  it("persists a batch once and updates the cache only after success", async () => {
+    const rows = new Map<string, SnapshotEntry>();
+    let calls = 0;
+    const repo: SnapshotRepository = {
+      async list() {
+        return [];
+      },
+      async put() {
+        throw new Error("single put should not run");
+      },
+      async putMany(_taskId, writes) {
+        calls += 1;
+        for (const { key, entry } of writes) rows.set(key, entry);
+      },
+    };
+    const s = createSnapshotStore({ taskId: "t1", repo });
+    await s.putMany([
+      { key: "t:tc_1", entry: partSnap("trim", "a") },
+      { key: "t:tc_2", entry: partSnap("llm", "b") },
+    ]);
+    expect(calls).toBe(1);
+    expect(rows.size).toBe(2);
+    expect(s.parts().size).toBe(2);
   });
 
   it("load() warms the cache from the repo (resume)", async () => {

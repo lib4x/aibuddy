@@ -19,10 +19,10 @@
  * not wired (no schedule subsystem on this transport, e.g. extension routes).
  */
 
-import { tool, zodSchema, type ToolSet } from "ai";
+import { zodSchema, type ToolSet } from "ai";
 
 import { waitAndResumeInputSchema } from "@aibuddy/common";
-
+import { defineTool } from "@aibuddy/tool";
 import type { GroupToolConfig } from "@aibuddy/tool";
 
 const WAIT_AND_RESUME_INSTRUCTIONS = `
@@ -50,7 +50,9 @@ Failure modes you should know:
   - Quota/credit must be available at fire time, otherwise the run is skipped.
 `.trim();
 
-export const waitAndResumeServerConfig: GroupToolConfig<{ waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }> }> = {
+export const waitAndResumeServerConfig: GroupToolConfig<{
+  waitAndResume?: (input: { delaySeconds: number; prompt: string }) => Promise<{ scheduleId: string; willRunAt: Date }>;
+}> = {
   name: "wait_and_resume",
   instructions: async (deps) => {
     if (!deps.waitAndResume) return "";
@@ -61,7 +63,7 @@ export const waitAndResumeServerConfig: GroupToolConfig<{ waitAndResume?: (input
     const waitAndResume = deps.waitAndResume;
 
     return {
-      wait_and_resume: tool({
+      wait_and_resume: defineTool({
         description: [
           "Pause THIS task for a delay, then automatically resume.",
           "Use when you need to wait for CI/deploy/user/time-of-day before continuing.",

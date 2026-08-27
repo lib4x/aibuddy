@@ -7,17 +7,22 @@
  * If memoryService is not available on context, both tools and prompt are omitted.
  */
 
-import { tool, zodSchema, type ToolSet } from "ai";
+import { zodSchema, type LanguageModel, type ToolSet } from "ai";
 
 import { recallMemorySchema, saveMemorySchema, type MemoryFile } from "@aibuddy/common";
-
-import { findRelevantMemories } from "./memory-recall";
-import { MEMORY_TOOL_INSTRUCTIONS } from "./memory-prompts";
-import type { MemoryService } from "./memory-service";
-import { compacted } from "@aibuddy/tool";
+import { compacted, defineTool } from "@aibuddy/tool";
 import type { GroupToolConfig } from "@aibuddy/tool";
 
-export const memoryServerConfig: GroupToolConfig<{ memoryService?: MemoryService }> = {
+import { MEMORY_TOOL_INSTRUCTIONS } from "./memory-prompts";
+import { findRelevantMemories } from "./memory-recall";
+import type { MemoryService } from "./memory-service";
+
+interface MemoryToolDeps {
+  memoryService?: MemoryService;
+  memoryRecallModel?: LanguageModel;
+}
+
+export const memoryServerConfig: GroupToolConfig<MemoryToolDeps> = {
   name: "memory",
 
   instructions: async (deps) => {
@@ -28,16 +33,16 @@ export const memoryServerConfig: GroupToolConfig<{ memoryService?: MemoryService
   createTools: async (deps): Promise<ToolSet> => {
     const memoryService = deps.memoryService;
     if (!memoryService) return {};
-    const createSideModel = deps.createSideModel;
+    const memoryRecallModel = deps.memoryRecallModel;
 
-    const saveMemory = tool({
+    const saveMemory = defineTool({
       description: [
         "Save a persistent memory available in all future conversations.",
         "Call it when the user says to remember something, corrects or confirms your approach, or when you learn durable context.",
         "type — user: role/expertise/preferences/background; feedback: a correction or confirmation on how you work; project: ongoing work/goals/decisions not in files or connected systems (dates absolute, 'Thursday' → '2026-07-16'); reference: a pointer to an external system (board, channel, dashboard, drive).",
         "For feedback and project, write content as the rule/fact, then a 'Why:' line and a 'How to apply:' line.",
         "Other fields: filename (e.g. 'user_role.md'), name (human-readable), description (one-line summary), content (markdown).",
-        "Example — feedback: \"Outreach needs the user's review before sending. Why: a prior unreviewed send drew a compliance complaint. How to apply: any externally sent message you draft.\"",
+        'Example — feedback: "Outreach needs the user\'s review before sending. Why: a prior unreviewed send drew a compliance complaint. How to apply: any externally sent message you draft."',
       ].join(" "),
       inputSchema: zodSchema(saveMemorySchema),
       execute: async (input) => {
@@ -52,7 +57,7 @@ export const memoryServerConfig: GroupToolConfig<{ memoryService?: MemoryService
       },
     });
 
-    const recallMemory = tool({
+    const recallMemory = defineTool({
       description: [
         "Search and retrieve memories from past conversations.",
         "Call it when a request might turn on saved context — a user preference, a prior decision, a project convention — before assuming defaults.",
@@ -62,8 +67,8 @@ export const memoryServerConfig: GroupToolConfig<{ memoryService?: MemoryService
         // Preferred: an LLM selects the relevant memories by MEANING over the manifest (semantic,
         // not lexical). Fallback (isolated paths without a side model): keyword substring match.
         let files: MemoryFile[];
-        if (createSideModel) {
-          files = await findRelevantMemories({ query: input.query, memoryService, createModel: createSideModel });
+        if (memoryRecallModel) {
+          files = await findRelevantMemories({ query: input.query, memoryService, model: memoryRecallModel });
         } else {
           const headers = await memoryService.scanMemories();
           const q = input.query.toLowerCase();

@@ -49,7 +49,7 @@ export function OverviewPanel({
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="user-name" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Label htmlFor="user-name" className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.profile.name")}
               </Label>
               <Input
@@ -60,13 +60,13 @@ export function OverviewPanel({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.profile.email")}
               </Label>
               <Input value={user.email} disabled className="bg-muted/40" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.profile.username")}
               </Label>
               <Input
@@ -77,9 +77,7 @@ export function OverviewPanel({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                User ID
-              </Label>
+              <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">User ID</Label>
               <Input value={user.id} disabled className="bg-muted/40 font-mono text-xs" />
             </div>
           </div>
@@ -109,7 +107,7 @@ export function OverviewPanel({
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.access.role")}
               </Label>
               <Select value={form.role} onValueChange={(v) => set("role", v)}>
@@ -124,7 +122,7 @@ export function OverviewPanel({
               <p className="text-muted-foreground text-xs">{t("userDetail.access.roleHint")}</p>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.access.tier")}
               </Label>
               <Select value={form.tier} onValueChange={(v) => set("tier", v)}>
@@ -151,9 +149,7 @@ export function OverviewPanel({
               <div className="min-w-0 space-y-1">
                 <p className="text-sm font-medium">{t("userDetail.verification.label")}</p>
                 <p className="text-muted-foreground text-xs">
-                  {form.isVerified
-                    ? t("userDetail.verification.verified")
-                    : t("userDetail.verification.unverified")}
+                  {form.isVerified ? t("userDetail.verification.verified") : t("userDetail.verification.unverified")}
                 </p>
               </div>
               <Switch checked={form.isVerified} onCheckedChange={(v) => set("isVerified", v)} />

@@ -1,4 +1,18 @@
-import type { Company, CompanyDetail, Opportunity, ReviewQueueItem } from "@aibuddy/common";
+import type {
+  Candidate,
+  CandidateListItem,
+  Company,
+  CompanyDetail,
+  CompanyTalentFlow,
+  DossierSectionDraft,
+  EnrichFocusInput,
+  JobPosting,
+  Opportunity,
+  ReviewQueueItem,
+  SaveCompanyResearchInput,
+  SaveDossierSectionInput,
+  WorkbenchJobDetail,
+} from "@aibuddy/common";
 
 import type { RequestFn } from "../request";
 
@@ -8,8 +22,42 @@ export function createWorkbenchModule(request: RequestFn) {
 
     getCompanyDetail: (id: string) => request<CompanyDetail>(`/api/workbench/companies/${id}`),
 
-    enrichCompany: (id: string) =>
-      request<CompanyDetail>(`/api/workbench/companies/${id}/enrich`, { method: "POST" }),
+    listCompanyJobs: (id: string) => request<JobPosting[]>(`/api/workbench/companies/${id}/jobs`),
+
+    getTalentFlow: (id: string) => request<CompanyTalentFlow>(`/api/workbench/companies/${id}/talent-flow`),
+
+    getJobDetail: (id: string) => request<WorkbenchJobDetail>(`/api/workbench/jobs/${id}`),
+
+    listTalents: () => request<CandidateListItem[]>("/api/workbench/talents"),
+
+    getTalent: (id: string) => request<Candidate>(`/api/workbench/talents/${id}`),
+
+    regeneratePortrait: (id: string) =>
+      request<Candidate>(`/api/workbench/talents/${id}/portrait`, { method: "POST" }),
+
+    enrichCompany: (id: string, focus?: EnrichFocusInput) =>
+      request<CompanyDetail>(`/api/workbench/companies/${id}/enrich`, {
+        method: "POST",
+        body: JSON.stringify(focus ?? {}),
+      }),
+
+    saveDossierSection: (id: string, input: SaveDossierSectionInput) =>
+      request<Company>(`/api/workbench/companies/${id}/dossier`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      }),
+
+    saveCompanyResearch: (id: string, input: SaveCompanyResearchInput) =>
+      request<Company>(`/api/workbench/companies/${id}/research`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      }),
+
+    draftDossierSection: (id: string, focus: EnrichFocusInput) =>
+      request<DossierSectionDraft>(`/api/workbench/companies/${id}/dossier/draft`, {
+        method: "POST",
+        body: JSON.stringify(focus),
+      }),
 
     deepEnrichCompany: (id: string) =>
       request<CompanyDetail>(`/api/workbench/companies/${id}/deep-enrich`, { method: "POST" }),

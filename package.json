@@ -9,7 +9,7 @@
     "dev": "turbo dev dev:worker",
     "dev:web": "pnpm --filter=web dev",
     "dev:server": "turbo dev dev:worker --filter=@aibuddy/server",
-    "dev:desktop": "pnpm --filter=@aibuddy/desktop dev",
+    "dev:desktop": "pnpm --filter=@aibuddy/desktop dev:desktop",
     "dev:app": "turbo dev dev:worker --filter=web --filter=@aibuddy/server",
     "build": "turbo build",
     "build:web": "turbo build --filter=web",

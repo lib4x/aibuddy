@@ -1,4 +1,4 @@
-import { desc, eq, ilike } from "drizzle-orm";
+import { asc, desc, eq, ilike } from "drizzle-orm";
 
 import type { Company, CompanyDossier, Opportunity, Signal } from "@aibuddy/common";
 import type {
@@ -10,9 +10,18 @@ import type {
 } from "@aibuddy/workbench";
 
 import type { Database } from "@/db";
-import { company, companyDossier, opportunity, signal } from "@/db/schemas";
+import {
+  company,
+  companyBenefit,
+  companyDossier,
+  companyRegistration,
+  companyValue,
+  opportunity,
+  signal,
+} from "@/db/schemas";
 import {
   toCompany,
+  toCompanyRegistration,
   toCompanyUpdate,
   toDossier,
   toNewCompany,
@@ -30,25 +39,36 @@ export function createWorkbenchRepository(db: Database): WorkbenchRepository {
   return {
     async listCompanies(): Promise<Company[]> {
       const rows = await db.select().from(company).orderBy(desc(company.score));
-      return rows.map(toCompany);
+      return rows.map((r) => toCompany(r));
     },
 
     async listCompaniesByStatus(status): Promise<Company[]> {
       const rows = await db.select().from(company).where(eq(company.status, status)).orderBy(desc(company.createdAt));
-      return rows.map(toCompany);
+      return rows.map((r) => toCompany(r));
     },
 
     async getCompany(companyId: string): Promise<Company | null> {
       const [row] = await db.select().from(company).where(eq(company.id, companyId)).limit(1);
-      return row ? toCompany(row) : null;
+      if (!row) return null;
+      // Assemble the normalized extras (工商信息 / 福利 / 价值观) for the detail view.
+      const [reg, benefits, values] = await Promise.all([
+        db.select().from(companyRegistration).where(eq(companyRegistration.companyId, companyId)).limit(1),
+        db
+          .select()
+          .from(companyBenefit)
+          .where(eq(companyBenefit.companyId, companyId))
+          .orderBy(asc(companyBenefit.ordinal)),
+        db.select().from(companyValue).where(eq(companyValue.companyId, companyId)).orderBy(asc(companyValue.ordinal)),
+      ]);
+      return toCompany(row, {
+        registration: reg[0] ? toCompanyRegistration(reg[0]) : undefined,
+        benefits: benefits.map((b) => b.name),
+        values: values.map((v) => v.text),
+      });
     },
 
     async getDossier(companyId: string): Promise<CompanyDossier | null> {
-      const [row] = await db
-        .select()
-        .from(companyDossier)
-        .where(eq(companyDossier.companyId, companyId))
-        .limit(1);
+      const [row] = await db.select().from(companyDossier).where(eq(companyDossier.companyId, companyId)).limit(1);
       return row ? toDossier(row) : null;
     },
 
@@ -66,11 +86,7 @@ export function createWorkbenchRepository(db: Database): WorkbenchRepository {
     },
 
     async findCompanyByCreditCode(creditCode: string): Promise<Company | null> {
-      const [row] = await db
-        .select()
-        .from(company)
-        .where(eq(company.unifiedSocialCreditCode, creditCode))
-        .limit(1);
+      const [row] = await db.select().from(company).where(eq(company.unifiedSocialCreditCode, creditCode)).limit(1);
       return row ? toCompany(row) : null;
     },
 
@@ -85,7 +101,7 @@ export function createWorkbenchRepository(db: Database): WorkbenchRepository {
         .from(company)
         .where(ilike(company.name, `%${name}%`))
         .limit(NAME_MATCH_LIMIT);
-      return rows.map(toCompany);
+      return rows.map((r) => toCompany(r));
     },
 
     async createCompany(data: NewCompanyData): Promise<Company> {
@@ -94,11 +110,7 @@ export function createWorkbenchRepository(db: Database): WorkbenchRepository {
     },
 
     async updateCompany(companyId: string, patch: UpdateCompanyPatch): Promise<Company> {
-      const [row] = await db
-        .update(company)
-        .set(toCompanyUpdate(patch))
-        .where(eq(company.id, companyId))
-        .returning();
+      const [row] = await db.update(company).set(toCompanyUpdate(patch)).where(eq(company.id, companyId)).returning();
       return toCompany(row);
     },
 

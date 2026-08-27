@@ -40,7 +40,6 @@ export interface UserNote {
 interface WorkbenchUIState {
   role: RoleKey;
   density: Density;
-  homeMode: "feed" | "board";
   q: string;
   industry: string;
   sigs: SigKey[];
@@ -59,10 +58,10 @@ interface WorkbenchUIState {
 
   setRole: (role: RoleKey) => void;
   setDensity: (d: Density) => void;
-  setHomeMode: (m: "feed" | "board") => void;
   setQ: (q: string) => void;
   setIndustry: (v: string) => void;
   toggleSig: (k: SigKey) => void;
+  setSigs: (sigs: SigKey[]) => void;
   setMinScore: (v: number) => void;
   setFresh: (v: Fresh | "all") => void;
   claim: (id: string, by: string) => void;
@@ -91,7 +90,6 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export const useWorkbenchUIStore = create<WorkbenchUIState>((set) => ({
   role: "bd",
   density: "comfy",
-  homeMode: "feed",
   q: "",
   industry: "all",
   sigs: [],
@@ -108,11 +106,10 @@ export const useWorkbenchUIStore = create<WorkbenchUIState>((set) => ({
 
   setRole: (role) => set({ role }),
   setDensity: (density) => set({ density }),
-  setHomeMode: (homeMode) => set({ homeMode }),
   setQ: (q) => set({ q }),
   setIndustry: (industry) => set({ industry }),
-  toggleSig: (k) =>
-    set((s) => ({ sigs: s.sigs.includes(k) ? s.sigs.filter((x) => x !== k) : [...s.sigs, k] })),
+  toggleSig: (k) => set((s) => ({ sigs: s.sigs.includes(k) ? s.sigs.filter((x) => x !== k) : [...s.sigs, k] })),
+  setSigs: (sigs) => set({ sigs }),
   setMinScore: (minScore) => set({ minScore }),
   setFresh: (fresh) => set({ fresh }),
   claim: (id, by) => set((s) => ({ claimed: { ...s.claimed, [id]: by } })),

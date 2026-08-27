@@ -12,9 +12,9 @@ import type { LanguageModel } from "ai";
 import { z } from "zod";
 
 import type { MemoryFile } from "@aibuddy/common";
-
-import { noopLogger, type Logger } from "@aibuddy/logger";
 import { aiGenerateStructured } from "@aibuddy/ai";
+import { noopLogger, type Logger } from "@aibuddy/logger";
+
 import type { MemoryService } from "./memory-service";
 
 /**
@@ -39,8 +39,7 @@ Return the filenames of the memories that are CLEARLY useful for this request (u
 export interface FindRelevantMemoriesParams {
   query: string;
   memoryService: MemoryService;
-  /** Provider-key-aware model factory; recall instantiates `MEMORY_RECALL_MODEL_ID` from it. */
-  createModel: (modelId: string) => LanguageModel;
+  model: LanguageModel;
   limit?: number;
   log?: Logger;
 }
@@ -50,7 +49,7 @@ export interface FindRelevantMemoriesParams {
  * their full content. Returns [] on empty store or a failed/empty selection.
  */
 export async function findRelevantMemories(params: FindRelevantMemoriesParams): Promise<MemoryFile[]> {
-  const { query, memoryService, createModel, limit = 5, log = noopLogger } = params;
+  const { query, memoryService, model, limit = 5, log = noopLogger } = params;
 
   const headers = await memoryService.scanMemories();
   if (headers.length === 0) return [];
@@ -61,7 +60,7 @@ export async function findRelevantMemories(params: FindRelevantMemoriesParams): 
   let picked: string[];
   try {
     const { output } = await aiGenerateStructured({
-      model: createModel(MEMORY_RECALL_MODEL_ID),
+      model,
       instructions: SELECT_INSTRUCTIONS,
       prompt: `User request: ${query}\n\nAvailable memories:\n${manifest}`,
       schema: selectionSchema,

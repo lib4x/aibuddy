@@ -32,8 +32,7 @@ export function AgentsPage() {
     const q = search.toLowerCase();
     return agents.filter((a) => {
       const matchSearch = !q || a.name.toLowerCase().includes(q) || a.slug.toLowerCase().includes(q);
-      const matchStatus =
-        statusFilter === "all" || (statusFilter === "active" ? a.isActive : !a.isActive);
+      const matchStatus = statusFilter === "all" || (statusFilter === "active" ? a.isActive : !a.isActive);
       return matchSearch && matchStatus;
     });
   }, [agents, search, statusFilter]);
@@ -66,16 +65,9 @@ export function AgentsPage() {
       <FilterBar>
         <SegmentedControl value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
         {agents && (
-          <FilterBarLabel>
-            {t("agents.listCount", { active: activeCount, inactive: inactiveCount })}
-          </FilterBarLabel>
+          <FilterBarLabel>{t("agents.listCount", { active: activeCount, inactive: inactiveCount })}</FilterBarLabel>
         )}
-        <FilterBarSearch
-          value={search}
-          onChange={setSearch}
-          placeholder={t("agents.listSearch")}
-          className="ml-auto"
-        />
+        <FilterBarSearch value={search} onChange={setSearch} placeholder={t("agents.listSearch")} className="ml-auto" />
       </FilterBar>
 
       {isLoading ? (

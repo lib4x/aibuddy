@@ -71,6 +71,7 @@ export function toMockCompany(c: BackendCompany, signals: Signal[] = []): Compan
       dim: cd.dimension,
       tag: cd.assessment,
       conf: CONF_CN[cd.confidence],
+      confLevel: cd.confidence,
       evidence: cd.evidence,
     })),
     people: c.keyPeople.map((p) => ({
@@ -125,7 +126,9 @@ export function toMockExtra(d: CompanyDossier | null): CompanyExtra {
     aging: d.roleAging.map((a) => [a.role, a.days, a.status] as [string, number, string]),
     salary: d.salaryBands.map((s) => [s.band, s.high, s.low] as [string, number, number]),
     vendors: d.vendors.map((v) => [v.name, v.note] as [string, string]),
-    risks: d.risks.map((r) => [r.category, r.date, r.description, CONF_CN[r.severity]] as [string, string, string, string]),
+    risks: d.risks.map(
+      (r) => [r.category, r.date, r.description, CONF_CN[r.severity]] as [string, string, string, string],
+    ),
     reviews: { score: d.reviews.score, trend: d.reviews.trend, pos: d.reviews.positives, neg: d.reviews.negatives },
     touch: d.touches,
     similar: d.similar,

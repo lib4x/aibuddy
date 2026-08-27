@@ -65,6 +65,10 @@
       "label": "Workbench Ingestion",
       "description": "File companies from market signals — dedupe, upsert company records, and record dated signals"
     },
+    "matching": {
+      "label": "Job Matching",
+      "description": "Analyze a candidate against a job — score, requirement hits, gaps, career plan, and interview prep"
+    },
     "reflect": {
       "label": "Self-Reflection",
       "description": "Pause to evaluate the current approach and adjust the plan"

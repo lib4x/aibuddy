@@ -9,13 +9,13 @@
 import type { ToolSet, UIMessageStreamWriter } from "ai";
 
 import { TOOL_KEY_TO_NAMES, type AppMessage } from "@aibuddy/common";
-
-import type { ISandbox } from "@aibuddy/sandbox";
-import { runtimeContextSchema, type RuntimeContext, type StreamWriter } from "./context";
-import type { RunScope } from "@aibuddy/tool";
 import type { ProviderKey } from "@aibuddy/ai";
-import { resolveDeferralStrategy } from "./tool-defer";
+import type { ISandbox } from "@aibuddy/sandbox";
+import type { Scenario } from "@aibuddy/tool";
 import { createToolDiscovery, pickDeferredMcpTools } from "@aibuddy/tool";
+
+import { runtimeContextSchema, type RuntimeContext, type StreamWriter } from "./context";
+import { resolveDeferralStrategy } from "./tool-defer";
 
 const BASELINE_REMINDER = "Never use emojis or special symbols in the output.";
 
@@ -33,8 +33,8 @@ export interface RuntimeContextParams {
    */
   writer?: StreamWriter;
   timezone?: string;
-  /** Per-run scope bindings (e.g. workbench companyId). Set by spawn paths; tools read as default. */
-  runScope?: RunScope;
+  /** The run's scenario (e.g. an enrich run's companyId). Set by spawn paths; tools read its bindings as default. */
+  scenario?: Scenario;
 }
 
 /**
@@ -65,7 +65,7 @@ export function createRuntimeContext(params: RuntimeContextParams): RuntimeConte
     sandbox: params.sandbox,
     writer: params.writer,
     ...(params.timezone !== undefined ? { timezone: params.timezone } : {}),
-    ...(params.runScope !== undefined ? { runScope: params.runScope } : {}),
+    ...(params.scenario !== undefined ? { scenario: params.scenario } : {}),
   });
 }
 

@@ -34,15 +34,33 @@
     "title": "Opportunity Radar",
     "summary": "24 new signals today · {{count}} match current filters · model v3.2 (signal 40% / freshness 25% / fit 35%)",
     "empty": "No opportunities match the current filters. Try loosening the score or signal types.",
-    "mode": { "feed": "Feed", "board": "Priority board" },
+    "mode": {
+      "feed": "Feed",
+      "board": "Priority board"
+    },
     "prio": {
-      "p0": { "title": "P0 · Act now", "hint": "Within 48h" },
-      "p1": { "title": "P1 · This week", "hint": "Within 7 days" },
-      "p2": { "title": "P2 · Watch", "hint": "Monitoring" }
+      "p0": {
+        "title": "P0 · Act now",
+        "hint": "Within 48h"
+      },
+      "p1": {
+        "title": "P1 · This week",
+        "hint": "Within 7 days"
+      },
+      "p2": {
+        "title": "P2 · Watch",
+        "hint": "Monitoring"
+      }
     }
   },
   "board": {
     "unassigned": "Unassigned",
+    "summary": "{{total}} in flight · {{unclaimed}} high-score to assign · {{won}} won this week",
+    "pipelineLabel": "Pipeline value",
+    "colFeeLabel": "Est. fee",
+    "feeWan": "¥{{v}}万",
+    "claimCta": "Claim",
+    "dropHere": "Drag opportunities here",
     "stages": {
       "pending": "To claim",
       "claimed": "Claimed",
@@ -61,12 +79,39 @@
   "feed": {
     "employerProfile": "Employer profile",
     "decisionChain": "Decision chain",
-    "deliverableRoles": "Deliverable roles"
+    "deliverableRoles": "Deliverable roles",
+    "fact": {
+      "group": "Group",
+      "size": "Size",
+      "industry": "Industry",
+      "city": "Location",
+      "founded": "Founded",
+      "investors": "Investors"
+    },
+    "link": {
+      "contacts": "{{count}} contacts",
+      "relatedJobs": "{{count}} related roles"
+    },
+    "openRoles": "Open roles"
   },
-  "bars": { "signal": "Signal", "freshness": "Freshness", "fit": "Fit" },
-  "score": { "label": "Score", "pending": "Unscored" },
-  "claim": { "action": "Claim", "claimed": "Claimed" },
-  "density": { "compact": "Compact", "comfy": "Standard", "full": "Detailed" },
+  "bars": {
+    "signal": "Signal",
+    "freshness": "Freshness",
+    "fit": "Fit"
+  },
+  "score": {
+    "label": "Score",
+    "pending": "Unscored"
+  },
+  "claim": {
+    "action": "Claim",
+    "claimed": "Claimed"
+  },
+  "density": {
+    "compact": "Compact",
+    "comfy": "Standard",
+    "full": "Detailed"
+  },
   "filter": {
     "industry": "Industry",
     "signalType": "Signal type",
@@ -74,8 +119,18 @@
     "freshness": "Freshness",
     "reset": "Reset"
   },
-  "industry": { "all": "All", "ai": "AI Agent", "medical": "Healthcare", "pharma": "Biotech" },
-  "fresh": { "all": "Any", "today": "Today", "week": "7 days", "month": "30 days" },
+  "industry": {
+    "all": "All",
+    "ai": "AI Agent",
+    "medical": "Healthcare",
+    "pharma": "Biotech"
+  },
+  "fresh": {
+    "all": "Any",
+    "today": "Today",
+    "week": "7 days",
+    "month": "30 days"
+  },
   "sig": {
     "fin": "Funding",
     "hire": "Hiring surge",
@@ -86,10 +141,23 @@
     "brand": "Employer brand"
   },
   "talent": {
-    "actions": { "recommend": "Recommend to role", "logTouch": "Log a touch" },
-    "toast": { "touchLogged": "Touch logged" },
-    "tabs": { "profile": "Profile", "resume": "Resume", "intel": "Intel" },
-    "intent": { "high": "Actively looking", "mid": "Open", "low": "Passive" },
+    "actions": {
+      "recommend": "Recommend to role",
+      "logTouch": "Log a touch"
+    },
+    "toast": {
+      "touchLogged": "Touch logged"
+    },
+    "tabs": {
+      "profile": "Profile",
+      "resume": "Resume",
+      "intel": "Intel"
+    },
+    "intent": {
+      "high": "Actively looking",
+      "mid": "Open",
+      "low": "Passive"
+    },
     "basics": {
       "city": "City",
       "years": "Experience",
@@ -144,8 +212,12 @@
       "subtitle": "Every actual contact action and result",
       "empty": "No outreach to this candidate yet."
     },
-    "risks": { "title": "Risk flags" },
-    "similar": { "title": "Similar talent" },
+    "risks": {
+      "title": "Risk flags"
+    },
+    "similar": {
+      "title": "Similar talent"
+    },
     "resume": {
       "advantages": "Strengths",
       "experience": "Work experience",
@@ -160,7 +232,10 @@
       "contributionNote": "Every role in the resume is broken into company intel: reporting line, team size, real pay, tech stack, reason for leaving, interview process.",
       "viewContribution": "View intel contribution"
     },
-    "view": { "advisor": "Advisor view", "client": "Client view" },
+    "view": {
+      "advisor": "Advisor view",
+      "client": "Client view"
+    },
     "fact": {
       "report": "Reports to",
       "team": "Team size",
@@ -200,19 +275,64 @@
   "talents": {
     "title": "Talent Pool",
     "summary": "{{people}} talents match current filters · {{companies}} opportunity companies have insiders · resumes auto-infer company intel on intake",
-    "view": { "people": "By talent", "company": "By company insider" },
+    "view": {
+      "people": "By talent",
+      "company": "By company insider"
+    },
     "stats": {
       "total": "Pool size",
       "active": "Actively looking",
       "withInsider": "With insider",
-      "monthTouch": "Touches this month"
+      "monthTouch": "Touches this month",
+      "ready": "Interview-ready",
+      "newWeek": "New this week"
     },
     "companiesCount": "{{count}}",
     "samples": "{{count}} resumes",
     "confidence": "Confidence {{level}}",
     "intelCount": "{{count}} intel items",
     "noInterview": "No interview-process intel yet",
-    "filter": { "func": "Function", "intent": "Intent", "city": "City" },
+    "filter": {
+      "func": "Function",
+      "intent": "Intent",
+      "city": "City",
+      "years": "Experience",
+      "salary": "Expected pay (10k/yr)",
+      "source": "Source"
+    },
+    "viewMode": {
+      "grid": "Card view",
+      "list": "Table view"
+    },
+    "yb": {
+      "all": "Any",
+      "y35": "3–5 yrs",
+      "y510": "5–10 yrs",
+      "y10p": "10+ yrs"
+    },
+    "sb": {
+      "all": "Any",
+      "le60": "≤60",
+      "m60": "60–100",
+      "m100": "100–150",
+      "m150": "150+"
+    },
+    "src": {
+      "pool": "Pool",
+      "signal": "Discovered",
+      "imported": "Imported",
+      "self": "Self"
+    },
+    "col": {
+      "name": "Candidate",
+      "intent": "Intent",
+      "func": "Function",
+      "city": "City",
+      "years": "Exp",
+      "expect": "Expected",
+      "market": "Market pct",
+      "updated": "Updated"
+    },
     "func": {
       "all": "All",
       "aiInfra": "AI Infra",
@@ -220,10 +340,26 @@
       "medReg": "Medical Reg",
       "tobSales": "B2B Sales"
     },
-    "intentFilter": { "all": "Any", "high": "Actively looking", "mid": "Open", "low": "Passive" },
-    "city": { "all": "Any", "sh": "Shanghai", "sz": "Suzhou", "bj": "Beijing", "gz": "Guangzhou" },
+    "intentFilter": {
+      "all": "Any",
+      "high": "Actively looking",
+      "mid": "Open",
+      "low": "Passive"
+    },
+    "city": {
+      "all": "Any",
+      "sh": "Shanghai",
+      "sz": "Suzhou",
+      "bj": "Beijing",
+      "gz": "Guangzhou"
+    },
     "expect": "Expects",
-    "field": { "lastSignal": "Last signal", "touch": "Touch", "insider": "Insider", "caution": "Note" },
+    "field": {
+      "lastSignal": "Last signal",
+      "touch": "Touch",
+      "insider": "Insider",
+      "caution": "Note"
+    },
     "lastTouch": "{{date}} · {{who}} ({{count}} total)",
     "neverTouched": "Never touched",
     "canInfer": "can infer intel",
@@ -236,10 +372,57 @@
     "insiderLine": "Insiders: {{people}}",
     "viewInferred": "View inferred intel",
     "uncoveredTitle": "Companies without insiders",
-    "uncoveredNote": "These can only be judged from public info for now; prioritize adding related talent"
+    "uncoveredNote": "These can only be judged from public info for now; prioritize adding related talent",
+    "count": "{{count}} candidates",
+    "search": "Search name, headline, company, skills…",
+    "subtitle": "Talent pool · real candidates",
+    "intentLabel": {
+      "all": "All",
+      "high": "Active",
+      "medium": "Open",
+      "low": "Passive"
+    },
+    "years": "{{years}} yrs",
+    "yearsExp": "{{years}} yrs exp",
+    "updatedAgo": "Updated {{ago}}",
+    "touchCount": "{{count}} contact records",
+    "dur": {
+      "ym": "{{y}}y {{m}}m",
+      "y": "{{y}}y",
+      "m": "{{m}}m"
+    },
+    "risks": "Watch-outs",
+    "statusEnriching": "Enriching…",
+    "pay": {
+      "expected": "Expected",
+      "current": "Now",
+      "market": "Market pct",
+      "tbd": "To be confirmed"
+    },
+    "rail": {
+      "aiPortrait": "AI portrait",
+      "regenerate": "Regenerate",
+      "generating": "Generating…",
+      "portraitEmpty": "No portrait yet — click to generate one.",
+      "marketPct": "Market",
+      "expectPct": "Expectation",
+      "touches": "Outreach log",
+      "touchTotal": "{{count}} total",
+      "activity": "Job-seeking activity",
+      "inferred": "Inferred",
+      "empty": "No records yet",
+      "touchesEmpty": "No outreach logged yet",
+      "activityEmpty": "No job-seeking activity yet",
+      "risksEmpty": "No watch-outs flagged"
+    }
   },
   "person": {
-    "stats": { "submitted": "Submitted", "interviewed": "Interviewed", "offers": "Offers", "days": "Decision cycle" },
+    "stats": {
+      "submitted": "Submitted",
+      "interviewed": "Interviewed",
+      "offers": "Offers",
+      "days": "Decision cycle"
+    },
     "prefs": {
       "title": "Hiring preference profile",
       "subtitle": "Cross-inferred from JD corpus, insider resumes and past interview feedback; higher weight = harder gate",
@@ -268,8 +451,13 @@
       "subtitle": "The real reasons our candidates were rejected",
       "times": "{{count}}x"
     },
-    "tips": { "title": "Delivery tips (for candidates)", "redlines": "Hard redlines" },
-    "pitch": { "title": "Pitch suggestion" },
+    "tips": {
+      "title": "Delivery tips (for candidates)",
+      "redlines": "Hard redlines"
+    },
+    "pitch": {
+      "title": "Pitch suggestion"
+    },
     "ownedJobs": "Roles he owns",
     "agentCtx": {
       "title": "Agent-available context",
@@ -278,7 +466,10 @@
     }
   },
   "company": {
-    "actions": { "claim": "Claim company", "watch": "Watch" },
+    "actions": {
+      "claim": "Claim company",
+      "watch": "Watch"
+    },
     "enrich": {
       "action": "Deepen profile",
       "reenrich": "Re-enrich",
@@ -288,11 +479,17 @@
     },
     "section": {
       "enriching": "Filling this section…",
-      "exhausted": "Public web exhausted — needs the private pass. Use “Deep dig (private)” above.",
+      "exhausted": "Nothing more on the public web — use “Deep dig (private)” above to fill this from the company’s careers site.",
       "confirmed": "Filled via the private pass"
     },
-    "toast": { "claimed": "Claimed {{name}}, added to my follow-up list", "watched": "Added to watchlist" },
-    "view": { "timeline": "Timeline first", "module": "Modules first" },
+    "toast": {
+      "claimed": "Claimed {{name}}, added to my follow-up list",
+      "watched": "Added to watchlist"
+    },
+    "view": {
+      "timeline": "Timeline first",
+      "module": "Modules first"
+    },
     "tab": {
       "overview": "Overview & insight",
       "relations": "Relationships",
@@ -334,14 +531,15 @@
     "similar": "Similar companies",
     "culture": {
       "title": "Employer culture profile",
-      "sub": "Distilled from site, WeChat, employee reviews and JD corpus"
+      "sub": "Distilled from site, WeChat, employee reviews and JD corpus",
+      "evidence": "Source"
     },
     "verdict": {
       "label": "Opportunity verdict",
       "action": "Suggested action",
       "opener": "BD opener (generated from culture & signals)",
-      "attract": "Candidate draws",
-      "warn": "Prep candidates for"
+      "attract": "Draws",
+      "warn": "Cautions"
     },
     "org": {
       "headcount": "Headcount trend",
@@ -400,6 +598,26 @@
       "leaveSub": "The truest employer-culture check, and the basis for prepping candidates",
       "stack": "Tech stack & methodology",
       "projects": "Internal projects & product lines"
+    },
+    "reg": {
+      "title": "Business registration",
+      "legalRep": "Legal rep",
+      "capital": "Capital",
+      "founded": "Founded",
+      "regStatus": "Status",
+      "authority": "Authority",
+      "scope": "Business scope",
+      "stock": "Stock code",
+      "benefits": "Benefits",
+      "values": "Values"
+    },
+    "jobs": {
+      "title": "Open positions",
+      "empty": "No open positions",
+      "count": "{{count}} openings",
+      "salary": "{{min}}-{{max}} 万/yr",
+      "updated": "Updated {{time}}",
+      "hc": "{{count}} openings"
     }
   },
   "overlay": {
@@ -465,8 +683,17 @@
     }
   },
   "job": {
-    "tab": { "main": "Role & candidates", "brief": "Interview playbook" },
-    "field": { "salary": "Salary band", "hc": "Headcount", "pool": "Talent pool", "fit": "Fit" },
+    "tab": {
+      "main": "Role & candidates",
+      "brief": "Interview playbook"
+    },
+    "field": {
+      "salary": "Salary band",
+      "hc": "Headcount",
+      "pool": "Talent pool",
+      "fit": "Fit",
+      "experience": "Experience"
+    },
     "duties": "Responsibilities",
     "reqs": "Requirements",
     "trace": "Signal trace",
@@ -482,7 +709,10 @@
     "viewPerson": "View decision-maker 360",
     "flows": "Competitors & talent flow",
     "siblings": "Other open roles here",
-    "toast": { "bdGenerated": "BD pitch generated, view it in Company 360", "booleanCopied": "Boolean copied" },
+    "toast": {
+      "bdGenerated": "BD pitch generated, view it in Company 360",
+      "booleanCopied": "Boolean copied"
+    },
     "brief": {
       "whatScreens": "What this role really screens for",
       "inferredNote": "Inferred from JD & decision-maker profile; backfill after first contact",
@@ -513,11 +743,21 @@
       "no": "Don't submit",
       "sourcing": "Sourcing directions",
       "sourcingSub": "Ordered by this company's talent inflow"
-    }
+    },
+    "company": "Company",
+    "viewCompany": "View company 360",
+    "matchCount": "{{count}} pooled candidates",
+    "pendingTitle": "Deliverability & pitch — pending",
+    "pendingNote": "Talent flow, hiring-manager profile and BD pitch will appear once the talent pool grows and company enrichment runs. See docs/bd-workbench-data-model.md."
   },
   "dash": {
     "perspective": "View",
-    "role": { "exec": "Exec", "lead": "Leader", "bd": "Consultant", "deliver": "Delivery" },
+    "role": {
+      "exec": "Exec",
+      "lead": "Leader",
+      "bd": "Consultant",
+      "deliver": "Delivery"
+    },
     "rows": "{{count}}",
     "industry": "Industry split",
     "leaderboard": "Consultant leaderboard",
@@ -537,7 +777,10 @@
       "title": "Actual value by signal type",
       "sub": "Which signals actually convert — this table directly decides how to weight each signal in the score"
     },
-    "speed": { "title": "Response speed & win rate", "sub": "How much time from signal to claim affects the outcome" },
+    "speed": {
+      "title": "Response speed & win rate",
+      "sub": "How much time from signal to claim affects the outcome"
+    },
     "calib": {
       "title": "Score calibration",
       "sub": "Actual win rate per band — used to verify the scoring model is accurate"
@@ -550,17 +793,99 @@
       "title": "Delivery funnel",
       "sub": "Pass rate at each step after submission, to locate the real delivery bottleneck"
     },
-    "funcPass": { "title": "Delivery by function", "sub": "Which kinds of roles we can actually deliver" },
+    "funcPass": {
+      "title": "Delivery by function",
+      "sub": "Which kinds of roles we can actually deliver"
+    },
     "funcPassNote": "{{submit}} submitted · interview {{interview}} · {{cycle}}",
     "assign": {
       "title": "Assignment suggestions",
       "sub": "Dispatch suggestions from consultant hit rate, current load and opportunity window"
     },
-    "convert": { "title": "My conversion", "sub": "From claim to close, where I get stuck" },
-    "focus": { "title": "What to do today", "sub": "Auto-sorted by opportunity window and committed time" },
+    "convert": {
+      "title": "My conversion",
+      "sub": "From claim to close, where I get stuck"
+    },
+    "focus": {
+      "title": "What to do today",
+      "sub": "Auto-sorted by opportunity window and committed time"
+    },
     "aging": {
       "title": "High-score aging alert",
       "sub": "80+ opportunities stalled without progress — each extra week drops the win rate a tier"
+    }
+  },
+  "fill": {
+    "ai": "AI fill",
+    "manual": "Fill manually",
+    "filling": "AI filling…",
+    "evidence": "Source / note",
+    "evidenceDefault": "Manual entry",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "salary": {
+      "title": "Add salary bands",
+      "band": "Band",
+      "bandPlaceholder": "e.g. Architect / P7",
+      "low": "Low",
+      "high": "High",
+      "unit": "万/年 (RMB 10k / yr)",
+      "addRow": "Add row",
+      "removeRow": "Remove row"
+    },
+    "draft": "AI draft",
+    "drafting": "Drafting…",
+    "evidenceAiDraft": "AI draft · human-confirmed",
+    "byAi": "AI-filled",
+    "byHuman": "Human-verified",
+    "addRow": "Add row",
+    "removeRow": "Remove row",
+    "dept": {
+      "title": "Add departments",
+      "name": "Department",
+      "namePlaceholder": "e.g. Infrastructure",
+      "count": "Count",
+      "delta": "Change",
+      "deltaPlaceholder": "e.g. +23 / new"
+    },
+    "risk": {
+      "title": "Add risk history",
+      "category": "Category",
+      "categoryPlaceholder": "e.g. Equity / Litigation",
+      "date": "Date",
+      "datePlaceholder": "YYYY-MM-DD",
+      "severity": "Severity",
+      "description": "Description",
+      "descriptionPlaceholder": "What happened",
+      "sev": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low"
+      }
+    },
+    "reviews": {
+      "title": "Add reputation / reviews",
+      "score": "Score",
+      "scorePlaceholder": "e.g. 4.2 / 5",
+      "trend": "Trend",
+      "trendPlaceholder": "e.g. ↑ 0.3 (6mo)",
+      "positives": "Positives",
+      "negatives": "Negatives",
+      "linesHint": "One per line"
+    },
+    "research": {
+      "title": "Fill verdict & pitch",
+      "verdict": "Opportunity verdict",
+      "verdictPlaceholder": "Should we pursue this — and why",
+      "confidence": "Confidence",
+      "reasons": "Reasons",
+      "action": "Suggested action",
+      "actionPlaceholder": "Concrete next move",
+      "opener": "BD opener",
+      "openerPlaceholder": "Opening line to the client",
+      "attractions": "Attractions",
+      "risks": "Pitch risks"
     }
   }
 }

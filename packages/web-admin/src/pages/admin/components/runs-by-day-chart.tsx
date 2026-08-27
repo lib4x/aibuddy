@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
-import { cn } from "@aibuddy/app/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import {
   ChartContainer,
@@ -13,6 +12,7 @@ import {
   type ChartConfig,
 } from "@aibuddy/app/components/ui/chart";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
+import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminScheduleRunsByDay } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useAdminScheduleRunsByDay } from "@aibuddy/web-admin/hooks/use-admin";
 

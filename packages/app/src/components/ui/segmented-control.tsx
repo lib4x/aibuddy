@@ -25,7 +25,11 @@ export function SegmentedControl<T extends string>({
 }: SegmentedControlProps<T>) {
   return (
     <div
-      className={cn("bg-secondary flex rounded-md", size === "sm" ? "gap-0.5 p-0.5 text-xs" : "gap-1 p-1 text-xs", className)}
+      className={cn(
+        "bg-secondary flex rounded-md",
+        size === "sm" ? "gap-0.5 p-0.5 text-xs" : "gap-1 p-1 text-xs",
+        className,
+      )}
     >
       {options.map((opt) => (
         <button

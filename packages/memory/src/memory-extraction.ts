@@ -13,9 +13,9 @@ import { z } from "zod";
 
 import type { AppMessage } from "@aibuddy/common";
 import { memoryTypeSchema } from "@aibuddy/common";
-
-import { noopLogger, type Logger } from "@aibuddy/logger";
 import { aiGenerateStructured } from "@aibuddy/ai";
+import { noopLogger, type Logger } from "@aibuddy/logger";
+
 import type { MemoryService } from "./memory-service";
 
 // ============================================================================
@@ -27,10 +27,8 @@ export interface MemoryExtractionParams {
   messages: AppMessage[];
   /** Memory logic layer (owns its storage backend internally) */
   memoryService: MemoryService;
-  /** Model factory from compactionDeps */
-  createModel: (modelId: string) => LanguageModel;
-  /** Lightweight model ID (e.g. haiku) */
-  compactionModelId: string;
+  /** Lightweight model selected by the composition root. */
+  model: LanguageModel;
   log?: Logger;
 }
 
@@ -123,7 +121,7 @@ function extractRecentText(messages: AppMessage[], maxPairs: number = 2): string
 // ============================================================================
 
 export async function extractMemories(params: MemoryExtractionParams): Promise<void> {
-  const { messages, memoryService, createModel, compactionModelId, log = noopLogger } = params;
+  const { messages, memoryService, model, log = noopLogger } = params;
 
   try {
     // 1. Mutual exclusion: skip if agent already saved memories explicitly
@@ -144,7 +142,6 @@ export async function extractMemories(params: MemoryExtractionParams): Promise<v
     const manifest = memoryService.formatManifest(headers);
 
     // 4. Call lightweight model to extract memories
-    const model = createModel(compactionModelId);
     const { output } = await aiGenerateStructured({
       model,
       instructions: "You are a precise memory extraction agent. Output valid JSON only.",

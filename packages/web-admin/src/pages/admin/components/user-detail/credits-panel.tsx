@@ -3,14 +3,14 @@ import dayjs from "dayjs";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@aibuddy/app/lib/utils";
+import { Pagination } from "@aibuddy/app/components/pagination";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
+import { cn } from "@aibuddy/app/lib/utils";
 import { useAdminAdjustUserCredits, useAdminUserCredits } from "@aibuddy/web-admin/hooks/use-admin";
-import { Pagination } from "@aibuddy/app/components/pagination";
 
 import { PanelLoadingCard } from "./panel-loading-card";
 
@@ -38,7 +38,13 @@ export function CreditsPanel({ userId }: { userId: string }) {
     if (!canSubmit) return;
     adjust.mutate(
       { id: userId, amount: amountNum, description: reason.trim() },
-      { onSuccess: () => { setAmount(""); setReason(""); setLedgerPage(1); } },
+      {
+        onSuccess: () => {
+          setAmount("");
+          setReason("");
+          setLedgerPage(1);
+        },
+      },
     );
   };
 
@@ -61,12 +67,8 @@ export function CreditsPanel({ userId }: { userId: string }) {
         <CardContent className="pt-6">
           {/* Balance */}
           <div className="border-border mb-5 border-b pb-5">
-            <p className="text-muted-foreground text-xs uppercase tracking-wide">
-              {t("userDetail.credits.balance")}
-            </p>
-            <p className="mt-1 text-4xl font-bold tabular-nums leading-none">
-              {balance.toLocaleString()}
-            </p>
+            <p className="text-muted-foreground text-xs tracking-wide uppercase">{t("userDetail.credits.balance")}</p>
+            <p className="mt-1 text-4xl leading-none font-bold tabular-nums">{balance.toLocaleString()}</p>
             {data?.periodEnd && (
               <p className="text-muted-foreground mt-2 text-xs">
                 {dayjs(data.periodStart).format("MMM D")} – {dayjs(data.periodEnd).format("MMM D, YYYY")}
@@ -80,7 +82,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
             <p className="text-muted-foreground text-xs">{t("userDetail.credits.adjustHint")}</p>
             <div className="space-y-2">
               <div className="space-y-1.5">
-                <Label className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+                <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                   {t("userDetail.credits.amount")}
                 </Label>
                 <Input
@@ -92,7 +94,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+                <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                   {t("userDetail.credits.reason")}
                 </Label>
                 <Input
@@ -101,12 +103,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
                   placeholder={t("userDetail.credits.reasonPlaceholder")}
                 />
               </div>
-              <Button
-                onClick={handleSubmit}
-                disabled={!canSubmit || adjust.isPending}
-                size="sm"
-                className="w-full"
-              >
+              <Button onClick={handleSubmit} disabled={!canSubmit || adjust.isPending} size="sm" className="w-full">
                 {adjust.isPending && <Loader2 className="size-3.5 animate-spin" />}
                 {adjust.isPending ? t("userDetail.credits.submitting") : t("userDetail.credits.submit")}
               </Button>
@@ -122,28 +119,26 @@ export function CreditsPanel({ userId }: { userId: string }) {
         </CardHeader>
         <CardContent className="p-0">
           {ledgerItems.length === 0 ? (
-            <p className="text-muted-foreground px-6 py-8 text-center text-sm">
-              {t("userDetail.credits.ledgerEmpty")}
-            </p>
+            <p className="text-muted-foreground px-6 py-8 text-center text-sm">{t("userDetail.credits.ledgerEmpty")}</p>
           ) : (
             <>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-border border-b">
-                      <th className="text-muted-foreground px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide">
+                      <th className="text-muted-foreground text-2xs px-4 py-2 text-left font-medium tracking-wide uppercase">
                         {t("userDetail.credits.colType")}
                       </th>
-                      <th className="text-muted-foreground px-4 py-2 text-right text-[11px] font-medium uppercase tracking-wide">
+                      <th className="text-muted-foreground text-2xs px-4 py-2 text-right font-medium tracking-wide uppercase">
                         {t("userDetail.credits.colAmount")}
                       </th>
-                      <th className="text-muted-foreground px-4 py-2 text-right text-[11px] font-medium uppercase tracking-wide">
+                      <th className="text-muted-foreground text-2xs px-4 py-2 text-right font-medium tracking-wide uppercase">
                         {t("userDetail.credits.colBalance")}
                       </th>
-                      <th className="text-muted-foreground px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide">
+                      <th className="text-muted-foreground text-2xs px-4 py-2 text-left font-medium tracking-wide uppercase">
                         {t("userDetail.credits.colDescription")}
                       </th>
-                      <th className="text-muted-foreground px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide">
+                      <th className="text-muted-foreground text-2xs px-4 py-2 text-left font-medium tracking-wide uppercase">
                         {t("userDetail.credits.colWhen")}
                       </th>
                     </tr>
@@ -152,12 +147,20 @@ export function CreditsPanel({ userId }: { userId: string }) {
                     {ledgerItems.map((entry) => (
                       <tr key={entry.id} className="border-border hover:bg-muted/30 border-b last:border-0">
                         <td className="px-4 py-2.5">
-                          <Badge variant="secondary" className="text-2xs">{entry.type}</Badge>
+                          <Badge variant="secondary" className="text-2xs">
+                            {entry.type}
+                          </Badge>
                         </td>
-                        <td className={cn(
-                          "px-4 py-2.5 text-right font-mono tabular-nums",
-                          entry.amount > 0 ? "text-green-700 dark:text-green-400" : entry.amount < 0 ? "text-red-700 dark:text-red-400" : "",
-                        )}>
+                        <td
+                          className={cn(
+                            "px-4 py-2.5 text-right font-mono tabular-nums",
+                            entry.amount > 0
+                              ? "text-green-700 dark:text-green-400"
+                              : entry.amount < 0
+                                ? "text-red-700 dark:text-red-400"
+                                : "",
+                          )}
+                        >
                           {entry.amount > 0 ? `+${entry.amount}` : entry.amount}
                         </td>
                         <td className="text-muted-foreground px-4 py-2.5 text-right font-mono tabular-nums">
