@@ -34,7 +34,7 @@ export const userSkillSetting = pgTable(
 // in storage. Admin list reads this table directly (fast, no R2 round-trip);
 // click-to-detail still goes to R2 for SKILL.md body + tree.
 //
-// `enabled` is the publish flag (default true). `uploadedBy` / `uploadedAt`
+// `enabled` is the publishing flag (default true). `uploadedBy` / `uploadedAt`
 // capture who/when first uploaded the skill; repeated upload of the same
 // name keeps the original `uploadedAt` and refreshes the cached metadata
 // columns. `updatedAt` tracks any row mutation (toggle or re-upload).
@@ -51,13 +51,13 @@ export const systemSkillSetting = pgTable(
     name: varchar("name", { length: 64 }).notNull(),
     enabled: boolean("enabled").default(true).notNull(),
     // Cached metadata mirror — avoids R2 round-trip on list. Re-populated on
-    // upload and on reconcile. Nullable so a freshly-migrated row (pre-
-    // reconcile) is still valid even before backfill runs.
+    // upload and on reconcile. Nullable so a freshly-migrated row
+    // (pre-reconcile) is still valid even before backfill runs.
     description: text("description"),
     descriptionZh: text("description_zh"),
     minTier: varchar("min_tier", { length: 16 }),
-    // Provenance. `uploadedBy` is a plain text reference (no FK — code-
-    // enforced integrity per project rules). Null = legacy / vendored
+    // Provenance. `uploadedBy` is a plain text reference
+    // (no FK — code-enforced integrity per project rules). Null = legacy / vendored
     // upload predating this column.
     uploadedBy: text("uploaded_by"),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }).defaultNow().notNull(),

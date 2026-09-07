@@ -46,12 +46,22 @@ export function ResourcePicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       {/* Composer sits at the viewport bottom — open upward, matching the model /
-          planning-mode selectors so every footer picker pops the same direction. */}
-      <PopoverContent side="top" align={align} sideOffset={8} className="w-72 overflow-hidden p-0">
+          planning-mode selectors so every footer picker pops the same direction.
+          「精致浮层」质感：large-panel 圆角（xl）+ 抬升阴影（lg）；collisionPadding 让它离
+          视口/composer 边缘留白、sideOffset 离触发器留空隙 —— 悬浮而非贴边。 */}
+      <PopoverContent
+        side="top"
+        align={align}
+        sideOffset={8}
+        alignOffset={-4}
+        collisionPadding={12}
+        className="w-72 overflow-hidden rounded-xl p-0 shadow-lg"
+      >
         <Command>
-          <CommandInput placeholder={searchPlaceholder} className="h-9" />
-          {/* p-1 insets the rows so the rounded hover doesn't bleed to the popover edge */}
-          <CommandList className="max-h-64 p-1">
+          <CommandInput variant="filled" placeholder={searchPlaceholder} />
+          {/* p-1.5 insets the rows so the rounded hover pulls cleanly off the edge；行距更松（py-2 + my-0.5）留呼吸。
+              scrollbar-thin 与 ModelSelector 一致，取代原生粗滚动条。 */}
+          <CommandList className="max-h-72 scrollbar-thin p-1.5">
             <CommandEmpty className="text-muted-foreground py-6 text-center text-xs">{emptyText}</CommandEmpty>
             {items.map((item) => {
               const on = selected.has(item.id);
@@ -60,14 +70,17 @@ export function ResourcePicker({
                   key={item.id}
                   value={`${item.name} ${item.desc ?? ""}`}
                   onSelect={() => onToggle(item.id)}
-                  className="gap-2.5 rounded-md"
+                  // 选中行给中性浅底（bg-muted）+ 加粗 + 勾，不用主题色 —— 跨主题一致、长列表也不花。
+                  // my-0.5 让相邻行留出缝隙，读作独立条目而非一整坨。
+                  className={cn("my-0.5 gap-2.5 rounded-md px-2.5 py-2", on && "bg-muted")}
                 >
                   {item.icon && <span className="flex size-4 shrink-0 items-center justify-center">{item.icon}</span>}
+                  {/* flex-1：勾固定居右，与模型/规划选择器成一列，整体协调。 */}
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate text-sm", on && "text-primary font-medium")}>{item.name}</span>
+                    <span className={cn("block truncate text-sm", on && "font-medium")}>{item.name}</span>
                     {item.desc && <span className="text-muted-foreground block truncate text-xs">{item.desc}</span>}
                   </span>
-                  {on && <CheckCheck className="text-primary size-4 shrink-0" />}
+                  {on && <CheckCheck className="text-foreground size-4 shrink-0" />}
                 </CommandItem>
               );
             })}

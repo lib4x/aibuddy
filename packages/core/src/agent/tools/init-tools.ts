@@ -6,7 +6,12 @@
  */
 
 import { TOOL_CONFIG_METAS, TOOL_NAME_TO_KEY } from "@aibuddy/common";
+import { knowledgeServerConfig, knowledgeSubagentRegistration } from "@aibuddy/knowledge";
+import { memoryServerConfig } from "@aibuddy/memory";
+import { viewSkillServerConfig } from "@aibuddy/skill";
+import { careerCoachServerConfig, matchingServerConfig, workbenchServerConfig } from "@aibuddy/workbench";
 
+import { registerBuiltInSubagent } from "../subagents";
 import { askUserQuestionServerConfig } from "./ask-user-question.tool";
 import { completeServerConfig } from "./complete.tool";
 import { confirmServerConfig } from "./confirm.tool";
@@ -15,20 +20,17 @@ import { exaCompanySearchServerConfig, exaPeopleSearchServerConfig } from "./exa
 import { filesystemServerConfig } from "./filesystem.tool";
 import { gateServerConfig } from "./gate.tool";
 import { inheritContextServerConfig } from "./inherit-context.tool";
-import { knowledgeServerConfig } from "@aibuddy/knowledge";
-import { memoryServerConfig } from "@aibuddy/memory";
 import { planServerConfig } from "./plan.tool";
 import { reflectServerConfig } from "./reflect.tool";
 import { shellServerConfig } from "./shell.tool";
+import { suggestActionsServerConfig } from "./suggest-actions.tool";
 import { taskServerConfig } from "./task.tool";
 import { tavilySearchServerConfig } from "./tavily-search.tool";
 import { teamServerConfig } from "./team.tool";
 import { toolRegistry } from "./tool-registry";
 import { toolSearchServerConfig } from "./tool-search.tool";
-import { viewSkillServerConfig } from "@aibuddy/skill";
 import { viewToolCallServerConfig } from "./view-tool-call.tool";
 import { waitAndResumeServerConfig } from "./wait-and-resume.tool";
-import { matchingServerConfig, workbenchServerConfig } from "@aibuddy/workbench";
 import { writeTodosServerConfig } from "./write-todos.tool";
 
 /**
@@ -64,9 +66,15 @@ export function initToolRegistry() {
   toolRegistry.register(inheritContextServerConfig);
   toolRegistry.register(workbenchServerConfig);
   toolRegistry.register(matchingServerConfig);
+  toolRegistry.register(careerCoachServerConfig);
+  toolRegistry.register(suggestActionsServerConfig);
   toolRegistry.register(teamServerConfig);
   toolRegistry.register(waitAndResumeServerConfig);
   toolRegistry.register(draftScheduleServerConfig);
+
+  // Built-in subagents — capability-owned (like tools), registered here at boot so core
+  // names no specific capability. The engine resolves each per run via buildSubagentDefs.
+  registerBuiltInSubagent(knowledgeSubagentRegistration);
 
   // Tool name → config key mappings (derived from shared TOOL_KEY_TO_NAMES
   // in @aibuddy/common — single source of truth for both backend registry and
@@ -83,7 +91,7 @@ export function initToolRegistry() {
 }
 
 /** Core tool keys — agent flow control */
-export const CORE_TOOL_KEYS = ["ask_user_question", "complete", "confirm", "gate", "write_todos"] as const;
+export const CORE_TOOL_KEYS = ["ask_user_question", "confirm", "gate", "write_todos", "complete"] as const;
 
 /** All built-in tool keys (core + system + advanced, excluding experimental) */
 export const ALL_TOOL_KEYS = [

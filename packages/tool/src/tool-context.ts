@@ -8,7 +8,7 @@
  * a tool only ever needs to see ToolContext, never the engine's construction machinery.
  */
 
-import type { DataPartEventType, DataParts } from "@aibuddy/common";
+import type { DataPartEventType, DataParts, PlanningMode } from "@aibuddy/common";
 import type { PlanState } from "@aibuddy/common/tools/plan.tool";
 import type { TodoItem } from "@aibuddy/common/tools/write-todos.tool";
 import type { ISandbox } from "@aibuddy/sandbox";
@@ -38,47 +38,57 @@ export interface TeamContext {
 }
 
 /**
- * Scenario — what a run IS, set by its entry/spawn path (not the model). A run's
- * tool loadout is derived from `kind` (see core `resolveLoadout`), and its entity
- * bindings are read by tools as DEFAULTS (e.g. workbench tools fall back to the
- * scoped `companyId`). A discriminated union so each kind carries exactly the
- * bindings it needs — a `match` scenario can't be built without both ids.
+ * Scenario — what a run IS, set by its entry/spawn path (not the model). OPEN by
+ * design; the app composes it and the engine just consumes it:
+ *  - `kind` — a free string the app defines (used for telemetry / DB-shadow checks).
+ *  - `toolKeys` — the run's loadout, composed app-side per scenario; absent ⇒ the
+ *    engine's `baseTaskLoadout()` (the broad interactive default).
+ *  - `bindings` — an OPAQUE entity map tools read as DEFAULTS (e.g. workbench tools
+ *    fall back to `bindings.companyId`).
  *
- * Absent scenario ⇒ the general `task` loadout (the broad interactive default).
+ * Core enumerates no product scenario — adding one is purely an app concern (a new
+ * `kind` + its `toolKeys` + the ids it scopes), with no engine/leaf type edit. Type-safe
+ * construction lives at the spawn site (the app's scenario registry owns the named
+ * constructors); the engine only ever sees this shape.
  */
-export type Scenario =
-  | { kind: "task" }
-  | { kind: "match"; candidateId: string; jobId: string }
-  | { kind: "enrich"; companyId: string }
-  | { kind: "deep_enrich"; companyId: string };
-
-export type ScenarioKind = Scenario["kind"];
-
-/**
- * Flatten a scenario's entity bindings for tools that read a scoped id as a
- * default. Keeps tool code free of per-kind narrowing — one place owns the map.
- */
-export function scenarioBindings(scenario?: Scenario): {
-  companyId?: string;
-  candidateId?: string;
-  jobId?: string;
-} {
-  if (!scenario) return {};
-  switch (scenario.kind) {
-    case "match":
-      return { candidateId: scenario.candidateId, jobId: scenario.jobId };
-    case "enrich":
-    case "deep_enrich":
-      return { companyId: scenario.companyId };
-    default:
-      return {};
-  }
+export interface Scenario {
+  kind: string;
+  /** The run's tool loadout. Undefined ⇒ engine base (`baseTaskLoadout`). */
+  toolKeys?: readonly string[];
+  /**
+   * Scenario-specific system-prompt directive (the run's PROCEDURE), composed app-side
+   * and injected task-stably after the tool section. The first-class home for a scoped
+   * pass's workflow — an alternative to burying it in a tool's `instructions()`.
+   */
+  instructions?: string;
+  /**
+   * Skills this run activates up-front — routed through the SAME validate +
+   * activation-reminder path as a user's `/skill-name` (no eager content load; the model loads each
+   * via `view_skill` on demand). Formalizes "this scenario uses skill X" as data instead
+   * of ad-hoc "use the X skill" prose in the kickoff message.
+   */
+  skills?: readonly string[];
+  /**
+   * Model this scenario's runs bind at CREATE — a SYSTEM/product choice, tier-independent (a coach
+   * picks its own model regardless of the user's tier). Undefined ⇒ inherit the runtime default.
+   * Server-created scenario tasks stamp this on the task row (like a normal task's client-sent model).
+   */
+  model?: { slug: string; provider?: string };
+  /** Planning mode this scenario's runs bind at create. Undefined ⇒ `DEFAULT_PLANNING_MODE`. */
+  planningMode?: PlanningMode;
+  bindings: Record<string, string>;
 }
 
-/** Named constructors — the type-safe spawn-site entry (both ids required for a match). */
-export const matchScenario = (candidateId: string, jobId: string): Scenario => ({ kind: "match", candidateId, jobId });
-export const enrichScenario = (companyId: string): Scenario => ({ kind: "enrich", companyId });
-export const deepEnrichScenario = (companyId: string): Scenario => ({ kind: "deep_enrich", companyId });
+/**
+ * The PERSISTABLE subset of a Scenario — its identity (`kind`) + entity `bindings`.
+ *
+ * A Scenario's `toolKeys` / `instructions` / `skills` are CODE (rebuilt from `kind` by the
+ * app's scenario registry), so only `{ kind, bindings }` is stored — on the task row — so any
+ * turn or entry point can rehydrate the full Scenario. This is what makes a run's scenario
+ * DURABLE instead of in-memory-only (the fix for a coach task falling back to the base loadout
+ * when a turn arrives through a non-scenario route, reload, resume, or the worker).
+ */
+export type ScenarioDescriptor = Pick<Scenario, "kind" | "bindings">;
 
 export type ToolContext = {
   /** Task / conversation id —— task / complete 读。 */

@@ -61,8 +61,18 @@ function migratePlaintextToEncrypted(dbPath: string, passphrase: string): Sqlite
   return db;
 }
 
-export function initDatabase(passphrase: string) {
+export function initDatabase(passphrase: string, options: { discardExisting?: boolean } = {}) {
   const dbPath = path.join(app.getPath("userData"), "aibuddy.db");
+  // The key was just re-minted (its predecessor vault was unreadable), so any
+  // existing DB is encrypted under a lost key. Archive it aside and start fresh
+  // rather than crashing on an un-openable file.
+  if (options.discardExisting && existsSync(dbPath)) {
+    renameSync(dbPath, `${dbPath}.legacy.bak`);
+    for (const suffix of ["-wal", "-shm"]) {
+      const stale = `${dbPath}${suffix}`;
+      if (existsSync(stale)) rmSync(stale);
+    }
+  }
   const sqlite = openEncrypted(dbPath, passphrase);
 
   // Enable WAL mode for better concurrent performance

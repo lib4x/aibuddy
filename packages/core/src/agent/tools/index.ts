@@ -28,4 +28,9 @@ export type {
 export { initToolRegistry, CORE_TOOL_KEYS, ALL_TOOL_KEYS, EXPERIMENTAL_TOOL_KEYS } from "./init-tools";
 
 // Stop conditions
-export { stopOnComplete, stopOnWaitAndResume, loadoutStopConditions } from "./stop-conditions";
+export {
+  stopOnComplete,
+  stopOnSuccessfulMemberComplete,
+  stopOnWaitAndResume,
+  loadoutStopConditions,
+} from "./stop-conditions";

@@ -14,6 +14,7 @@ import type {
   TaskListQuery,
   UpdateTaskInput,
 } from "@aibuddy/common";
+import type { ScenarioDescriptor } from "@aibuddy/tool";
 
 import type { StepUsageData, SubagentRecord } from "../agent";
 
@@ -40,6 +41,12 @@ export interface TaskExecutionData {
 export interface TaskCreateExtras {
   /** Tag this task as triggered by the given schedule. Forwarded into the task row. */
   scheduleId?: string;
+  /**
+   * Server-only: persist the run's scenario descriptor (`{ kind, bindings }`) onto the task row,
+   * so EVERY turn / entry point (normal endpoint, reload, resume, worker) rehydrates the same
+   * scenario instead of falling back to the base loadout. Not part of the HTTP create body.
+   */
+  scenario?: ScenarioDescriptor;
 }
 
 /** Reconciler 用的轻量视图 —— 只包含判断"是否僵尸"所需字段,避免拉全表。 */

@@ -36,7 +36,13 @@ import {
 } from "@aibuddy/common";
 import { createModel } from "@aibuddy/ai";
 import type { Logger } from "@aibuddy/logger";
-import { createUserMemoryService, extractMemories, MEMORY_RECALL_MODEL_ID, type MemoryService } from "@aibuddy/memory";
+import {
+  createUserMemoryService,
+  extractMemories,
+  MEMORY_RECALL_MODEL_ID,
+  shouldExtractMemories,
+  type MemoryService,
+} from "@aibuddy/memory";
 import { createSandbox } from "@aibuddy/sandbox";
 
 import {
@@ -62,6 +68,7 @@ import type { AgentMemberInfo } from "../../repositories/chat-repository";
 import type { ChatService } from "../chat-service";
 import type { PreferenceService } from "../preference-service";
 import type { AgentConfigService } from "./agent-config-service";
+import { aggregateUsageByModel, type ModelUsageSlice } from "./billing-usage";
 import { attributeMemberDelivery, buildChannelInstructions } from "./chat-turn-helpers";
 import type { TurnCapabilities } from "./turn-capabilities";
 
@@ -127,8 +134,13 @@ export interface RunChatTurnDeps {
   setupTeamContext?(context: RuntimeContext, toolKeys: readonly string[], coordinatorAgentId: string): void;
   /** Pre-run credit / quota gate. Absent ⇒ no quota check (desktop). */
   checkQuota?(userId: string): Promise<void>;
-  /** Meter this turn's tokens (foreground). Absent ⇒ no credit metering (desktop). */
+  /** Meter this turn's tokens (foreground, flat). Absent ⇒ no credit metering (desktop). */
   consumeCredit?(userId: string, convId: string, agentMessageId: string, totalTokens: number): Promise<void>;
+  /**
+   * Cost-based metering (foreground) — per-model usage slices. Preferred over
+   * `consumeCredit` when present (the host wires exactly one, by billing mode).
+   */
+  chargeUsage?(userId: string, convId: string, agentMessageId: string, usage: ModelUsageSlice[]): Promise<void>;
   /** Abort reason string that marks a run interrupted (rolling deploy) vs a user Stop. */
   shutdownAbortReason?: string;
   log?: Logger;
@@ -236,7 +248,13 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
   const stream = createUIMessageStream<AppUIMessage>({
     generateId: () => agentMessageId,
     execute: async ({ writer }) => {
-      const context = createRuntimeContext({ taskId: convId, userId, sandbox, writer: toStreamWriter(writer) });
+      const context = createRuntimeContext({
+        taskId: convId,
+        userId,
+        sandbox,
+        writer: toStreamWriter(writer),
+        usageSource: "chat",
+      });
       session.context = context;
       session.memoryService = memoryService;
       const { deliveryService, knowledgeService, workbenchService, matchingService } = deps.capabilities;
@@ -338,14 +356,23 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
       }).catch((err) => log?.error("compaction.finalize_turn_failed", { convId, err }));
     }
 
-    // Credit + memory — foreground (fire-and-forget), matching the chat path.
-    const totalTokens = session.stepUsages.reduce((sum, s) => sum + (s.usage.totalTokens ?? 0), 0);
-    if (totalTokens > 0 && deps.consumeCredit) {
+    // Credit + memory — foreground (fire-and-forget). Cost-based when the host wired
+    // `chargeUsage` (per-model), else the legacy flat `consumeCredit`. Chat mints a fresh
+    // agentMessageId per turn (incl. HITL resume), so each turn bills once — no per-round key.
+    if (deps.chargeUsage) {
       void deps
-        .consumeCredit(userId, convId, agentMessageId, totalTokens)
-        .catch((err) => log?.error("credit.consume_failed", { convId, error: err }));
+        .chargeUsage(userId, convId, agentMessageId, aggregateUsageByModel(session.stepUsages))
+        .catch((err) => log?.error("credit.charge_failed", { convId, error: err }));
+    } else if (deps.consumeCredit) {
+      const totalTokens = session.stepUsages.reduce((sum, s) => sum + (s.usage.totalTokens ?? 0), 0);
+      if (totalTokens > 0) {
+        void deps
+          .consumeCredit(userId, convId, agentMessageId, totalTokens)
+          .catch((err) => log?.error("credit.consume_failed", { convId, error: err }));
+      }
     }
-    if (session.memoryService) {
+    // 先过廉价门控:无耐久用户信息的轮次(查天气/查资料等)不抽取,避免每轮空跑。
+    if (session.memoryService && shouldExtractMemories(agentMessages)) {
       void extractMemories({
         messages: agentMessages,
         memoryService: session.memoryService,

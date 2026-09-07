@@ -24,8 +24,12 @@ assertToolIconsConsistent();
 // see it. desktop never imports @aibuddy/web-admin, so admin is absent there entirely.
 registerModules([ADMIN_MODULE]);
 
-const api = createApiClient();
-const adminApi = createAdminApiClient();
+// Prod: absolute API base (https://api.aibuddy.day) baked in at build time so every
+// link — normal API, admin API, auth, SSE — hits the API domain, not the Pages origin.
+// Empty in dev → relative paths + Vite proxy to :8001.
+const API_URL = import.meta.env.AIBUDDY_API_URL ?? "";
+const api = createApiClient(API_URL);
+const adminApi = createAdminApiClient(API_URL);
 const transport = createAgentTransport();
 const clients = {
   auth: createAuthClient(),
@@ -44,6 +48,7 @@ const clients = {
   skill: api.skill,
   credit: api.credit,
   knowledge: api.knowledge,
+  memory: api.memory,
   deliverables: api.deliverables,
   workbench: api.workbench,
   career: api.career,

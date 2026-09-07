@@ -25,3 +25,10 @@ export type {
 
 // Agent tool (registered by core init-tools) — the knowledge capability owns its tool.
 export { knowledgeServerConfig } from "./knowledge.tool";
+
+// Built-in subagent (registered by core init-tools) — the knowledge capability owns its subagent.
+export {
+  knowledgeSubagentRegistration,
+  KNOWLEDGE_SUBAGENT_TYPE,
+  KNOWLEDGE_SUBAGENT_INSTRUCTIONS,
+} from "./knowledge-subagent";

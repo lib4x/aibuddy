@@ -1,4 +1,4 @@
-/** Replays stored reductions and creates the part and summary reducers. */
+/** 应用已存压缩状态，并构造 tool 与 summary reducers。 */
 
 import { isToolUIPart } from "ai";
 
@@ -6,36 +6,26 @@ import { aiGenerateText } from "@aibuddy/ai";
 import { getLogger } from "@aibuddy/logger";
 
 import { COMPACTION_SUMMARIZE_TIMEOUT_MS } from "./config";
-import { addressKey, type PartMessage, type UIPart } from "./part-message";
+import { addressKey, canonicalizeText, type PartMessage, type UIPart } from "./part-message";
 import type { SnapshotEntry, SnapshotStore, SummarySnapshot } from "./snapshot/snapshot-store";
 import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_TOKENS, SUMMARY_OVER_BUDGET_NOTE } from "./summary-instructions";
 import { estimateTokens } from "./token-utils";
 import type { ToolCompactor, ToolPart } from "./tool-compactor";
-import type { CompactionDeps } from "./types";
+import type { CompactionDeps } from "./contracts";
 import { cap, extractSummaryBlock, stringifyValue } from "./utils/text";
 
 const log = getLogger("compaction-reducers");
 
-// ============================================================================
-// ① 契约 + 纯逻辑(replay / makeSummaryPart)—— 纯,可裸测
-// ============================================================================
-
-/** 一个 reducer 的产出:要套用的削减后 part + 要存的 entry(按 part address 为键)。 */
+/** 单个 part 的削减形态及其持久 snapshot。 */
 export interface PartReduction {
   part: UIPart;
   snapshot: SnapshotEntry;
 }
 
-/**
- * `reduce` reducer —— 把**一个 part**变小但**仍保留它**。刻意中性:不承诺"怎么变小" —— 底层是 trim(确定性截断)
- * **或**LLM gist,两种都算。deps 耦合(读预处理好的工具压缩态),实现见下方 `createToolReducer`。
- */
+/** 缩小但保留一个 part；具体策略可以是 trim 或 LLM gist。 */
 export type PartReducer = (source: PartMessage) => Promise<PartReduction | null>;
 
-/**
- * Summary reducer —— 把源前缀压缩成一个摘要。`sources` 头部已含上一代 summary part，
- * 因此天然支持增量更新，不需要单独传入 `prev`。
- */
+/** 把连续前缀压成 summary；sources 可包含上一代 summary。 */
 export interface SummaryReduction {
   content: string;
   reducedTokens: number;
@@ -43,27 +33,14 @@ export interface SummaryReduction {
 
 export type SummaryReducer = (sources: readonly PartMessage[]) => Promise<SummaryReduction>;
 
-/**
- * 注入的 deps 耦合 reducer 契约。两者都要模型 / 工具 compactor,故非纯;consumer(`reduceToBudget`)与实现都
- * 依赖本契约,依赖方向不倒挂。
- */
+/** `reduceToBudget` 使用的两种削减策略。 */
 export interface ReduceDeps {
   partReducer: PartReducer;
-  /**
-   * **唯一地板(floor)** —— 引擎恒注入(见 engine.ts；`createSummaryReducer` 恒返回一函数并提供静态兜底)。
-   * 长上下文下 part reduction 迟早压不住，summary floor 会把老前缀压成摘要，使上下文保持**有界**。
-   * overflow 的唯一成因是"floor 折了仍塞不下不可约的核",不是"floor 缺席"。
-   */
+  /** 保证上下文有界的最后一道 floor；自身失败时仍返回静态 fallback。 */
   summaryReducer: SummaryReducer;
 }
 
-/**
- * Phase-1 REPLAY(纯):在裸 parts 上重建「上次进行到哪」。
- *   1. 若存在推进式 summary,把它的覆盖前缀折叠成一个 summary part。
- *   2. 按 `addressKey` 换入每个已存的 per-part 削减形态(trim / llm / drop)。
- * 无条件 —— 套回所有已存形态总是安全的(压缩是单调的)。仅在此之后 `compact` 才过门槛 / `reduceToBudget` 才度量
- * 预算。合成的 summary part + 未入库的 part 原样通过。
- */
+/** 在原始 parts 上应用最新 summary 和 per-part snapshots；未命中的 part 原样保留。 */
 export function replay(parts: PartMessage[], store: SnapshotStore): PartMessage[] {
   const summary = store.latestSummary();
   const collapsed = summary ? applySummary(parts, summary) : parts;
@@ -75,48 +52,34 @@ export function replay(parts: PartMessage[], store: SnapshotStore): PartMessage[
 }
 
 /**
- * 把 `parts[0...boundary]` 换成一个 summary part,`boundary` 是 `addressKey` 等于 `summary.coverage` 的那个 part。
- * 两种正常情形:
- *   - **preflight** 在裸全量历史上 replay → coverage 边界在场 → 找到 → 折叠(把老 turn 收敛进 summary)。
- *   - **step** 在已折叠的 M0(preflight 恢复的 checkpoint)上再 replay → coverage 已折进 summary、不在 parts 里,
- *     但头部已是**本 summary 物化出的** Task Context 块(`isSummaryAlreadyApplied`)→ 幂等空操作(不重折、不 warn)。
- * 只有既找不到 coverage、头部又不是本 summary,才是真正的 coverage-miss(content-hash 非单射 / 源变动 / HITL 裁剪):
- * 前缀会原样回到上下文(尺寸回升),防御性跳过 + warn 让它可见。
+ * 用 summary 替换 coverage 之前的前缀。若 coverage 缺失且头部也不是同一 summary，则保留原始 parts：
+ * 宁可上下文变大，也不错误吞掉历史。
  */
 function applySummary(parts: PartMessage[], summary: SummarySnapshot): PartMessage[] {
   const idx = parts.findIndex((pm) => addressKey(pm.address) === summary.coverage);
   if (idx >= 0) return [makeSummaryPart(summary.content, summary.reducedTokens), ...parts.slice(idx + 1)];
-  if (isSummaryAlreadyApplied(parts, summary)) return parts; // 已折叠(step 在 checkpoint 上重跑)→ 幂等空操作
+  if (isSummaryAlreadyApplied(parts, summary)) return parts; // 已折叠的 checkpoint，保持幂等。
   log.warn("compaction.summary_coverage_miss", { coverage: summary.coverage, seq: summary.seq });
   return parts;
 }
 
 /**
- * parts 头部是否已是**本 summary** 物化出的 Task Context 块 —— 即 checkpoint 已在 preflight 折叠过、step 重跑 replay
- * 不应重折。按 `makeSummaryPart` 的确切产物(`## Task Context\n\n<content>`)**全等**比对,而非仅匹配 `## Task Context`
- * 头前缀:后者会把一段恰好以该 markdown 标题开头的真实内容误判为已折叠,从而静默吞掉一次真的 coverage-miss。
+ * 仅在头部与当前 summary 的完整物化结果一致时判定已应用；只匹配标题会误吞同名用户内容。
+ * 比较前规范化空白，以吸收 UI↔Model 往返差异。
  */
 function isSummaryAlreadyApplied(parts: readonly PartMessage[], summary: SummarySnapshot): boolean {
   const first = parts[0]?.part;
-  return first?.type === "text" && first.text === `${TASK_CONTEXT_HEADER}\n\n${summary.content}`;
+  if (first?.type !== "text") return false;
+  return canonicalizeText(first.text) === canonicalizeText(`${TASK_CONTEXT_HEADER}\n\n${summary.content}`);
 }
 
-/**
- * 渲染后 summary 前置的 `## Task Context` 框定头 —— 最小框定:它把该块标记为已压缩的历史 / 背景,而非最新指令;
- * 而真正的「回应最新消息」线索是结构性的(当前用户轮位于尾部,在此头块之后)。项目**故意不**用 Hermes 式的重型
- * 交接框定(END 标记 / “latest WINS”)。已存的 summary 内容保持无头;头是**渲染期**的事,在此加上、并在折叠上一代
- * summary 时剥回(见 createSummaryReducer)。
- */
+/** 渲染期为 summary 添加的历史上下文标题；持久 snapshot 不含该标题。 */
 export const TASK_CONTEXT_HEADER = "## Task Context";
 
-/** `## Task Context\n\n` 头的固定 token 开销 —— 常量,模块加载时估一次,不在每次 makeSummaryPart 里重估。 */
+/** `## Task Context` 的固定 token 开销。 */
 const HEADER_TOKENS = estimateTokens({ type: "text", text: `${TASK_CONTEXT_HEADER}\n\n` } as UIPart);
 
-/**
- * 代表覆盖前缀的合成头 part。恒易逝寻址在头部(从不作 store key),role 为 `user`(压缩历史 = 上下文,非宪法 ——
- * 合 `feedback_compaction_prefix_role`)。由 `replay`(套用已存 summary)与 floor(`reduceToBudget` 里的
- * summary floor)共用。`tokens` 是 reducer 对 `content` 的估算，加上固定头开销以保持预算度量诚实。
- */
+/** 物化 summary 为 user-role ephemeral part，并计入标题开销。 */
 export function makeSummaryPart(content: string, tokens: number): PartMessage {
   const text = `${TASK_CONTEXT_HEADER}\n\n${content}`;
   return {
@@ -127,40 +90,26 @@ export function makeSummaryPart(content: string, tokens: number): PartMessage {
   };
 }
 
-// ============================================================================
-// ② `reduce` reducer 实现 —— read-through 读回工具预压态(不算 LLM)
-//
-// 削减本体(工具自己的 `compact` hook + offload + build)由 `onToolExecutionEnd` 在工具完成时**急切**跑好、写进共享的
-// `ToolCompactor`(`task_tool_compaction`);本 reducer 只经 `findCompactedPart(toolCallId)` **读回**那份预处理态,包成
-// 快照。故 reduce 在 step 与 preflight 都可无脑尝试 —— 命中即用,miss(未就绪 / 太小 / 无 compactor / 工具 skip)返回
-// null，`reduceToBudget` 据此 skip；不兜底 drop，summary reducer 是唯一地板。
-//
-// ⚠ 命名分层(有意为之):PartReducer = "把一个 part 变小但保留它"；SummaryReducer 负责压缩连续前缀；compact(工具层
-// hook)= "工具定义自己的输出怎么压"。reduce **复用**那份预处理,是"reducer 读工具层产物"的关系,不重算。
-// ============================================================================
-
-/** 搭 `ToolCompactor` 的 `reduce` reducer。part 不是静态 tool part、或没有预处理好的压缩态可读 → null(reduceToBudget skip)。 */
+/** 读取工具完成后预压的结果；未命中时返回 null，不在 step 热路径同步调用 LLM。 */
 export function createToolReducer(toolCompactor: ToolCompactor): PartReducer {
   return async (source) => {
-    // 只有 tool part 能 reduce;否则 reduceToBudget skip
+    // 只有稳定 toolCallId 的 tool part 可以读取预压结果。
     if (source.address.by !== "tool") return null;
     const uiPart = source.part;
     if (!isToolUIPart(uiPart)) return null;
 
-    // 读回 onToolExecutionEnd 急切写好的压缩态;miss → null → reduceToBudget skip。绝不在此同步算 LLM。
     const stored = await toolCompactor.findCompactedPart(uiPart.toolCallId);
     if (!stored) return null;
 
     const compactedPart = stored.payload as ToolPart;
-    // reducedTokens 用预处理时量好的 compactedTokens;缺(旧行 / 未量)则现估压缩后的 PART(含 tool 框架,
-    // 与 `pm.tokens` 同种度量)。
+    // 兼容未记录 token 的旧 snapshot。
     const reducedTokens = stored.compactedTokens ?? estimateTokens(compactedPart);
 
     return {
       part: compactedPart as UIPart,
       snapshot: {
         kind: "part",
-        // 工具实际用了哪种压缩策略(trim / llm),供审计;预处理记录带则透传,旧行 / 缺省默认 trim。
+        // 旧记录没有 method 时按历史默认值 trim 解释。
         method: stored.method ?? "trim",
         part: compactedPart as UIPart,
         rawTokens: source.tokens,
@@ -171,14 +120,7 @@ export function createToolReducer(toolCompactor: ToolCompactor): PartReducer {
   };
 }
 
-// ============================================================================
-// ③ Summary reducer 实现 —— 把老前缀压成 Summary(唯一地板，带确定性静态兜底)
-//
-// 复用摘要宪法(`SUMMARY_INSTRUCTIONS`)而非另带一份会漂移的定制 prompt。`sources` 头部已含上一代
-// summary part，故摘要天然增量。健壮性两条：**空**输出视为失败(绝不静默存空 summary 抹掉前缀)；
-// **彻底**失败**不抛**(floor 是溢出前最后一道守卫,自己绝不能让 turn 失败)→ 返回本地现搭的确定性静态兜底。
-// store 无关:返回 `{ content, reducedTokens }`;由 `reduceToBudget` 持久化 SummarySnapshot。
-// ============================================================================
+// Summary reducer 是最后一道 floor：空输出或调用失败时返回确定性 fallback，不向上抛错。
 
 /** 把源前缀渲进 summary prompt 时的 per-part 字符上限。 */
 const MAX_PART_CHARS = 6000;

@@ -17,6 +17,7 @@ import {
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
+  chunksToJson,
   createChatService,
   createCreditService,
   createDeliveryService,
@@ -24,6 +25,7 @@ import {
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
+  jsonToChunks,
   runChatTurn,
   teamServicesRegistry,
   type AgentMemberInfo,
@@ -36,6 +38,7 @@ import { createKnowledgeService } from "@aibuddy/knowledge";
 import { createMatchingService, createWorkbenchService } from "@aibuddy/workbench";
 
 import { SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
+import { BILLING_MODE, CREDIT_VALUE } from "@/lib/billing-config";
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
 import { createR2Client } from "@/lib/r2";
@@ -46,7 +49,6 @@ import { createR2FileStorage } from "@/infra/r2-file-storage";
 import { getStreamBuffer } from "@/infra/redis-stream-buffer";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
-import { chunksToJson, jsonToChunks } from "@/infra/ui-chunk-codec";
 import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
@@ -65,6 +67,7 @@ import {
 import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
 import { createWorkbenchRepository } from "@/repositories/workbench-repository";
+import { createBillingService } from "@/services/billing-service";
 import { setupTeamForLead } from "@/services/team-wiring";
 
 const log = createLogger("chat-execution");
@@ -214,6 +217,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
   });
   const deliveryService = createDeliveryService(createDeliveryRepository(db), createR2FileStorage(createR2Client()));
   const modelService = createModelService(createModelRepository(db), apiKeyService);
+  const billingService = createBillingService({ credit: creditService, modelService, creditValue: CREDIT_VALUE });
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
   // Compaction persistence for chat turns — snapshots keyed by (source_type="chat",
@@ -248,9 +252,19 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     checkQuota: async (userId) => {
       await creditService.checkQuota(userId);
     },
-    consumeCredit: async (userId, convId, agentMessageId, totalTokens) => {
-      await creditService.consume(userId, convId, agentMessageId, totalTokens);
-    },
+    // Metering — cost-based (per-model) when BILLING_MODE=cost, else legacy flat. The host
+    // wires exactly one hook; run-chat-turn prefers chargeUsage when present.
+    ...(BILLING_MODE === "cost"
+      ? {
+          chargeUsage: async (userId, convId, agentMessageId, usage) => {
+            await billingService.chargeUsage(userId, convId, agentMessageId, usage, "chat");
+          },
+        }
+      : {
+          consumeCredit: async (userId, convId, agentMessageId, totalTokens) => {
+            await creditService.consume(userId, convId, agentMessageId, totalTokens, undefined, "chat");
+          },
+        }),
     shutdownAbortReason: SHUTDOWN_ABORT_REASON,
     log,
   };

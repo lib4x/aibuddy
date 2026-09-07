@@ -43,10 +43,10 @@ export const dropCompaction: ToolCompactedResult = { kind: "drop" };
 // 公共 system prompt 骨架
 // ============================================================================
 
-/** 压缩后目标字符数(工具压缩恒为 truncate 档;宽预算的 turn 末 summary 走另一套 rolling 机制,不经此)。 */
+/** 压缩后目标字符数(工具压缩恒为 truncate 档)。 */
 const TARGET_CHARS = 1000;
 
-export interface BuildCompactSystemPromptParams {
+export interface BuildCompactInstructionsParams {
   /** 一句话说明这次是在压缩什么工具的输出（填到 scaffold 第一段）。 */
   toolPurpose: string;
   /**
@@ -64,7 +64,7 @@ export interface BuildCompactSystemPromptParams {
  *   - 优先保留精确标识符/行号/路径，不做 prose 化
  *   - 允许丢叙事、保标识——agent 需要时走 offload 重读
  */
-export function buildCompactSystemPrompt(params: BuildCompactSystemPromptParams): string {
+export function buildCompactInstructions(params: BuildCompactInstructionsParams): string {
   return [
     `You are compressing a tool call result for an AI agent's historical context.`,
     ``,

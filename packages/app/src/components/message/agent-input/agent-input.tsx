@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import type { ChatStatus } from "ai";
-import { CheckCheck, ChevronDown, KeyRound, Lock } from "lucide-react";
+import { CheckCheck, ChevronDown, KeyRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { ModelTier, PlanningMode, UserMetadata } from "@aibuddy/common";
+import type { PlanningMode, UserMetadata } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import {
@@ -38,14 +38,14 @@ import {
   usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
-import { isModelAccessible, modelDisplayName, useSelectableModels } from "@/hooks/use-selectable-models";
+import { modelDisplayName, useSelectableModels } from "@/hooks/use-selectable-models";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
 import { CapabilityBar } from "./capability-bar";
 import { EditorCore } from "./editor/editor-core";
 import type { MentionItem } from "./editor/mention-suggestion-popup";
-import { LockedChip } from "./locked-chip";
-import { PlanningModeSelector } from "./planning-mode-selector";
+import { PLANNING_MODE_METAS, PlanningModeSelector } from "./planning-mode-selector";
+import { SealedCluster, type SealedSegment } from "./sealed-cluster";
 
 export type { MentionItem };
 
@@ -100,15 +100,18 @@ const UPLOAD_MAX_FILE_SIZE = 50 * 1024 * 1024;
 const PASTE_TO_FILE_THRESHOLD_CHARS = 2000;
 
 // ─────────────────────────────────────────────
-// Tier gating + model-name display + catalog derivation live in the shared
-// `useSelectableModels` hook (isModelAccessible / modelDisplayName imported above).
+// Model-name display + catalog derivation live in the shared `useSelectableModels`
+// hook. Models are no longer tier-gated (capability is universal, tier only meters
+// quota), so the selector shows every available model equally — no tier badge, no
+// lock. The row's right column carries the context window instead.
 // ─────────────────────────────────────────────
 
-const TIER_BADGE_STYLES: Record<ModelTier, string> = {
-  lite: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  pro: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  ultra: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-};
+/** Compact context-window label for a model row (200000 → "200K", 1_000_000 → "1M"). */
+function formatContextWindow(n: number): string {
+  if (n >= 1_000_000) return `${Number.isInteger(n / 1_000_000) ? n / 1_000_000 : (n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return String(n);
+}
 
 // ─────────────────────────────────────────────
 // Attachment display sub-component
@@ -172,21 +175,23 @@ export interface AgentInputProps {
    */
   showModelSelector?: boolean;
   /**
-   * When set, the task is bound to this model (slug) and the selector renders
-   * locked (static chip, no dropdown) — submissions reuse this model. Null/
-   * undefined → selectable (new task, before the first send fixes the model).
+   * When set, the task is bound to this model (slug) — instead of the selector,
+   * the model shows as a segment in the right group's sealed capsule (alongside
+   * planning), submissions reuse it. Null/undefined → selectable (new task,
+   * before the first send fixes the model).
    */
   lockedModelSlug?: string | null;
   /**
-   * Render the planning-mode selector (left group, next to attachments). Default
+   * Render the planning-mode selector in the right group, before the model
+   * selector (axis: left = editable 资源, right = 契约 bindings + send). Default
    * `false` — only task surfaces expose it. When the task is bound, pass
-   * `lockedPlanningMode` to render it as a static chip.
+   * `lockedPlanningMode` and it moves into the sealed capsule.
    */
   showPlanningMode?: boolean;
   /**
-   * When set, the task is bound to this planning mode and the selector renders
-   * locked (static chip). Null/undefined → selectable (new task). Mirrors
-   * `lockedModelSlug`.
+   * When set, the task is bound to this planning mode — shown as a segment in the
+   * right group's sealed capsule. Null/undefined → selectable (new task). Locks
+   * together with `lockedModelSlug`.
    */
   lockedPlanningMode?: PlanningMode | null;
   /**
@@ -236,6 +241,11 @@ export interface AgentInputProps {
    * shows Send when the draft is non-empty (soft-inject) and Stop when empty.
    */
   allowSendWhileStreaming?: boolean;
+  /**
+   * Compact composer — tighter editor floor (min-h-9) for narrow surfaces like the docked copilot.
+   * Purely dimensional; capability toggles are controlled separately by the `show*` flags.
+   */
+  compact?: boolean;
 }
 
 // State model:
@@ -266,6 +276,7 @@ export function AgentInput({
   mentionables,
   showAttachments = true,
   allowSendWhileStreaming = false,
+  compact = false,
 }: AgentInputProps) {
   const { t } = useTranslation("task");
   const [hasUploading, setHasUploading] = useState(false);
@@ -285,7 +296,7 @@ export function AgentInput({
   const selectedModelId = useSelectedModelId(taskId);
   // Catalog derivation (models / availability / grouping / tier) shared with the
   // schedule model picker — see useSelectableModels.
-  const { models, availableModels, modelGroups, userTier, loaded: modelsLoaded } = useSelectableModels();
+  const { models, availableModels, modelGroups, loaded: modelsLoaded } = useSelectableModels();
 
   const { setSelectedModelId, resetInput } = useTaskUIActions();
 
@@ -322,6 +333,34 @@ export function AgentInput({
   );
   const isLocked = !!lockedModelSlug;
 
+  // Locked bindings (planning + model) collapse into ONE sealed capsule in the
+  // right group, rendered in place of their selectors — order planning → model.
+  // On a bound task both lock together; on a new task neither does.
+  const planningLocked = showPlanningMode && Boolean(lockedPlanningMode);
+  const modelLocked = showModelSelector && isLocked;
+  const sealedSegments = useMemo<SealedSegment[]>(() => {
+    const segs: SealedSegment[] = [];
+    if (planningLocked && lockedPlanningMode) {
+      const Icon = (PLANNING_MODE_METAS.find((m) => m.mode === lockedPlanningMode) ?? PLANNING_MODE_METAS[0]).icon;
+      segs.push({
+        icon: <Icon className="size-3.5" />,
+        label: t("planning.label"),
+        value: t(`planning.${lockedPlanningMode}.title`),
+      });
+    }
+    if (modelLocked && lockedModelSlug) {
+      segs.push({
+        icon: lockedModel?.provider ? (
+          <ModelSelectorLogo className="size-3.5" height={14} provider={lockedModel.provider} width={14} />
+        ) : null,
+        label: t("model.label"),
+        value: lockedModel ? modelDisplayName(lockedModel.name) : lockedModelSlug,
+      });
+    }
+    return segs;
+  }, [planningLocked, lockedPlanningMode, modelLocked, lockedModelSlug, lockedModel, t]);
+  const anyLocked = sealedSegments.length > 0;
+
   // Default-selection effects only matter while the model is still selectable.
   useEffect(() => {
     if (isLocked || !modelsLoaded || availableModels.length === 0) return;
@@ -330,14 +369,6 @@ export function AgentInput({
       setSelectedModelId(availableModels[0].id, taskId ?? null);
     }
   }, [isLocked, modelsLoaded, availableModels, selectedModelId, taskId, setSelectedModelId]);
-
-  useEffect(() => {
-    if (isLocked || !selectedModelData || availableModels.length === 0) return;
-    if (!isModelAccessible(selectedModelData, userTier)) {
-      const fallback = availableModels.find((m) => isModelAccessible(m, userTier));
-      if (fallback) setSelectedModelId(fallback.id, taskId ?? null);
-    }
-  }, [isLocked, userTier, selectedModelData, availableModels, taskId, setSelectedModelId]);
 
   const handleSubmit = useCallback(
     (message: PromptInputMessage) => {
@@ -385,10 +416,6 @@ export function AgentInput({
           };
         } else {
           const selected = models.find((m) => m.id === selectedModelId);
-          if (selected && !isModelAccessible(selected, userTier)) {
-            toast.error(t("input.tierRequired"));
-            return;
-          }
           model = {
             slug: selected?.slug ?? selectedModelId,
             provider: selected?.source === "byok" ? selected.provider : "platform",
@@ -430,7 +457,6 @@ export function AgentInput({
       status,
       allowSendWhileStreaming,
       onSend,
-      userTier,
       models,
       selectedModelId,
       showModelSelector,
@@ -492,14 +518,19 @@ export function AgentInput({
           onSubmit={handleSubmit}
           uploadUrl="/api/attachments"
         >
-          <PromptInputHeader>
-            {/* Only attachments get an always-on header preview: the attachment button
-                just opens a file dialog, so this strip is its sole surface to see/remove
-                selected files. Knowledge / MCP are NOT mirrored here — their capability
-                buttons carry a count badge and their pickers show + manage the selection
-                on click, so a persistent chip strip would be a redundant third surface. */}
-            <AgentInputAttachmentsDisplay />
-          </PromptInputHeader>
+          {/* The header exists ONLY to preview/remove selected attachments — its wrapper still
+              carries padding when empty, so skip it entirely when attachments are off (compact
+              copilot), reclaiming that vertical space. */}
+          {showAttachments && (
+            <PromptInputHeader>
+              {/* Only attachments get an always-on header preview: the attachment button
+                  just opens a file dialog, so this strip is its sole surface to see/remove
+                  selected files. Knowledge / MCP are NOT mirrored here — their capability
+                  buttons carry a count badge and their pickers show + manage the selection
+                  on click, so a persistent chip strip would be a redundant third surface. */}
+              <AgentInputAttachmentsDisplay />
+            </PromptInputHeader>
+          )}
 
           <PromptInputBody>
             <EditorBridge
@@ -511,6 +542,7 @@ export function AgentInput({
               skillsEnabled={showSkills}
               pasteToFileThreshold={PASTE_TO_FILE_THRESHOLD_CHARS}
               onEditorReady={setEditor}
+              compact={compact}
             />
           </PromptInputBody>
 
@@ -530,104 +562,97 @@ export function AgentInput({
                   onKnowledgeToggle={onKnowledgeToggle}
                 />
               )}
-
-              {showPlanningMode && <PlanningModeSelector lockedMode={lockedPlanningMode} />}
             </PromptInputTools>
 
-            {/* Right group — model selector sits next to Submit (industry
-                convention: the model is a per-send parameter, grouped with the
-                send action, not with the left-side attachment tools). */}
+            {/* Right group — the task BINDINGS (planning → model) sit next to Submit,
+                apart from the left-side editable resources. Axis: left = 资源
+                (editable), right = 契约 (bindings) + send. They lock together, so
+                this group is either two selectors or one sealed capsule. */}
             <PromptInputTools>
-              {showModelSelector && isLocked && (
-                // Model bound to this task (immutable) — unified locked-chip: click
-                // opens a read-only popover with the value + why it's fixed.
-                <LockedChip
-                  collapseAt="3xl"
-                  icon={
-                    lockedModel?.provider ? (
-                      <ModelSelectorLogo className="size-3.5" height={14} provider={lockedModel.provider} width={14} />
-                    ) : null
-                  }
-                  label={t("model.label", "模型")}
-                  value={lockedModel ? modelDisplayName(lockedModel.name) : (lockedModelSlug ?? "")}
-                />
-              )}
-
-              {showModelSelector && !isLocked && (
-                <ModelSelector open={modelSelectorOpen} onOpenChange={setModelSelectorOpen}>
-                  <ModelSelectorTrigger asChild>
-                    <PromptInputButton className="text-muted-foreground gap-1.5">
-                      {selectedModelData && (
-                        <ModelSelectorLogo className="size-3.5" provider={selectedModelData.provider} />
-                      )}
-                      <span className="hidden max-w-40 truncate text-xs @3xl/bar:inline">
-                        {selectedModelData ? modelDisplayName(selectedModelData.name) : t("model.select")}
-                      </span>
-                      <ChevronDown className="size-3 shrink-0 opacity-60" />
-                    </PromptInputButton>
-                  </ModelSelectorTrigger>
-                  <ModelSelectorContent align="end">
-                    <ModelSelectorInput placeholder={t("model.search")} />
-                    <ModelSelectorList>
-                      <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
-                      {modelGroups.map(({ provider, models: groupModels }) => (
-                        <ModelSelectorGroup
-                          key={provider}
-                          heading={
-                            <span className="flex items-center gap-1.5">
-                              <ModelSelectorLogo provider={provider} className="size-3.5" />
-                              <span className="capitalize">{provider}</span>
-                            </span>
-                          }
-                        >
-                          {groupModels.map((m) => {
-                            const accessible = isModelAccessible(m, userTier);
-                            const isByok = m.source === "byok";
-                            const showTierBadge = !isByok && m.minTier !== "lite";
-                            const isSelected = selectedModelId === m.id;
-                            return (
-                              <ModelSelectorItem
-                                key={m.id}
-                                disabled={!accessible}
-                                onSelect={() => {
-                                  if (!accessible) return;
-                                  setSelectedModelId(m.id, taskId ?? null);
-                                  setModelSelectorOpen(false);
-                                }}
-                                value={`${m.name} ${m.provider} ${m.slug}`}
-                                className={cn(!accessible && "opacity-50", isSelected && "bg-primary/5")}
-                              >
-                                <ModelSelectorName className={cn(isSelected && "text-primary font-medium")}>
-                                  {modelDisplayName(m.name)}
-                                </ModelSelectorName>
-                                {showTierBadge && (
-                                  <span
-                                    className={cn(
-                                      "text-2xs inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 leading-none font-medium capitalize",
-                                      TIER_BADGE_STYLES[m.minTier],
-                                    )}
-                                  >
-                                    {!accessible && <Lock className="size-2.5 text-inherit" />}
-                                    {m.minTier}
+              {/* Bound task → planning + model collapse into one sealed capsule
+                  (planning → model). Otherwise the two selectors render in the same
+                  slot + order. Both bind at create and lock together, so it's all
+                  -or-nothing — no capsule-beside-selector mixed state in practice. */}
+              {anyLocked ? (
+                <SealedCluster segments={sealedSegments} />
+              ) : (
+                <>
+                  {showPlanningMode && <PlanningModeSelector />}
+                  {showModelSelector && (
+                    <ModelSelector open={modelSelectorOpen} onOpenChange={setModelSelectorOpen}>
+                      <ModelSelectorTrigger asChild>
+                        <PromptInputButton className="text-muted-foreground gap-1.5">
+                          {selectedModelData && (
+                            <ModelSelectorLogo className="size-3.5" provider={selectedModelData.provider} />
+                          )}
+                          {/* 选完要能看到选了哪个模型：名称在 @xl/bar 就显示（与能力按钮/规划同断点），
+                          不再等到很宽的 @3xl 才露出。 */}
+                          <span className="hidden max-w-40 truncate text-xs @xl/bar:inline">
+                            {selectedModelData ? modelDisplayName(selectedModelData.name) : t("model.select")}
+                          </span>
+                          <ChevronDown className="size-3 shrink-0 opacity-60" />
+                        </PromptInputButton>
+                      </ModelSelectorTrigger>
+                      <ModelSelectorContent align="end">
+                        <ModelSelectorInput placeholder={t("model.search")} />
+                        <ModelSelectorList>
+                          <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
+                          {modelGroups.map(({ provider, models: groupModels }) => (
+                            <ModelSelectorGroup
+                              key={provider}
+                              heading={
+                                <span className="flex w-full items-center gap-1.5">
+                                  <ModelSelectorLogo provider={provider} className="size-3.5" />
+                                  <span className="capitalize">{provider}</span>
+                                  {/* 右侧计数：一眼看清每家几个模型，并把分组头与普通行区分开 */}
+                                  <span className="text-muted-foreground/60 text-2xs ml-auto tabular-nums">
+                                    {groupModels.length}
                                   </span>
-                                )}
-                                {isByok && (
-                                  <KeyRound
-                                    className="size-3 shrink-0 text-amber-600 dark:text-amber-400"
-                                    aria-label="BYOK · your API key"
-                                  />
-                                )}
-                                {isSelected && (
-                                  <CheckCheck className="text-primary size-4 shrink-0" aria-label="Selected" />
-                                )}
-                              </ModelSelectorItem>
-                            );
-                          })}
-                        </ModelSelectorGroup>
-                      ))}
-                    </ModelSelectorList>
-                  </ModelSelectorContent>
-                </ModelSelector>
+                                </span>
+                              }
+                            >
+                              {groupModels.map((m) => {
+                                const isByok = m.source === "byok";
+                                const isSelected = selectedModelId === m.id;
+                                return (
+                                  <ModelSelectorItem
+                                    key={m.id}
+                                    onSelect={() => {
+                                      setSelectedModelId(m.id, taskId ?? null);
+                                      setModelSelectorOpen(false);
+                                    }}
+                                    value={`${m.name} ${m.provider} ${m.slug}`}
+                                    className={cn(isSelected && "bg-muted")}
+                                  >
+                                    <ModelSelectorName className={cn(isSelected && "font-medium")}>
+                                      {modelDisplayName(m.name)}
+                                    </ModelSelectorName>
+                                    {/* 右侧信息列：上下文长度（等宽右对齐）填充原本的空白 */}
+                                    {m.contextWindow > 0 && (
+                                      <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                                        {formatContextWindow(m.contextWindow)}
+                                      </span>
+                                    )}
+                                    {/* BYOK：静音钥匙（muted、size-3）作元信息，取代扎眼的琥珀色 */}
+                                    {isByok && (
+                                      <KeyRound
+                                        className="text-muted-foreground/70 size-3 shrink-0"
+                                        aria-label="BYOK · 自带密钥"
+                                      />
+                                    )}
+                                    {isSelected && (
+                                      <CheckCheck className="text-foreground size-4 shrink-0" aria-label="Selected" />
+                                    )}
+                                  </ModelSelectorItem>
+                                );
+                              })}
+                            </ModelSelectorGroup>
+                          ))}
+                        </ModelSelectorList>
+                      </ModelSelectorContent>
+                    </ModelSelector>
+                  )}
+                </>
               )}
 
               <PromptInputSubmit
@@ -668,6 +693,7 @@ function EditorBridge({
   skillsEnabled,
   pasteToFileThreshold,
   onEditorReady,
+  compact,
 }: {
   text: string;
   setText: (text: string) => void;
@@ -680,6 +706,8 @@ function EditorBridge({
   pasteToFileThreshold: number;
   /** Lifts the editor instance to the parent (for the Skills submenu). */
   onEditorReady?: (editor: Editor) => void;
+  /** Tighter single-line floor for narrow surfaces (docked copilot). */
+  compact?: boolean;
 }) {
   const editorRef = useRef<Editor | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -728,6 +756,7 @@ function EditorBridge({
         mentionables={mentionables}
         skillsEnabled={skillsEnabled}
         pasteToFileThreshold={pasteToFileThreshold}
+        compact={compact}
       />
     </>
   );

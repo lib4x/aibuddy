@@ -2,10 +2,10 @@ import { Activity, CalendarClock, RefreshCw, Sparkles, TriangleAlert, type Lucid
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { ResumeExperienceItem } from "@/components/resume-experience";
 import { ResumeHeader } from "@/components/resume-header";
 import { ResumeSkills } from "@/components/resume-skills";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Timeline, TimelineConnector, TimelineContent, TimelineDot, TimelineItem } from "@/components/ui/timeline";
@@ -22,7 +22,7 @@ export function TalentPage({ id }: { id: string }) {
 
   if (isLoading || !c) {
     return (
-      <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+      <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
         <WorkbenchHeader crumbs={[{ label: tw("nav.talents"), to: "/workbench/talents" }]} />
         <div className="px-7 pt-6">
           {isLoading ? (
@@ -36,12 +36,12 @@ export function TalentPage({ id }: { id: string }) {
   }
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader crumbs={[{ label: tw("nav.talents"), to: "/workbench/talents" }, { label: c.name }]} />
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="w-full px-6 py-6 xl:px-8">
           <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_312px]">
-            <article className="bg-card border-border rounded-2xl border px-7 pt-9 pb-11 shadow-sm sm:px-12">
+            <article className="card rounded-2xl px-7 pt-9 pb-11 sm:px-12">
               <ResumeHeader candidate={c} variant="bd" />
 
               {c.summary ? (
@@ -163,11 +163,11 @@ export function TalentPage({ id }: { id: string }) {
                         <TimelineConnector />
                         <TimelineContent className="pb-0">
                           <div className="flex items-center gap-2">
-                            <span className="text-muted-foreground/70 font-mono text-xs tabular-nums">{tch.date}</span>
+                            <span className="text-muted-foreground/70 text-xs tabular-nums">{tch.date}</span>
                             <span className="truncate text-xs font-medium">{tch.consultant}</span>
                             <span
                               className={cn(
-                                "ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-2xs font-medium",
+                                "text-2xs ml-auto shrink-0 rounded-full px-1.5 py-0.5 font-medium",
                                 OUTCOME_PILL[tone],
                               )}
                             >
@@ -197,13 +197,13 @@ export function TalentPage({ id }: { id: string }) {
                       key={i}
                       className="border-border/60 flex items-start gap-2.5 border-t py-2 first:border-t-0 first:pt-0"
                     >
-                      <span className="text-muted-foreground/70 w-9 shrink-0 pt-px font-mono text-xs tabular-nums">
+                      <span className="text-muted-foreground/70 w-9 shrink-0 pt-px text-xs tabular-nums">
                         {s.occurredAt}
                       </span>
                       <span className="text-foreground/90 flex-1 text-xs leading-snug text-pretty">{s.detail}</span>
                       <span
                         className={cn(
-                          "shrink-0 rounded px-1.5 py-0.5 text-2xs font-medium",
+                          "text-2xs shrink-0 rounded px-1.5 py-0.5 font-medium",
                           STRENGTH_PILL[strengthTone(s.strength)],
                         )}
                       >
@@ -248,7 +248,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
       <div className="mb-4 flex items-center gap-3">
         <span className="text-sm font-semibold tracking-[0.14em] uppercase">{title}</span>
         {note ? (
-          <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-2xs font-medium">{note}</span>
+          <span className="text-muted-foreground bg-muted text-2xs rounded-full px-2 py-0.5 font-medium">{note}</span>
         ) : null}
         <span className="bg-border h-px flex-1" />
       </div>
@@ -276,12 +276,12 @@ function RailCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-card border-border rounded-xl border p-4">
+    <div className="card rounded-xl p-4">
       <div className="mb-3 flex items-center gap-2">
         <Icon className={cn("size-3.5", iconClass)} />
         <span className="text-sm font-semibold">{title}</span>
         {badge ? (
-          <span className="text-muted-foreground bg-muted ml-auto rounded-full px-2 py-0.5 font-mono text-2xs tabular-nums">
+          <span className="text-muted-foreground bg-muted text-2xs ml-auto rounded-full px-2 py-0.5 tabular-nums">
             {badge}
           </span>
         ) : null}
@@ -313,7 +313,7 @@ function RailBar({ label, value, tone = "primary" }: { label: string; value: num
           style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
         />
       </span>
-      <span className="text-foreground w-7 shrink-0 text-right font-mono text-2xs tabular-nums">{value}</span>
+      <span className="text-foreground text-2xs w-7 shrink-0 text-right tabular-nums">{value}</span>
     </div>
   );
 }

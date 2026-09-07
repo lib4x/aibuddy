@@ -17,6 +17,7 @@
   "dependencies": {
     "@aibuddy/ai": "workspace:*",
     "@aibuddy/common": "workspace:*",
+    "@aibuddy/errors": "workspace:*",
     "@aibuddy/logger": "workspace:*",
     "@aibuddy/sandbox": "workspace:*",
     "@aibuddy/tool": "workspace:*",

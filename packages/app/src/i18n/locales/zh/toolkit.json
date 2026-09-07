@@ -71,7 +71,8 @@
     "deepseek": "DeepSeek V / R 系列 —— 高性价比、性能强劲。",
     "minimax": "MiniMax —— 长上下文与多模态模型。",
     "qwen": "阿里通义千问 —— 长上下文与多语言模型。",
-    "doubao": "字节跳动豆包 —— 通过火山方舟接入，推理快、成本低。"
+    "doubao": "字节跳动豆包 —— 通过火山方舟接入，推理快、成本低。",
+    "zhipu": "智谱 GLM 系列 —— 通过 BigModel 接入，中文与多语言能力强。"
   },
   "providerCard": {
     "models": "模型",

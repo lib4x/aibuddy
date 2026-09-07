@@ -429,8 +429,8 @@ export function MonitoringPage() {
                           <div className="text-muted-foreground flex items-center gap-3 text-xs">
                             {q.capacity > 0 ? (
                               <span>
-                                <span className="text-foreground font-mono font-medium tabular-nums">{q.active}</span>
-                                <span className="font-mono tabular-nums"> / {q.capacity}</span>{" "}
+                                <span className="text-foreground font-medium tabular-nums">{q.active}</span>
+                                <span className="tabular-nums"> / {q.capacity}</span>{" "}
                                 {t("monitoring.running", "running")}
                               </span>
                             ) : (

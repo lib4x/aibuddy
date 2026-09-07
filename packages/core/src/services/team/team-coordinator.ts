@@ -18,17 +18,19 @@ import {
   type SpawnMemberInput,
   type Team,
   type TeamMember,
+  type TeamMemberActivationMode,
   type TeamMemberMessage,
   type TeamMemberMessageFinishReason,
   type TeamMessage,
   type TeamRole,
   type TeamStatusView,
   type TeamTask,
+  type TeamTaskDelivery,
   type TeamTaskFailureCause,
 } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
+
 import type { TeamRepository } from "../../repositories/team-repository";
 import type { TeamChangeType, TeamEventBus } from "./team-event-bus";
 
@@ -49,6 +51,8 @@ export interface TeamCoordinator {
   createTask(teamId: string, input: CreateTeamTaskInput): Promise<TeamTask>;
   claimTask(teamId: string, taskId: string, memberId: string): Promise<TeamTask>;
   completeTask(taskId: string, input: CompleteTeamTaskInput): Promise<TeamTask>;
+  reviseTask(taskId: string, instruction: string): Promise<TeamTask>;
+  listTaskDeliveries(taskId: string): Promise<TeamTaskDelivery[]>;
   getClaimableTasks(teamId: string): Promise<TeamTask[]>;
   getInProgressTaskForMember(teamId: string, memberId: string): Promise<TeamTask | null>;
   /**
@@ -72,6 +76,8 @@ export interface TeamCoordinator {
   /** Emit the `message_sent` event for an already-written message (see `sendMessage({ emit: false })`). */
   notifyMessageSent(teamId: string, from: string, to: string): void;
   consumeMessages(teamId: string, memberId: string): Promise<TeamMessage[]>;
+  /** Count unread messages without consuming them; used by post-run wake reconciliation. */
+  countPendingMessages(teamId: string, memberId: string): Promise<number>;
 
   // ── Status queries ──
   getTeamStatus(teamId: string): Promise<TeamStatusView>;
@@ -87,8 +93,9 @@ export interface TeamCoordinator {
   claimMemberStream(memberId: string, runId: string): Promise<boolean>;
   heartbeatMember(memberId: string, runId: string): Promise<boolean>;
   releaseMemberStream(memberId: string, runId: string): Promise<void>;
+  reapMemberStream(memberId: string, runId: string, staleBefore: Date): Promise<boolean>;
   listStaleStreams(staleBefore: Date): Promise<Array<{ teamId: string; memberId: string; runId: string }>>;
-  forceReleaseAllStreams(): Promise<number>;
+  forceReleaseAllStreams(): Promise<Array<{ memberId: string; runId: string }>>;
   reconcileMemberExit(
     teamId: string,
     memberId: string,
@@ -101,6 +108,7 @@ export interface TeamCoordinator {
   // ── Member Messages (execution records) ──
   startMemberMessage(input: Parameters<TeamRepository["startMemberMessage"]>[0]): Promise<TeamMemberMessage>;
   finalizeMemberMessage(input: Parameters<TeamRepository["finalizeMemberMessage"]>[0]): Promise<TeamMemberMessage>;
+  interruptMemberRun(memberId: string, runId: string, reason: string): Promise<boolean>;
   markMemberMessageCreditConsumed(messageId: string): Promise<void>;
   listMemberMessages(memberId: string, limit?: number): Promise<TeamMemberMessage[]>;
   /**
@@ -112,9 +120,14 @@ export interface TeamCoordinator {
     team: Team;
     members: TeamMember[];
     tasks: TeamTask[];
+    taskDeliveries: TeamTaskDelivery[];
     pendingMessages: number;
     memberMessages: Array<{
       memberId: string;
+      runId?: string;
+      activationMode?: TeamMemberActivationMode;
+      taskId?: string;
+      runStatus: TeamMemberMessage["runStatus"];
       parts: unknown[];
       startedAt: number;
       endedAt: number | undefined;
@@ -173,14 +186,29 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
 
       const allDepsComplete = task.dependencies.every((depId) => completedIds.has(depId));
 
-      if (allDepsComplete && (task.status === "blocked" || task.status === "pending")) {
-        await repo.updateTaskStatus(task.id, "claimable");
+      if (allDepsComplete && (task.status === "blocked" || task.status === "pending" || task.status === "stale")) {
+        await repo.transitionTaskStatus(task.id, [task.status], "claimable");
       } else if (!allDepsComplete && task.status === "claimable") {
-        await repo.updateTaskStatus(task.id, "blocked");
+        await repo.transitionTaskStatus(task.id, [task.status], "blocked");
       } else if (!allDepsComplete && task.status === "pending") {
-        await repo.updateTaskStatus(task.id, "blocked");
+        await repo.transitionTaskStatus(task.id, [task.status], "blocked");
       }
     }
+  }
+
+  async function snapshotDependencyRevisions(task: TeamTask): Promise<TeamTask> {
+    if (task.dependencies.length === 0) return repo.updateTaskDependencyRevisions(task.id, {});
+    const tasks = await repo.listTasks(task.teamId);
+    const byId = new Map(tasks.map((candidate) => [candidate.id, candidate]));
+    const revisions: Record<string, number> = {};
+    for (const dependencyId of task.dependencies) {
+      const dependency = byId.get(dependencyId);
+      if (!dependency || dependency.status !== "completed") {
+        throw AppError.conflict(`Task "${task.title}" has an incomplete dependency and cannot start`);
+      }
+      revisions[dependencyId] = dependency.revision;
+    }
+    return repo.updateTaskDependencyRevisions(task.id, revisions);
   }
 
   function assertTeamActive(team: Team): void {
@@ -295,7 +323,11 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
     for (const t of allTasks) {
       if (
         t.assignedTo === memberId &&
-        (t.status === "claimable" || t.status === "in_progress" || t.status === "blocked" || t.status === "pending")
+        (t.status === "claimable" ||
+          t.status === "in_progress" ||
+          t.status === "blocked" ||
+          t.status === "stale" ||
+          t.status === "pending")
       ) {
         await repo.cancelTask(t.id, reason);
         cancelledIds.add(t.id);
@@ -414,6 +446,20 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
       if (!team) throw AppError.notFound("Team not found");
       assertTeamActive(team);
 
+      // A member is the persistent agent identity for exactly one logical task.
+      // Revisions/resumes reopen that task; unrelated work must create a new
+      // member from the same subagent definition instead of mixing contexts.
+      if (input.assignedTo) {
+        const assignedTask = (await repo.listTasks(teamId)).find(
+          (candidate) => candidate.assignedTo === input.assignedTo,
+        );
+        if (assignedTask) {
+          throw AppError.conflict(
+            `Member already owns task "${assignedTask.title}". Create a new member for a different task.`,
+          );
+        }
+      }
+
       const task = await repo.createTask(teamId, input);
 
       // Resolve initial status (claimable / blocked / pending) based on deps + assignment.
@@ -425,7 +471,7 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
       // in_progress so the member starts executing immediately (skip the redundant
       // claim step that would just re-do what we already know: this member owns it).
       if (updated && updated.status === "claimable" && input.assignedTo) {
-        const claimed = await repo.updateTaskStatus(task.id, "in_progress", input.assignedTo);
+        const claimed = await repo.transitionTaskStatus(task.id, ["claimable"], "in_progress", input.assignedTo);
         emitChange(teamId, "task_created", { taskId: task.id });
         log.info("team.task.created", {
           teamId,
@@ -456,10 +502,11 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
         throw AppError.conflict(`Task "${task.title}" is ${task.status}, not claimable`);
       }
 
-      const updated = await repo.updateTaskStatus(taskId, "in_progress", memberId);
+      const updated = await repo.transitionTaskStatus(taskId, ["claimable"], "in_progress", memberId);
+      const withDependencyVersions = await snapshotDependencyRevisions(updated);
       emitChange(teamId, "task_claimed", { taskId, memberId });
       log.info("team.task.claimed", { teamId, taskId, memberId });
-      return updated;
+      return withDependencyVersions;
     },
 
     async completeTask(taskId: string, input: CompleteTeamTaskInput): Promise<TeamTask> {
@@ -479,6 +526,54 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
       emitChange(task.teamId, "task_completed", { taskId, memberId: task.assignedTo });
       log.info("team.task.completed", { teamId: task.teamId, taskId, summary: input.summary });
       return updated;
+    },
+
+    async reviseTask(taskId: string, instruction: string): Promise<TeamTask> {
+      const task = await repo.getTask(taskId);
+      if (!task) throw AppError.notFound("Team task not found");
+      if (task.status !== "completed") {
+        throw AppError.conflict(`Task "${task.title}" is ${task.status}, not completed`);
+      }
+      const tasks = await repo.listTasks(task.teamId);
+      const downstream: TeamTask[] = [];
+      const frontier = [task.id];
+      const seen = new Set(frontier);
+      while (frontier.length > 0) {
+        const upstreamId = frontier.shift()!;
+        for (const candidate of tasks) {
+          if (seen.has(candidate.id) || !candidate.dependencies.includes(upstreamId)) continue;
+          seen.add(candidate.id);
+          frontier.push(candidate.id);
+          downstream.push(candidate);
+        }
+      }
+      const nonDelivered = downstream.filter(
+        (candidate) => candidate.status !== "completed" && candidate.status !== "cancelled",
+      );
+      if (nonDelivered.length > 0) {
+        throw AppError.conflict(
+          `Cannot revise "${task.title}" while downstream work is active: ${nonDelivered
+            .map((candidate) => candidate.title)
+            .join(", ")}`,
+        );
+      }
+      const updated = await repo.reviseTask(taskId, instruction);
+      for (const dependent of downstream) {
+        if (dependent.status === "cancelled") continue;
+        const dependentInstruction =
+          `Upstream task "${task.title}" advanced to revision ${updated.revision}. ` +
+          `Re-evaluate your previous delivery against the new upstream result and update every affected conclusion.`;
+        const stale = await repo.reviseTask(dependent.id, dependentInstruction, "stale");
+        emitChange(task.teamId, "task_revised", { taskId: stale.id, memberId: stale.assignedTo });
+      }
+      await refreshTaskStatuses(task.teamId);
+      emitChange(task.teamId, "task_revised", { taskId, memberId: task.assignedTo });
+      log.info("team.task.revised", { teamId: task.teamId, taskId, revision: updated.revision });
+      return updated;
+    },
+
+    async listTaskDeliveries(taskId: string): Promise<TeamTaskDelivery[]> {
+      return repo.listTaskDeliveries(taskId);
     },
 
     async getClaimableTasks(teamId: string): Promise<TeamTask[]> {
@@ -605,6 +700,10 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
       return repo.listOpenTasksByAssignee(teamId, memberId);
     },
 
+    async countPendingMessages(teamId: string, memberId: string): Promise<number> {
+      return repo.countPendingMessages(teamId, memberId);
+    },
+
     async updateMemberStatus(teamId: string, memberId: string, status: TeamMember["status"]): Promise<void> {
       await repo.updateMemberStatus(memberId, status);
       emitChange(teamId, "member_status_changed", { memberId });
@@ -630,11 +729,15 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
       await repo.releaseMemberStream(memberId, runId);
     },
 
+    async reapMemberStream(memberId: string, runId: string, staleBefore: Date): Promise<boolean> {
+      return repo.reapMemberStream(memberId, runId, staleBefore);
+    },
+
     async listStaleStreams(staleBefore: Date): Promise<Array<{ teamId: string; memberId: string; runId: string }>> {
       return repo.listStaleStreams(staleBefore);
     },
 
-    async forceReleaseAllStreams(): Promise<number> {
+    async forceReleaseAllStreams(): Promise<Array<{ memberId: string; runId: string }>> {
       return repo.forceReleaseAllStreams();
     },
 
@@ -665,6 +768,10 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
 
     async finalizeMemberMessage(input: Parameters<TeamRepository["finalizeMemberMessage"]>[0]) {
       return repo.finalizeMemberMessage(input);
+    },
+
+    async interruptMemberRun(memberId: string, runId: string, reason: string): Promise<boolean> {
+      return repo.interruptMemberRun(memberId, runId, reason);
     },
 
     async markMemberMessageCreditConsumed(messageId: string): Promise<void> {
@@ -707,6 +814,10 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
             .reverse()
             .map((msg) => ({
               memberId: m.id,
+              runId: msg.runId,
+              activationMode: msg.activationMode,
+              taskId: msg.taskId,
+              runStatus: msg.runStatus,
               parts: msg.parts ?? [],
               startedAt: msg.startedAt,
               endedAt: msg.endedAt,
@@ -715,10 +826,12 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
           return { messages, usage: { memberId: m.id, totalTokens, stepCount } };
         }),
       );
+      const taskDeliveries = (await Promise.all(view.tasks.map((task) => repo.listTaskDeliveries(task.id)))).flat();
       return {
         team: view.team,
         members: view.members,
         tasks: view.tasks,
+        taskDeliveries,
         pendingMessages: view.pendingMessages,
         memberMessages: perMember.flatMap((p) => p.messages),
         memberUsage: perMember.map((p) => p.usage),

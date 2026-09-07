@@ -7,8 +7,12 @@ export default defineConfig({
   main: {
     build: {
       externalizeDeps: {
-        // Workspace packages ship only TS source (no built dist), so they must
-        // be bundled rather than externalized/required at runtime.
+        // These three are bundled into out/main. The other @aibuddy/* leaf
+        // packages (ai, memory, tool, skill, knowledge, compaction, sandbox,
+        // workbench, errors, logger) stay externalized — required at runtime
+        // from their built `dist`. So packaging MUST build the workspace deps
+        // first: the package/release scripts run `build:desktop` (turbo, which
+        // builds ^deps dist + this out/) before electron-builder.
         exclude: ["@aibuddy/common", "@aibuddy/core", "@aibuddy/http"],
       },
     },

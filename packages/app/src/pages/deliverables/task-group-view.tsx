@@ -238,7 +238,7 @@ function FileCard({
         <div className="text-muted-foreground text-2xs mt-1 flex items-center gap-2">
           <span>{t(`fileType.${fileType}`)}</span>
           <span className="bg-border size-1 rounded-full" />
-          <span className="font-mono tabular-nums">{formatBytes(file.size)}</span>
+          <span className="tabular-nums">{formatBytes(file.size)}</span>
         </div>
       </div>
       <button

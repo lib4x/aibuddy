@@ -28,6 +28,8 @@ import { getMemoryDir } from "@aibuddy/sandbox";
 export interface MemoryStoreEntry {
   /** 相对文件名,如 "user_role.md"。 */
   filename: string;
+  /** 文件字节数;管理列表直接显示,免逐条读体。 */
+  size: number;
   /** 最后修改时间(ms);用于按新鲜度排序。 */
   mtimeMs: number;
 }
@@ -70,7 +72,7 @@ export function createFsMemoryStore({ dir }: { dir: string }): MemoryStore {
           .map(async (filename) => {
             try {
               const stat = await fsp.stat(resolve(filename));
-              if (stat.isFile()) entries.push({ filename, mtimeMs: stat.mtimeMs });
+              if (stat.isFile()) entries.push({ filename, size: stat.size, mtimeMs: stat.mtimeMs });
             } catch {
               /* skip inaccessible */
             }

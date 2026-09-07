@@ -71,6 +71,7 @@ export const inheritContextServerConfig: ServerToolConfig<
             name: c.text.slice(0, 80),
             description: c.text,
             type: SCOPE_TO_MEMORY_TYPE[c.scope as "client" | "generic"],
+            source: "manual",
             content: `${c.text}\n\n_${c.why}_\n\n> 继承自问题漂移：${drift}`,
           });
         }

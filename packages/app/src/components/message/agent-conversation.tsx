@@ -116,6 +116,7 @@ export function AgentConversation({
                         message={msg}
                         isActiveStream={isActiveStream}
                         thinkingBetween={thinkingBetween}
+                        isLast={isLast}
                         taskId={taskId ?? null}
                         addToolOutput={addToolOutput}
                         addToolApprovalResponse={addToolApprovalResponse}
@@ -123,7 +124,9 @@ export function AgentConversation({
                     );
                   })
                 : legacyMessages?.map((msg) => <AgentMessage key={msg.id} legacyMessage={msg} />)}
-              {activityPhase === "thinking-pre" && <AgentThinkingIndicator taskId={taskId ?? null} className="px-1" />}
+              {activityPhase === "thinking-pre" && (
+                <AgentThinkingIndicator taskId={taskId ?? null} phase={activityPhase} className="px-1" />
+              )}
             </div>
           </div>
         </ScrollAreaShadow>

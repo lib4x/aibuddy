@@ -15,6 +15,8 @@ import {
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createWorkbenchRepository } from "@/repositories/workbench-repository";
 import { taskOrchestrator } from "@/routes/tasks";
+import { serverServices } from "@/service-registry";
+import { createCareerCoachService } from "@/services/career-coach-service";
 import { createCareerMatchService } from "@/services/career-match-service";
 
 const app = new Hono<AppEnv>();
@@ -26,13 +28,20 @@ const matchingService = createMatchingService({
   // Company lookup → the job detail carries the owning company's basic info (360 is a separate page).
   companies: createWorkbenchRepository(db),
 });
+const taskService = createTaskService(createTaskRepository(db));
 const careerMatchService = createCareerMatchService({
   matching: matchingService,
-  taskService: createTaskService(createTaskRepository(db)),
+  taskService,
   taskOrchestrator,
+  settings: serverServices.setting,
+});
+const careerCoachService = createCareerCoachService({
+  matching: matchingService,
+  taskService,
+  settings: serverServices.setting,
 });
 
-// ── My résumé (the career-view anchor) ──
+// ── My resume (the career-view anchor) ──
 
 app.get(
   "/candidate",
@@ -53,7 +62,7 @@ app.get(
   h({ auth: true }, async () => matchingService.listJobs()),
 );
 
-// The viewer's match analyses across jobs — badges & fit-ranks the job list. Empty if no résumé.
+// The viewer's match analyses across jobs — badges & fit-ranks the job list. Empty if no resume.
 app.get(
   "/matches",
   h({ auth: true }, async ({ user }) => careerMatchService.listMyMatches(user.id)),
@@ -67,6 +76,17 @@ app.get(
 app.post(
   "/jobs/:id/match",
   h({ auth: true }, async ({ user, params }) => careerMatchService.startMatch(user.id, params.id)),
+);
+
+// ── Job coach (interactive coaching task; see career-coach-service) ──
+
+// Open (find-or-create) the coaching task for this job → returns { taskId }. The client then
+// streams it through the SHARED task endpoint (POST /api/tasks/:id/messages): the job_coach
+// scenario is persisted on the task at create and rehydrated per turn, so no coach-specific
+// streaming route is needed (that reverse-lookup route was retired once scenario became durable).
+app.post(
+  "/jobs/:id/coach",
+  h({ auth: true }, async ({ user, params }) => careerCoachService.openCoach(user.id, params.id)),
 );
 
 export default app;

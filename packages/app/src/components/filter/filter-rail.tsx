@@ -19,7 +19,7 @@ interface FilterRailProps<T> {
 /** Vertical filter rail — a section per def, dispatched by kind. */
 export function FilterRail<T>({ defs, allDefs = defs, state, items, onChange, t, className }: FilterRailProps<T>) {
   return (
-    <aside className={cn("bg-card border-border rounded-xl border", className)}>
+    <aside className={cn("card rounded-xl", className)}>
       {defs.map((def) => (
         <section key={def.id} className="border-border/60 border-b p-4 last:border-b-0">
           <h4 className="text-muted-foreground/70 mb-2.5 text-xs font-semibold tracking-wider uppercase">

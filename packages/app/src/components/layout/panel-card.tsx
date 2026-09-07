@@ -13,9 +13,15 @@ import { cn } from "@/lib/utils";
  * directly (e.g. `<aside/>` + `<ScrollArea/>`).
  */
 export function PanelCard({ children, className }: { children: ReactNode; className?: string }) {
+  // Mirror `<Card>`'s shadow-split so the skin (`data-card-skin`) drives the
+  // frame: outer div carries `--card-shadow` un-clipped, inner `.card` carries
+  // the skin-aware border/bg with its own shadow suppressed. Never hardcode
+  // `border`/`shadow-*` here — that bypasses the Appearance → Card Style setting.
   return (
-    <div className="min-h-0 flex-1 px-4 pb-2">
-      <div className={cn("bg-card flex h-full overflow-hidden rounded-xl border shadow-sm", className)}>{children}</div>
+    <div className="min-h-0 flex-1 px-4 py-2">
+      <div className="h-full rounded-xl [box-shadow:var(--card-shadow)]">
+        <div className={cn("card flex h-full overflow-hidden rounded-xl [box-shadow:none]", className)}>{children}</div>
+      </div>
     </div>
   );
 }

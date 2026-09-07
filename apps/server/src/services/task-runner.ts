@@ -20,6 +20,7 @@
 import type { ReceivedMessageInput } from "@aibuddy/common";
 import {
   AppError,
+  chunksToJson,
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
@@ -42,6 +43,7 @@ import {
   type ResourceRepository,
   type RunTaskTurnDeps,
   type Scenario,
+  type ScenarioDescriptor,
   type ScheduleService,
   type TaskLock,
   type TaskRepository,
@@ -58,6 +60,7 @@ import {
 
 import { isAbortRequested, subscribeAbort } from "@/lib/abort-bus";
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
+import { BILLING_MODE, BILLING_PER_ROUND, CREDIT_VALUE } from "@/lib/billing-config";
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
@@ -71,7 +74,6 @@ import { createR2FileStorage } from "@/infra/r2-file-storage";
 import { getStreamBuffer } from "@/infra/redis-stream-buffer";
 import { createServerMcpToolProvider } from "@/infra/server-mcp-tool-provider";
 import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher";
-import { chunksToJson } from "@/infra/ui-chunk-codec";
 import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
@@ -93,7 +95,9 @@ import { createCompactionSnapshotRepository } from "@/repositories/task-compacti
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createCompactionToolRepository } from "@/repositories/task-tool-compaction-repository";
 import { createWorkbenchRepository } from "@/repositories/workbench-repository";
+import { createBillingService, type BillingService } from "@/services/billing-service";
 import { indexSearchResources } from "@/services/resource-extractor";
+import { rehydrateScenario } from "@/services/scenario-registry";
 
 const log = createLogger("task-execution");
 
@@ -110,6 +114,8 @@ export interface TaskRunDeps {
   titleService: TitleService;
   preferenceService: PreferenceService;
   creditService: CreditService;
+  /** Cost-based billing (per-model). Used when `BILLING_MODE=cost`; else the flat `creditService` path. */
+  billingService: BillingService;
   knowledgeService: KnowledgeService;
   workbenchService: WorkbenchService;
   matchingService: MatchingService;
@@ -133,6 +139,7 @@ export function buildTaskRunDeps(db: Database, jobQueue: JobQueue): TaskRunDeps 
   const modelService = createModelService(createModelRepository(db), apiKeyService);
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
+  const creditService = createCreditService(createCreditRepository(db));
 
   // Scheduling requires Redis; without the queue there is no scheduler to fire a
   // continuation, so leave the service undefined (wait_and_resume omitted).
@@ -148,7 +155,8 @@ export function buildTaskRunDeps(db: Database, jobQueue: JobQueue): TaskRunDeps 
     taskService: createTaskService(taskRepo),
     titleService: createTitleService(taskRepo),
     preferenceService: createPreferenceService(createPreferenceRepository(db)),
-    creditService: createCreditService(createCreditRepository(db)),
+    creditService,
+    billingService: createBillingService({ credit: creditService, modelService, creditValue: CREDIT_VALUE }),
     knowledgeService: createKnowledgeService(createKnowledgeRepository(db)),
     workbenchService: createWorkbenchService(createWorkbenchRepository(db)),
     matchingService: createMatchingService({
@@ -239,19 +247,45 @@ function toRunTaskTurnDeps(deps: TaskRunDeps): RunTaskTurnDeps {
           ...(event.errorMessage ? { errorMessage: event.errorMessage } : {}),
         });
       },
-      onFinalized: ({ taskId, userId, assistantMessage, roundUsage, subagentExecs }) => {
-        // Credit consumption (background) — turn + subagent tokens.
+      onFinalized: ({ taskId, userId, assistantMessage, roundUsage, priorTokens, mainUsage, subagentExecs }) => {
+        // Credit consumption — this turn's tokens + subagents.
         const subagentTokens = subagentExecs.reduce((sum, e) => sum + (e.usage.totalTokens ?? 0), 0);
-        const totalTokens = (roundUsage?.totalTokens ?? 0) + subagentTokens;
-        if (totalTokens > 0) {
-          deps.jobQueue.enqueue(
-            "credit.consume",
-            { userId, taskId, messageId: assistantMessage.id, totalTokens },
-            async () => {
-              await deps.creditService.consume(userId, taskId, assistantMessage.id, totalTokens);
-            },
-            { jobId: `credit:${taskId}:${assistantMessage.id}` },
-          );
+        const cumulativeTokens = roundUsage?.totalTokens ?? 0;
+        // Per-round billing (flag): key each round by the cumulative total so a HITL resume
+        // (same messageId) bills once instead of no-op'ing on the message-level referenceId.
+        const refKey = BILLING_PER_ROUND ? `${assistantMessage.id}:${cumulativeTokens}` : assistantMessage.id;
+
+        if (BILLING_MODE === "cost") {
+          // Cost-based: per-model cost of THIS round's main usage + subagents → credits.
+          // Inline fire-and-forget (like chat's consumeCredit); metering/billing never blocks.
+          const entries = [
+            ...mainUsage,
+            ...subagentExecs.map((e) => ({
+              modelId: e.def.model.id,
+              inputTokens: e.usage.inputTokens ?? 0,
+              outputTokens: e.usage.outputTokens ?? 0,
+              cacheReadTokens: e.usage.inputTokenDetails?.cacheReadTokens,
+              cacheWriteTokens: e.usage.inputTokenDetails?.cacheWriteTokens,
+            })),
+          ];
+          void deps.billingService
+            .chargeUsage(userId, taskId, refKey, entries, "task")
+            .catch((err) => log.error("billing.charge_failed", { taskId, refKey, error: err }));
+        } else {
+          // Flat (legacy): tokens/creditRate via the background credit-consume job. Per-round
+          // delta when the flag is on, else the message total (byte-identical to old behavior).
+          const chargeTokens = BILLING_PER_ROUND ? Math.max(0, cumulativeTokens - priorTokens) : cumulativeTokens;
+          const totalTokens = chargeTokens + subagentTokens;
+          if (totalTokens > 0) {
+            deps.jobQueue.enqueue(
+              "credit.consume",
+              { userId, taskId, messageId: refKey, totalTokens },
+              async () => {
+                await deps.creditService.consume(userId, taskId, refKey, totalTokens);
+              },
+              { jobId: `credit:${taskId}:${refKey}` },
+            );
+          }
         }
 
         // Index search resources (background) — only this turn's assistant message;
@@ -275,6 +309,29 @@ function toRunTaskTurnDeps(deps: TaskRunDeps): RunTaskTurnDeps {
  * ambient singletons + injected services into the turn's ports (see
  * {@link toRunTaskTurnDeps}). All setup / loop / finalize logic lives in core.
  */
+/**
+ * Resolve the scenario for a turn. An explicit scenario (coach streaming route /
+ * `spawnScenarioTask`) always wins; otherwise rehydrate it from the `{ kind, bindings }`
+ * descriptor persisted on the task row. This is the single choke point that makes a run's
+ * scenario DURABLE — every path (inline SSE, WS, and the BullMQ worker) funnels through
+ * `runTaskTurnAsUIStream`, so a coach turn arriving via the normal endpoint / reload / resume /
+ * worker still runs under its scenario instead of the base loadout.
+ */
+async function resolveScenario(
+  deps: TaskRunDeps,
+  taskId: string,
+  userId: string,
+  explicit?: Scenario,
+): Promise<Scenario | undefined> {
+  if (explicit) return explicit;
+  const task = await deps.taskRepo.getTaskForExecution(userId, taskId);
+  const descriptor = task?.metadata?.scenario;
+  if (!descriptor || typeof descriptor !== "object") return undefined;
+  const { kind, bindings } = descriptor as Partial<ScenarioDescriptor>;
+  if (typeof kind !== "string" || typeof bindings !== "object" || bindings === null) return undefined;
+  return rehydrateScenario({ kind, bindings: bindings as Record<string, string> });
+}
+
 export async function runTaskTurnAsUIStream(
   deps: TaskRunDeps,
   taskId: string,
@@ -282,7 +339,8 @@ export async function runTaskTurnAsUIStream(
   body: ReceivedMessageInput,
   scenario?: Scenario,
 ): Promise<ReadableStream> {
-  return runTaskTurn(toRunTaskTurnDeps(deps), { taskId, userId, body, scenario });
+  const resolved = await resolveScenario(deps, taskId, userId, scenario);
+  return runTaskTurn(toRunTaskTurnDeps(deps), { taskId, userId, body, scenario: resolved });
 }
 
 /**

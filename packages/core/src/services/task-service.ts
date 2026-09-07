@@ -21,12 +21,12 @@ import type {
   TaskListQuery,
   UpdateTaskInput,
 } from "@aibuddy/common";
+import { AppError } from "@aibuddy/errors";
+import { getLogger } from "@aibuddy/logger";
+import { createSandbox } from "@aibuddy/sandbox";
 
 import type { StepUsageData, SubagentRecord } from "../agent";
-import { AppError } from "@aibuddy/errors";
-import { createSandbox } from "@aibuddy/sandbox";
-import { getLogger } from "@aibuddy/logger";
-import type { TaskExecutionData, TaskRepository } from "../repositories/task-repository";
+import type { TaskCreateExtras, TaskExecutionData, TaskRepository } from "../repositories/task-repository";
 import { mergeUsage, splitAssistantMetadata } from "../utils/message-utils";
 
 /**
@@ -57,21 +57,35 @@ function hasUnresolvedHitl(parts: readonly AppMessagePart[]): boolean {
  * `read_file` 读到。丢掉 file part 正是"任务附件上传成功却进不了模型"的根因。
  */
 function pickPersistableUserParts(parts: readonly AppMessagePart[]): AppMessagePart[] {
-  const picked = parts.flatMap((p): (AppFilePart | { type: "text"; text: string })[] => {
-    if (p.type === "text") return [{ type: "text", text: p.text ?? "" }];
-    if (isPathFilePart(p)) {
-      return [
-        {
-          type: "file",
-          path: p.path,
-          filename: p.filename,
-          mediaType: p.mediaType,
-          ...(p.uploadId && { uploadId: p.uploadId }),
-        },
-      ];
-    }
-    return [];
-  });
+  const picked = parts.flatMap(
+    (
+      p,
+    ): (
+      | AppFilePart
+      | { type: "text"; text: string; providerMetadata?: Extract<AppMessagePart, { type: "text" }>["providerMetadata"] }
+    )[] => {
+      if (p.type === "text") {
+        // Preserve providerMetadata — it carries our model-only markers (e.g. the job-coach
+        // kickoff's hidden context snapshot). Rebuilding the part bare would drop the marker,
+        // so the snapshot would then render in the user's bubble.
+        return [
+          { type: "text", text: p.text ?? "", ...(p.providerMetadata && { providerMetadata: p.providerMetadata }) },
+        ];
+      }
+      if (isPathFilePart(p)) {
+        return [
+          {
+            type: "file",
+            path: p.path,
+            filename: p.filename,
+            mediaType: p.mediaType,
+            ...(p.uploadId && { uploadId: p.uploadId }),
+          },
+        ];
+      }
+      return [];
+    },
+  );
   return picked as AppMessagePart[];
 }
 
@@ -103,7 +117,7 @@ export interface TaskService {
   assertArtifactAccess(userId: string, hostId: string): Promise<void>;
   /** Read a `complete` deliverable's text content for panel preview (md / txt / code). */
   readArtifactContent(userId: string, taskId: string, path: string): Promise<ArtifactContent>;
-  create(userId: string, data: CreateTaskInput, extras?: { scheduleId?: string }): Promise<CreateTaskData>;
+  create(userId: string, data: CreateTaskInput, extras?: TaskCreateExtras): Promise<CreateTaskData>;
   update(userId: string, taskId: string, data: UpdateTaskInput): Promise<TaskDetail>;
   remove(userId: string, taskId: string): Promise<void>;
   getMessages(
@@ -221,7 +235,7 @@ export function createTaskService(repo: TaskRepository, deps: TaskServiceDeps = 
       };
     },
 
-    async create(userId: string, data: CreateTaskInput, extras?: { scheduleId?: string }): Promise<CreateTaskData> {
+    async create(userId: string, data: CreateTaskInput, extras?: TaskCreateExtras): Promise<CreateTaskData> {
       const result = await repo.create(userId, data, extras);
       log.info("task.created", { taskId: result.task.id, userId, scheduleId: extras?.scheduleId });
       return result;

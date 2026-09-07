@@ -8,14 +8,12 @@ import {
   type SkippedPath,
 } from "@aibuddy/common/tools/complete.tool";
 import { isPlanComplete } from "@aibuddy/common/tools/plan.tool";
-
-import type { ISandbox } from "@aibuddy/sandbox";
 import { getLogger } from "@aibuddy/logger";
-import type { DeliverySink } from "@aibuddy/tool";
+import type { ISandbox } from "@aibuddy/sandbox";
+import type { DeliverySink, ServerToolConfig } from "@aibuddy/tool";
+import { defineTool, skipCompaction } from "@aibuddy/tool";
+
 import { teamServicesRegistry } from "../../services/team/team-registry";
-import { defineTool } from "@aibuddy/tool";
-import { skipCompaction } from "@aibuddy/tool";
-import type { ServerToolConfig } from "@aibuddy/tool";
 
 const log = getLogger("complete-tool");
 
@@ -92,7 +90,11 @@ After creating files with \`write_file\`:
  *      a workspace-absolute path that any teammate or the Lead can
  *      read_file verbatim. We store it as-is in artifactPaths.
  */
-export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, CompleteOutput, { deliveryService?: DeliverySink }> = {
+export const completeServerConfig: ServerToolConfig<
+  typeof completeInputSchema,
+  CompleteOutput,
+  { deliveryService?: DeliverySink }
+> = {
   ...completeBaseConfig,
   instructions: async () => COMPLETE_TOOL_INSTRUCTIONS,
   // 交付物永不被单独压缩(shrink/drop)—— 显式 skip,不留"忘了定义 compact"的歧义。fold 仍会在它足够老时
@@ -110,9 +112,9 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
         const { taskId, sandbox } = context;
 
         // ── Team member branch ─────────────────────────────────────
-        // Path translation + coordinator notification. The member's stream
-        // continues afterward (prepareStep decides whether to end the turn);
-        // this is NOT a stop-tool in the team context.
+        // Path translation + coordinator notification. A successful member
+        // completion is the terminal boundary of this run; the team scheduler
+        // may wake the persistent member identity again in a fresh run.
         const memberId = context.team?.memberId;
         const memberName = context.team?.memberName;
         const teamId = context.team?.teamId;
@@ -122,14 +124,10 @@ export const completeServerConfig: ServerToolConfig<typeof completeInputSchema, 
 
           const task = await coordinator.getInProgressTaskForMember(teamId, memberId);
           if (!task) {
-            // Member called complete without an in_progress task. Surface clearly so
-            // the LLM can correct itself (end the turn instead of retrying).
-            return {
-              taskId,
-              blocked:
-                "You called `complete` but have no in_progress task. Either your task is still blocked on an " +
-                "upstream member, or you already completed it. End your turn with a brief status note.",
-            };
+            // Message-only / blocked-task runs still use the same terminal tool.
+            // There is no task delivery to record, but the successful output lets
+            // the member-specific stop condition end and reclaim this run.
+            return { taskId };
           }
 
           // Validate each path through the shared sandbox. FileEntry.path

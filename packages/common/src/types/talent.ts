@@ -17,7 +17,7 @@
  *   · Career (求职)  — subject = the logged-in person; a job shows the SINGLE
  *     JobMatch for THEIR OWN candidate row, expanded into 匹配 / 规划 / 面试.
  *
- * The unification that makes this cheap: a résumé is NOT a separate entity — it
+ * The unification that makes this cheap: a resume is NOT a separate entity — it
  * IS a `Candidate` row. "我的简历" is just the candidate where
  * `ownerUserId === currentUser`. One `match(candidateId, jobId)` engine therefore
  * serves career (my candidate), BD (any pooled candidate), and future
@@ -57,19 +57,19 @@ export type IntentLevel = "high" | "medium" | "low";
 /** 性别. Machine key; label via i18n. */
 export type Gender = "male" | "female";
 
-// ── Candidate (unified talent pool member + résumé) ──
+// ── Candidate (unified talent pool member + resume) ──
 
 /** Where a candidate row came from. Mock `source` "人才库…" / "信号发现" + the NEW self case. */
 export type CandidateSource =
   | "self" //     the logged-in user's OWN profile (ownerUserId set) — the career-view anchor
   | "pool" //     manually added to the talent pool (mock: "人才库 · 20xx 入库")
   | "signal" //   auto-surfaced by a market signal (mock: "信号发现", e.g. a layoff list)
-  | "imported"; // parsed from an uploaded résumé / external profile
+  | "imported"; // parsed from an uploaded resume / external profile
 
 /**
  * Profile depth. Mock `shallow` flag + `skillsInferred`: t1/t4/t5/t7 were deep
  * interviews (authored skills); the rest are shallow (skills inferred). `enriching`
- * marks an in-flight agent enrichment / résumé-extraction task.
+ * marks an in-flight agent enrichment / resume-extraction task.
  */
 export type CandidateStatus =
   | "shallow" //   public info only; skills/experience inferred, not verified
@@ -90,7 +90,7 @@ export interface ExperienceEntry {
   /** e.g. "2022.06 - 至今". Mock `p` / `exp[0]`. */
   period: string;
   company: string;
-  /** Set when this employer is a tracked Company — powers résumé-reverse-enrichment. Mock `coId`. */
+  /** Set when this employer is a tracked Company — powers resume-reverse-enrichment. Mock `coId`. */
   companyId?: string;
   /** Job title held. Mock `role` / `exp[2]`. */
   title: string;
@@ -107,8 +107,10 @@ export interface ExperienceEntry {
   leaveReason?: string;
   /** Tech / method stack. Mock `stack`. */
   stack?: string[];
-  /** Notable projects / outcomes. Mock `projects`. */
+  /** What was done — the 工作内容 bullet list. Mock `projects`. */
   projects?: string[];
+  /** Quantified results — the 工作业绩 bullet list (outcomes & metrics), shown as a second group. */
+  achievements?: string[];
   /** First-hand interview intel about this employer. Mock `interview`. */
   interviewIntel?: { rounds: string; days: string; note: string };
 }
@@ -158,6 +160,73 @@ export interface CandidateTouch {
   outcome: string;
 }
 
+// ── Resume showcase blocks (the aibuddy-web /resume presentation constructs) ──
+// These carry the structured "个人概览 / 核心项目 / 研发实践 / 能力定位" sections a
+// modern CV renders. They are read-whole prose showcase, NOT search facets: the small
+// ones (links / positioning / practices / interests) ride the main `candidate` row; the
+// heavy, repeatable, agent-segment-maintained `projects` is normalized into its own
+// child table (candidate_project), assembled only onto the full `Candidate` — the same
+// discipline experience/education follow.
+
+/** A labelled text pair — reused by candidate `positioning`, engineering-practice points, and project facts. */
+export interface LabeledText {
+  /** e.g. "核心优势" / "工作场景". */
+  label: string;
+  /** The value, e.g. "Agent 系统架构、Long Horizon 与 AI-Native 研发体系建设". */
+  value: string;
+}
+
+/** A titled prose block — reused by project `highlights` (a title + a paragraph of detail). */
+export interface TitledText {
+  title: string;
+  body: string;
+}
+
+/** A contact / social / portfolio link the résumé header shows (GitHub, personal site, …). */
+export interface CandidateLink {
+  /** Uppercase-ish channel label, e.g. "GitHub" / "主页". */
+  label: string;
+  /** Absolute href. */
+  url: string;
+}
+
+/**
+ * An AI-Native / engineering methodology block — the résumé's "研发实践" section:
+ * a titled practice with an intro line and a few labelled points. Read-whole showcase.
+ */
+export interface EngineeringPractice {
+  title: string;
+  intro: string;
+  points: LabeledText[];
+}
+
+/**
+ * A flagship / core project — a showcase entity DISTINCT from employment (the résumé's
+ * "核心项目"). Unlike an `ExperienceEntry` it may be an independent / open-source effort
+ * running in parallel with a job, and it carries structured `facts` (工作场景 / Agent
+ * 能力 / 运行形态) and titled `highlights`. Normalized into the `candidate_project`
+ * child table; assembled onto the full `Candidate`.
+ */
+export interface CandidateProject {
+  name: string;
+  /** Project link, e.g. "https://www.aibuddy.day". */
+  url?: string;
+  /** Role held on the project, e.g. "独立 AI Builder". */
+  role?: string;
+  /** Time span, e.g. "2023.06 – 至今". */
+  period: string;
+  /** One-paragraph project intro. */
+  intro: string;
+  /** Structured facts — 工作场景 / Agent 能力 / 运行形态. */
+  facts: LabeledText[];
+  /** Titled highlights — the "定义可验证的 Agent 任务" etc. cards. */
+  highlights: TitledText[];
+  /** Quantified project results — the 项目业绩 bullet list (outcomes & metrics). */
+  achievements?: string[];
+  /** Tech / method stack. */
+  stack: string[];
+}
+
 /**
  * The LEAN candidate — everything that lives on the main `candidate` row: identity,
  * filterable scalars, market position, and the small read-whole facets/prose that
@@ -193,7 +262,7 @@ export interface CandidateSummary {
   currentCompanyId?: string;
   /** Gender. Machine key; label via i18n. */
   gender?: Gender;
-  /** Age in years, as recorded on the résumé. */
+  /** Age in years, as recorded on the resume. */
   age?: number;
   city: string;
   /** Years of experience. Mock `years`. */
@@ -209,8 +278,8 @@ export interface CandidateSummary {
   /** Contact — WeChat id. */
   wechat?: string;
 
-  // ── Résumé header + read-whole facets (main row) ──
-  /** One-paragraph résumé summary. Mock `Resume.summary`. */
+  // ── Resume header + read-whole facets (main row) ──
+  /** One-paragraph resume summary. Mock `Resume.summary`. */
   summary: string;
   /**
    * AI-generated one-paragraph talent portrait — a synthesized read of the
@@ -228,6 +297,16 @@ export interface CandidateSummary {
   languages: string[];
   /** File / link references. Mock `Resume.attach`. */
   attachments: string[];
+
+  // ── Résumé showcase (main row, read-whole) — see the showcase-block types above ──
+  /** Contact / social / portfolio links (GitHub, personal site). */
+  links: CandidateLink[];
+  /** 能力定位 — 核心优势 / 能解决的问题, as labelled pairs. */
+  positioning: LabeledText[];
+  /** AI-Native / engineering-practice methodology blocks (研发实践). */
+  practices: EngineeringPractice[];
+  /** Personal interests (机械键盘 / 骑行 / …). */
+  interests: string[];
 
   // ── Preferences & market position ──
   /** Current total comp, structured. Mock `now` "约 96 万 / 年（含股票）". */
@@ -265,7 +344,7 @@ export interface CandidateSummary {
 /**
  * A talent-pool LIST ROW — the lean summary PLUS a small denormalized preview of
  * the child collections that the card needs to render at a glance: the top
- * experience/education entries (résumé timeline), and the touch count + latest
+ * experience/education entries (resume timeline), and the touch count + latest
  * touch (the "共 N 联系记录" footer). This is NOT the full `Candidate`: the
  * previews are capped (top-2 / top-1) and the touch timeline is collapsed to a
  * count + head. The repository fills them with a single batched read per
@@ -295,6 +374,8 @@ export interface Candidate extends CandidateSummary {
   experience: ExperienceEntry[];
   education: EducationEntry[];
   skills: SkillRating[];
+  /** Flagship / core projects (核心项目) — showcase entities distinct from employment. */
+  projects: CandidateProject[];
   activitySignals: CandidateActivitySignal[];
   touches: CandidateTouch[];
 }
@@ -405,6 +486,18 @@ export type JobMatchStatus =
   | "matching" // agent analysis in flight
   | "ready"; //   analysis complete
 
+/**
+ * Career job-coach funnel phase — where the (candidate, job) coaching conversation is.
+ * Drives the UI only (stage chips + the mock-interview LIVE banner); the agent's behaviour
+ * comes from the per-phase skill it loads, not from this flag.
+ */
+export type JobCoachPhase =
+  | "analysis" //  匹配分析(入口)
+  | "resume" //    简历优化
+  | "interview" // 面试准备
+  | "mock" //      模拟面试(进行中)
+  | "reviewed"; // 已复盘
+
 /** Per-requirement verdict. Mock `MatchReq.verdict` 满足 | 待核实 | 不满足. */
 export type RequirementVerdict = "met" | "partial" | "unmet";
 
@@ -451,7 +544,7 @@ export interface InterviewQuestion {
   question: string;
   /** What it probes + how the candidate should approach it, e.g. "考察点：架构能力 · 你的强项". */
   angle: string;
-  /** A seed for the candidate's own answer, grounded in their résumé. */
+  /** A seed for the candidate's own answer, grounded in their resume. */
   answerSeed: string;
 }
 
@@ -473,6 +566,105 @@ export interface CareerPath {
   /** Index into `steps` of where the candidate is now. */
   currentIndex: number;
   note?: string;
+}
+
+/** One resume-optimization suggestion (career job-coach "简历优化" phase). */
+export interface ResumeSuggestion {
+  /** Stable id so an "apply" action can reference it. */
+  id: string;
+  /** `express` = rewrite / keyword, applyable to the resume now; `gap` = capability to acquire (turns into interview strategy). */
+  kind: "express" | "gap";
+  /** Which requirement / gap this addresses (ties back to the analysis). */
+  target: string;
+  /** Current resume wording — for an express edit's before/after. */
+  before?: string;
+  /** Suggested wording (express) or the advice (gap). */
+  after: string;
+  /** Estimated score lift if adopted — powers the "68 → 82" projection. */
+  projectedLift?: number;
+  /**
+   * Whether this express edit is currently written into the resume. Set by `resume_apply`, cleared
+   * by `resume_revert`. Makes apply/revert idempotent (a second apply is a no-op, not an error) and
+   * lets `coach_get_state` report which edits are live. Absent/false = not applied. Never set on gaps.
+   */
+  applied?: boolean;
+}
+
+export type InterviewSessionMode = "practice" | "realistic" | "coached";
+export type InterviewRoundType = "screening" | "role_specific" | "hiring_manager" | "behavioral" | "mixed";
+export type InterviewQuestionSource = "prepared" | "follow_up" | "adaptive";
+
+export interface InterviewSessionQuestion {
+  id: string;
+  category: string;
+  question: string;
+  source: InterviewQuestionSource;
+  target?: string;
+}
+
+export interface InterviewTurnAssessment {
+  score: number;
+  strengths: string[];
+  improvements: string[];
+  evidence: string[];
+  hintUsed?: boolean;
+}
+
+export interface InterviewSessionTurn {
+  question: InterviewSessionQuestion;
+  outcome: "answered" | "skipped" | "no_answer";
+  answer?: string;
+  assessment: InterviewTurnAssessment;
+}
+
+/** Durable state for one live interview-practice session. */
+export interface InterviewSession {
+  id: string;
+  status: "active" | "completed";
+  mode: InterviewSessionMode;
+  roundType: InterviewRoundType;
+  interviewerRole: string;
+  difficulty: "supportive" | "standard" | "challenging";
+  targetQuestionCount: number;
+  pendingQuestion?: InterviewSessionQuestion;
+  turns: InterviewSessionTurn[];
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+}
+
+export interface InterviewReviewDimension extends MatchDimension {
+  evidence: string[];
+  improvement?: string;
+}
+
+export interface InterviewQuestionReview {
+  questionId: string;
+  question: string;
+  score: number;
+  verdict: string;
+  strengths: string[];
+  improvements: string[];
+  betterApproach?: string;
+}
+
+/** Evidence-backed review produced when an interview session finishes. */
+export interface InterviewSessionReport {
+  /** Overall grade, e.g. "B+". */
+  grade: string;
+  overallScore: number;
+  /** One-line overall assessment. */
+  summary: string;
+  /** Per-dimension scores (0-100), e.g. 技术深度 / 结构化表达 / 数据量化. */
+  dimensions: InterviewReviewDimension[];
+  questionReviews: InterviewQuestionReview[];
+  strengths: string[];
+  risks: string[];
+  /** Top things to improve — fed back into resume optimization (cross-job). */
+  improvements: string[];
+  nextDrills: string[];
+  /** How many questions the session covered. */
+  questionCount: number;
 }
 
 /**
@@ -510,6 +702,18 @@ export interface JobMatch {
   // ── Career-facing sections (subject = the candidate themselves) ──
   interview?: InterviewPrep;
   careerPath?: CareerPath;
+
+  // ── Career job-coach (the interactive coaching task; see JobCoachPhase) ──
+  /** The coach conversation task backing this match. Reopen the job → resume it. Undefined = never coached. */
+  coachTaskId?: string;
+  /** Where the coaching funnel is — drives UI (stage chips / LIVE banner). */
+  coachPhase?: JobCoachPhase;
+  /** Resume-optimization suggestions snapshot (latest from the coach). */
+  resumeSuggestions?: ResumeSuggestion[];
+  /** Active or most recently completed live interview session. */
+  interviewSession?: InterviewSession;
+  /** Evidence-backed review from the latest completed interview session. */
+  interviewSessionReport?: InterviewSessionReport;
 
   // ── BD-facing sections (subject = a recruiter placing this candidate) ──
   /** Hiring-manager taste fit. Mock `mgrScore` / `mgrReason`. */
@@ -561,7 +765,7 @@ export interface JobDetail {
  * its people go NEXT (outflow = next employer), derived from `candidate_experience`
  * adjacency around the anchor company. Each edge is a `TalentFlow` (adjacent
  * employer + headcount, resolved to a tracked company id when possible). Empty
- * until pooled résumés reference the anchor company.
+ * until pooled resumes reference the anchor company.
  */
 export interface CompanyTalentFlow {
   inflow: TalentFlow[];

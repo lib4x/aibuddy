@@ -86,7 +86,15 @@ export interface TeamMember {
 // Team Task (shared work item)
 // ============================================================================
 
-export type TeamTaskStatus = "pending" | "blocked" | "claimable" | "in_progress" | "completed" | "failed" | "cancelled";
+export type TeamTaskStatus =
+  | "pending"
+  | "blocked"
+  | "stale"
+  | "claimable"
+  | "in_progress"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 /**
  * Why a task can be `failed`:
@@ -110,11 +118,17 @@ export interface TeamTask {
    * project's instructions-vs-prompt vocabulary.
    */
   prompt: string;
+  /** Monotonic delivery revision; starts at 1 and increments only when a completed task is reopened. */
+  revision: number;
+  /** Delta instruction for revision > 1. The original prompt remains the stable objective. */
+  revisionInstruction?: string;
   status: TeamTaskStatus;
-  /** TeamMember.id — who claimed this task */
+  /** TeamMember.id — the task-scoped member identity that permanently owns this logical task. */
   assignedTo?: string;
   /** TeamTask.id[] — must all be "completed" before this task becomes claimable */
   dependencies: string[];
+  /** Upstream task revision actually consumed by the current/latest run. */
+  dependencyRevisions: Record<string, number>;
   result?: TeamTaskResult;
   /** Set when status === "failed" */
   failureReason?: string;
@@ -129,6 +143,17 @@ export interface TeamTaskResult {
   summary: string;
   /** File paths in the parent workspace (already translated from member scope) */
   artifactPaths: string[];
+}
+
+/** Append-only delivery history for one logical team task. */
+export interface TeamTaskDelivery {
+  id: string;
+  taskId: string;
+  revision: number;
+  instruction?: string;
+  dependencyRevisions: Record<string, number>;
+  result: TeamTaskResult;
+  completedAt: number;
 }
 
 // ============================================================================
@@ -161,6 +186,9 @@ export interface TeamMessage {
 // ============================================================================
 
 export type TeamMemberMessageTrigger = "spawn" | "wake";
+export type TeamMemberActivationMode = "start" | "resume" | "revise" | "message";
+/** Runtime state of one member execution, separate from the persistent member identity. */
+export type TeamMemberRunStatus = "running" | "completed" | "failed" | "interrupted";
 
 /**
  * Why a member stream run ended. Vocabulary aligned with chat_message status
@@ -176,9 +204,17 @@ export type TeamMemberMessageFinishReason = "completed" | "idle" | "cancelled" |
 
 export interface TeamMemberMessage {
   id: string;
+  /** Runtime ownership token linking this audit row to team_member.stream_run_id. */
+  runId?: string;
   teamId: string;
   memberId: string;
   trigger: TeamMemberMessageTrigger;
+  /** Framework-selected context mode for this run. Absent only on legacy rows. */
+  activationMode?: TeamMemberActivationMode;
+  /** Logical task handled by this run; absent for message-only and legacy runs. */
+  taskId?: string;
+  /** Physical lifecycle of this single run. Member.status remains the durable identity state. */
+  runStatus: TeamMemberRunStatus;
   /** What triggered this run — message content / event description. Null for spawn. */
   wakeReason?: string;
   finishReason: TeamMemberMessageFinishReason;
@@ -267,6 +303,7 @@ export type TeamChangeType =
   | "task_created"
   | "task_claimed"
   | "task_completed"
+  | "task_revised"
   | "task_failed"
   | "task_cancelled"
   | "member_status_changed"
@@ -275,6 +312,10 @@ export type TeamChangeType =
 
 export interface TeamMemberMessageParts {
   memberId: string;
+  runId?: string;
+  activationMode?: TeamMemberActivationMode;
+  taskId?: string;
+  runStatus: TeamMemberRunStatus;
   /** Member's UIMessagePart[] from team_member_message.parts, ordered oldest-first. */
   parts: unknown[];
   startedAt: number;
@@ -298,6 +339,8 @@ export interface TeamSnapshot {
   team: Team;
   members: TeamMember[];
   tasks: TeamTask[];
+  /** Append-only deliveries across all logical tasks, ordered by task then revision. */
+  taskDeliveries: TeamTaskDelivery[];
   pendingMessages: number;
   /**
    * Per-member execution history. Multiple entries per member possible if it

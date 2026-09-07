@@ -1,4 +1,4 @@
-import { ListTodo, Milestone } from "lucide-react";
+import { ListTodo, Waypoints } from "lucide-react";
 
 import type { PlanningMode } from "@aibuddy/common";
 
@@ -13,13 +13,14 @@ import { ModeSelector, type ModeMeta } from "./mode-selector";
 // Labels resolve from the `task` i18n namespace: `planning.{mode}.title` / `.desc`.
 export const PLANNING_MODE_METAS: readonly ModeMeta<PlanningMode>[] = [
   { mode: "classic", icon: ListTodo },
-  { mode: "metronome", icon: Milestone },
+  // Waypoints（串联节点）比 Milestone（单个路标）更贴「分阶段、逐个推进」的语义。
+  { mode: "metronome", icon: Waypoints },
 ];
 
 // PlanningModeSelector — picks the task's planning mode before the first send.
-// On an existing task the mode is locked (captured at create), so it renders a
-// static, non-interactive chip instead (handled by ModeSelector).
-export function PlanningModeSelector({ lockedMode }: { lockedMode?: PlanningMode | null }) {
+// Once the task is bound the composer unmounts this and shows the locked value
+// in its SealedCluster instead, so this only ever renders the selectable picker.
+export function PlanningModeSelector() {
   const selected = useSelectedPlanningMode();
   const { setSelectedPlanningMode } = useTaskUIActions();
   return (
@@ -27,7 +28,6 @@ export function PlanningModeSelector({ lockedMode }: { lockedMode?: PlanningMode
       metas={PLANNING_MODE_METAS}
       selected={selected}
       onSelect={setSelectedPlanningMode}
-      lockedMode={lockedMode}
       i18nPrefix="planning"
     />
   );

@@ -20,3 +20,5 @@ export * from "./knowledge";
 export * from "./rbac";
 export * from "./workbench";
 export * from "./talent";
+export * from "./model-usage";
+export * from "./setting";

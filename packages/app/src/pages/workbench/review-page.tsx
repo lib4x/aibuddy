@@ -78,9 +78,9 @@ export function ReviewPage() {
   const reject = useRejectCompany();
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader crumbs={[{ label: t("review.title") }]} />
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="px-7 pt-6 pb-18">
           <div className="mb-1.5 text-2xl font-semibold tracking-tight">{t("review.title")}</div>
           <div className="text-muted-foreground mb-5 text-sm">{t("review.summary", { count: items.length })}</div>
@@ -98,7 +98,7 @@ export function ReviewPage() {
                   (confirm.isPending && confirm.variables === company.id) ||
                   (reject.isPending && reject.variables === company.id);
                 return (
-                  <div key={company.id} className="bg-card border-border rounded-xl border p-4">
+                  <div key={company.id} className="card rounded-xl p-4">
                     <div className="mb-2 flex flex-wrap items-start gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="mb-1 flex items-center gap-2">

@@ -1,4 +1,4 @@
-/** Compacts tool output, persists it by stable `toolCallId`, and eagerly warms the cache after execution. */
+/** 压缩工具输出，按稳定 `toolCallId` 持久化，并在工具完成后预热 cache。 */
 
 import { isToolUIPart, type DynamicToolUIPart, type ToolExecutionEndEvent, type ToolUIPart } from "ai";
 
@@ -6,15 +6,19 @@ import { getLogger } from "@aibuddy/logger";
 
 import type { StoredToolCompaction, ToolCompactionRepository } from "./compaction-repository";
 import { TOOL_PRECOMPACT_THRESHOLD } from "./config";
-import type { ToolCompactedResult } from "./tool-hooks";
-import { toolOffloadPath } from "./tool-offload-path";
-import type { CompactionDeps } from "./types";
+import type { CompactionDeps, ToolCompactedResult } from "./contracts";
 import { createCompactionLlm, estimateTokens } from "./utils/messages";
 import { stringifyValue } from "./utils/text";
 
 const compactionLog = getLogger("tool-compaction"); // ① 削减本体
 const compactorLog = getLogger("tool-compactor"); // ② durable 封装
 const precompactLog = getLogger("tool-precompact"); // ③ eager 驱动
+
+/** 写侧与 `view_tool_call` 读侧共享的 offload 路径。 */
+export const OFFLOAD_DIR_TOOL = "compacted_outputs";
+
+export const toolOffloadPath = (taskId: string, toolCallId: string): string =>
+  `${OFFLOAD_DIR_TOOL}/${taskId}/${toolCallId}.json`;
 
 /** 工具 part(static schema 工具 + dynamic MCP 工具)。 */
 export type ToolPart = ToolUIPart | DynamicToolUIPart;
@@ -192,6 +196,18 @@ export function createToolCompactor(
 
       const rawTokens = estimateTokens(rawPart);
       const compactedTokens = estimateTokens(compactedPart);
+
+      // 拒绝无收益结果，防止持久 cache 在 replay 时放大上下文。
+      if (compactedTokens >= rawTokens) {
+        compactorLog.warn("tool_compactor.not_smaller", {
+          taskId: deps.taskId,
+          toolCallId,
+          toolName,
+          rawTokens,
+          compactedTokens,
+        });
+        return null;
+      }
 
       const entry: StoredToolCompaction = {
         toolCallId,

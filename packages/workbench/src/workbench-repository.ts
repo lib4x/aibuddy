@@ -33,6 +33,8 @@ export interface UpdateCompanyPatch extends Partial<NewCompanyData> {
   score?: number;
   /** Soft assessment written by enrichment (public research). */
   culture?: CultureDimension[];
+  /** Company-intel coach: link the interactive intel task backing this company (find-or-create + resume). */
+  intelTaskId?: string | null;
 }
 
 export interface NewSignalData {

@@ -28,7 +28,7 @@ export function FacetRow({
     >
       <span className="truncate">{label}</span>
       {typeof count === "number" ? (
-        <span className="text-muted-foreground/70 font-mono text-xs tabular-nums">{count}</span>
+        <span className="text-muted-foreground/70 text-xs tabular-nums">{count}</span>
       ) : null}
     </button>
   );

@@ -8,7 +8,7 @@ const DEFAULT_AVATARS = [defaultGirlAvatar, defaultBoyAvatar];
 /**
  * Illustrated default avatar for a candidate — picked by `gender` when known,
  * otherwise a stable hash of the id (consistent per candidate, decorative only).
- * Shared by the talent-pool card and the résumé header.
+ * Shared by the talent-pool card and the resume header.
  */
 export function candidateAvatar(gender: Gender | undefined, id: string): string {
   if (gender === "male") return defaultBoyAvatar;

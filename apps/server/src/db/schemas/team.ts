@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 
 // ============================================================================
 // Agent Team
@@ -85,9 +96,12 @@ export const teamTask = pgTable(
       .references(() => team.id, { onDelete: "cascade" }),
     title: varchar("title", { length: 120 }).notNull(),
     prompt: text("prompt").notNull(),
+    revision: integer("revision").notNull().default(1),
+    revisionInstruction: text("revision_instruction"),
     status: varchar("status", { length: 20 }).notNull().default("pending"),
     assignedTo: uuid("assigned_to").references(() => teamMember.id, { onDelete: "set null" }),
     dependencies: jsonb("dependencies").notNull().default([]),
+    dependencyRevisions: jsonb("dependency_revisions").notNull().default({}),
     result: jsonb("result"),
     failureCause: varchar("failure_cause", { length: 20 }),
     failureReason: text("failure_reason"),
@@ -96,7 +110,34 @@ export const teamTask = pgTable(
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
-  (t) => [index("team_task_team_id_idx").on(t.teamId), index("team_task_team_status_idx").on(t.teamId, t.status)],
+  (t) => [
+    index("team_task_team_id_idx").on(t.teamId),
+    index("team_task_team_status_idx").on(t.teamId, t.status),
+    uniqueIndex("team_task_assigned_member_unique_idx")
+      .on(t.assignedTo)
+      .where(sql`${t.assignedTo} IS NOT NULL`),
+  ],
+);
+
+// Append-only task deliveries. team_task.result remains the latest projection
+// for existing reads/UI; this table preserves every completed revision.
+export const teamTaskDelivery = pgTable(
+  "team_task_delivery",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => teamTask.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    instruction: text("instruction"),
+    dependencyRevisions: jsonb("dependency_revisions").notNull().default({}),
+    result: jsonb("result").notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("team_task_delivery_task_revision_unique_idx").on(t.taskId, t.revision),
+    index("team_task_delivery_task_completed_idx").on(t.taskId, t.completedAt),
+  ],
 );
 
 // ============================================================================
@@ -145,6 +186,7 @@ export const teamMemberMessage = pgTable(
   "team_member_message",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    streamRunId: uuid("stream_run_id"),
     teamId: uuid("team_id")
       .notNull()
       .references(() => team.id, { onDelete: "cascade" }),
@@ -154,6 +196,14 @@ export const teamMemberMessage = pgTable(
     // 'spawn' = first stream after team_create; 'wake' = subsequent re-stream
     // triggered by team-wake-bridge when an event targets this member.
     trigger: varchar("trigger", { length: 16 }).notNull(),
+    // Framework-selected context mode. Nullable for rows created before the
+    // activation model was introduced; every new run writes it explicitly.
+    activationMode: varchar("activation_mode", { length: 16 }),
+    // Logical task handled by this run. Null for message-only / legacy runs.
+    taskId: uuid("task_id").references(() => teamTask.id, { onDelete: "set null" }),
+    // Physical lifecycle of this execution row. Kept separate from
+    // team_member.status, which is the persistent agent identity state.
+    runStatus: varchar("run_status", { length: 16 }).notNull().default("running"),
     // Free text describing what triggered this run (mail content, event desc).
     // Null for spawn runs.
     wakeReason: text("wake_reason"),
@@ -184,6 +234,11 @@ export const teamMemberMessage = pgTable(
   (t) => [
     index("team_member_message_team_started_idx").on(t.teamId, t.startedAt),
     index("team_member_message_member_started_idx").on(t.memberId, t.startedAt),
+    index("team_member_message_task_started_idx").on(t.taskId, t.startedAt),
+    index("team_member_message_run_status_idx").on(t.runStatus),
+    uniqueIndex("team_member_message_stream_run_unique_idx")
+      .on(t.streamRunId)
+      .where(sql`${t.streamRunId} IS NOT NULL`),
     index("team_member_message_credit_pending_idx").on(t.creditConsumed),
   ],
 );

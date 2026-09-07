@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { OFFLOAD_DIR_TOOL, toolOffloadPath } from "../tool-offload-path";
+import { OFFLOAD_DIR_TOOL, toolOffloadPath } from "../tool-compactor";
 
 describe("toolOffloadPath", () => {
   it("shapes the path as `{OFFLOAD_DIR_TOOL}/{taskId}/{toolCallId}.json`", () => {

@@ -21,3 +21,5 @@ export * from "./task";
 export * from "./user";
 export * from "./workbench";
 export * from "./talent";
+export * from "./usage";
+export * from "./setting";

@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
-import { Loader2, Target } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, GraduationCap, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import type { JobMatch, RequirementVerdict } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
+import { CopilotHost, useCopilot } from "@/components/copilot/copilot-host";
 import { JobDescription } from "@/components/job/job-description";
 import { JobHero } from "@/components/job/job-hero";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
@@ -13,7 +15,7 @@ import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAnalyzeMatch, useJobDetail, useMyCandidate } from "@/hooks/queries/use-career";
+import { useJobDetail, useMyCandidate, useOpenCoach } from "@/hooks/queries/use-career";
 
 type Tab = "match" | "plan" | "interview";
 
@@ -31,17 +33,28 @@ function scoreStroke(score: number): string {
 }
 
 export function JobPage({ id }: { id: string }) {
+  // The coach docks on the RIGHT beside the job detail (CopilotHost), not as a full-page takeover.
+  return (
+    <CopilotHost>
+      <JobDetail id={id} />
+    </CopilotHost>
+  );
+}
+
+function JobDetail({ id }: { id: string }) {
   const { t } = useTranslation("career");
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const copilot = useCopilot();
   const [tab, setTab] = useState<Tab>("match");
 
   const { data: detail, isLoading } = useJobDetail(id);
   const { data: candidate } = useMyCandidate();
-  const analyze = useAnalyzeMatch();
+  const openCoach = useOpenCoach();
 
   if (isLoading || !detail) {
     return (
-      <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+      <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
         <NavPanelHeader left={<span className="text-sm font-semibold">{t("common.loading")}</span>} />
         <div className="w-full px-6 pt-6 xl:px-8">
           <Skeleton className="h-40 w-full rounded-2xl" />
@@ -52,27 +65,43 @@ export function JobPage({ id }: { id: string }) {
 
   const { job, match } = detail;
   const hasResume = candidate != null;
-  const analyzing = match?.status === "matching" || analyze.isPending;
+  const analyzing = match?.status === "matching";
+  const existingCoachTaskId = match?.coachTaskId ?? null;
+
+  // Resolve the (live-or-recreated) coach task, then dock it on the right. Never open a raw
+  // coachTaskId directly — it may be dangling (deleted task) → a ghost that 404s. On close,
+  // refetch the detail so the MatchPanel reflects whatever the coach persisted.
+  const startCoach = () => {
+    openCoach.mutate(id, {
+      onSuccess: ({ taskId, created }) =>
+        copilot.open({
+          taskId,
+          title: t("coach.panelTitle", { defaultValue: "AI 求职教练" }),
+          subtitle: job.title,
+          icon: <GraduationCap className="size-3.5" />,
+          placeholder: t("coach.composer", { defaultValue: "顺着建议点,或直接问我任何问题…" }),
+          // Fresh task → auto-run its kickoff; reopen → never auto-continue a stopped/aborted turn.
+          autoStart: created,
+          onClose: () => {
+            void queryClient.invalidateQueries({ queryKey: ["career", "job", id] });
+            void queryClient.invalidateQueries({ queryKey: ["career", "matches"] });
+          },
+        }),
+    });
+  };
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <NavPanelHeader
         left={<PageBreadcrumb items={[{ label: t("detail.crumb"), href: "/career" }, { label: job.title }]} />}
       />
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="flex w-full flex-col gap-5 px-6 py-6 xl:px-8">
+          {/* Hero is pure job info — the coach CTA + status now live in the panel that produces them. */}
           <JobHero
             job={job}
             company={detail.company}
             onOpenCompany={() => navigate(`/workbench/companies/${job.companyId}`)}
-            actions={
-              <MatchCta
-                match={match}
-                hasResume={hasResume}
-                analyzing={analyzing}
-                onAnalyze={() => analyze.mutate(id)}
-              />
-            }
           />
 
           <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,6fr)_minmax(0,4fr)]">
@@ -81,8 +110,18 @@ export function JobPage({ id }: { id: string }) {
             <div className="min-w-0 xl:sticky xl:top-6 xl:self-start">
               <JobDescription job={job} />
             </div>
-            {/* Right (40%): the differentiator — the scroll-driving analysis column. */}
-            <MatchPanel match={match} analyzing={analyzing} tab={tab} setTab={setTab} />
+            {/* Right (40%): the AI job-coach panel — owns the CTA, status, and analysis in one surface. */}
+            <MatchPanel
+              match={match}
+              analyzing={analyzing}
+              tab={tab}
+              setTab={setTab}
+              hasResume={hasResume}
+              busy={openCoach.isPending}
+              existing={Boolean(existingCoachTaskId)}
+              onStart={startCoach}
+              onEditResume={() => navigate("/career")}
+            />
           </div>
         </div>
       </ScrollArea>
@@ -90,7 +129,7 @@ export function JobPage({ id }: { id: string }) {
   );
 }
 
-// ── Hero (light card: primary left rail + emphasized salary + facts/benefits + analyze CTA) ──
+// ── score → level-pill color (used by the coach panel's match badge) ──
 
 function scorePill(score: number): string {
   if (score >= 80) return "text-success bg-success/10";
@@ -98,108 +137,143 @@ function scorePill(score: number): string {
   return "text-destructive bg-destructive/10";
 }
 
-/** career hero actions (right slot): the résumé-match badge + the analyze CTA — career-specific. */
-function MatchCta({
-  match,
-  hasResume,
-  analyzing,
-  onAnalyze,
-}: {
-  match: JobMatch | null;
-  hasResume: boolean;
-  analyzing: boolean;
-  onAnalyze: () => void;
-}) {
+// ── Right rail: the AI job-coach panel — CTA + status + analysis in ONE surface ──
+
+/** Little funnel preview shown under the empty-state CTA — what the coaching journey covers. */
+function CoachSteps() {
   const { t } = useTranslation("career");
-  const ready = match?.status === "ready";
+  const steps = [
+    t("coach.stepMatch", { defaultValue: "匹配分析" }),
+    t("coach.stepResume", { defaultValue: "简历优化" }),
+    t("coach.stepInterview", { defaultValue: "面试准备" }),
+    t("coach.stepMock", { defaultValue: "模拟面试" }),
+  ];
   return (
-    <>
-      {ready && match ? (
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold",
-            scorePill(match.score),
-          )}
-        >
-          <Target className="size-4" />
-          {t("detail.matchBadge", { score: match.score })}
+    <div className="text-muted-foreground text-2xs flex flex-wrap items-center justify-center gap-1.5">
+      {steps.map((s, i) => (
+        <span key={s} className="flex items-center gap-1.5">
+          {s}
+          {i < steps.length - 1 ? <span className="text-border">→</span> : null}
         </span>
-      ) : null}
-      <Button
-        onClick={onAnalyze}
-        disabled={!hasResume || analyzing}
-        className="bg-cta text-cta-foreground hover:bg-cta/90"
-      >
-        {analyzing ? <Loader2 className="size-4 animate-spin" /> : <Target className="size-4" />}
-        {ready ? t("detail.reanalyze") : t("detail.analyze")}
-      </Button>
-      {!hasResume ? (
-        <span className="text-muted-foreground max-w-[16ch] text-right text-xs">{t("detail.needResume")}</span>
-      ) : null}
-    </>
+      ))}
+    </div>
   );
 }
-
-// ── Right rail: match analysis (our differentiator) ──
 
 function MatchPanel({
   match,
   analyzing,
   tab,
   setTab,
+  hasResume,
+  busy,
+  existing,
+  onStart,
+  onEditResume,
 }: {
   match: JobMatch | null;
   analyzing: boolean;
   tab: Tab;
   setTab: (t: Tab) => void;
+  hasResume: boolean;
+  busy: boolean;
+  existing: boolean;
+  onStart: () => void;
+  onEditResume: () => void;
 }) {
   const { t } = useTranslation("career");
   const ready = match?.status === "ready";
   return (
-    <div
-      className={cn("bg-card border-border flex flex-col rounded-2xl border p-5 shadow-sm", !ready && "min-h-[360px]")}
-    >
-      <div className="flex items-center gap-2 text-sm font-semibold">
-        <span className="bg-primary h-3.5 w-1 rounded-full" aria-hidden />
-        {t("detail.analysisTitle")}
+    <div className={cn("card flex flex-col rounded-2xl", !ready && "min-h-[360px]")}>
+      {/* Header — the coach's identity; once analysed it also carries the "continue" action. */}
+      <div className="border-border flex items-center justify-between gap-2 border-b px-5 py-3.5">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <span className="bg-primary/10 text-primary grid size-6 place-items-center rounded-sm">
+            <GraduationCap className="size-3.5" />
+          </span>
+          {t("coach.panelTitle", { defaultValue: "AI 求职教练" })}
+        </div>
+        {ready ? (
+          <Button variant="ghost" size="sm" onClick={onStart} disabled={busy} className="text-primary -mr-2">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            {t("coach.resumeShort", { defaultValue: "继续辅导" })}
+            <ChevronRight className="size-4" />
+          </Button>
+        ) : null}
       </div>
-      {ready && match ? (
-        <>
-          <div className="border-border mt-4 flex gap-5 border-b">
-            {(["match", "plan", "interview"] as Tab[]).map((k) => (
-              <button
-                key={k}
-                onClick={() => setTab(k)}
-                className={cn(
-                  "-mb-px border-b-2 pb-2.5 text-sm font-semibold transition-colors",
-                  tab === k ? "border-primary text-foreground" : "text-muted-foreground border-transparent",
-                )}
-              >
-                {t(`tabs.${k}`)}
+
+      <div className="flex flex-1 flex-col p-5">
+        {ready && match ? (
+          <>
+            {/* Score summary — always visible above the tabs. */}
+            <div className="flex items-center gap-4">
+              <ScoreRing score={match.score} />
+              <div className="min-w-0">
+                <span
+                  className={cn(
+                    "text-2xs mb-1 inline-block rounded-full px-2 py-0.5 font-bold",
+                    scorePill(match.score),
+                  )}
+                >
+                  {t("detail.matchBadge", { score: match.score })}
+                </span>
+                <div className="text-sm font-semibold text-pretty">{match.verdict}</div>
+              </div>
+            </div>
+            <div className="border-border mt-4 flex gap-5 border-b">
+              {(["match", "plan", "interview"] as Tab[]).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setTab(k)}
+                  className={cn(
+                    "-mb-px border-b-2 pb-2.5 text-sm font-semibold transition-colors",
+                    tab === k ? "border-primary text-foreground" : "text-muted-foreground border-transparent",
+                  )}
+                >
+                  {t(`tabs.${k}`)}
+                </button>
+              ))}
+            </div>
+            <div className="pt-4">
+              {tab === "match" ? <MatchTab match={match} /> : null}
+              {tab === "plan" ? <PlanTab match={match} /> : null}
+              {tab === "interview" ? <InterviewTab match={match} /> : null}
+            </div>
+          </>
+        ) : analyzing ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
+            <Loader2 className="text-muted-foreground size-6 animate-spin" />
+            <p className="text-muted-foreground text-sm">{t("detail.analyzing")}</p>
+          </div>
+        ) : (
+          // Empty state — the coach entry itself: value prop + the single primary CTA (+ funnel preview),
+          // or a disabled CTA + résumé prompt when there's no résumé to anchor the coaching.
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 py-8 text-center">
+            <p className="text-muted-foreground max-w-[30ch] text-sm leading-relaxed text-pretty">
+              {hasResume
+                ? t("coach.pitch", {
+                    defaultValue: "让 AI 教练看清你和这个岗位的匹配,再陪你一步步优化简历、准备面试。",
+                  })
+                : t("coach.pitchNoResume", {
+                    defaultValue: "完善简历后,AI 教练就能分析你与这个岗位的匹配,并陪你优化、准备面试。",
+                  })}
+            </p>
+            <Button onClick={onStart} disabled={!hasResume || busy}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+              {existing
+                ? t("coach.resume", { defaultValue: "继续求职辅导" })
+                : t("coach.start", { defaultValue: "开始求职辅导" })}
+            </Button>
+            {hasResume ? (
+              <CoachSteps />
+            ) : (
+              <button onClick={onEditResume} className="text-primary text-xs font-medium">
+                {t("coach.editResume", { defaultValue: "去完善简历 ›" })}
               </button>
-            ))}
+            )}
           </div>
-          <div className="pt-4">
-            {tab === "match" ? <MatchTab match={match} /> : null}
-            {tab === "plan" ? <PlanTab match={match} /> : null}
-            {tab === "interview" ? <InterviewTab match={match} /> : null}
-          </div>
-        </>
-      ) : analyzing ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-          <Loader2 className="text-muted-foreground size-6 animate-spin" />
-          <p className="text-muted-foreground text-sm">{t("detail.analyzing")}</p>
-        </div>
-      ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-          <div className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
-            <Target className="size-6" />
-          </div>
-          <p className="text-muted-foreground max-w-[34ch] text-sm leading-relaxed text-pretty">
-            {t("detail.analyzePrompt")}
-          </p>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -243,14 +317,6 @@ function MatchTab({ match }: { match: JobMatch }) {
   const { t } = useTranslation("career");
   return (
     <div>
-      <div className="flex items-center gap-4">
-        <ScoreRing score={match.score} />
-        <div className="min-w-0">
-          <div className="text-sm font-semibold text-pretty">{match.verdict}</div>
-          <div className="text-muted-foreground mt-0.5 text-xs">{t("match.score")}</div>
-        </div>
-      </div>
-
       {match.dimensions.length > 0 ? (
         <>
           <SectionLabel>{t("match.dimensions")}</SectionLabel>
@@ -264,7 +330,7 @@ function MatchTab({ match }: { match: JobMatch }) {
                     style={{ width: `${Math.max(0, Math.min(100, d.value))}%` }}
                   />
                 </span>
-                <span className="text-foreground/90 text-right font-mono text-xs font-semibold tabular-nums">
+                <span className="text-foreground/90 text-right text-xs font-semibold tabular-nums">
                   {d.value}
                 </span>
               </div>

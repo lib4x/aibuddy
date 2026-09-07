@@ -1,4 +1,4 @@
-/** Compaction algorithm parameters. Model-specific settings are injected through `CompactionDeps`. */
+/** Compaction 默认参数；模型相关配置由 `CompactionDeps` 注入。 */
 
 function readIntEnv(name: string): number | undefined {
   const raw = process.env[name];
@@ -14,25 +14,16 @@ function readRatioEnv(name: string): number | undefined {
   return Number.isFinite(value) && value > 0 && value <= 1 ? value : undefined;
 }
 
-// ============================================================================
-// 预算(computeBudgetPolicy 用;逻辑在 budget.ts)
-// ============================================================================
-//
+// 预算公式（实现见 budget.ts）：
 //   W_eff   = W − W_instructions − W_tools − OUTPUT_RESERVED_TOKENS   (W 由 deps 注入)
 //   trigger = W_eff × COMPACTION_TRIGGER_RATIO   (超过即触发压缩)
 //   stop    = W_eff × COMPACTION_STOP_RATIO      (压到这停,< trigger,中间是死区防颠簸)
-//
-// trigger / stop 都相对真实 wEff:死区宽度 = (trigger−stop) 随窗口缩放,不像固定 buffer 那样
-// 在小窗口被钳到 0(那是旧 COMPACTION_CONTEXT_WINDOW 假窗口方案会崩的根因)。
 
-/**
- * 到 wEff 的多少比例开始压缩;env `COMPACTION_TRIGGER_RATIO` 覆盖(本地测试调小)。
- * 经验值:实测 ~0.8 时上下文质量已开始变差,故取更保守的 0.65(别再往上调)。
- */
+/** 触发压缩的窗口比例；可由 `COMPACTION_TRIGGER_RATIO` 覆盖。 */
 export const COMPACTION_TRIGGER_RATIO_DEFAULT = 0.65;
 export const COMPACTION_TRIGGER_RATIO = readRatioEnv("COMPACTION_TRIGGER_RATIO") ?? COMPACTION_TRIGGER_RATIO_DEFAULT;
 
-/** 压到 wEff 的多少比例停(须 < trigger,中间是 hysteresis 死区);env `COMPACTION_STOP_RATIO` 覆盖。 */
+/** 停止压缩的窗口比例，必须低于 trigger。 */
 export const COMPACTION_STOP_RATIO_DEFAULT = 0.5;
 export const COMPACTION_STOP_RATIO = readRatioEnv("COMPACTION_STOP_RATIO") ?? COMPACTION_STOP_RATIO_DEFAULT;
 
@@ -45,50 +36,19 @@ if (COMPACTION_STOP_RATIO >= COMPACTION_TRIGGER_RATIO) {
 /** 计算 W_eff 时为模型输出预留的 tokens。 */
 export const OUTPUT_RESERVED_TOKENS = 8000;
 
-/**
- * 裸窗**硬保护**的步数(step = 一条 assistant 消息 = 一次模型生成)。REDUCE 阶段先削这 N 步**之外**的老 tool,
- * 摘要也只折老前缀;只有"削老 + 摘要"都用尽仍 > trigger,才**击穿**这 N 步继续削(见 compact.ts reduceToBudget)。
- * 按 step 计数(不按 token):无论某步产出多大,最近 N 步都不会被"顺手"压掉——治"读完下一步就被压、被迫重读"。
- * env `COMPACTION_PROTECT_RECENT_STEPS` 覆盖(env 变量名保留旧串以兼容既有部署;TS 常量已改名 RAW_WINDOW_STEPS)。
- */
+/** 优先保留的最近 assistant steps；只有老前缀不足以降到 trigger 时才击穿。 */
 export const RAW_WINDOW_STEPS_DEFAULT = 5;
 export const RAW_WINDOW_STEPS = readIntEnv("COMPACTION_PROTECT_RECENT_STEPS") ?? RAW_WINDOW_STEPS_DEFAULT;
 
-// ============================================================================
-// 阈值常量
-// ============================================================================
-
-/** 平台默认压缩模型(anthropic/claude-haiku-4.5)的窗口;catalog 匹配不到 slug 时的 floor,也是内置 subagent 压缩模型的窗口。 */
+/** 无 catalog 配置时使用的压缩模型窗口。 */
 export const DEFAULT_COMPACTION_CONTEXT_WINDOW = 200_000;
 
-/**
- * Summary floor 那次 LLM 调用的 **soft-timeout**(ms)。
- *
- * 压缩是**前置刚需**:硬打断它上下文照样超长、turn 照样跑不了。故这不是
- * “放弃压缩”，而是超时后降级到 SummaryReducer 的**确定性静态兜底**(仍产出 checkpoint、仍把上下文压下来)——
- * 保证压缩**永远有界完成、永不 hang**。它同时封住了压缩耗时的上限。
- *
- * 双重用途:也是 `agent-loop.buildStreamTimeouts` 给 `stepMs` 追加的"压缩津贴"。`stepMs` 在 `prepareStep`
- * **之前** arm、且整步不可重置(见 marketing `ai-sdk/stream-timeouts`),压缩跑在 `prepareStep` 里、其耗时会算进
- * `stepMs` 却无法退还,故 `stepMs = 工作预算 + 本值`,使 execute/task 豁免拿到的工作预算不被压缩偷走。
- *
- * 60s 足够真实 summary(通常 <15s)完成,又能在真·卡死时及时降级、不空烧整步预算。env
- * `COMPACTION_SUMMARIZE_TIMEOUT_MS` 覆盖。
- */
+/** Summary LLM 的 soft timeout；超时后使用确定性 fallback，并作为 step timeout 的压缩余量。 */
 export const COMPACTION_SUMMARIZE_TIMEOUT_MS_DEFAULT = 60_000;
 export const COMPACTION_SUMMARIZE_TIMEOUT_MS =
   readIntEnv("COMPACTION_SUMMARIZE_TIMEOUT_MS") ?? COMPACTION_SUMMARIZE_TIMEOUT_MS_DEFAULT;
 
-// ============================================================================
-// 工具压缩(tool-compactor)
-// ============================================================================
-
-/**
- * 工具预压缩触发阈值(tokens)—— onToolCallFinish 钩子:工具完成即 `estimateTokens({input,output})`,超过
- * 就用便宜模型 compact 写 durable store,下一步 runner 读回,不占关键路径。
- * 偏低烧便宜模型、偏高关键路径仍可能跑 compact;2500 ≈ 10k chars JSON,盖大文件 read / 长页 extract,
- * 滤普通 click/type(< 500)。可经 `COMPACTION_PRECOMPACT_TOKENS` 覆盖(本地调低)。
- */
+/** 工具完成后触发预压的最小尺寸；小结果留给 summary floor。 */
 export const TOOL_PRECOMPACT_THRESHOLD_DEFAULT = 2500;
 export const TOOL_PRECOMPACT_THRESHOLD =
   readIntEnv("COMPACTION_PRECOMPACT_TOKENS") ?? TOOL_PRECOMPACT_THRESHOLD_DEFAULT;

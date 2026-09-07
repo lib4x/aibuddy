@@ -9,6 +9,7 @@
     "skills": "Skills",
     "knowledge": "Knowledge",
     "tiers": "Tiers",
+    "settings": "Settings",
     "schedules": "Schedules",
     "tasks": "Tasks",
     "tableUsers": "Table Users",
@@ -16,6 +17,23 @@
     "analytics": "Analytics",
     "evaluations": "Evaluations",
     "monitoring": "Monitoring"
+  },
+  "settings": {
+    "description": "Deployment-wide defaults that server-created tasks (coaches, background passes) bind when there is no client to pick a model or planning mode.",
+    "sectionTitle": "Server defaults",
+    "sectionDesc": "Applied to new tasks that run without a client — coaches and background passes.",
+    "defaultModel": "Default model",
+    "selectModel": "Select a model",
+    "defaultModelHint": "Bound as a platform model. On a BYOK-only deployment (e.g. desktop) this is auto-detected to the user's own model instead.",
+    "defaultPlanning": "Default planning mode",
+    "planningHint": "How the agent breaks work into steps and paces itself.",
+    "planning": {
+      "metronome": "Metronome",
+      "classic": "Classic"
+    },
+    "save": "Save",
+    "saved": "Settings saved",
+    "saveFailed": "Couldn't save — try again"
   },
   "skills": {
     "title": "System skills",

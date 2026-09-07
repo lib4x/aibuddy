@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { Toaster } from "sonner";
 
 import { useTheme } from "@/theme/theme-provider";
@@ -16,11 +17,22 @@ import { useTheme } from "@/theme/theme-provider";
  *   `top` 方向的 `offset` = header 高度 + 16px 间隙,让 toast 落在 header 下方而不遮住它。
  *   高度取自 `--layout-header-height`(header 的单一来源,见 theme/components.css),
  *   header 设计高度变化时这里自动跟随,不写死像素。
- * - 不开常驻关闭钮:所有 toast 默认自动消失,靠自动消失 + 悬停暂停 + 滑动关闭三条路径。
- *   个别需要停留等用户决策的(关键 error / HITL),在调用处按需 `{ duration: Infinity, closeButton: true }`。
+ * - `closeButton`:全局开启,每条 toast 右上角都带一个可点的 X(自动消失 + 悬停暂停 + 滑动关闭仍保留,
+ *   X 只是多给一条显式关闭路径)。关闭钮样式(右侧靠上、透明底、hover 染色的中性 X)在
+ *   `theme/components.css` 覆写,图标由 `icons.close` 指定为 lucide `X`(sonner 默认关闭图标非 lucide),
+ *   统一项目图标规范。个别要"停留等决策"的关键 toast,再在调用处叠加 `{ duration: Infinity }`。
  */
 export function AppToaster() {
   const { isDark } = useTheme();
   const offset = { top: "calc(var(--layout-header-height) + 1rem)", right: "1rem" };
-  return <Toaster theme={isDark ? "dark" : "light"} position="top-right" offset={offset} mobileOffset={offset} />;
+  return (
+    <Toaster
+      theme={isDark ? "dark" : "light"}
+      position="top-right"
+      offset={offset}
+      mobileOffset={offset}
+      closeButton
+      icons={{ close: <X className="size-3.5" strokeWidth={2} /> }}
+    />
+  );
 }

@@ -153,7 +153,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
                         </td>
                         <td
                           className={cn(
-                            "px-4 py-2.5 text-right font-mono tabular-nums",
+                            "px-4 py-2.5 text-right tabular-nums",
                             entry.amount > 0
                               ? "text-green-700 dark:text-green-400"
                               : entry.amount < 0
@@ -163,7 +163,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
                         >
                           {entry.amount > 0 ? `+${entry.amount}` : entry.amount}
                         </td>
-                        <td className="text-muted-foreground px-4 py-2.5 text-right font-mono tabular-nums">
+                        <td className="text-muted-foreground px-4 py-2.5 text-right tabular-nums">
                           {entry.balanceAfter}
                         </td>
                         <td className="text-muted-foreground max-w-[140px] truncate px-4 py-2.5">

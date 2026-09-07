@@ -3,6 +3,7 @@ import type { Table } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { getPageRange } from "@/components/pagination";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -85,27 +86,4 @@ export function DataTablePagination<TData>({
       </p>
     </div>
   );
-}
-
-/**
- * Generate page number array with ellipsis.
- * Always shows first, last, and a window around current page.
- */
-function getPageRange(current: number, total: number): (number | "...")[] {
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1);
-  }
-
-  const pages: (number | "...")[] = [];
-  const siblings = 1;
-  const start = Math.max(2, current - siblings);
-  const end = Math.min(total - 1, current + siblings);
-
-  pages.push(1);
-  if (start > 2) pages.push("...");
-  for (let i = start; i <= end; i++) pages.push(i);
-  if (end < total - 1) pages.push("...");
-  pages.push(total);
-
-  return pages;
 }

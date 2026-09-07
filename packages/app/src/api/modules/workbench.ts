@@ -4,8 +4,6 @@ import type {
   Company,
   CompanyDetail,
   CompanyTalentFlow,
-  DossierSectionDraft,
-  EnrichFocusInput,
   JobPosting,
   Opportunity,
   ReviewQueueItem,
@@ -22,6 +20,12 @@ export function createWorkbenchModule(request: RequestFn) {
 
     getCompanyDetail: (id: string) => request<CompanyDetail>(`/api/workbench/companies/${id}`),
 
+    openIntel: (id: string, seed?: string) =>
+      request<{ taskId: string; created: boolean }>(`/api/workbench/companies/${id}/intel`, {
+        method: "POST",
+        body: JSON.stringify(seed ? { seed } : {}),
+      }),
+
     listCompanyJobs: (id: string) => request<JobPosting[]>(`/api/workbench/companies/${id}/jobs`),
 
     getTalentFlow: (id: string) => request<CompanyTalentFlow>(`/api/workbench/companies/${id}/talent-flow`),
@@ -32,14 +36,7 @@ export function createWorkbenchModule(request: RequestFn) {
 
     getTalent: (id: string) => request<Candidate>(`/api/workbench/talents/${id}`),
 
-    regeneratePortrait: (id: string) =>
-      request<Candidate>(`/api/workbench/talents/${id}/portrait`, { method: "POST" }),
-
-    enrichCompany: (id: string, focus?: EnrichFocusInput) =>
-      request<CompanyDetail>(`/api/workbench/companies/${id}/enrich`, {
-        method: "POST",
-        body: JSON.stringify(focus ?? {}),
-      }),
+    regeneratePortrait: (id: string) => request<Candidate>(`/api/workbench/talents/${id}/portrait`, { method: "POST" }),
 
     saveDossierSection: (id: string, input: SaveDossierSectionInput) =>
       request<Company>(`/api/workbench/companies/${id}/dossier`, {
@@ -52,15 +49,6 @@ export function createWorkbenchModule(request: RequestFn) {
         method: "PATCH",
         body: JSON.stringify(input),
       }),
-
-    draftDossierSection: (id: string, focus: EnrichFocusInput) =>
-      request<DossierSectionDraft>(`/api/workbench/companies/${id}/dossier/draft`, {
-        method: "POST",
-        body: JSON.stringify(focus),
-      }),
-
-    deepEnrichCompany: (id: string) =>
-      request<CompanyDetail>(`/api/workbench/companies/${id}/deep-enrich`, { method: "POST" }),
 
     listOpportunities: () => request<Opportunity[]>("/api/workbench/opportunities"),
 

@@ -25,7 +25,7 @@ import {
   TEAM_ROLE_COORDINATOR,
   terminatePendingToolParts,
 } from "@aibuddy/common";
-import type { TeamMember, TeamMemberMessageTrigger } from "@aibuddy/common";
+import type { TeamMember, TeamMemberActivationMode, TeamMemberMessageTrigger, TeamTask } from "@aibuddy/common";
 import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@aibuddy/common/ai/constants";
 import { createModel, usesAnthropicProtocol } from "@aibuddy/ai";
 import { describeError } from "@aibuddy/errors";
@@ -37,8 +37,9 @@ import { buildKickoffMessage } from "../../agent/agent-setup";
 import { runtimeContextSchema, type RuntimeContext } from "../../agent/context";
 import { buildAgentInstructions } from "../../agent/prompts/agent-instructions";
 import { TEAM_MEMBER_INSTRUCTIONS } from "../../agent/prompts/team-instructions";
-import { loadoutStopConditions } from "../../agent/tools";
+import { loadoutStopConditions, stopOnSuccessfulMemberComplete } from "../../agent/tools";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
+import type { ModelUsageSlice } from "../agent/billing-usage";
 import type { CreditService } from "../credit-service";
 import type { TeamCoordinator } from "./team-coordinator";
 
@@ -59,6 +60,35 @@ export interface MemberRuntimeDeps {
   def: SubagentDefinition;
   /** Stable toolCallId — the kickoff message id / assistantId for this member's turn. */
   spawnToolCallId: string;
+}
+
+export interface MemberActivation {
+  mode: TeamMemberActivationMode;
+  task?: TeamTask;
+}
+
+export interface WakeMemberOptions {
+  /** Recovery explicitly resumes the in-progress logical task after a lost process/run. */
+  mode?: "resume" | "revise";
+}
+
+/** Pure activation selection; IO stays in `buildMemberActivation`. */
+export function pickMemberActivation(params: {
+  inProgress?: TeamTask;
+  claimable?: TeamTask;
+  requestedMode?: WakeMemberOptions["mode"];
+}): MemberActivation {
+  if (params.inProgress) {
+    const mode =
+      params.requestedMode === "resume"
+        ? "resume"
+        : params.requestedMode === "revise" || params.inProgress.revision > 1
+          ? "revise"
+          : "start";
+    return { mode, task: params.inProgress };
+  }
+  if (params.claimable) return { mode: "start", task: params.claimable };
+  return { mode: "message" };
 }
 
 /**
@@ -130,6 +160,11 @@ export interface TeamExecutionDeps {
    * chat charges per assistant message).
    */
   creditService: CreditService;
+  /**
+   * Cost-based metering (per-model). Preferred over `creditService.consume` when
+   * present (the host wires it only in `BILLING_MODE=cost`).
+   */
+  chargeUsage?(userId: string, taskId: string, messageId: string, usage: ModelUsageSlice[]): Promise<void>;
   /**
    * Optional server-side factory that produces a MemberWakeRuntime for a
    * given (teamId, member). Required for real wake — when absent,
@@ -210,7 +245,7 @@ export interface TeamExecutionCallback {
    * Real spawning requires `deps.buildWakeRuntime` to be wired at construction
    * time. Without it (e.g. desktop), wakeMember is a no-op log.
    */
-  wakeMember(teamId: string, memberId: string, wakeReason: string): Promise<void>;
+  wakeMember(teamId: string, memberId: string, wakeReason: string, options?: WakeMemberOptions): Promise<void>;
   /**
    * Abort a single member's stream by memberId. Used by team_replan's cancel
    * path so that cascade-cancelled members stop emitting work / billing
@@ -243,7 +278,7 @@ export interface TeamExecutionService extends TeamExecutionCallback {
 }
 
 export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecutionService {
-  const { coordinator, creditService, buildWakeRuntime, broadcastMemberPart } = deps;
+  const { coordinator, creditService, chargeUsage, buildWakeRuntime, broadcastMemberPart } = deps;
   // 默认 in-memory —— 单节点 / desktop 场景下行为跟引入 Locker 之前一致
   // （进程内 `activeStreams` Map 已经做了序列化）。server 侧 wiring 会覆盖为 Redis 版。
   const wakeLocker: Locker = deps.wakeLocker ?? createInMemoryLocker({ defaultTtlSec: 90, defaultHeartbeatMs: 30_000 });
@@ -256,13 +291,20 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
    */
   async function chargeMemberMessage(
     messageId: string,
+    usage: ModelUsageSlice,
     totalTokens: number,
     userId: string,
     taskId: string,
   ): Promise<void> {
     if (totalTokens <= 0) return;
     try {
-      await creditService.consume(userId, taskId, messageId, totalTokens);
+      // Cost-based (per-model) when wired, else the legacy flat rate. A member runs
+      // one model, so its cost is a single slice built from the run's aggregate usage.
+      if (chargeUsage) {
+        await chargeUsage(userId, taskId, messageId, [usage]);
+      } else {
+        await creditService.consume(userId, taskId, messageId, totalTokens, undefined, "team");
+      }
       await coordinator.markMemberMessageCreditConsumed(messageId);
     } catch (err) {
       log.error("team.member.credit.failed", {
@@ -380,20 +422,37 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
         parts.push("\n## Your Current Work");
         for (const t of allOpen) {
           parts.push(`**${t.title}**\n${t.prompt}`);
+          if (t.revision > 1) {
+            if (t.result) {
+              parts.push(
+                `\n### Previous Delivery (revision ${t.revision - 1})`,
+                t.result.summary,
+                ...(t.result.artifactPaths.length > 0
+                  ? ["Artifacts to inspect and revise:", ...t.result.artifactPaths.map((path) => `- ${path}`)]
+                  : []),
+              );
+            }
+            if (t.revisionInstruction) {
+              parts.push(`\n### Revision ${t.revision} Instruction`, t.revisionInstruction);
+            }
+          }
         }
         parts.push(
           "\nWhen you're done, call `complete({ summary, paths })` with a brief summary and the " +
             "absolute paths of any files you produced. End-of-turn without `complete` = task fails = " +
-            "downstream work blocks. If you're blocked, send a `team_send_message` to Coordinator before ending your turn.",
+            "downstream work blocks. A successful `complete` ends this run immediately, so do not add a trailing " +
+            "status message. If you're blocked, send a `team_send_message` to Coordinator before completing the run.",
         );
       } else {
-        parts.push(
-          "\n## No Work Right Now",
-          "You have no in_progress or claimable task. Either your initial task is still gated on upstream " +
-            "members (you will be woken when they complete), or all your work is done. End your turn cleanly " +
-            "with a brief one-line status note (no tool calls). The framework keeps you alive and wakes you " +
-            "when a message arrives, a task unblocks, or the team dissolves.",
-        );
+        const noWorkGuidance =
+          messages.length > 0
+            ? "Handle the incoming messages relevant to your assigned work. Reply with `team_send_message` when " +
+              "needed, then call `complete({ summary, paths: [] })` to end this message run. This does not change " +
+              "an already delivered task."
+            : "You have no in_progress or claimable task. Your initial task may still be gated on upstream members, " +
+              "or all assigned work may be delivered. Call `complete({ summary, paths: [] })` to end this run. " +
+              "The framework keeps your member identity and wakes it when work or a message arrives.";
+        parts.push("\n## No Work Right Now", noWorkGuidance);
       }
 
       memberContext.setReminder("member", parts.join("\n"));
@@ -426,6 +485,21 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
     };
   }
 
+  /** Team state, not free-form wake prose, decides which context shape this run receives. */
+  async function buildMemberActivation(
+    teamId: string,
+    memberId: string,
+    options?: WakeMemberOptions,
+  ): Promise<MemberActivation> {
+    const inProgress = await coordinator.getInProgressTaskForMember(teamId, memberId);
+    const claimable = (await coordinator.getClaimableTasks(teamId)).find((task) => task.assignedTo === memberId);
+    return pickMemberActivation({
+      ...(inProgress && { inProgress }),
+      ...(claimable && { claimable }),
+      requestedMode: options?.mode,
+    });
+  }
+
   /**
    * Run a single member agent stream. Async — fire-and-forget from the caller's
    * perspective. Updates member status in coordinator on completion/error.
@@ -441,6 +515,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
     trigger: TeamMemberMessageTrigger,
     wakeReason: string | undefined,
     rt: MemberRuntimeDeps,
+    wakeOptions?: WakeMemberOptions,
   ): Promise<void> {
     // Bail if the team was torn down between spawn/wake and this stream starting —
     // otherwise the member runs orphaned against a dissolved team.
@@ -477,7 +552,12 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
     // await so a concurrent recover / reaper can't pre-empt us between claim and
     // first heartbeat.
     const runId = randomUUID();
-    await coordinator.claimMemberStream(member.id, runId);
+    const claimedRun = await coordinator.claimMemberStream(member.id, runId);
+    if (!claimedRun) {
+      getTeamStreams(teamId).delete(member.id);
+      log.info("team.member.launch_skipped_already_running", { teamId, memberId: member.id, trigger });
+      return;
+    }
 
     // Wall-clock heartbeat, decoupled from LLM step pacing: a single slow tool
     // call can hold a step for minutes, and per-step heartbeats would go stale
@@ -520,14 +600,29 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
       DEFAULT_PLANNING_MODE,
     );
 
-    // Open the team_member_message row now for a row id; finalize on stream end.
-    const memberMessage = await coordinator.startMemberMessage({
-      teamId,
-      memberId: member.id,
-      trigger,
-      wakeReason,
-      startedAt: Date.now(),
-    });
+    // Everything between acquiring the durable claim and opening the run row
+    // is guarded: setup failures must not strand stream_run_id until reaping.
+    const { activation, memberMessage } = await (async () => {
+      try {
+        const nextActivation = await buildMemberActivation(teamId, member.id, wakeOptions);
+        const nextMemberMessage = await coordinator.startMemberMessage({
+          runId,
+          teamId,
+          memberId: member.id,
+          trigger,
+          activationMode: nextActivation.mode,
+          taskId: nextActivation.task?.id,
+          wakeReason,
+          startedAt: Date.now(),
+        });
+        return { activation: nextActivation, memberMessage: nextMemberMessage };
+      } catch (error) {
+        clearInterval(heartbeatTimer);
+        await coordinator.releaseMemberStream(member.id, runId).catch(() => undefined);
+        getTeamStreams(teamId).delete(member.id);
+        throw error;
+      }
+    })();
 
     // UI parts for the audit / replay record. `collectedParts` is the SDK's final
     // snapshot (set in onEnd), which does NOT fire on a hard abort; `latestStreamedParts`
@@ -543,6 +638,8 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
     let inputTokens = 0;
     let outputTokens = 0;
     let totalTokens = 0;
+    let cacheReadTokens = 0;
+    let cacheWriteTokens = 0;
     let errorMessage: string | undefined;
 
     // Project this member's turn into the group-chat timeline. Created up-front so
@@ -565,8 +662,8 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
 
       // agentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),OOM 风险更高。
       // GC:只解构 agentStream,stepUsages 出 agentLoop 即不可达。
-      // Members do NOT inherit subagent stopConditions: `complete` only notifies the
-      // coordinator, it doesn't terminate the stream — only the step budget does.
+      // A successful member `complete` delivers through the coordinator and ends
+      // this run. Blocked/error outputs remain in-loop so the model can recover.
       const memberMaxSteps = rt.def.maxSteps * 3;
       const { agentStream } = await runAgentLoop({
         context: rt.memberContext,
@@ -574,7 +671,11 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
           model: rt.def.model,
           maxSteps: memberMaxSteps,
           toolKeys: memberToolKeys,
-          stopConditions: [...loadoutStopConditions(memberToolKeys), isStepCount(memberMaxSteps)],
+          stopConditions: [
+            ...loadoutStopConditions(memberToolKeys, { includeComplete: false }),
+            stopOnSuccessfulMemberComplete(),
+            isStepCount(memberMaxSteps),
+          ],
           reasoningProtocol: usesAnthropicProtocol(rt.def.model.id) ? "anthropic" : "other",
         },
         models: {
@@ -583,7 +684,16 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
         },
         input: {
           kind: "member",
-          messages: [buildKickoffMessage({ id: rt.spawnToolCallId, text: initialPrompt })],
+          messages: [
+            buildKickoffMessage({
+              id: rt.spawnToolCallId,
+              text:
+                `${initialPrompt}\n\n[Run Activation] ${activation.mode}. ` +
+                (activation.task
+                  ? `Work on the assigned logical task "${activation.task.title}" using the authoritative reminder.`
+                  : "Handle only the incoming team messages, then complete this run."),
+            }),
+          ],
           instructions: buildAgentInstructions(TEAM_MEMBER_INSTRUCTIONS, rt.def.instructions),
         },
         // 稳定 turn id = spawnToolCallId(同 kickoff 消息 id);隔离路径无 snapshotRepo,位置戳丢弃无害。
@@ -652,6 +762,8 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
       inputTokens = totalUsage.inputTokens ?? 0;
       outputTokens = totalUsage.outputTokens ?? 0;
       totalTokens = totalUsage.totalTokens ?? 0;
+      cacheReadTokens = totalUsage.inputTokenDetails?.cacheReadTokens ?? 0;
+      cacheWriteTokens = totalUsage.inputTokenDetails?.cacheWriteTokens ?? 0;
 
       // Decide finishReason + member status:
       //   open task left → fail it, member = failed (work didn't deliver)
@@ -724,7 +836,29 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
             err: finalizeErr instanceof Error ? finalizeErr.message : String(finalizeErr),
           });
         });
-      await chargeMemberMessage(memberMessage.id, totalTokens, rt.memberContext.userId, rt.memberContext.taskId);
+      // Emit again after finalization even when member status stays idle, so
+      // realtime clients receive the terminal physical run state.
+      await coordinator.updateMemberStatus(teamId, member.id, memberStatus).catch((statusErr) => {
+        log.error("team.member.final_status_failed", {
+          teamId,
+          memberId: member.id,
+          error: statusErr instanceof Error ? statusErr.message : String(statusErr),
+        });
+      });
+      const memberUsage: ModelUsageSlice = {
+        modelId: rt.def.model.id,
+        inputTokens,
+        outputTokens,
+        cacheReadTokens,
+        cacheWriteTokens,
+      };
+      await chargeMemberMessage(
+        memberMessage.id,
+        memberUsage,
+        totalTokens,
+        rt.memberContext.userId,
+        rt.memberContext.taskId,
+      );
 
       // Finalize the timeline chat message (no-op if the sink never materialized one).
       const chatStatus = finishReason === "cancelled" ? "cancelled" : finishReason === "error" ? "error" : "completed";
@@ -801,6 +935,40 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
     return undefined;
   }
 
+  /**
+   * Close the event-vs-stream race: a task/message event emitted while this
+   * member was still active intentionally skipped `wakeMember`. After the run
+   * and its distributed lock are fully released, re-read durable state and
+   * schedule a fresh run when work is still pending.
+   */
+  async function reconcileMemberWake(teamId: string, memberId: string): Promise<void> {
+    try {
+      const member = await coordinator.getMember(memberId);
+      if (!member || member.status === "done" || member.status === "failed" || member.status === "cancelled") return;
+
+      const [inProgress, claimable, pendingMessages] = await Promise.all([
+        coordinator.getInProgressTaskForMember(teamId, memberId),
+        coordinator.getClaimableTasks(teamId),
+        coordinator.countPendingMessages(teamId, memberId),
+      ]);
+      const hasAssignedTask = claimable.some((task) => task.assignedTo === memberId);
+      if (!inProgress && !hasAssignedTask && pendingMessages === 0) return;
+
+      const reasons = [
+        ...(hasAssignedTask ? ["an assigned task is ready"] : []),
+        ...(inProgress ? ["the logical task is active"] : []),
+        ...(pendingMessages > 0 ? [`${pendingMessages} unread team message${pendingMessages === 1 ? "" : "s"}`] : []),
+      ];
+      await service.wakeMember(teamId, memberId, `Post-run reconciliation: ${reasons.join(" and ")}.`);
+    } catch (error) {
+      log.error("team.member.post_run_reconcile_failed", {
+        teamId,
+        memberId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   // ── Public API (implements TeamExecutionCallback) ──
 
   const service: TeamExecutionCallback & {
@@ -816,10 +984,12 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
     ): Promise<void> {
       const rt = buildLaunchRuntime(teamId, member, def, parentContext);
       // Fire-and-forget — stream runs concurrently
-      void runMemberStream(teamId, member, initialPrompt, "spawn", undefined, rt);
+      void runMemberStream(teamId, member, initialPrompt, "spawn", undefined, rt).finally(() =>
+        reconcileMemberWake(teamId, member.id),
+      );
     },
 
-    async wakeMember(teamId: string, memberId: string, wakeReason: string): Promise<void> {
+    async wakeMember(teamId: string, memberId: string, wakeReason: string, options?: WakeMemberOptions): Promise<void> {
       const member = await coordinator.getMember(memberId);
       if (!member) {
         log.warn("team.member.wake.member_not_found", { teamId, memberId });
@@ -916,9 +1086,10 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
       const stopHeartbeat = lockHandle.startHeartbeat();
 
       log.info("team.member.wake.spawning", { teamId, memberId, name: member.name });
-      void runMemberStream(teamId, member, initialPrompt, "wake", wakeReason, rt).finally(() => {
+      void runMemberStream(teamId, member, initialPrompt, "wake", wakeReason, rt, options).finally(async () => {
         stopHeartbeat();
-        void lockHandle.release();
+        await lockHandle.release();
+        await reconcileMemberWake(teamId, memberId);
       });
     },
 

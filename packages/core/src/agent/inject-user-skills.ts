@@ -27,10 +27,10 @@
  */
 
 import { parseSkillActivation, type AppMessage, type AppMessagePart } from "@aibuddy/common";
-
 import { getLogger } from "@aibuddy/logger";
-import { wrapTaskReminder, type RuntimeContext } from "./context";
 import { defaultSkillScopes, skillRegistry, validateUserSkills, type UserActivationFailure } from "@aibuddy/skill";
+
+import { wrapTaskReminder, type RuntimeContext } from "./context";
 
 const log = getLogger("inject-user-skills");
 
@@ -87,8 +87,8 @@ function buildInjectedText(
   if (activated.length > 0) {
     blocks.push(
       wrapTaskReminder(
-        `[User invoked skills: ${activated.join(", ")}]\n` +
-          `Load each via view_skill(skill_name=...) before acting on the user's task. ` +
+        `[Active skills: ${activated.join(", ")}]\n` +
+          `Load each via view_skill(skill_name=...) before acting on the task. ` +
           `Once each SKILL.md is loaded, follow its instructions precisely.`,
       ),
     );
@@ -98,7 +98,7 @@ function buildInjectedText(
     blocks.push(
       wrapTaskReminder(
         [
-          "[Skill activation failures — user requested skills that could not be activated]",
+          "[Skill activation failures — requested skills that could not be activated]",
           ...failures.map((f) => `- ${f.skillName}: ${f.reason}`),
         ].join("\n"),
       ),
@@ -110,13 +110,15 @@ function buildInjectedText(
 }
 
 /**
- * Apply user-explicit skill activations to a `messages` array.
+ * Apply skill activations to a `messages` array — from the user's `/skill-name` tokens
+ * AND from the run's `scenario.skills` (a scoped pass declaring its skills as data).
  *
- * Parses the first user message, validates skill names (skills disabled / not found /
- * gate filter), and patches the message text with a directive reminder.
+ * Parses the first user message, merges the scenario-declared skills, validates the names
+ * (skills disabled / not found / gate filter), and patches the message text with a
+ * directive reminder that drives the model to `view_skill` each (no eager content load).
  *
- * Emits a rollup `skill.user_activation_applied` log when activations or failures
- * fire, so callers don't repeat the same conditional log block.
+ * Emits a rollup `skill.user_activation_applied` log when activations or failures fire,
+ * so callers don't repeat the same conditional log block.
  */
 export async function injectUserSkills(params: {
   messages: AppMessage[];
@@ -125,31 +127,36 @@ export async function injectUserSkills(params: {
   toolKeys: readonly string[];
 }): Promise<AppMessage[]> {
   const { messages, context } = params;
+  const scenarioSkills = context.scenario?.skills ?? [];
 
   const found = findFirstUserText(messages);
   if (!found) return messages;
 
-  // Fast path: no `/` in text → no possible skill activation, skip registry IO.
-  // Saves one async listMetasAcross + a Set allocation per turn on the common case.
-  if (!found.text.includes("/")) return messages;
+  // Fast path: no `/skill` token in the prose AND no scenario-declared skills → nothing to
+  // activate, skip registry IO. Saves one async listMetasAcross on the common chat case.
+  if (!found.text.includes("/") && scenarioSkills.length === 0) return messages;
 
-  // Registry-aware parse: unknown slash tokens (e.g. typos like `/xyz`) flow
-  // through as user content and never reach the validator — no spurious
-  // `skill_not_found` failure block surfaces to the model. Validation failures
-  // (skills disabled, gate filter) are unaffected.
-  //
-  // Skill availability is independent of the sandbox — content flows through
-  // SkillStorage (R2 / FS). Scope list is derived from userId via
-  // defaultSkillScopes (system + user).
-  const knownSkills = new Set(
-    (
-      await skillRegistry.listMetasAcross(defaultSkillScopes(context.userId), {
-        excludeGloballyDisabled: true,
-      })
-    ).map((s) => s.name),
-  );
+  // Parse `/skill-name` tokens only when a slash is present (registry IO gated). Registry-aware parse:
+  // unknown slash tokens (typos like `/xyz`) flow through as user content and
+  // never reach the validator. Skill availability is independent of the sandbox — content
+  // flows through SkillStorage (R2 / FS); scopes derive from userId via defaultSkillScopes.
+  let parsed: string[] = [];
+  let cleanText = found.text;
+  if (found.text.includes("/")) {
+    const knownSkills = new Set(
+      (await skillRegistry.listMetasAcross(defaultSkillScopes(context.userId), { excludeGloballyDisabled: true })).map(
+        (s) => s.name,
+      ),
+    );
+    const result = parseSkillActivation(found.text, { knownSkills });
+    parsed = result.skills;
+    cleanText = result.cleanText;
+  }
 
-  const { skills, cleanText } = parseSkillActivation(found.text, { knownSkills });
+  // Scenario-declared skills (e.g. the enrich pass's company-enrich) join the user's `/skill`
+  // tokens through the SAME validate + reminder path — no eager content load (progressive).
+  // Scenario skills first, then user tokens, deduped.
+  const skills = [...new Set([...scenarioSkills, ...parsed])];
   if (skills.length === 0) return messages;
 
   const validation = await validateUserSkills({ skills, context, toolKeys: params.toolKeys, log });

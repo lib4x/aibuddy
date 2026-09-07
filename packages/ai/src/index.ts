@@ -13,10 +13,12 @@ export {
   usesGenuineAnthropicProtocol,
   usesOpenAIResponsesProtocol,
   createCachedInstructions,
-  markTaskContextAnchor,
+  markSummaryBoundary,
+  markToolBoundary,
   markPrefixCacheBoundary,
+  wrapReminderInjection,
 } from "./model";
-export type { ProviderKey, PrefixCacheOptions } from "./model";
+export type { ProviderKey, PrefixCacheOptions, ReminderInjection } from "./model";
 
 // Telemetry
 export { aiTelemetry } from "./telemetry";
@@ -24,3 +26,14 @@ export { aiTelemetry } from "./telemetry";
 // Provider retry
 export { isRetryableError, withProviderRetry, DEFAULT_MAX_RETRIES, DEFAULT_RETRY_BASE_DELAY_MS } from "./retry";
 export type { ProviderRetryOptions } from "./retry";
+
+// Usage metering (product lane) — the model-interaction seam + ambient sink/context.
+export { setUsageSink, emitModelUsage, runWithUsageContext, getUsageContext, withUsageSource } from "./usage";
+export type {
+  UsageSource,
+  UsageContext,
+  UsageSink,
+  ModelInteraction,
+  ModelUsageTokens,
+  ModelUsageMeasurement,
+} from "./usage";

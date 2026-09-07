@@ -159,11 +159,10 @@ export function registerAllHandlers(db: DesktopDatabase) {
   // registered above, so the registry.get() inside is satisfied.
   installDesktopTeamWakeBridge({ db, chatOrchestrator, wsHub });
 
-  // Register handlers (IPC glue → shared service)
-  registerTaskHandlers(taskService);
-  registerAgentCrudHandlers(agentService);
   // Agent execution host — exposes runTaskStream (mounted on the loopback as
-  // POST /api/tasks/:id/messages) + runInBackground (schedule fires). No IPC.
+  // POST /api/tasks/:id/messages), resumeStream / getStreamStatus (reconnect) +
+  // runInBackground (schedule fires). Built before the task IPC handlers because
+  // those surface its streamStatus (resume decision) + abort (explicit Stop).
   const taskStreamer = createDesktopTaskStreamer(
     taskService,
     titleService,
@@ -172,6 +171,9 @@ export function registerAllHandlers(db: DesktopDatabase) {
     log,
     db,
   );
+  // Register handlers (IPC glue → shared service)
+  registerTaskHandlers(taskService, taskStreamer);
+  registerAgentCrudHandlers(agentService);
   // NOTE: project / api-key / credit / skill IPC handlers removed —
   // those domains are served by the loopback HTTP layer (createApp) now.
   // NOTE: chat + user + mcp + model IPC handlers removed — those domains are

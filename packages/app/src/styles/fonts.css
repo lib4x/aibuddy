@@ -4,20 +4,38 @@
  * Replaces Google Fonts CDN links to avoid network dependency
  * and accessibility issues in regions where Google is blocked.
  *
- * Stack (three roles, two faces — Latin on Outfit, code on Geist Mono):
- * - Outfit Variable        — UI + content + wordmark (Latin); --font-sans / --font-heading / --font-prose / --font-logo
- * - Geist Mono Variable    — code, kbd, pre; --font-mono (geometric mono, pairs with Outfit)
- * - Noto Sans SC           — Simplified Chinese fallback (system PingFang / YaHei
- *                            wins via the fallback chain when present)
+ * Stack (four roles). The Source superfamily is the rare Latin family with a TRUE same-
+ * design CJK sibling: Source Han Sans (= Noto Sans CJK) embeds Source Sans as its Latin,
+ * Source Han Serif (= Noto Serif CJK) embeds Source Serif. So Source Sans + Noto Sans SC
+ * (and Source Serif + Noto Serif SC) are one designed system, not a cross-family fallback.
+ * - Source Sans 3 Variable — UI + data + prose (Latin); --font-sans / --font-prose.
+ *                            Humanist sans; same design as the Latin inside Noto Sans SC.
+ * - Source Serif 4 Variable — editorial headings (Latin); --font-heading. Pairs with Source
+ *                            Sans; same design as the Latin inside Noto Serif SC.
+ * - Source Code Pro Variable — code, kbd, pre; --font-mono. The Source family's own mono,
+ *                            so the whole stack (sans / serif / mono) is one design.
+ * - Outfit Variable        — aibuddy wordmark only; --font-logo (kept for brand recognition).
+ * - Noto Sans SC           — Simplified Chinese for sans/prose (思源黑体 / Source Han Sans).
+ * - Noto Serif SC          — Simplified Chinese for headings (思源宋体 / Source Han Serif).
  */
 
-/* Geist Mono Variable — full wght axis */
-@import "@fontsource-variable/geist-mono";
+/* Source Sans 3 Variable — UI sans + prose (full wght axis); --font-sans / --font-prose */
+@import "@fontsource-variable/source-sans-3";
 
-/* Noto Sans SC — Simplified Chinese (400, 500, 700) */
+/* Source Serif 4 Variable — editorial heading serif (full wght + opsz axes); --font-heading */
+@import "@fontsource-variable/source-serif-4";
+
+/* Source Code Pro Variable — code (full wght axis); --font-mono */
+@import "@fontsource-variable/source-code-pro";
+
+/* Outfit Variable — aibuddy wordmark only (full wght axis); --font-logo */
+@import "@fontsource-variable/outfit";
+
+/* Noto Sans SC — Simplified Chinese for sans/prose (400, 500, 700) */
 @import "@fontsource/noto-sans-sc/400.css";
 @import "@fontsource/noto-sans-sc/500.css";
 @import "@fontsource/noto-sans-sc/700.css";
 
-/* Outfit Variable — UI sans + aibuddy wordmark (full wght axis); --font-sans / --font-logo */
-@import "@fontsource-variable/outfit";
+/* Noto Serif SC — Simplified Chinese for headings (600, 700) */
+@import "@fontsource/noto-serif-sc/600.css";
+@import "@fontsource/noto-serif-sc/700.css";

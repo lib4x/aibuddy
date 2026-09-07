@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { AppMessage } from "@aibuddy/common";
 
 import type { BudgetPolicy } from "../budget";
-import { compact, runPreflight, type CompactContext } from "../compact";
+import { compact, compactStep, runPreflight, type CompactContext } from "../compact";
 import { createCompactionState, type CompactionState } from "../compaction-state";
 import { addressKey, toPartMessages } from "../part-message";
 import type { PartReducer, SummaryReducer } from "../reducers";
@@ -135,6 +135,56 @@ describe("compact — always attempts the injected reduce", () => {
     expect(out.compacted).toBe(true);
     const snap = store.get(addressKey({ by: "tool", toolCallId: "tc_1" })) as PartSnapshot;
     expect(snap?.method).toBe("llm");
+  });
+});
+
+describe("compactStep — gate-first (v7): pass through below threshold, compact above", () => {
+  it("below trigger → returns the EXACT input untouched; stored reductions are NOT applied (no replay/convert)", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    // A stored reduction exists. The OLD every-step-replay design swapped it in even below gate; the
+    // gate-first design must leave the carried-forward messages alone (v7: prefix already compacted).
+    await store.put(addressKey({ by: "tool", toolCallId: "tc_1" }), {
+      kind: "part",
+      method: "llm",
+      part: { type: "text", text: "tiny" } as never,
+      rawTokens: 5000,
+      reducedTokens: 20,
+    });
+    const input = convo(20_000);
+    const out = await compactStep(input, mkCtx(store, createCompactionState()), 0, () => {}); // no anchor → under trigger
+    expect(out.compactedTokens).toBeNull(); // no compaction happened
+    expect(out.messages).toBe(input); // SAME reference → zero conversion, pure pass-through
+    expect(JSON.stringify(out.messages)).toContain("x".repeat(1000)); // raw survives — stored "tiny" NOT swapped in
+  });
+
+  it("at/over trigger → takes the compact path (converts + reduces the raw tool)", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    const reduce: PartReducer = async (pm) => {
+      const part = { type: "text", text: "COMPACTED" } as never;
+      return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: pm.tokens, reducedTokens: 20 } };
+    };
+    const state = createCompactionState();
+    state.seedAnchor(5000, 0); // over the 1k trigger → gate fires
+    const out = await compactStep(convo(20_000), mkCtx(store, state, reduce), 0, () => {});
+    expect(out.compactedTokens).not.toBeNull(); // compaction ran
+    expect(JSON.stringify(out.messages)).not.toContain("x".repeat(1000)); // raw reduced, not passed through
+  });
+
+  it("at/over trigger → marks the reduced tool's message as the ③ tool-boundary cache anchor", async () => {
+    const store = createSnapshotStore({ taskId: "t1" });
+    // Real reducers keep the tool SHAPE (toolCallId intact; only input/output shrink) — mirror that so
+    // the ③ anchor can locate the boundary tool by its toolCallId. (The text-stub reducer above loses it.)
+    const reduceTool: PartReducer = async (pm) => {
+      const part = { ...(pm.part as object), output: { compacted: true } } as never;
+      return { part, snapshot: { kind: "part", method: "llm", part, rawTokens: pm.tokens, reducedTokens: 20 } };
+    };
+    const state = createCompactionState();
+    state.seedAnchor(5000, 0); // over trigger → gate fires → tool reduced
+    const out = await compactStep(convo(20_000), mkCtx(store, state, reduceTool), 0, () => {});
+    const hasBoundary = out.messages.some(
+      (m) => (m.providerOptions as { aibuddy?: { toolBoundary?: unknown } } | undefined)?.aibuddy?.toolBoundary === true,
+    );
+    expect(hasBoundary).toBe(true); // ③ tool-boundary marker on the reduced tool's message
   });
 });
 
@@ -341,6 +391,12 @@ describe("runPreflight — long-horizon: replays the persisted checkpoint → bo
     expect(serialized).toContain("## Task Context"); // summary materialized as the leading block
     expect(serialized).toContain("compacted older history");
     expect(serialized).not.toContain("x".repeat(1000)); // the 40k-char old tool output folded away → bounded
+
+    // ② cache anchor: the leading Task Context block must carry the `aibuddy.summaryBoundary` marker so
+    // markPrefixCacheBoundary can anchor the summary breakpoint. Regression guard — this wiring was
+    // dropped in the single-engine consolidation (git 5dae7db9) and restored via markSummaryBoundary.
+    const anchorNs = (m0[0].providerOptions as { aibuddy?: { summaryBoundary?: unknown } } | undefined)?.aibuddy;
+    expect(anchorNs?.summaryBoundary).toBe(true);
   });
 });
 

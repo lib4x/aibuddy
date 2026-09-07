@@ -11,7 +11,6 @@ import {
 
 import App from "./app";
 import { DesktopSetupGate } from "./desktop-setup-gate";
-import { VaultGate } from "./vault-gate";
 import { createAgentClient } from "./ipc/agent";
 import { createAuthClient } from "./ipc/auth";
 import { createChatClient } from "./ipc/chat";
@@ -78,8 +77,6 @@ function Root() {
 
 createRoot(document.getElementById("root")!).render(
   <HashRouter>
-    <VaultGate>
-      <Root />
-    </VaultGate>
+    <Root />
   </HashRouter>,
 );

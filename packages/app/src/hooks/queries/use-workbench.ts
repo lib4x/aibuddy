@@ -1,11 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type {
-  DossierSectionDraft,
-  EnrichFocusInput,
-  SaveCompanyResearchInput,
-  SaveDossierSectionInput,
-} from "@aibuddy/common";
+import type { SaveCompanyResearchInput, SaveDossierSectionInput } from "@aibuddy/common";
 
 import { useWorkbenchClient } from "../../context/service-context";
 
@@ -27,6 +22,12 @@ export function useCompanyDetail(id: string) {
     // poll so the header flips "富化中" → "已富化" without a manual refresh.
     refetchInterval: (query) => (query.state.data?.dossier?.status === "enriching" ? 6000 : false),
   });
+}
+
+/** Find-or-create the interactive company-intel coach task; returns { taskId, created } to dock in the copilot. */
+export function useOpenIntel() {
+  const workbench = useWorkbenchClient();
+  return useMutation({ mutationFn: (vars: { id: string; seed?: string }) => workbench.openIntel(vars.id, vars.seed) });
 }
 
 export function useCompanyJobs(id: string) {
@@ -85,20 +86,6 @@ export function useRegeneratePortrait() {
   });
 }
 
-export function useEnrichCompany() {
-  const workbench = useWorkbenchClient();
-  const queryClient = useQueryClient();
-  return useMutation({
-    // `focus` narrows the pass to one gap (逐槽「AI 补齐」); omit for a full-dossier pass.
-    mutationFn: ({ id, focus }: { id: string; focus?: EnrichFocusInput }) => workbench.enrichCompany(id, focus),
-    onSuccess: (detail) => {
-      // Server returns the 360 already flagged `enriching` — seed the cache so the
-      // badge flips immediately, then let refetchInterval track the pass to completion.
-      queryClient.setQueryData(["workbench", "company", detail.company.id], detail);
-    },
-  });
-}
-
 export function useSaveDossierSection(id: string) {
   const workbench = useWorkbenchClient();
   const queryClient = useQueryClient();
@@ -119,25 +106,6 @@ export function useSaveCompanyResearch(id: string) {
     mutationFn: (input: SaveCompanyResearchInput) => workbench.saveCompanyResearch(id, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["workbench", "company", id] });
-    },
-  });
-}
-
-export function useDraftDossierSection(id: string) {
-  const workbench = useWorkbenchClient();
-  return useMutation({
-    // AI 起草 — returns a non-persisted draft to prefill the manual form; no cache write.
-    mutationFn: (focus: EnrichFocusInput): Promise<DossierSectionDraft> => workbench.draftDossierSection(id, focus),
-  });
-}
-
-export function useDeepEnrichCompany() {
-  const workbench = useWorkbenchClient();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => workbench.deepEnrichCompany(id),
-    onSuccess: (detail) => {
-      queryClient.setQueryData(["workbench", "company", detail.company.id], detail);
     },
   });
 }

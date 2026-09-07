@@ -47,10 +47,10 @@ export function PersonPage({ id }: { id: string }) {
     pr.prefs.length + pr.likes.length + pr.dislikes.length + pr.redlines.length + pr.interviews.length * 2 + 6;
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader crumbs={[{ label: pr.name }]} />
 
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="pb-18">
           <div className="bg-card border-border border-b px-7 pt-6 pb-5.5">
             <div className="flex flex-wrap items-start gap-4.5 gap-y-4">

@@ -1,13 +1,6 @@
 /**
- * 【内省 introspection】压缩**质量评测**(LLM-as-judge)—— 给单个 part 的一次压缩(raw → compacted)打分:丢没丢要紧信息、是否忠实、
- * method 用得对不对。只读、不写库,供 admin「上下文压缩」tab 的逐 part「评测」按钮调用。
- *
- * 与 `inspect.ts` 的关系:inspect 重建"压成什么样",evaluate 判"压得好不好"。二者共用 part 文本投影
- * (`textOf` / `toolNameOf`)。judge 看**完整** raw(inspect 的 rawText 是 preview 截断的,不足以判丢失),
- * 仅在超大时按字符上限兜底截断以控成本。
- *
- * Per-part evaluation judges one reduction. Summary evaluation also receives its generating
- * instructions so demonstrated defects can be attributed to either a prompt gap or a model slip.
+ * 只读的 LLM-as-judge 评测：比较 raw 与 compacted 内容。Summary 评测同时提供生成指令，
+ * 用于区分 prompt 缺口和模型执行偏差。
  */
 
 import { compactionEvalSchema, type AppMessage } from "@aibuddy/common";
@@ -22,7 +15,7 @@ import { truncateString } from "./utils/text";
 /** 评审模型 —— 独立、能力够(与 prompt 评审同款);评审要中立,不用被评任务自己的模型。 */
 const JUDGE_MODEL = "anthropic/claude-sonnet-4.6";
 
-/** Per-input character budget; oversized content retains both head and tail. */
+/** 单份输入的字符预算；超长内容保留头尾。 */
 const MAX_EVAL_CHARS = 24000;
 
 const METHOD_DESC: Record<CompactionMethod, string> = {
@@ -68,7 +61,7 @@ ${VERDICT_RUBRIC}
 Return the verdict in the required structure. Leave promptFindings empty because this reduction has no
 tunable prompt to critique.`;
 
-/** Summary folds include their generating instructions so defects can be attributed accurately. */
+/** Summary 评测携带生成指令，以便准确归因。 */
 const SUMMARY_JUDGE_INSTRUCTIONS = `You are auditing an AI agent's rolling-summary compaction. The
 summary replaces earlier conversation content and becomes the agent's working memory. You receive the
 generating instructions, the original folded content, and the produced summary.
@@ -122,9 +115,7 @@ function buildPrompt(
   ].join("\n\n");
 }
 
-/**
- * The generating instructions stay intact; source and summary content are capped independently.
- */
+/** 生成指令保持完整，源内容和 summary 分别截断。 */
 function buildSummaryPrompt(raw: string, summary: string, foldedCount: number): string {
   return [
     `Compaction method: summary — ${SUMMARY_METHOD_DESC}.`,
@@ -136,34 +127,26 @@ function buildSummaryPrompt(raw: string, summary: string, foldedCount: number): 
 }
 
 export interface CompactionEvalInput {
-  /** Durable transcript (same shape inspect consumes) — the FULL raw part text is read from here. */
+  /** 持久原始消息；评测从中读取完整 part。 */
   messages: AppMessage[];
-  /** The task's compaction snapshots — the compacted form + method come from the part snapshot. */
+  /** Compaction snapshots，提供压缩形态与 method。 */
   snapshots: Array<{ key: string; entry: SnapshotEntry }>;
-  /** Content-addressed key of the part to judge. */
+  /** 待评测 part 的内容寻址 key。 */
   partKey: string;
 }
 
 /**
- * Stream a judge verdict on one compaction as a structured object (partials arrive as the model writes
- * them — the UI renders them live via `useObject`). Two evaluable shapes, keyed by the snapshot found at
- * `partKey`:
- *   - a reduced part (`kind: "part"`, trim/llm/drop) → ORIGINAL = the raw part, COMPACTED = its reduced form;
- *   - a summary fold (`kind: "summary"`, key `summary:<coverage>`) → ORIGINAL = every source part folded under
- *     this generation's coverage boundary (conversation order), COMPACTED = the rolling summary text.
- * Returns null when there's no snapshot (a kept part — nothing to evaluate), the entry is a non-evaluable
- * meta snapshot (anchor), or the referenced part/boundary can't be resolved; the caller then 404s before any
- * stream starts. The lookup is done up front so that decision precedes streaming.
+ * 流式评测单个 part reduction 或 summary fold。无 snapshot、meta snapshot 或无法定位原文时返回 null，
+ * 让调用方在启动 stream 前返回 404。
  */
 export async function streamCompactionEval(input: CompactionEvalInput) {
   const snap = input.snapshots.find((s) => s.key === input.partKey)?.entry;
-  if (!snap) return null; // no snapshot at this key → kept part, nothing was compacted
+  if (!snap) return null; // kept part，没有可评测的压缩结果。
 
   const parts = await buildRawParts(input.messages);
 
   if (snap.kind === "summary") {
-    // Fold has no single raw part — reconstruct ORIGINAL from the folded span (prefix up to the coverage
-    // boundary, in conversation order; the internal step-start marker carries no content).
+    // Summary 没有单一原 part，从 coverage 之前的有序前缀重建 ORIGINAL。
     const coverageIdx = parts.findIndex((p) => addressKey(p.address) === snap.coverage);
     if (coverageIdx < 0) return null;
     const folded = parts.slice(0, coverageIdx + 1).filter((p) => p.part.type !== "step-start");

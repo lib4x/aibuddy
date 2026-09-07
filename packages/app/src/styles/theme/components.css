@@ -265,6 +265,44 @@ body[data-layout="sidebar-layout"] {
   color: var(--muted-foreground);
 }
 
+/* 关闭钮(closeButton)—— sonner 默认是左上角悬浮的圆形描边徽标;
+ * 改成项目要的「右侧靠上、透明底、hover 才染色的中性 X」,只用中性令牌不引语义色。
+ * 重复 `[data-close-button]` 是有意提权:sonner 自身的 close-button 规则(含暗色 / hover)
+ * 最高到 0,5,0,且其样式在运行时被 appendChild 注入到 <head> 末尾(晚于本样式表),
+ * 必须以更高特指度才能稳定覆盖,否则暗色 / hover 下会被 sonner 盖回。 */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button][data-close-button] {
+  top: 10px;
+  right: 10px;
+  left: auto;
+  transform: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px; /* sm —— 浮层内嵌元素 */
+  background: transparent;
+  color: var(--muted-foreground);
+  transition:
+    color 0.12s ease,
+    background-color 0.12s ease,
+    opacity 0.12s ease;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button][data-close-button]:hover {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  border-color: transparent;
+}
+/* 文字不与 X 相撞:带关闭钮的 toast 给内容区留出右内距 */
+[data-sonner-toast][data-styled="true"]:has([data-close-button]) [data-content] {
+  padding-right: 24px;
+}
+/* 操作按钮(如 task 完成通知的“查看”)不与右上角 X 相撞:sonner 默认把 X 放左上角正是为了
+ * 给右侧 action 让位,而我们把 X 挪到了右上角,故把 action 往左推出 X 的占位区,读作 `[查看] [X]`。
+ * `:not([data-close-button])` 排除关闭钮本身(仅命中真正的 action/cancel 按钮)。 */
+[data-sonner-toast][data-styled="true"]:has([data-close-button]) [data-button]:not([data-close-button]) {
+  margin-right: 1.75rem;
+}
+
 /* ========================================
  * 特殊效果
  * ======================================== */

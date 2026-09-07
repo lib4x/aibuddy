@@ -1,4 +1,4 @@
-import { BadgeCheck, Mail, MessageCircleMore, Phone, SquarePen, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Link as LinkIcon, Mail, MessageCircleMore, Phone, SquarePen, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Candidate } from "@aibuddy/common";
@@ -6,7 +6,7 @@ import type { Candidate } from "@aibuddy/common";
 import { candidateAvatar } from "@/lib/candidate-avatar";
 import { cn } from "@/lib/utils";
 
-/** % of key résumé fields filled — the "简历完整度". Shared by the header pill + diagnostics. */
+/** % of key resume fields filled — the "简历完整度". Shared by the header pill + diagnostics. */
 export function resumeCompleteness(c: Candidate): number {
   const checks = [
     Boolean(c.name && c.headline),
@@ -22,6 +22,8 @@ export function resumeCompleteness(c: Candidate): number {
 interface Contact {
   icon: LucideIcon;
   value?: string;
+  /** Set ⇒ render as an external link (GitHub / site); unset ⇒ plain text with placeholder. */
+  href?: string;
 }
 
 /** ISO → "YYYY-MM-DD" (stable, locale-independent). */
@@ -30,7 +32,7 @@ function toDate(iso: string): string {
 }
 
 /**
- * Résumé sheet header (BOSS直聘-style): avatar + name + verified/valid/completeness
+ * Resume sheet header (BOSS直聘-style): avatar + name + verified/valid/completeness
  * badges + source banner, a facts line, masked contacts, and (BD variant) a
  * provenance footer. Read-only presentational — the career page swaps it out for
  * its own form while editing; `onEdit` renders the top-right edit affordance.
@@ -61,12 +63,14 @@ export function ResumeHeader({
     c.expectedSalary ? t("jobs.salary", { min: c.expectedSalary.min, max: c.expectedSalary.max }) : null,
   ].filter((x): x is string => Boolean(x));
 
-  // Always render every channel — an empty one shows a placeholder, so the field is
-  // still visible (a résumé always has these slots, filled or not).
+  // Contacts + links share ONE list so they render in ONE aligned grid. The three fixed
+  // channels always render (placeholder when empty); links (GitHub / site) append after
+  // them and flow into the SAME columns — no separate, mismatched second row.
   const contacts: Contact[] = [
     { icon: Phone, value: c.phone },
     { icon: MessageCircleMore, value: c.wechat },
     { icon: Mail, value: c.email },
+    ...c.links.map((l) => ({ icon: LinkIcon, value: l.label, href: l.url })),
   ];
 
   return (
@@ -126,17 +130,30 @@ export function ResumeHeader({
             ))}
           </div>
 
-          {/* contacts — fixed 3-col grid so channels align by column, not by content length */}
+          {/* contacts + links — ONE fixed 3-col grid so every channel aligns to the same
+              columns; row 2 continues the same rhythm instead of a separate mismatched row */}
           <div className="text-muted-foreground mt-3.5 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
-            {contacts.map(({ icon: Icon, value }, i) => (
+            {contacts.map(({ icon: Icon, value, href }, i) => (
               <span key={i} className="flex min-w-0 items-center gap-1.5">
                 <Icon className="text-muted-foreground/60 size-4 shrink-0" />
-                <span
-                  className={cn("truncate tabular-nums", value ? "text-foreground/80" : "text-muted-foreground/50")}
-                  title={value}
-                >
-                  {value || t("resume.header.contactEmpty")}
-                </span>
+                {href ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-foreground/80 hover:text-primary truncate"
+                    title={value}
+                  >
+                    {value}
+                  </a>
+                ) : (
+                  <span
+                    className={cn("truncate tabular-nums", value ? "text-foreground/80" : "text-muted-foreground/50")}
+                    title={value}
+                  >
+                    {value || t("resume.header.contactEmpty")}
+                  </span>
+                )}
               </span>
             ))}
           </div>

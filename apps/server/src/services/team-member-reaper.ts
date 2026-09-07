@@ -71,10 +71,11 @@ export function createTeamMemberReaper({ log }: TeamMemberReaperDeps): TeamMembe
     let reaped = 0;
     for (const row of stale) {
       try {
-        // CAS occupy — set stream_run_id=NULL only if it still matches the
-        // runId we saw during scan. If a replacement stream has already
-        // claimed (different runId), the release is silent and we move on.
-        await coordinator.releaseMemberStream(row.memberId, row.runId);
+        // Atomic stale CAS: a heartbeat renewed after the scan must win and
+        // keep ownership. Checking runId alone would reap a recovered stream.
+        const owned = await coordinator.reapMemberStream(row.memberId, row.runId, staleBefore);
+        if (!owned) continue;
+        await coordinator.interruptMemberRun(row.memberId, row.runId, "Member run heartbeat expired");
 
         // Now run the normal stream-exit reconcile: fail any open task this
         // member held, flip member.status to "failed", emit per-task

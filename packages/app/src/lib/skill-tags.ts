@@ -6,7 +6,7 @@
  * card shows a few; the detail shows all).
  *
  * Shared by the career AND workbench job views — the JD is the same entity, only
- * the right-hand analysis differs (career = résumé match, workbench = delivery).
+ * the right-hand analysis differs (career = resume match, workbench = delivery).
  */
 export function parseSkillTags(description?: string | null): string[] {
   if (!description) return [];

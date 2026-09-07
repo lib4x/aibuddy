@@ -2,7 +2,7 @@
  * PG TeamRepository — PostgreSQL implementation of the TeamRepository interface.
  */
 
-import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 import type {
   CreateTeamTaskInput,
@@ -17,8 +17,15 @@ import type {
 import type { FinalizeMemberMessageInput, StartMemberMessageInput, TeamRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
-import { team, teamMember, teamMemberMessage, teamMessage, teamTask } from "@/db/schemas";
-import { toTeam, toTeamMember, toTeamMemberMessage, toTeamMessage, toTeamTask } from "@/mappers/team-mapper";
+import { team, teamMember, teamMemberMessage, teamMessage, teamTask, teamTaskDelivery } from "@/db/schemas";
+import {
+  toTeam,
+  toTeamMember,
+  toTeamMemberMessage,
+  toTeamMessage,
+  toTeamTask,
+  toTeamTaskDelivery,
+} from "@/mappers/team-mapper";
 
 export function createTeamRepository(db: Database): TeamRepository {
   return {
@@ -107,14 +114,12 @@ export function createTeamRepository(db: Database): TeamRepository {
     // can tell them apart at the DB level).
 
     async claimMemberStream(memberId, runId) {
-      // No CAS condition — the in-process activeStreams map is the primary
-      // reservation; this just persists the current owner so the reaper has
-      // something to match against. If there's a stale run_id from a dead
-      // process, we overwrite it: that process is gone by definition.
+      // Cross-instance CAS: only an unowned member can acquire a run. Stale
+      // owners are cleared explicitly by boot recovery / the heartbeat reaper.
       const result = await db
         .update(teamMember)
         .set({ streamRunId: runId, heartbeatAt: new Date() })
-        .where(eq(teamMember.id, memberId))
+        .where(and(eq(teamMember.id, memberId), isNull(teamMember.streamRunId)))
         .returning({ id: teamMember.id });
       return result.length > 0;
     },
@@ -142,6 +147,21 @@ export function createTeamRepository(db: Database): TeamRepository {
         .where(and(eq(teamMember.id, memberId), eq(teamMember.streamRunId, runId)));
     },
 
+    async reapMemberStream(memberId, runId, staleBefore) {
+      const rows = await db
+        .update(teamMember)
+        .set({ streamRunId: null, heartbeatAt: null })
+        .where(
+          and(
+            eq(teamMember.id, memberId),
+            eq(teamMember.streamRunId, runId),
+            lt(teamMember.heartbeatAt, staleBefore),
+          ),
+        )
+        .returning({ id: teamMember.id });
+      return rows.length > 0;
+    },
+
     async listStaleStreams(staleBefore) {
       // Active teams only — historical / completed teams can't have living
       // streams worth recovering. role filter skips Lead (no team-execution stream).
@@ -163,13 +183,21 @@ export function createTeamRepository(db: Database): TeamRepository {
       // Boot-time cleanup — wipe every active claim. Safe because the only
       // processes that could legitimately hold a claim are dead by the time
       // this runs (server startup). Returns the row count for boot logs.
-      const result = await db
-        .update(teamMember)
-        .set({ streamRunId: null, heartbeatAt: null })
-        .from(team)
-        .where(and(eq(team.id, teamMember.teamId), eq(team.status, "active"), isNotNull(teamMember.streamRunId)))
-        .returning({ id: teamMember.id });
-      return result.length;
+      return db.transaction(async (tx) => {
+        const rows = await tx
+          .select({ memberId: teamMember.id, runId: teamMember.streamRunId })
+          .from(teamMember)
+          .innerJoin(team, eq(team.id, teamMember.teamId))
+          .where(and(eq(team.status, "active"), isNotNull(teamMember.streamRunId)));
+        const claims = rows.filter((row): row is { memberId: string; runId: string } => row.runId !== null);
+        if (claims.length > 0) {
+          await tx
+            .update(teamMember)
+            .set({ streamRunId: null, heartbeatAt: null })
+            .where(inArray(teamMember.id, claims.map((claim) => claim.memberId)));
+        }
+        return claims;
+      });
     },
 
     // ── Team Tasks ──
@@ -212,37 +240,83 @@ export function createTeamRepository(db: Database): TeamRepository {
       return rows.map(toTeamTask);
     },
 
-    async updateTaskStatus(taskId, status: TeamTaskStatus, assignedTo) {
-      // For claims (claimable → in_progress), use a conditional update for atomicity:
-      // only update if current status matches expected, preventing concurrent claims.
-      if (status === "in_progress" && assignedTo) {
-        const [row] = await db
-          .update(teamTask)
-          .set({ status, assignedTo, claimedAt: new Date() })
-          .where(and(eq(teamTask.id, taskId), eq(teamTask.status, "claimable")))
-          .returning();
-        if (!row) throw new Error(`Task "${taskId}" is no longer claimable (concurrent claim)`);
-        return toTeamTask(row);
-      }
-
+    async transitionTaskStatus(taskId, expectedStatuses, status: TeamTaskStatus, assignedTo) {
       const updates: Record<string, unknown> = { status };
-      const [row] = await db.update(teamTask).set(updates).where(eq(teamTask.id, taskId)).returning();
-      if (!row) throw new Error(`Team task "${taskId}" not found`);
+      if (assignedTo) {
+        updates.assignedTo = assignedTo;
+        updates.claimedAt = new Date();
+      }
+      const [row] = await db
+        .update(teamTask)
+        .set(updates)
+        .where(and(eq(teamTask.id, taskId), inArray(teamTask.status, expectedStatuses)))
+        .returning();
+      if (!row) throw new Error(`Task "${taskId}" is no longer in expected state: ${expectedStatuses.join(", ")}`);
       return toTeamTask(row);
     },
 
     async completeTask(taskId, result: TeamTaskResult) {
+      return db.transaction(async (tx) => {
+        // Win the state transition before appending the delivery. Only one
+        // concurrent caller can move this revision out of in_progress.
+        const [completed] = await tx
+          .update(teamTask)
+          .set({ status: "completed", result, completedAt: new Date() })
+          .where(and(eq(teamTask.id, taskId), eq(teamTask.status, "in_progress")))
+          .returning();
+        if (!completed) {
+          const current = await tx.query.teamTask.findFirst({ where: eq(teamTask.id, taskId) });
+          if (!current) throw new Error(`Team task "${taskId}" not found`);
+          // Retry after a successful complete is idempotent and must not add
+          // another delivery row for the same logical revision.
+          if (current.status === "completed") return toTeamTask(current);
+          throw new Error(`Team task "${taskId}" is ${current.status}, not in_progress`);
+        }
+        await tx.insert(teamTaskDelivery).values({
+          taskId,
+          revision: completed.revision,
+          instruction: completed.revisionInstruction,
+          dependencyRevisions: completed.dependencyRevisions,
+          result,
+        });
+        return toTeamTask(completed);
+      });
+    },
+
+    async reviseTask(taskId, instruction, status = "in_progress") {
       const [row] = await db
         .update(teamTask)
         .set({
-          status: "completed",
-          result,
-          completedAt: new Date(),
+          status,
+          revision: sql`${teamTask.revision} + 1`,
+          revisionInstruction: instruction,
+          completedAt: null,
+          failureCause: null,
+          failureReason: null,
+          failedAt: null,
         })
+        .where(and(eq(teamTask.id, taskId), eq(teamTask.status, "completed")))
+        .returning();
+      if (!row) throw new Error(`Team task "${taskId}" is not completed and cannot be revised`);
+      return toTeamTask(row);
+    },
+
+    async updateTaskDependencyRevisions(taskId, revisions) {
+      const [row] = await db
+        .update(teamTask)
+        .set({ dependencyRevisions: revisions })
         .where(eq(teamTask.id, taskId))
         .returning();
       if (!row) throw new Error(`Team task "${taskId}" not found`);
       return toTeamTask(row);
+    },
+
+    async listTaskDeliveries(taskId) {
+      const rows = await db.query.teamTaskDelivery.findMany({
+        where: eq(teamTaskDelivery.taskId, taskId),
+        orderBy: (delivery, { asc }) => asc(delivery.revision),
+      });
+      return rows.map(toTeamTaskDelivery);
     },
 
     async failTask(taskId, cause: TeamTaskFailureCause, reason: string) {
@@ -254,9 +328,13 @@ export function createTeamRepository(db: Database): TeamRepository {
           failureReason: reason,
           failedAt: new Date(),
         })
-        .where(eq(teamTask.id, taskId))
+        .where(and(eq(teamTask.id, taskId), inArray(teamTask.status, ["claimable", "in_progress"])))
         .returning();
-      if (!row) throw new Error(`Team task "${taskId}" not found`);
+      if (!row) {
+        const current = await db.query.teamTask.findFirst({ where: eq(teamTask.id, taskId) });
+        if (current?.status === "failed") return toTeamTask(current);
+        throw new Error(`Team task "${taskId}" cannot transition to failed`);
+      }
       return toTeamTask(row);
     },
 
@@ -268,9 +346,18 @@ export function createTeamRepository(db: Database): TeamRepository {
           failureReason: reason,
           failedAt: new Date(),
         })
-        .where(eq(teamTask.id, taskId))
+        .where(
+          and(
+            eq(teamTask.id, taskId),
+            inArray(teamTask.status, ["pending", "blocked", "stale", "claimable", "in_progress"]),
+          ),
+        )
         .returning();
-      if (!row) throw new Error(`Team task "${taskId}" not found`);
+      if (!row) {
+        const current = await db.query.teamTask.findFirst({ where: eq(teamTask.id, taskId) });
+        if (current?.status === "cancelled") return toTeamTask(current);
+        throw new Error(`Team task "${taskId}" cannot transition to cancelled`);
+      }
       return toTeamTask(row);
     },
 
@@ -343,9 +430,13 @@ export function createTeamRepository(db: Database): TeamRepository {
       const [row] = await db
         .insert(teamMemberMessage)
         .values({
+          streamRunId: input.runId,
           teamId: input.teamId,
           memberId: input.memberId,
           trigger: input.trigger,
+          activationMode: input.activationMode,
+          taskId: input.taskId,
+          runStatus: "running",
           wakeReason: input.wakeReason,
           finishReason: "idle", // placeholder until finalize updates
           startedAt: input.startedAt ? new Date(input.startedAt) : new Date(),
@@ -358,6 +449,12 @@ export function createTeamRepository(db: Database): TeamRepository {
       const [row] = await db
         .update(teamMemberMessage)
         .set({
+          runStatus:
+            input.finishReason === "cancelled"
+              ? "interrupted"
+              : input.finishReason === "error" || input.finishReason === "maxSteps"
+                ? "failed"
+                : "completed",
           finishReason: input.finishReason,
           parts: input.parts,
           stepCount: input.stepCount,
@@ -367,10 +464,36 @@ export function createTeamRepository(db: Database): TeamRepository {
           endedAt: input.endedAt ? new Date(input.endedAt) : new Date(),
           errorMessage: input.errorMessage,
         })
-        .where(eq(teamMemberMessage.id, input.messageId))
+        .where(and(eq(teamMemberMessage.id, input.messageId), isNull(teamMemberMessage.endedAt)))
         .returning();
-      if (!row) throw new Error(`team_member_message "${input.messageId}" not found`);
+      if (!row) {
+        const current = await db.query.teamMemberMessage.findFirst({
+          where: eq(teamMemberMessage.id, input.messageId),
+        });
+        if (!current) throw new Error(`team_member_message "${input.messageId}" not found`);
+        return toTeamMemberMessage(current);
+      }
       return toTeamMemberMessage(row);
+    },
+
+    async interruptMemberRun(memberId, runId, reason) {
+      const rows = await db
+        .update(teamMemberMessage)
+        .set({
+          runStatus: "interrupted",
+          finishReason: "cancelled",
+          endedAt: new Date(),
+          errorMessage: reason,
+        })
+        .where(
+          and(
+            eq(teamMemberMessage.memberId, memberId),
+            eq(teamMemberMessage.streamRunId, runId),
+            eq(teamMemberMessage.runStatus, "running"),
+          ),
+        )
+        .returning({ id: teamMemberMessage.id });
+      return rows.length > 0;
     },
 
     async markMemberMessageCreditConsumed(messageId) {

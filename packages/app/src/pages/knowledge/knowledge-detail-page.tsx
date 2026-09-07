@@ -185,7 +185,7 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
                     {t("detail.meta.sections")} {document.outline.length}
                   </span>
                   <span className="text-border">·</span>
-                  <span className="font-mono tabular-nums">{formatTokens(document.outline)}</span>
+                  <span className="tabular-nums">{formatTokens(document.outline)}</span>
                   {canReview && document.ownerId && (
                     <>
                       <span className="text-border">·</span>
@@ -373,7 +373,7 @@ function RetrievalPanel({
                 >
                   <span className="text-muted-foreground/60 font-mono text-xs">§{s.anchor}</span>
                   <span className="truncate">{s.title}</span>
-                  <span className="text-muted-foreground/40 font-mono text-xs tabular-nums">{s.tokens}</span>
+                  <span className="text-muted-foreground/40 text-xs tabular-nums">{s.tokens}</span>
                 </button>
               ))
             )}

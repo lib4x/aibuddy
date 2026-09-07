@@ -1,57 +1,112 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { ChevronRight, Download, Package } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, ChevronUp, Download, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import type { ToolInlineComponentProps } from "@aibuddy/common";
-import type { CompleteInput, CompleteOutput } from "@aibuddy/common/tools/complete.tool";
+import type { Artifact, CompleteInput, CompleteOutput } from "@aibuddy/common/tools/complete.tool";
 
+import { fileBasename, fileTypeColor, fileTypeIcon, formatFileSize, previewKind } from "@/lib/file-format";
+import type { FileTypeColor } from "@/lib/file-format";
 import { cn } from "@/lib/utils";
-import { FileChip } from "@/components/ai-elements/file-chip";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { getPartErrorText } from "@/components/ai-elements/tool-view";
 import { useToolActions } from "@/stores/tool-store";
-import { artifactBasename, downloadArtifact } from "@/tools/components/artifact-utils";
+import { artifactBasename, downloadArtifact, fetchArtifactObjectUrl } from "@/tools/components/artifact-utils";
+
+/** 直出的文件数;2 列布局下取 4(2×2 铺满,不留奇数尾),超出折进「展开」。 */
+const INLINE_DEFAULT = 4;
+/** 就地展开上限;再多则一屏铺不下,导去成果面板而非在流里堆一长列。 */
+const INLINE_EXPAND_MAX = 8;
 
 /**
- * 共享的骨架屏占位
+ * 类型色 → 图标字形 / 类型标签的文字色(全字面量,JIT 可静态收集)。color 族由 lib/file-format 的
+ * fileTypeColor 给出;色板见 tailwind-theme.css 的 file-* 分类色。**颜色只落在字形与类型标签**,
+ * 图标底统一走中性(bg-muted)——避免一排彩色块的噪声,靠 office 惯例色区分类型(lucide 单线字形分不出)。
  */
-const CompleteSkeleton = () => (
-  <div className="flex flex-col gap-2 py-1">
-    <Shimmer className="h-4 w-3/4">""</Shimmer>
-    <Shimmer className="h-4 w-1/2">""</Shimmer>
-  </div>
-);
+const FILE_GLYPH: Record<FileTypeColor, string> = {
+  word: "text-file-word",
+  excel: "text-file-excel",
+  ppt: "text-file-ppt",
+  pdf: "text-file-pdf",
+  md: "text-file-md",
+  code: "text-file-code",
+  image: "text-file-image",
+  archive: "text-file-archive",
+  json: "text-file-json",
+  default: "text-file-default",
+};
+
+/** basename → { 语幹, 拓展名 }。拓展名带前导点、常驻不截;dotfile(如 `.env`)整体作语幹。 */
+function splitName(path: string): { stem: string; ext: string } {
+  const base = fileBasename(path);
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? { stem: base.slice(0, dot), ext: base.slice(dot) } : { stem: base, ext: "" };
+}
 
 /**
- * 交付物 chip —— 走共享的 FileChip(与用户上传的入站文件同一形态),尾部挂 hover 显形的
- * 下载按钮。单文件与多文件走同一形态,1..N 统一。富预览留给点击后的 workspace 面板。
- *
- * 只有 chip 本体是打开 workspace 预览的点击区(summary 文字不再可点)—— 故 chip 自带
- * `onOpen`,包一层 role="button" 的可点区并显 pointer 光标。下载是次级动作,stopPropagation
- * 避免连带打开面板。
+ * 图片缩略图 —— 拉 artifact object URL 作 <img src>,加载中 / 失败回退到类型色图标。web-only
+ * (裸 HTTP);desktop 二进制读取暂缺,失败即回退,不报错。卸载时释放 object URL。
  */
-const ArtifactPill = ({
-  path,
-  size,
+const ArtifactThumb = ({ taskId, path, fallback }: { taskId: string; path: string; fallback: ReactNode }) => {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let created: string | null = null;
+    void fetchArtifactObjectUrl(taskId, path)
+      .then((u) => {
+        if (active) {
+          created = u;
+          setUrl(u);
+        } else {
+          URL.revokeObjectURL(u);
+        }
+      })
+      .catch(() => {
+        /* 回退到图标 */
+      });
+    return () => {
+      active = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [taskId, path]);
+
+  if (!url) return <>{fallback}</>;
+  return <img src={url} alt="" className="size-full object-cover" />;
+};
+
+/**
+ * 交付物富行 —— 二段式:名(拓展名常驻) + 「类型 · 大小」副行;左侧中性底 + 类型色字形图标
+ * (图片出缩略图),右侧 hover 出下载。整行点击打开成果面板预览;下载是次级动作(stopPropagation)。
+ */
+const DeliveryRow = ({
+  artifact,
+  taskId,
   downloading,
   onOpen,
   onDownload,
 }: {
-  path: string;
-  size?: number;
+  artifact: Artifact;
+  taskId?: string;
   downloading: boolean;
   onOpen?: () => void;
   onDownload?: (path: string) => void;
 }) => {
   const { t } = useTranslation("task");
+  const color = fileTypeColor(artifact.path);
+  const Icon = fileTypeIcon(artifact.path);
+  const { stem, ext } = splitName(artifact.path);
+  const isImage = previewKind(artifact.path) === "image";
+  const glyph = <Icon className="size-4.5" />;
 
   return (
     <div
       role="button"
       tabIndex={0}
+      title={artifact.path}
       onClick={onOpen}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -59,89 +114,95 @@ const ArtifactPill = ({
           onOpen?.();
         }
       }}
-      className="w-fit cursor-pointer outline-none"
+      className={cn(
+        "group/row hover:bg-accent/50 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors outline-none",
+        downloading && "opacity-70",
+      )}
     >
-      <FileChip name={path} size={size} title={path} className={cn(downloading && "opacity-70")}>
-        {onDownload && (
-          <button
-            type="button"
-            aria-label={t("workspace.artifact.download")}
-            disabled={downloading}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (downloading) return;
-              onDownload(path);
-            }}
-            className="text-muted-foreground hover:text-foreground -mr-0.5 flex shrink-0 cursor-pointer items-center opacity-0 transition-opacity group-hover/chip:opacity-70"
-          >
-            <Download className="size-3.5" />
-          </button>
+      <span
+        className={cn(
+          "border-border/50 bg-muted/50 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border",
+          FILE_GLYPH[color],
         )}
-      </FileChip>
+      >
+        {isImage && taskId ? <ArtifactThumb taskId={taskId} path={artifact.path} fallback={glyph} /> : glyph}
+      </span>
+
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-foreground flex min-w-0 items-baseline text-sm font-medium">
+          <span className="truncate">{stem}</span>
+          {ext && <span className="text-foreground/70 shrink-0">{ext}</span>}
+        </span>
+        <span className="text-2xs text-muted-foreground flex items-center gap-1.5">
+          <span className={cn("font-medium", FILE_GLYPH[color])}>{t(`complete.kind.${color}`)}</span>
+          <span className="bg-muted-foreground/40 size-0.5 rounded-full" />
+          <span className="tabular-nums">{formatFileSize(artifact.size)}</span>
+        </span>
+      </span>
+
+      {onDownload && (
+        <button
+          type="button"
+          aria-label={t("workspace.artifact.download")}
+          disabled={downloading}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!downloading) onDownload(artifact.path);
+          }}
+          className="text-muted-foreground hover:text-foreground grid size-7 shrink-0 cursor-pointer place-items-center rounded-md opacity-0 transition group-hover/row:opacity-100"
+        >
+          <Download className="size-4" />
+        </button>
+      )}
     </div>
   );
 };
 
-/**
- * Deliverable summary — rendered in full. The `complete` summary IS the turn's
- * conclusion, so it stays fully visible; the "don't flood the timeline" concern is
- * now handled one level up by the process fold (message-body's ProcessCollapsible),
- * which collapses the whole process into a header and keeps only the conclusion
- * expanded — so a second, inner clamp here would just double-hide the delivery.
- * Streams in during input-streaming (the div grows as text arrives).
- */
-const DeliverySummary = ({ text }: { text: string }) => (
-  <div className="text-foreground wrap-break-word whitespace-pre-wrap">{text}</div>
-);
-
-/** 单个骨架 pill —— input 阶段占位,形态与真实 chip 一致 */
-const PillSkeleton = () => (
-  <div className="border-border/60 bg-muted/30 flex animate-pulse items-center gap-1.5 rounded-md border px-2 py-1 opacity-60">
-    <div className="bg-muted-foreground/20 size-3.5 shrink-0 rounded" />
-    <div className="bg-muted-foreground/20 h-3 w-20 rounded" />
+/** 骨架行 —— input 流式阶段占位,二段形态与真实行一致。 */
+const RowSkeleton = () => (
+  <div className="flex items-center gap-3 px-2 py-2">
+    <div className="bg-muted-foreground/15 size-9 shrink-0 animate-pulse rounded-md" />
+    <div className="flex flex-1 flex-col gap-1.5">
+      <div className="bg-muted-foreground/15 h-3 w-1/2 animate-pulse rounded" />
+      <div className="bg-muted-foreground/15 h-2 w-1/4 animate-pulse rounded" />
+    </div>
   </div>
 );
 
-/**
- * Complete 错误反馈组件 - 用于 output-error / output-denied 状态，展示真实错误信息
- */
-const CompleteErrorComponent = ({ error }: { error?: string }) => {
-  const message = error && error.trim() ? error : "交付过程中发生错误";
+/** summary 未到时占位。 */
+const SummarySkeleton = () => (
+  <div className="flex flex-col gap-2 py-1">
+    <Shimmer className="h-4 w-3/4">{""}</Shimmer>
+    <Shimmer className="h-4 w-1/2">{""}</Shimmer>
+  </div>
+);
+
+/** 交付失败 / 被拒 —— 自然内联(destructive),携带真实原因,不套大卡。 */
+const CompleteError = ({ message }: { message: string }) => {
+  const { t } = useTranslation("task");
   return (
-    <div className="flex flex-col">
-      <div className="bg-destructive/5 text-destructive py-1 text-sm leading-relaxed">
-        <div className="flex gap-2">
-          <Package className="mt-0.5 size-4 shrink-0" />
-          {/* Clamp + hover-for-full: a delivery error can carry a long detail; keep
-              the inline card scannable rather than letting it flood the timeline.
-              line-clamp-3 matches the shared inline error treatment (ToolErrorEmpty). */}
-          <div className="line-clamp-3 flex-1 wrap-break-word" title={message}>
-            {message}
-          </div>
-        </div>
+    <div className="text-muted-foreground flex gap-2 py-1 text-sm leading-snug">
+      <TriangleAlert className="text-destructive mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0">
+        <span className="text-destructive block text-xs font-semibold">{t("complete.errorTitle")}</span>
+        <span className="line-clamp-3 break-words" title={message}>
+          {message}
+        </span>
       </div>
     </div>
   );
 };
 
-/**
- * Complete 内联组件
- *
- * 统一组件结构，summary 和 paths 始终在同一 DOM 位置，避免状态切换时重挂载：
- * - summary：input-streaming 阶段流式渲染，完成后保持稳定
- * - paths：input 阶段始终骨架态，output-available 后用完整 artifact 元数据渲染
- */
-/** 内联卡直出的文件上限 —— 超出走「查看全部」跳成果面板,不在流里堆一长串。 */
-const INLINE_MAX_FILES = 3;
-
 export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   const { t } = useTranslation("task");
   const { openDeliverables } = useToolActions();
+  const [expanded, setExpanded] = useState(false);
+  const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+
   const input = useMemo(() => {
     if (part.input) return part.input as CompleteInput;
-
     const rawInput = "rawInput" in part ? (part as unknown as { rawInput?: string }).rawInput : undefined;
-
     if (typeof rawInput === "string" && rawInput) {
       try {
         return JSON.parse(rawInput) as CompleteInput;
@@ -153,124 +214,190 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   }, [part]);
 
   const output = part.state === "output-available" && part.output ? (part.output as CompleteOutput) : undefined;
+  const taskId = output?.taskId;
+  const artifacts = useMemo(() => output?.artifacts ?? [], [output]);
 
-  // 点某个文件 → 打开任务级成果面板并直接预览该文件(整任务范围,前后翻遍历全部;
-  // 返回落到聚合总览,该文件就在它那轮的分组里,不隔离成"本次交付")。
   const openPreview = useCallback(
     (path: string) => {
-      if (output?.taskId) openDeliverables({ taskId: output.taskId, previewPath: path });
+      if (taskId) openDeliverables({ taskId, previewPath: path });
     },
-    [output?.taskId, openDeliverables],
+    [taskId, openDeliverables],
   );
-  // "查看全部" —— 打开成果面板的聚合总览。溢出文件交给面板,内联卡不再自持可展开列表。
-  const openAll = useCallback(() => {
-    if (output?.taskId) openDeliverables({ taskId: output.taskId, previewPath: null });
-  }, [output?.taskId, openDeliverables]);
-
-  const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
 
   const handleDownload = useCallback(
     async (path: string) => {
-      if (!output?.taskId) return;
+      if (!taskId) return;
       setDownloadingPath(path);
       try {
-        await downloadArtifact(output.taskId, path, artifactBasename(path));
+        await downloadArtifact(taskId, path, artifactBasename(path));
       } catch {
         toast.error(t("workspace.artifact.downloadFailed"));
       } finally {
         setDownloadingPath(null);
       }
     },
-    [output?.taskId, t],
+    [taskId, t],
   );
+
+  const handleDownloadAll = useCallback(async () => {
+    if (!taskId) return;
+    setDownloadingAll(true);
+    try {
+      for (const a of artifacts) {
+        await downloadArtifact(taskId, a.path, artifactBasename(a.path));
+      }
+    } catch {
+      toast.error(t("workspace.artifact.downloadFailed"));
+    } finally {
+      setDownloadingAll(false);
+    }
+  }, [taskId, artifacts, t]);
 
   // 错误状态 — 早返回
   if (part.state === "output-error" || part.state === "output-denied") {
-    return <CompleteErrorComponent error={part.state === "output-denied" ? "交付被拒绝" : getPartErrorText(part)} />;
+    return (
+      <CompleteError
+        message={
+          part.state === "output-denied" ? t("complete.denied") : (getPartErrorText(part) ?? t("complete.error"))
+        }
+      />
+    );
   }
   if (part.state === "output-available" && !part.output) {
-    return <CompleteErrorComponent error="返回数据为空" />;
+    return <CompleteError message={t("complete.empty")} />;
   }
 
   const skipped = output?.skipped ?? [];
-  const artifacts = output?.artifacts ?? [];
-  // 流式与最终统一按 count 分派:input 阶段用 paths 数量(边流边增),output 阶段用真实
-  // artifacts 数量。单文件→直出 pill,多文件→折叠。data 缺失处以骨架 pill 占位,避免
-  // 完成瞬间从「展开骨架列」snap 成「折叠一行」的跳变。
   const streaming = !output;
-  const count = output ? artifacts.length : (input.paths?.length ?? 0);
+  const count = streaming ? (input.paths?.length ?? 0) : artifacts.length;
+  const totalSize = artifacts.reduce((sum, a) => sum + (a.size || 0), 0);
 
-  // 只有交付物 chip 是打开面板的点击区。root 拦下冒泡(neutralize message-part 的
-  // panel-expand 整卡点击),并把继承自父层的 cursor-pointer 复位成 auto —— summary
-  // 文字既不可点,也不再显 pointer 光标;pill 自带 pointer + onOpen。
+  // 面板头 meta:文件数(+总大小)· N 项跳过
+  const metaParts: string[] = [];
+  if (count > 0) {
+    metaParts.push(
+      !streaming && totalSize > 0
+        ? t("complete.meta", { count, size: formatFileSize(totalSize) })
+        : t("complete.metaFiles", { count }),
+    );
+  }
+  if (skipped.length > 0) metaParts.push(t("complete.skippedMeta", { count: skipped.length }));
+  const meta = metaParts.join(" · ");
+
+  const canInlineExpand = count <= INLINE_EXPAND_MAX;
+  const shown = expanded ? artifacts : artifacts.slice(0, INLINE_DEFAULT);
+  const skeletonCount = Math.min(count || 1, INLINE_DEFAULT);
+  const hasFooter = !streaming && count > INLINE_DEFAULT;
+
+  // root 拦下冒泡(neutralize message-part 的整卡点击),并把继承的 cursor-pointer 复位。
   return (
     <div className="flex cursor-auto flex-col" onClick={(e) => e.stopPropagation()}>
-      {/* Summary — the turn's conclusion, shown in full; streams in during
-          input-streaming. Timeline-length concern is handled by the process fold above. */}
+      {/* 结论:summary 全文,流式阶段占位 */}
       <div className="py-1 text-sm leading-relaxed">
-        {!input.summary ? <CompleteSkeleton /> : <DeliverySummary text={input.summary} />}
+        {!input.summary ? (
+          <SummarySkeleton />
+        ) : (
+          <div className="text-foreground break-words whitespace-pre-wrap">{input.summary}</div>
+        )}
       </div>
 
-      {/* Skipped paths — 仅 output 阶段 */}
-      {skipped.length > 0 && (
-        <div className="text-muted-foreground mt-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-xs">
-          <span className="font-medium">以下路径未交付：</span>
-          <ul className="mt-1 list-inside list-disc space-y-0.5">
-            {skipped.map((s, i) => (
-              <li key={i}>
-                <span className="font-mono">{s.path}</span> — {s.reason}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {/* 成果物:成框的交付物面板(有头有尾) */}
+      {count > 0 && (
+        <div className="border-border/50 bg-foreground/[0.025] mt-2.5 overflow-hidden rounded-xl border">
+          {/* 头部:交付物 · 数量/大小 · 下载全部 */}
+          <div className="flex items-center gap-2 px-3 py-2">
+            <span className="text-2xs text-muted-foreground font-semibold tracking-wide uppercase">
+              {t("complete.deliverables")}
+            </span>
+            {meta && <span className="text-2xs text-muted-foreground/80 tabular-nums">{meta}</span>}
+            <span className="flex-1" />
+            {taskId && count > 1 && (
+              <button
+                type="button"
+                onClick={handleDownloadAll}
+                disabled={downloadingAll}
+                className="text-2xs text-muted-foreground hover:text-foreground hover:bg-accent/60 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 transition disabled:opacity-50"
+              >
+                <Download className="size-3.5" />
+                {t("complete.downloadAll")}
+              </button>
+            )}
+          </div>
 
-      {/* Paths — 单文件直出 pill;多文件折叠成「N 个交付物」一行,点击展开。流式阶段用
-          骨架 pill 占位,与最终形一致(同 count 分派)。折叠头只负责展开/收起 pill 列表,
-          真正打开面板的点击区在 pill 自身(onOpen)。 */}
-      {count === 1 ? (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {streaming ? (
-            <PillSkeleton />
-          ) : (
-            <ArtifactPill
-              path={artifacts[0].path}
-              size={artifacts[0].size}
-              downloading={downloadingPath === artifacts[0].path}
-              onOpen={() => openPreview(artifacts[0].path)}
-              onDownload={handleDownload}
-            />
-          )}
-        </div>
-      ) : count > 1 ? (
-        // 前 INLINE_MAX_FILES 个文件直出为 pill(点击直接预览),溢出走「查看全部 → 成果面板」。
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {streaming
-            ? Array.from({ length: Math.min(count, INLINE_MAX_FILES) }, (_, i) => <PillSkeleton key={i} />)
-            : artifacts
-                .slice(0, INLINE_MAX_FILES)
-                .map((artifact) => (
-                  <ArtifactPill
+          <div className="bg-border/50 h-px" />
+
+          {/* 富行列表 —— 一行 2 个 */}
+          <div className="grid grid-cols-2 gap-1 p-1">
+            {streaming
+              ? Array.from({ length: skeletonCount }, (_, i) => <RowSkeleton key={i} />)
+              : shown.map((artifact) => (
+                  <DeliveryRow
                     key={artifact.path}
-                    path={artifact.path}
-                    size={artifact.size}
+                    artifact={artifact}
+                    taskId={taskId}
                     downloading={downloadingPath === artifact.path}
                     onOpen={() => openPreview(artifact.path)}
                     onDownload={handleDownload}
                   />
                 ))}
-          {!streaming && artifacts.length > INLINE_MAX_FILES && (
-            <button
-              type="button"
-              onClick={openAll}
-              className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-0.5 text-sm transition-colors"
-            >
-              {t("workspace.artifact.viewAll", { count: artifacts.length })}
-              <ChevronRight className="size-4" />
-            </button>
+          </div>
+
+          {/* 尾部:展开 / 收起 / 导面板 */}
+          {hasFooter && (
+            <>
+              <div className="bg-border/50 h-px" />
+              <div className="px-3 py-2">
+                {!canInlineExpand ? (
+                  <button
+                    type="button"
+                    onClick={() => taskId && openDeliverables({ taskId, previewPath: null })}
+                    className="text-primary inline-flex cursor-pointer items-center gap-1 text-xs transition hover:underline"
+                  >
+                    {t("complete.viewAllInPanel", { count })}
+                    <ChevronRight className="size-3.5" />
+                  </button>
+                ) : expanded ? (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(false)}
+                    className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-xs transition"
+                  >
+                    {t("complete.collapse")}
+                    <ChevronUp className="size-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(true)}
+                    className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-xs transition"
+                  >
+                    {t("complete.expandRest", { count: count - INLINE_DEFAULT })}
+                    <ChevronDown className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
-      ) : null}
+      )}
+
+      {/* 部分交付:克制的 warning 提示,可列出路径与原因 */}
+      {skipped.length > 0 && (
+        <div className="mt-2 text-xs">
+          <span className="text-warning inline-flex items-center gap-1.5">
+            <span className="bg-warning size-1.5 rounded-full" />
+            {t("complete.skippedTitle", { count: skipped.length })}
+          </span>
+          <ul className="border-warning/30 bg-warning/5 mt-1.5 grid list-none gap-1 rounded-lg border px-3 py-2">
+            {skipped.map((s, i) => (
+              <li key={i} className="text-foreground/80 flex gap-2">
+                <code className="text-foreground font-mono">{s.path}</code>
+                <span className="text-muted-foreground">— {s.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 };

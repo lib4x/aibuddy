@@ -1,5 +1,12 @@
-import type { AdminSystemSkill, MonitoringSnapshot, SkillDetail, TaskLoadout } from "@aibuddy/common";
-
+import type {
+  AdminSystemSkill,
+  AppSettings,
+  MonitoringSnapshot,
+  SkillDetail,
+  TaskLoadout,
+  UpdateAppSettingsInput,
+} from "@aibuddy/common";
+import type { RequestFn } from "@aibuddy/app/api/request";
 import type {
   AdminActivitySummary,
   AdminInvitationCode,
@@ -20,8 +27,6 @@ import type {
   AdminUserItem,
   PaginatedResult,
 } from "@aibuddy/web-admin/contracts/admin.contract";
-
-import type { RequestFn } from "@aibuddy/app/api/request";
 
 export function createAdminModule(request: RequestFn) {
   return {
@@ -86,6 +91,11 @@ export function createAdminModule(request: RequestFn) {
     listTierConfigs: () => request<unknown[]>("/api/admin/tier-configs"),
     updateTierConfig: (tier: string, data: Record<string, unknown>) =>
       request<void>(`/api/admin/tier-configs/${tier}`, { method: "PATCH", body: JSON.stringify(data) }),
+
+    // Global app settings
+    getSettings: () => request<AppSettings>("/api/admin/settings"),
+    updateSettings: (data: UpdateAppSettingsInput) =>
+      request<AppSettings>("/api/admin/settings", { method: "PATCH", body: JSON.stringify(data) }),
 
     // Invitation Codes
     listInvitationCodes: () => request<AdminInvitationCode[]>("/api/admin/invitation-codes"),

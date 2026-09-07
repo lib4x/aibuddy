@@ -11,10 +11,11 @@
 import { randomUUID } from "node:crypto";
 
 import type { AppMessage } from "@aibuddy/common";
-import type { Scenario, TaskService } from "@aibuddy/core";
+import type { Scenario, SettingService, TaskService } from "@aibuddy/core";
 import type { Logger } from "@aibuddy/logger";
 
 import type { AuthUser } from "@/lib/types";
+import { scenarioCreateFields } from "@/services/scenario-registry";
 import type { TaskOrchestrator } from "@/services/task-orchestrator";
 
 /**
@@ -57,6 +58,7 @@ export async function drainSseBody(body: ReadableStream<Uint8Array>, log: Logger
 export interface ScenarioTaskDeps {
   taskService: TaskService;
   taskOrchestrator: TaskOrchestrator;
+  settings: SettingService;
 }
 
 export interface ScenarioTaskInput {
@@ -93,7 +95,12 @@ export function spawnScenarioTask(deps: ScenarioTaskDeps, input: ScenarioTaskInp
   };
   void (async () => {
     try {
-      const { task } = await deps.taskService.create(userId, { message });
+      // The scenario binds the model + planning stamped on the row (a system task has no client to
+      // send them), so the run isn't left on a null model / default-less planning.
+      const { task } = await deps.taskService.create(userId, {
+        message,
+        ...(await scenarioCreateFields(scenario, deps.settings)),
+      });
       const response = await deps.taskOrchestrator.execute(
         task.id,
         buildSystemAuthUser(userId),

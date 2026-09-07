@@ -132,8 +132,22 @@ export const ContextTrigger = ({ children, ...props }: ContextTriggerProps) => {
 
 export type ContextContentProps = ComponentProps<typeof PopoverContent>;
 
-export const ContextContent = ({ className, ...props }: ContextContentProps) => (
-  <PopoverContent className={cn("w-64 min-w-60 divide-y overflow-hidden p-0", className)} {...props} />
+export const ContextContent = ({
+  className,
+  // 触发器坐落在 header 最右侧：默认 center 对齐会让弹层溢出视口右缘、被碰撞处理硬推到贴边。
+  // 改为 end（右缘对齐触发器，触发器本身内缩于面板边）+ collisionPadding 兜底，留出呼吸。
+  align = "end",
+  sideOffset = 8,
+  collisionPadding = 12,
+  ...props
+}: ContextContentProps) => (
+  <PopoverContent
+    align={align}
+    sideOffset={sideOffset}
+    collisionPadding={collisionPadding}
+    className={cn("w-64 min-w-60 divide-y overflow-hidden p-0", className)}
+    {...props}
+  />
 );
 
 export type ContextContentHeaderProps = ComponentProps<"div">;
@@ -174,7 +188,8 @@ export const ContextContentHeader = ({ children, className, ...props }: ContextC
 export type ContextContentBodyProps = ComponentProps<"div">;
 
 export const ContextContentBody = ({ children, className, ...props }: ContextContentBodyProps) => (
-  <div className={cn("w-full p-3", className)} {...props}>
+  // space-y-2：用量分行（Input/Output/Reasoning/Cache）之间留出行距，避免挤成一坨
+  <div className={cn("w-full space-y-2 p-3", className)} {...props}>
     {children}
   </div>
 );
@@ -193,7 +208,7 @@ export const ContextContentFooter = ({ children, className, ...props }: ContextC
       {children ?? (
         <>
           <span className="text-muted-foreground">Total cost</span>
-          <span>{totalCost}</span>
+          <span className="font-medium tabular-nums">{totalCost}</span>
         </>
       )}
     </div>

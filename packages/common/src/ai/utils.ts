@@ -6,8 +6,8 @@
 import { isToolUIPart } from "ai";
 import type { UIMessage } from "ai";
 
-import type { AssistantMetadata, DataPartEventType, ModelTier } from "../types/ai";
-import { STOP_TOOL_NAMES, type ToolName } from "./constants";
+import type { AppMessagePart, AssistantMetadata, DataPartEventType, ModelTier } from "../types/ai";
+import { getToolTurnPolicy } from "./constants";
 
 // ============================================================================
 // Data part utilities
@@ -38,6 +38,31 @@ export function isTierAccessible(userTier: ModelTier, requiredTier: string): boo
 // ============================================================================
 // Message utilities
 // ============================================================================
+
+/**
+ * Namespace key for aibuddy-private markers carried on a UI message part via the AI-SDK
+ * `providerMetadata` channel. This channel round-trips through persistence (it's plain JSON on
+ * the part) and — critically — `convertToModelMessages` still sends the part's text to the model.
+ */
+export const AIBUDDY_PART_META = "aibuddy";
+
+/**
+ * Build a text part the MODEL must see but the UI must NOT render. Used for context the agent
+ * needs up front without showing it as user speech — e.g. the job-coach kickoff carries the
+ * candidate / job / company snapshot this way while the user only sees "开始求职辅导".
+ *
+ * The text still reaches the model (it's an ordinary text part); the UI drops it via
+ * {@link isHiddenPart}. Mark, don't strip — so a later turn / reload / model pass keeps the context.
+ */
+export function hiddenTextPart(text: string): Extract<AppMessagePart, { type: "text" }> {
+  return { type: "text", text, providerMetadata: { [AIBUDDY_PART_META]: { hidden: true } } };
+}
+
+/** True for a part flagged model-only via {@link hiddenTextPart} — the UI must skip it. */
+export function isHiddenPart(part: AppMessagePart): boolean {
+  const meta = (part as { providerMetadata?: Record<string, Record<string, unknown>> }).providerMetadata;
+  return meta?.[AIBUDDY_PART_META]?.hidden === true;
+}
 
 /** finishReason values that indicate the stream ended abnormally — never auto-send. */
 const TERMINAL_FINISH_REASONS = new Set(["error", "abort", "length"]);
@@ -83,13 +108,14 @@ export function shouldSendAutomatically(messages: UIMessage[]): boolean {
     return false;
   }
 
-  // Don't auto-send for stop tools (e.g., complete)
-  if (STOP_TOOL_NAMES.length) {
-    const lastToolInvocation = lastStepToolInvocations[lastStepToolInvocations.length - 1];
-    const lastToolName = getToolName(lastToolInvocation);
-    if (lastToolName && STOP_TOOL_NAMES.includes(lastToolName as ToolName)) {
-      return false;
-    }
+  // A backend-ended turn must never be restarted by the client. The precise runtime
+  // condition was already evaluated server-side; here the shared policy is authoritative.
+  const hasTurnEndingTool = lastStepToolInvocations.some((part) => {
+    const toolName = getToolName(part);
+    return toolName !== undefined && getToolTurnPolicy(toolName) !== undefined;
+  });
+  if (hasTurnEndingTool) {
+    return false;
   }
 
   return areToolInvocationsComplete(lastStepToolInvocations) || areToolApprovalsComplete(lastStepToolInvocations);

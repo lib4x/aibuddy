@@ -21,7 +21,7 @@ import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 
 import type { AppMessagePart, ChatMessageItem, WsServerMessage } from "@aibuddy/common";
 
-import { useTeamActions } from "@/stores/team-store";
+import { useTeamActions, useTeamStore } from "@/stores/team-store";
 
 import { useWebSocket, useWsMessage, useWsRoom, type WsStatus } from "./use-websocket";
 
@@ -450,20 +450,53 @@ export function useChatStream(conversationId: string | undefined) {
             // This is the realtime sync channel that fills the gap between
             // team_status calls (rate-limited per Coordinator's per-run cap), so
             // task/member status in the panel reflects DB without waiting.
-            const { teamId, kind, taskId, memberId, status, resultSummary, failureReason, totalTokens, stepCount } =
-              msg;
+            const {
+              teamId,
+              kind,
+              taskId,
+              memberId,
+              status,
+              resultSummary,
+              artifactPaths,
+              completedAt,
+              failureReason,
+              revision,
+              revisionInstruction,
+              runStatus,
+              runId,
+              totalTokens,
+              stepCount,
+            } = msg;
             switch (kind) {
               case "task_created":
               case "task_claimed":
               case "task_completed":
+              case "task_revised":
               case "task_failed":
               case "task_cancelled":
                 if (taskId && status) {
+                  const currentTask = useTeamStore.getState().teams[teamId]?.tasks.find((task) => task.id === taskId);
+                  const deliveries =
+                    kind === "task_completed" && typeof revision === "number" && resultSummary
+                      ? [
+                          ...(currentTask?.deliveries ?? []).filter((delivery) => delivery.revision !== revision),
+                          {
+                            revision,
+                            instruction: revisionInstruction,
+                            summary: resultSummary,
+                            artifactPaths: artifactPaths ?? [],
+                            completedAt: completedAt ?? Date.now(),
+                          },
+                        ].sort((a, b) => a.revision - b.revision)
+                      : currentTask?.deliveries;
                   updateTask(teamId, taskId, {
                     status: status as Parameters<typeof updateTask>[2]["status"],
                     ...(memberId && { assignedTo: memberId }),
                     ...(resultSummary && { resultSummary }),
                     ...(failureReason && { failureReason }),
+                    ...(typeof revision === "number" && { revision }),
+                    ...(revisionInstruction && { revisionInstruction }),
+                    ...(deliveries && { deliveries }),
                   });
                 }
                 break;
@@ -473,6 +506,8 @@ export function useChatStream(conversationId: string | undefined) {
                     status: status as Parameters<typeof updateMember>[2]["status"],
                     ...(typeof totalTokens === "number" && { totalTokens }),
                     ...(typeof stepCount === "number" && { stepCount }),
+                    ...(runStatus && { latestRunStatus: runStatus }),
+                    ...(runId && { latestRunId: runId }),
                   });
                 }
                 break;

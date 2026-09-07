@@ -11,26 +11,28 @@
       "default": "./src/index.ts"
     },
     "./tools/*": {
-      "types": "./src/tools/*",
-      "default": "./src/tools/*"
+      "types": "./src/tools/*.ts",
+      "require": "./dist/tools/*.js",
+      "default": "./src/tools/*.ts"
     },
     "./ai/*": {
-      "types": "./src/ai/*",
-      "default": "./src/ai/*"
+      "types": "./src/ai/*.ts",
+      "require": "./dist/ai/*.js",
+      "default": "./src/ai/*.ts"
     }
   },
   "typesVersions": {
     "*": {
       "tools/*": [
-        "src/tools/*"
+        "src/tools/*.ts"
       ],
       "ai/*": [
-        "src/ai/*"
+        "src/ai/*.ts"
       ]
     }
   },
   "scripts": {
-    "build": "tsup src/index.ts --format cjs --out-dir dist --no-splitting --external ai --external zod"
+    "build": "tsup src/index.ts src/ai/*.ts src/tools/*.ts --format cjs --out-dir dist --no-splitting --external ai --external zod"
   },
   "dependencies": {
     "ai": "^7.0.8",

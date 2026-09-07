@@ -1,4 +1,4 @@
-/** Résumé period parsing — shared by the talent-pool card and the résumé detail timeline. */
+/** Resume period parsing — shared by the talent-pool card and the resume detail timeline. */
 
 /** Best-effort "YYYY.MM - YYYY.MM" / "… - 至今" → total months of tenure; null if unparseable. */
 export function periodMonths(period: string): number | null {

@@ -152,7 +152,7 @@ export function ChatLandingPage() {
           {/* ── Hero: product value + live team-plan showcase ─────────────── */}
           <section className="flex flex-col items-center gap-3.5 text-center">
             <div className="flex max-w-3xl flex-col items-center gap-2">
-              <h1 className="font-prose text-foreground max-w-2xl text-3xl leading-tight font-bold tracking-tight text-balance sm:text-4xl">
+              <h1 className="font-heading text-foreground max-w-2xl text-3xl leading-tight font-bold tracking-tight text-balance sm:text-4xl">
                 {t("landing.buildTeam.title")}
               </h1>
               <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed text-pretty">

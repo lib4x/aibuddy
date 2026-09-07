@@ -59,6 +59,12 @@ export const SUPPORTED_PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: "https://ark.cn-beijing.volces.com/api/v3",
     compatMode: "openai-compatible",
   },
+  {
+    id: "zhipu",
+    name: "Zhipu",
+    defaultBaseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    compatMode: "openai-compatible",
+  },
 ];
 
 /** Provider id set (for Zod enum validation) */

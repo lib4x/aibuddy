@@ -1,11 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 const ALLOWED_INVOKE = [
-  // Vault (unlock gate — only surface available before unlock)
-  "vault:status",
-  "vault:setup",
-  "vault:unlock",
-  "vault:changePasscode",
   // Agent (CRUD) — only list-all stays on IPC; the rest is served by the loopback.
   // (Agent streaming moved to loopback SSE: POST /api/tasks/:id/messages.)
   "agent:list-all",

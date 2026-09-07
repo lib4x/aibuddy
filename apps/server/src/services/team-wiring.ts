@@ -38,6 +38,7 @@ import {
 } from "@aibuddy/core";
 import { createSandbox } from "@aibuddy/sandbox";
 
+import { BILLING_MODE, CREDIT_VALUE } from "@/lib/billing-config";
 import { injectCredentials } from "@/lib/inject-credentials";
 import { createLogger } from "@/lib/logger";
 import { getRedisClients } from "@/lib/redis";
@@ -61,6 +62,7 @@ import { createCreditRepository } from "@/repositories/credit-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createTeamRepository } from "@/repositories/team-repository";
+import { createBillingService } from "@/services/billing-service";
 
 const log = createLogger("team-wiring");
 
@@ -260,6 +262,7 @@ function ensureRegistered(db: Database): void {
   // passed to methods directly.
   const apiKeyService = createApiKeyService(createApiKeyRepository(db), createPlaintextKeyEncryption());
   const modelService = createModelService(createModelRepository(db), apiKeyService);
+  const billingService = createBillingService({ credit: creditService, modelService, creditValue: CREDIT_VALUE });
   const mcpService = createMcpService(createMcpRepository(db), createServerOAuthTokenRefresher(), injectCredentials);
   const agentService = createAgentService(createAgentRepository(db));
   const agentConfigService = createAgentConfigService(
@@ -278,6 +281,14 @@ function ensureRegistered(db: Database): void {
   const execution = createTeamExecutionService({
     coordinator,
     creditService,
+    // Cost-based metering when BILLING_MODE=cost; else the flat creditService path.
+    ...(BILLING_MODE === "cost"
+      ? {
+          chargeUsage: async (userId, taskId, messageId, usage) => {
+            await billingService.chargeUsage(userId, taskId, messageId, usage, "team");
+          },
+        }
+      : {}),
     buildWakeRuntime,
     broadcastMemberPart: ({ convId, teamId, memberId, parts }) => {
       wsHub.broadcast(convId, { type: "team:member-part", teamId, memberId, parts });
@@ -393,9 +404,14 @@ export async function recoverActiveMemberStreams(db: Database = dbInstance): Pro
   // CAS guard on heartbeat / release would otherwise block the new process
   // until the reaper's 90s tick fires. Force-clearing here lets the new
   // wake immediately claim a fresh runId.
-  const wiped = await coordinator.forceReleaseAllStreams();
-  if (wiped > 0) {
-    log.info("recover.cleared_stale_run_ids", { count: wiped });
+  const releasedRuns = await coordinator.forceReleaseAllStreams();
+  await Promise.all(
+    releasedRuns.map(({ memberId, runId }) =>
+      coordinator.interruptMemberRun(memberId, runId, "Server restarted during member run"),
+    ),
+  );
+  if (releasedRuns.length > 0) {
+    log.info("recover.cleared_stale_run_ids", { count: releasedRuns.length });
   }
 
   // Step 1 — find every member that currently owns at least one open task
@@ -448,7 +464,9 @@ export async function recoverActiveMemberStreams(db: Database = dbInstance): Pro
   let recovered = 0;
   for (const row of memberRows) {
     try {
-      await execution.wakeMember(row.teamId, row.memberId, "Server restarted — resuming member stream");
+      await execution.wakeMember(row.teamId, row.memberId, "Server restarted — resuming member stream", {
+        mode: "resume",
+      });
       recovered++;
     } catch (err) {
       log.error(

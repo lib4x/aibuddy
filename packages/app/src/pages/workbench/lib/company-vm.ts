@@ -100,6 +100,7 @@ export function companyVM(
       source: t.source,
       title: t.title,
       body: t.body,
+      url: t.url,
       impact: "影响 " + t.impact,
       badgeClass: `rounded-full px-2 py-0.5 text-xs font-medium ${SIG_TONE[t.type]}`,
       impactReverse: t.impact === "反向",

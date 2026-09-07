@@ -8,9 +8,10 @@
 
 import matter from "gray-matter";
 
-import type { MemoryFile, MemoryHeader, MemoryType } from "@aibuddy/common";
-
+import type { MemoryFile, MemoryHeader, MemorySource, MemoryType } from "@aibuddy/common";
+import { AppError } from "@aibuddy/errors";
 import { noopLogger, type Logger } from "@aibuddy/logger";
+
 import { openUserMemoryStore, type MemoryStore } from "./memory-store";
 
 const INDEX_FILE = "MEMORY.md";
@@ -24,28 +25,55 @@ function ensureMdExtension(filename: string): string {
   return filename.endsWith(".md") ? filename : filename + ".md";
 }
 
-function buildFileContent(file: MemoryFile): string {
+/** Provenance is injected, never model-authored — legacy files (no `source`) read as `manual`. */
+function normalizeSource(value: unknown): MemorySource {
+  return value === "auto" ? "auto" : "manual";
+}
+
+/** Recall telemetry — service-managed frontmatter, never authored by callers/model. */
+interface RecallMeta {
+  recallCount: number;
+  lastRecalledAt: number | null;
+}
+
+const ZERO_RECALL: RecallMeta = { recallCount: 0, lastRecalledAt: null };
+
+function parseRecallMeta(data: Record<string, unknown>): RecallMeta {
+  const count = typeof data.recallCount === "number" ? data.recallCount : 0;
+  const last = typeof data.lastRecalledAt === "number" ? data.lastRecalledAt : null;
+  return { recallCount: count > 0 ? count : 0, lastRecalledAt: last };
+}
+
+function buildFileContent(file: MemoryFile, meta: RecallMeta): string {
   return [
     "---",
     `name: ${file.name}`,
     `description: ${file.description}`,
     `type: ${file.type}`,
+    `source: ${file.source}`,
+    `recallCount: ${meta.recallCount}`,
+    `lastRecalledAt: ${meta.lastRecalledAt ?? "null"}`,
     "---",
     "",
     file.content,
   ].join("\n");
 }
 
-function parseHeader(filename: string, raw: string, mtimeMs: number): MemoryHeader | null {
+function parseHeader(filename: string, raw: string, size: number, mtimeMs: number): MemoryHeader | null {
   try {
     const { data } = matter(raw);
     const type = data.type as string;
     if (!data.name || !data.description || !VALID_TYPES.includes(type as MemoryType)) return null;
+    const meta = parseRecallMeta(data);
     return {
       filename,
       name: String(data.name),
       description: String(data.description),
       type: type as MemoryType,
+      source: normalizeSource(data.source),
+      recallCount: meta.recallCount,
+      lastRecalledAt: meta.lastRecalledAt,
+      size,
       mtimeMs,
     };
   } catch {
@@ -57,8 +85,9 @@ export function createMemoryService(deps: { store: MemoryStore; log?: Logger }) 
   const { store, log = noopLogger } = deps;
 
   /**
-   * 列出全部记忆文件(除 MEMORY.md),解析 frontmatter header。
-   * 按 mtime 倒序,cap 在 MAX_FILES。
+   * 列出全部记忆文件(除 MEMORY.md),解析 frontmatter header。按 mtime 倒序,cap 在 MAX_FILES。
+   * 淘汰即"落在 mtime 窗口外"—— `recordRecall` 会重写被召回的文件(mtime 刷新),所以被用到的
+   * 记忆自动留在窗口内,从不被召回的旧记忆先出局:淘汰按"活跃度(编辑或召回)"而非纯年龄。
    */
   async function scanMemories(): Promise<MemoryHeader[]> {
     const entries = (await store.list())
@@ -71,7 +100,7 @@ export function createMemoryService(deps: { store: MemoryStore; log?: Logger }) 
       entries.map(async (entry) => {
         const raw = await store.read(entry.filename, { maxLines: FRONTMATTER_MAX_LINES });
         if (raw === null) return;
-        const header = parseHeader(entry.filename, raw, entry.mtimeMs);
+        const header = parseHeader(entry.filename, raw, entry.size, entry.mtimeMs);
         if (header) headers.push(header);
       }),
     );
@@ -88,44 +117,123 @@ export function createMemoryService(deps: { store: MemoryStore; log?: Logger }) 
     await store.write(INDEX_FILE, indexContent);
   }
 
-  return {
-    scanMemories,
-
-    /** Read a full memory file. */
-    async readMemory(filename: string): Promise<MemoryFile | null> {
-      const raw = await store.read(filename);
-      if (raw === null) return null;
-      try {
-        const { data, content } = matter(raw);
-        const type = data.type as string;
-        if (!data.name || !VALID_TYPES.includes(type as MemoryType)) return null;
-        return {
+  /** Read a memory's authored fields + its recall telemetry; null if missing or unparseable. */
+  async function readRaw(filename: string): Promise<{ file: MemoryFile; meta: RecallMeta } | null> {
+    const raw = await store.read(filename);
+    if (raw === null) return null;
+    try {
+      const { data, content } = matter(raw);
+      const type = data.type as string;
+      if (!data.name || !VALID_TYPES.includes(type as MemoryType)) return null;
+      return {
+        file: {
           filename,
           name: String(data.name),
           description: String(data.description ?? ""),
           type: type as MemoryType,
+          source: normalizeSource(data.source),
           content: content.trim(),
-        };
-      } catch {
-        return null;
-      }
+        },
+        meta: parseRecallMeta(data),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Read a full memory file; null if missing or unparseable. */
+  async function readMemory(filename: string): Promise<MemoryFile | null> {
+    return (await readRaw(filename))?.file ?? null;
+  }
+
+  /** Upsert a memory file + rebuild the index. Shared write path for save/create. */
+  async function writeMemory(file: MemoryFile, meta: RecallMeta): Promise<{ filename: string }> {
+    const filename = ensureMdExtension(file.filename);
+    await store.write(filename, buildFileContent({ ...file, filename }, meta));
+    await rebuildIndex();
+    log.info("memory.saved", { filename, type: file.type, source: file.source });
+    return { filename };
+  }
+
+  return {
+    scanMemories,
+
+    readMemory,
+
+    /**
+     * Create or overwrite a memory file + rebuild MEMORY.md index. Upsert — used by
+     * background extraction and context inheritance, where re-saving the same filename
+     * (same `source`) is expected. Recall telemetry is preserved across the overwrite;
+     * a brand-new file starts at zero. The agent's create-only affordance is `createMemory`.
+     */
+    async saveMemory(file: MemoryFile): Promise<{ filename: string }> {
+      const existing = await readRaw(ensureMdExtension(file.filename));
+      return writeMemory(file, existing?.meta ?? ZERO_RECALL);
     },
 
-    /** Create or update a memory file + rebuild MEMORY.md index. */
-    async saveMemory(file: MemoryFile): Promise<{ filename: string }> {
+    /**
+     * Create a NEW memory — throws if the filename already exists. This is the agent's
+     * `memory_save`: keeping it create-only means an existing memory can only be changed
+     * through `updateMemory` (which preserves `source`), so provenance never silently flips.
+     */
+    async createMemory(file: MemoryFile): Promise<{ filename: string }> {
       const filename = ensureMdExtension(file.filename);
-      const content = buildFileContent({ ...file, filename });
-      await store.write(filename, content);
+      if (await readRaw(filename)) {
+        throw AppError.conflict(`Memory "${filename}" already exists — use memory_update to revise it`);
+      }
+      return writeMemory({ ...file, filename }, ZERO_RECALL);
+    },
+
+    /**
+     * Replace an existing memory's editable fields (name/description/type/content),
+     * preserving its original `source` provenance AND recall telemetry. Throws if the file
+     * doesn't exist — the `memory_update` tool requires an existing target (create goes through save).
+     */
+    async updateMemory(
+      filename: string,
+      patch: Pick<MemoryFile, "name" | "description" | "type" | "content">,
+    ): Promise<{ filename: string }> {
+      const target = ensureMdExtension(filename);
+      const existing = await readRaw(target);
+      if (!existing) throw AppError.notFound(`Memory "${target}" does not exist`);
+      const content = buildFileContent({ ...patch, filename: target, source: existing.file.source }, existing.meta);
+      await store.write(target, content);
       await rebuildIndex();
-      log.info("memory.saved", { filename, type: file.type });
-      return { filename };
+      log.info("memory.updated", { filename: target, type: patch.type });
+      return { filename: target };
+    },
+
+    /**
+     * Mark memories as recalled: bump the hit count + stamp `lastRecalledAt`. Rewriting the
+     * file also bumps its mtime, refreshing recency so a still-useful memory resists the
+     * size-cap eviction a never-recalled one falls to. No index rebuild (telemetry isn't in
+     * MEMORY.md). Best-effort and fire-and-forget from the recall path — a failed touch is non-fatal.
+     */
+    async recordRecall(filenames: string[]): Promise<void> {
+      await Promise.all(
+        filenames.map(async (filename) => {
+          const existing = await readRaw(ensureMdExtension(filename));
+          if (!existing) return;
+          const meta: RecallMeta = { recallCount: existing.meta.recallCount + 1, lastRecalledAt: Date.now() };
+          await store.write(ensureMdExtension(filename), buildFileContent(existing.file, meta));
+        }),
+      );
     },
 
     /** Delete a memory file + rebuild MEMORY.md index. */
     async deleteMemory(filename: string): Promise<void> {
-      await store.delete(filename);
+      await store.delete(ensureMdExtension(filename));
       await rebuildIndex();
       log.info("memory.deleted", { filename });
+    },
+
+    /** Delete every memory file + reset the MEMORY.md index. */
+    async clearAll(): Promise<{ deleted: number }> {
+      const entries = (await store.list()).filter((e) => e.filename !== INDEX_FILE);
+      await Promise.all(entries.map((e) => store.delete(e.filename)));
+      await rebuildIndex();
+      log.info("memory.cleared", { deleted: entries.length });
+      return { deleted: entries.length };
     },
 
     /** Read MEMORY.md index, truncated to caps. */

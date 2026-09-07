@@ -21,7 +21,7 @@ import type { ToolInlineComponentProps } from "@aibuddy/common";
 import type { TeamStatusOutput } from "@aibuddy/common/tools/team.tool";
 
 import { ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
-import { useTeamActions, type TeamMemberState, type TeamTaskState } from "@/stores/team-store";
+import { useTeamActions, useTeamStore, type TeamMemberState, type TeamTaskState } from "@/stores/team-store";
 
 // ── Inline component (shown in chat stream) ──
 
@@ -39,6 +39,9 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
   const { updateTeam } = useTeamActions();
   useEffect(() => {
     if (!output) return;
+    const existingMembers = new Map(
+      (useTeamStore.getState().teams[output.teamId]?.members ?? []).map((member) => [member.id, member]),
+    );
     updateTeam(output.teamId, {
       name: output.name,
       status: output.status as "active" | "completed" | "aborted",
@@ -48,6 +51,8 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
         agentType: m.agentType,
         status: m.status as TeamMemberState["status"],
         currentTaskId: m.work?.status === "in_progress" ? m.work.taskId : undefined,
+        latestRunStatus: existingMembers.get(m.id)?.latestRunStatus,
+        latestRunId: existingMembers.get(m.id)?.latestRunId,
       })),
       tasks: output.members
         .filter((m) => m.work)
@@ -55,6 +60,8 @@ export function TeamStatusInline({ part }: ToolInlineComponentProps) {
           id: m.work!.taskId,
           title: m.work!.title,
           status: m.work!.status as TeamTaskState["status"],
+          revision: m.work!.revision,
+          revisionInstruction: m.work!.revisionInstruction,
           assignedTo: m.id,
           resultSummary: m.work!.summary,
           failureReason: m.work!.failureReason,

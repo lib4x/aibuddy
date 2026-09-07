@@ -7,7 +7,7 @@ import { Streamdown } from "streamdown";
 import type { ToolComponentProps } from "@aibuddy/common";
 import type { ReflectInput, ReflectOutput } from "@aibuddy/common/tools/reflect.tool";
 
-import { getToolStatus } from "@/lib/utils";
+import { decodeModelText, getToolStatus } from "@/lib/utils";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 
 /**
@@ -38,7 +38,7 @@ export const ReflectComponent = ({ part }: ToolComponentProps<ReflectOutput>) =>
   return (
     <CollapsibleToolLine part={part} icon={<Lightbulb className="size-3.5" />} primary={primary}>
       <div className="text-muted-foreground px-2 pt-1 text-sm">
-        <Streamdown>{thoughts}</Streamdown>
+        <Streamdown>{decodeModelText(thoughts)}</Streamdown>
       </div>
     </CollapsibleToolLine>
   );

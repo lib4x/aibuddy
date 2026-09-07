@@ -1,33 +1,11 @@
 /**
- * 【编排 orchestration】编排层(compact / engine)—— 装配 part-message / snapshot / reducers / compaction-state 各层的压缩流水线。
- *
- *   - `runPreflight`(turn 起手,源 ui):**恢复有界 checkpoint** —— load store、reconstruct(ui)、在裸历史上
- *     replay(套回持久 summary + 各 part 削减态 → 折叠老 turn)、种入跨 turn 锚。**不 reduce/floor**(见下)。
- *   - `compactStep`(loop 内**每一步含 step0**,源 model):走压缩入口 `compact`。turn 起手若仍超预算,由 step0 增量
- *     reduce(它在首个模型调用前跑)。floor 每步都可用;耗尽 → 抛 `ContextLengthError`。
- *
- * **为什么 preflight 只 replay、reduce 留给 step(长程有界)**:preflight 的 replay 跑在**裸全量历史**上 —— coverage
- * 边界与完整 `toolCallId` 都在场,`applySummary` 命中、把老 turn 折进 summary。这把进入 step 的 M0 收敛成
- * 「summary + 裸窗」,**不随历史无界增长**(长程关键)。step 的 `compact` 会
- * 在已折叠的 M0 上再跑一次 replay:coverage 边界已折进 summary、不在 parts 里 —— `applySummary` 靠 `isSummaryAlreadyApplied`
- * 认出「头部已是本 summary 物化的 Task Context 块」→ 幂等空操作(不 warn、不重折);裸尾巴上的新工具照常按 toolCallId 套用、
- * reduce 只削这一 turn 的新增长。
- *
- *   preflight: replay → toModelMessages
- *   compact: replay → gate → part reduction → summary floor → toModelMessages
- *
- * 防抖门槛卡在 replay 与 reduce 之间:replay 恒执行(套用已存形态),但只有 state 放行才跑 reduce ——
- * 门槛只读实测锚 + 增量(有锚 = 真实锚 + 只估尾部增量;冷启 = 固定 overhead 锚 + 整段对话估),不碰整数组裸估;低于 trigger、或触发
- * 防抖时跳过。reduce 也不重求整数组和:compact 把真实目标 `predictedTokens` 传进去当**起点**,reduce 边削边从
- * 起点减去每个 part 的削减量,全程停在真实空间。
- *
- * 两种 reducer 在引擎构造期建好(`createToolReducer` / `createSummaryReducer`)后经 ctx 穿入。
- * **summary floor 每步都可用**：超预算时就地生成摘要，而不是“抛错 → 重跑整轮”。`ContextLengthError` 只表示“连 floor
- * 都塞不下"的真·硬限。
+ * 压缩流水线的两个入口：turn 起手从原始 UI 消息 replay 已存 snapshot；每个 step 再按预算执行 reduce。
+ * Preflight 不产生新压缩，确保 summary coverage 能在完整原始历史中稳定命中。
  */
 
 import type { ModelMessage } from "ai";
 
+import { markSummaryBoundary, markToolBoundary } from "@aibuddy/ai";
 import { asUIMessages, type AppMessage } from "@aibuddy/common";
 import { ContextLengthError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
@@ -41,6 +19,7 @@ import { addressKey, toModelMessages, toPartMessages, type PartMessage } from ".
 import {
   makeSummaryPart,
   replay,
+  TASK_CONTEXT_HEADER,
   type PartReducer,
   type PartReduction,
   type ReduceDeps,
@@ -54,38 +33,28 @@ import {
   type SnapshotStore,
   type StepAddress,
 } from "./snapshot/snapshot-store";
-import type { ToolNormalizeFn } from "./tool-hooks";
+import type { ToolNormalizeFn } from "./contracts";
 import { toModelMessages as uiMessagesToModelMessages } from "./utils/messages";
 
 const log = getLogger("compaction");
 
-/**
- * 一次 checkpoint 的运行时件,两个入口(preflight / step)共用。全是 per-turn 构造的东西 —— store(快照)·
- * state(校准状态)· partReducer + summaryReducer(两种压缩形态)· budget(预算)· assistantId(本轮身份)·
- * normalizers(HITL 归一化钩子)。normalizers 由引擎从注入的 `deps.toolHooks` 取好放进来 —— compaction 不再
- * 自取全局 `toolRegistry`(解开 tools ⇄ compaction 的环;依赖接口而非实现)。
- */
+/** Preflight 与 step 共享的 turn-scoped 运行依赖。 */
 export interface CompactContext {
   store: SnapshotStore;
   state: CompactionState;
-  /** deps 耦合的削减 reducer(注入)。见 `PartReducer`。 */
+  /** 单个 tool part 的 reducer。 */
   partReducer: PartReducer;
-  /** deps 耦合的 SummaryReducer，也是保证上下文有界的唯一地板。 */
+  /** 保证上下文有界的 summary floor。 */
   summaryReducer: SummaryReducer;
-  /** HITL 归一化钩子(toolName → normalize fn),由引擎从 `deps.toolHooks.getNormalizers()` 注入。 */
+  /** toolName → normalize hook。 */
   normalizers: Record<string, ToolNormalizeFn>;
-  /** 本轮预算策略;reduce 只读 trigger / stop,其余字段(wEff/overhead/buffer)不消费。 */
+  /** 本轮预算策略。 */
   budget: BudgetPolicy;
-  /**
-   * 本轮 assistant 消息 id(引擎构造期注入,turn 内不变;每个 caller 都有一个稳定 id —— server/desktop 的落库消息
-   * id、subagent 的 toolCallId、team 成员的 spawnToolCallId)。与 step 路径的 `stepIndex` 合成 `StepAddress` 盖到每条
-   * reduce 快照上,供 admin 逐步对齐(见 snapshot-store 的 StepAddress)。stepIndex 每步才有,故不在此 —— 由
-   * `compactStep` 作显式参数传入。
-   */
+  /** 与 stepIndex 组成 snapshot origin，供 admin 对齐压缩 pass。 */
   assistantId: string;
 }
 
-/** 给 part 快照盖写入位置戳(只盖 part;summary 在 mint 处自带)。无位置 → 原样返回。 */
+/** 给 part snapshot 写入压缩位置；summary 在生成时自行记录。 */
 function stampPart(snap: SnapshotEntry, at: StepAddress | undefined): SnapshotEntry {
   return at && snap.kind === "part" ? { ...snap, origin: at } : snap;
 }
@@ -116,6 +85,65 @@ function tailUserTokens(parts: PartMessage[]): number {
   return tokensOf(parts.slice(lastAssistant + 1));
 }
 
+/** 取一条消息的首个文本(string content 或首个 text part)—— 用于识别头部的 Task Context 摘要块。 */
+function firstText(msg: ModelMessage): string | undefined {
+  const c = msg.content;
+  if (typeof c === "string") return c;
+  if (Array.isArray(c)) {
+    const first: unknown = c[0];
+    if (first && typeof first === "object" && "type" in first && (first as { type: unknown }).type === "text") {
+      const t = (first as { text?: unknown }).text;
+      return typeof t === "string" ? t : undefined;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 恢复 **② 缓存锚**:fold 产出的 Task Context 摘要块恒在消息头部(user role,`## Task Context` 开头)。给它打
+ * `aibuddy.summaryBoundary` 标记 —— 缓存层 `markPrefixCacheBoundary` 据此把 ② 断点锚上。summary 是 fold 输出、
+ * 两次 fold 之间字节稳定,是理想的中途缓存锚。single-engine 合并(git 5dae7db9)丢了这条接线,此处补回。
+ * 标记是 cache-anchor 语义、provider 忽略(`aibuddy` 命名空间);无摘要头则原样返回(不复制数组)。
+ */
+function markLeadingSummary(messages: ModelMessage[]): ModelMessage[] {
+  const head = messages[0];
+  if (!head || head.role !== "user" || !firstText(head)?.startsWith(TASK_CONTEXT_HEADER)) return messages;
+  const out = messages.slice();
+  out[0] = markSummaryBoundary(head);
+  return out;
+}
+
+/** 某条消息是否含"已被削减"的 tool part(store 里有其 toolCallId 的 part-snapshot)。 */
+function hasReducedTool(msg: ModelMessage, store: SnapshotStore): boolean {
+  const c = msg.content;
+  if (!Array.isArray(c)) return false;
+  for (const part of c) {
+    if (!part || typeof part !== "object" || !("type" in part)) continue;
+    const p = part as { type: unknown; toolCallId?: unknown };
+    if ((p.type === "tool-call" || p.type === "tool-result") && typeof p.toolCallId === "string") {
+      if (store.get(addressKey({ by: "tool", toolCallId: p.toolCallId }))?.kind === "part") return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 打 **③ tool-reduce boundary 缓存锚**:倒序找到最新(最靠 tail)那条含"已削 tool"的消息,标记之。工具削减
+ * oldest-first 单调向前,故 boundary 之前在两次工具压缩之间字节稳定 —— 一次工具压缩只延伸它、不改其前字节,
+ * 缓存因此能命中到上一个 boundary(而非回落到 ②)。倒序自然命中 tool-result 消息(在其 tool-call 之后)。
+ * 只在 fresh(到阈值)messages 上打;pass-through 靠 carry-forward 带回标记。无削过的 tool 则原样返回。
+ */
+function markLastReducedTool(messages: ModelMessage[], store: SnapshotStore): ModelMessage[] {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (hasReducedTool(messages[i], store)) {
+      const out = messages.slice();
+      out[i] = markToolBoundary(out[i]);
+      return out;
+    }
+  }
+  return messages;
+}
+
 /**
  * PREFLIGHT 入口:turn 起手,**恢复有界 checkpoint** —— load 持久 store、reconstruct 裸历史、在其上 replay(套回
  * summary + 各 part 削减态 → 折叠老 turn),并从持久 `meta:anchor` 种入跨 turn 校准锚。返回**有界 M0**(summary + 裸窗),
@@ -127,20 +155,28 @@ export async function runPreflight(messages: AppMessage[], ctx: CompactContext):
   const cal = ctx.store.get(ANCHOR_KEY);
   const models = await uiMessagesToModelMessages(asUIMessages(messages));
   const parts = normalizeParts(toPartMessages(models), ctx.normalizers);
-  // A persisted anchor already includes history; cold start must estimate the full conversation.
+  // 持久 anchor 已包含历史；冷启动则需要估算完整对话。
   if (cal?.kind === "anchor") {
     ctx.state.seedAnchor(cal.prevRealTokens, tailUserTokens(parts));
   } else {
     const overheadTokens = ctx.budget.overhead.instructionsTokens + ctx.budget.overhead.toolsTokens;
     ctx.state.seedAnchor(overheadTokens, tokensOf(parts));
   }
-  return toModelMessages(replay(parts, ctx.store));
+  return markLeadingSummary(await toModelMessages(replay(parts, ctx.store)));
 }
 
 /**
- * STEP 入口:loop 内**每一步(含 step0)**,从 SDK 的 in-loop model 消息装配,走**唯一**的 `compact` 流水线。
- * turn 起手那次压缩也在这里(step0 —— 收 preflight 的裸 M0,首个模型调用前压它)。floor 每步都可用 —— 耗尽
- * (reduce/drop/floor 全试过仍压不到 trigger 以下)→ 抛 `ContextLengthError` 交主循环 error-recovery。
+ * STEP 入口:loop 内**每一步(含 step0)**。
+ *
+ * **Gate 前置(v7 优化)**:先用 anchor-based 的 `shouldCompact`(真实用量锚 + 单步增量估,**不需要 parts**)判是否
+ * 到阈值。未到 → 把 carry-forward 的 `messages` **原样放行**:v7 下上一次压缩的成果已随消息流带回,前缀本就是压缩态,
+ * 每步再 `toPartMessages`+`replay` 是 v6 遗留的冗余(v6 每步喂回裸历史才需要)。只有**到阈值**才付转换成本、replay 套用
+ * 已存削减(含 delta 工具的预压;对已压前缀幂等)、再 `reduceToBudget` 压到预算。
+ *
+ * **永不超阈值**:pass-through 只在 `predicted < trigger` 时发生;而 `trigger = 0.65·wEff`,其上到硬窗口还有
+ * ~35%·wEff + OUTPUT_RESERVED 的空档,远大于单步估算误差 —— 故"未到阈值放行"构造上保证发出的 prompt 仍安全在限内。
+ *
+ * floor 每步都可用 —— 耗尽(reduce/drop/floor 全试过仍压不到 trigger 以下)→ 抛 `ContextLengthError` 交主循环 error-recovery。
  */
 export async function compactStep(
   messages: ModelMessage[],
@@ -148,11 +184,18 @@ export async function compactStep(
   stepIndex: number,
   onCompactStart: () => void,
 ): Promise<{ messages: ModelMessage[]; savedTokens: number; compactedTokens: number | null }> {
+  // 未到阈值:原样放行,零转换、零 replay(gate 是 anchor-based,onStepEnd/preflight 已备好,无需 parts)。
+  if (!ctx.state.shouldCompact(ctx.budget.trigger)) {
+    return { messages, savedTokens: 0, compactedTokens: null };
+  }
+  // 到阈值:转换 → replay(套用已存削减)→ reduceToBudget(压到预算)。
   const parts = normalizeParts(toPartMessages(messages), ctx.normalizers);
   const out = await compact(parts, ctx, onCompactStart, { assistantId: ctx.assistantId, stepIndex });
   if (out.overflowed) throw new ContextLengthError(out.tokensAfter, ctx.budget.trigger, ctx.budget.stop);
   return {
-    messages: out.modelMessages,
+    // 到阈值这条路可能新 fold 出 summary / 新削 tool → 补 ② 和 ③ 缓存锚。未到阈值的 pass-through 返回
+    // carry-forward 的 messages,标记随 providerOptions 已带回,无需重打(见 compactStep gate 前置)。
+    messages: markLastReducedTool(markLeadingSummary(out.modelMessages), ctx.store),
     savedTokens: out.savedTokens,
     compactedTokens: out.compacted ? out.tokensAfter : null,
   };
@@ -375,7 +418,7 @@ export async function reduceToBudget(
   return { parts, tokensAfter: tokens, overflowed: tokens > budget.trigger };
 }
 
-/** Pick an unambiguous, stable summary boundary before the protected suffix. */
+/** 在受保护尾部之前选择无歧义、可跨 turn 重建的 summary 边界。 */
 function pickSummaryBoundary(parts: readonly PartMessage[], keepTokens: number, protectFromIdx: number): number {
   let acc = 0;
   let tokBoundary = -1;

@@ -51,6 +51,11 @@ export function useJobDetail(id: string) {
   });
 }
 
+export function useOpenCoach() {
+  const career = useCareerClient();
+  return useMutation({ mutationFn: (id: string) => career.openCoach(id) });
+}
+
 export function useAnalyzeMatch() {
   const career = useCareerClient();
   const queryClient = useQueryClient();

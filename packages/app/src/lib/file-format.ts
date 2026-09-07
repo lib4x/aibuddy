@@ -17,6 +17,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileVideo,
+  Presentation,
 } from "lucide-react";
 
 /** 字节数 → 可读大小 */
@@ -69,6 +70,9 @@ const EXT_ICON: Record<string, LucideIcon> = {
   pdf: FileText,
   doc: FileText,
   docx: FileText,
+  // presentations
+  ppt: Presentation,
+  pptx: Presentation,
   // data
   json: FileJson,
   // markup / config / code
@@ -133,4 +137,80 @@ const EXT_ICON: Record<string, LucideIcon> = {
 /** 文件名 → 文件类型图标;未知扩展名回退到通用 File。 */
 export function fileTypeIcon(filename: string): LucideIcon {
   return EXT_ICON[fileExt(filename)] ?? File;
+}
+
+/**
+ * 文件类型「族」——lucide 是单线通用图标集,刻意不含 Word/Excel/PDF 等品牌标,单靠字形
+ * (md/pdf/doc/docx 全是 FileText)分不出类型。于是补一层**类型色**:按 office 惯例给族着色
+ * (Word 蓝 / Excel 绿 / PPT 橙 / PDF 红 …),字形保底、颜色区分。返回稳定的族 key,由 UI 层
+ * 映射到 `file-*` 色 utility(见 tailwind-theme.css 的 file 分类色板 + complete.tsx 的 tile)。
+ * 与 fileTypeIcon(字形)正交,同源于扩展名。
+ */
+export type FileTypeColor = "word" | "excel" | "ppt" | "pdf" | "md" | "code" | "image" | "archive" | "json" | "default";
+
+const EXT_COLOR: Record<string, FileTypeColor> = {
+  // documents
+  doc: "word",
+  docx: "word",
+  // spreadsheets
+  xls: "excel",
+  xlsx: "excel",
+  csv: "excel",
+  tsv: "excel",
+  // presentations
+  ppt: "ppt",
+  pptx: "ppt",
+  // pdf
+  pdf: "pdf",
+  // markdown
+  md: "md",
+  markdown: "md",
+  // data
+  json: "json",
+  // images
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  gif: "image",
+  svg: "image",
+  webp: "image",
+  bmp: "image",
+  ico: "image",
+  avif: "image",
+  // archives
+  zip: "archive",
+  tar: "archive",
+  gz: "archive",
+  rar: "archive",
+  "7z": "archive",
+  // markup / config / code
+  yaml: "code",
+  yml: "code",
+  toml: "code",
+  xml: "code",
+  html: "code",
+  css: "code",
+  scss: "code",
+  js: "code",
+  jsx: "code",
+  ts: "code",
+  tsx: "code",
+  py: "code",
+  go: "code",
+  rs: "code",
+  java: "code",
+  c: "code",
+  cpp: "code",
+  h: "code",
+  cs: "code",
+  rb: "code",
+  php: "code",
+  sh: "code",
+  bash: "code",
+  sql: "code",
+};
+
+/** 文件名 → 类型色族;未知扩展名(含纯文本 txt/log)回退到中性 default。 */
+export function fileTypeColor(filename: string): FileTypeColor {
+  return EXT_COLOR[fileExt(filename)] ?? "default";
 }

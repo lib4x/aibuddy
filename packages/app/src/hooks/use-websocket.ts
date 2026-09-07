@@ -78,12 +78,22 @@ function getWsUrl(): string {
   if ((window as { electron?: unknown }).electron) {
     return "ws://localhost:8003/ws";
   }
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  // In dev, server is on port 8001; in prod, same origin
-  const isDev = window.location.port === "8000" || window.location.port === "8002";
-  const host = isDev ? `${window.location.hostname}:8001` : window.location.host;
   const token = getAuthToken();
   const query = token ? `?token=${encodeURIComponent(token)}` : "";
+
+  // Prod (web): derive the WS host from the configured API base URL so streams hit the
+  // API domain, not the Pages origin. Empty in dev → same-origin (server on :8001).
+  const apiUrl = import.meta.env.AIBUDDY_API_URL;
+  if (apiUrl) {
+    const api = new URL(apiUrl);
+    const protocol = api.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${api.host}/ws${query}`;
+  }
+
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  // In dev, server is on port 8001; in prod without an explicit API URL, same origin
+  const isDev = window.location.port === "8000" || window.location.port === "8002";
+  const host = isDev ? `${window.location.hostname}:8001` : window.location.host;
   return `${protocol}//${host}/ws${query}`;
 }
 

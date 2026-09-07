@@ -15,7 +15,7 @@ export function JobDescription({ job, footer }: { job: JobPosting; footer?: Reac
   const { t } = useTranslation("job");
   const tags = parseSkillTags(job.description);
   return (
-    <article className="bg-card border-border rounded-2xl border p-7 shadow-sm">
+    <article className="card rounded-2xl p-7">
       <h2 className="flex items-center gap-2 text-base font-semibold">
         <span className="bg-primary h-4 w-1 rounded-full" aria-hidden />
         {t("jdTitle")}

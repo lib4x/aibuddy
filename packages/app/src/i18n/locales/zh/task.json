@@ -1,8 +1,11 @@
 {
   "triggeredBySchedule": "由定时任务触发",
   "newTask": "新任务",
-  "welcome": "从一句话开始",
   "welcomeDescription": "自主规划并执行，需要决策时找你确认，最终交付完整结果。",
+  "hero": {
+    "prefix": "我帮你",
+    "phrases": ["做调研", "写报告", "写邮件", "读数据", "定计划", "搭方案"]
+  },
   "send": "发送",
   "stop": "停止",
   "placeholder": "描述你的任务...",
@@ -123,7 +126,7 @@
       "desc": "维护完整待办清单，随执行推进更新状态"
     },
     "metronome": {
-      "title": "节拍器",
+      "title": "阶段",
       "desc": "先规划各阶段，再带着证据逐个推进"
     }
   },
@@ -133,6 +136,35 @@
     "projects": "项目",
     "artifacts": "产物",
     "comingSoon": "即将上线..."
+  },
+  "complete": {
+    "deliverables": "交付物",
+    "downloadAll": "下载全部",
+    "meta": "{{count}} 个文件 · {{size}}",
+    "metaFiles_one": "{{count}} 个文件",
+    "metaFiles_other": "{{count}} 个文件",
+    "skippedMeta": "{{count}} 项跳过",
+    "expandRest": "展开其余 {{count}} 个",
+    "collapse": "收起",
+    "viewAllInPanel": "在成果面板查看全部 {{count}} 个",
+    "skippedTitle_one": "{{count}} 项未交付",
+    "skippedTitle_other": "{{count}} 项未交付",
+    "error": "交付过程中发生错误",
+    "denied": "交付被拒绝",
+    "empty": "返回数据为空",
+    "errorTitle": "交付未完成",
+    "kind": {
+      "word": "文档",
+      "excel": "表格",
+      "ppt": "演示",
+      "pdf": "PDF",
+      "md": "Markdown",
+      "code": "代码",
+      "image": "图片",
+      "archive": "压缩包",
+      "json": "数据",
+      "default": "文件"
+    }
   },
   "workspace": {
     "title": "工作区",
@@ -206,6 +238,8 @@
     }
   },
   "agentState": {
+    "preparing": "准备中...",
+    "thinking": "思考中...",
     "agent_building": "准备智能体...",
     "context_building": "构建上下文...",
     "mcp_connecting": "连接 MCP 服务...",

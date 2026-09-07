@@ -112,7 +112,7 @@ function GalleryCard({ file, selected, onSelect }: { file: StorageFile; selected
           <span className="border-border/60 bg-muted/45 rounded-sm border px-1.5 py-px">
             {t(`fileType.${file.fileType}`)}
           </span>
-          <span className="font-mono tabular-nums">{formatBytes(file.size)}</span>
+          <span className="tabular-nums">{formatBytes(file.size)}</span>
           <span className="ml-auto tabular-nums">{t(`relativeTime.${rel.key}`, { count: rel.count })}</span>
         </div>
         <div className="border-border/50 mt-3 flex items-center gap-2 border-t pt-2.5">
@@ -151,7 +151,7 @@ function TypePreview({ fileType, size, icon }: { fileType: StorageFile["fileType
     return (
       <div className="border-border/70 bg-card flex h-24 w-24 flex-col items-center justify-center gap-2 rounded-sm border shadow-sm">
         {icon}
-        <div className="text-muted-foreground text-2xs font-mono">{formatBytes(size)}</div>
+        <div className="text-muted-foreground text-2xs tabular-nums">{formatBytes(size)}</div>
       </div>
     );
   }

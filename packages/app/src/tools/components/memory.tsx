@@ -6,30 +6,34 @@ import {
   Briefcase,
   ExternalLink,
   MessageSquareQuote,
+  SquarePen,
   StickyNote,
   TextSearch,
+  Trash2,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { RecallMemoryInput, SaveMemoryInput, ToolComponentProps } from "@aibuddy/common";
+import type { DeleteMemoryInput, RecallMemoryInput, SaveMemoryInput, ToolComponentProps } from "@aibuddy/common";
 
-import { formatBytes, getToolStatus } from "@/lib/utils";
+import { getToolStatus } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
-import { OutputCell, OutputCellHeader, OutputMeta } from "@/tools/components/notebook-code";
+import { OutputCell, OutputCellHeader } from "@/tools/components/notebook-code";
 
-// save is persisted as an .md file, but memory content is prose meant to be READ — so the body
-// renders the markdown (unlike write_file, whose cell shows source + a diff gutter because its job
-// is to verify the exact bytes written). We keep the framed OutputCell + filename header for the
-// "saved document" look. recall is a search: query + the matched memories listed inline (the one
-// place the user can see WHICH memories were surfaced this turn — the Memory page lists all, not the
-// per-call selection). The content is the user's OWN data, not confidential IP, so showing it is fine.
+// A memory is a "remembered note about you", NOT a saved file — so the view leads with the memory's
+// NAME (its human title), not the .md filename, and drops file metrics (lines / bytes) that only make
+// sense for read_file / write_file (where verifying exact bytes IS the job). The .md storage is an
+// implementation detail: the filename survives only as the header's hover title. Body renders the
+// markdown content (prose meant to be READ). This mirrors the Memory page, which is also name-first.
+// recall is a search: query + the matched memories listed inline (the one place the user sees WHICH
+// memories were surfaced this turn — the Memory page lists all, not the per-call selection). The
+// content is the user's OWN data, not confidential IP, so showing it is fine.
 
 interface RecalledMemory {
   filename?: string;
@@ -51,6 +55,8 @@ interface SaveMemoryOutput {
 // content) over FileSearch: recall matches the prose of notes, not files — the .md storage is an
 // implementation detail. Pairs with grep's text-search register, distinct from glob's file-search.
 const SAVE_ICON = <BookMarked className="size-3.5" />;
+const UPDATE_ICON = <SquarePen className="size-3.5" />;
+const DELETE_ICON = <Trash2 className="size-3.5" />;
 const RECALL_ICON = <TextSearch className="size-3.5" />;
 
 /** Leaf name of a memory filename (e.g. "user_role.md"); falls back to the whole string. */
@@ -81,36 +87,41 @@ function categoryOf(filename: string | undefined): MemoryCategory {
   return (match?.[1] as MemoryCategory | undefined) ?? "default";
 }
 
-// ── save_memory ──
+// ── memory_save / memory_update ──
+// Both persist an .md memory and render identically (the framed "saved document" look); they differ
+// only in the action verb + icon. `save` creates a new file, `update` replaces an existing one — the
+// content the user reads is the same either way, so one view serves both.
 
-export const MemorySaveComponent = ({ part }: ToolComponentProps<SaveMemoryOutput>) => {
+function MemoryWriteView({ part, action }: ToolComponentProps<SaveMemoryOutput> & { action: "save" | "update" }) {
   const { t } = useTranslation("common");
   const input = (part.input ?? {}) as Partial<SaveMemoryInput>;
   const { isPending } = getToolStatus(part);
 
   const filename = input.filename ?? "";
   const content = input.content ?? "";
-  const lineCount = content ? content.split("\n").length : 0;
-  const byteSize = content ? new TextEncoder().encode(content).length : 0;
+  // A memory reads by its NAME; the .md filename is storage detail → hover title only (titleAttr).
+  const title = input.name || leafOf(filename);
 
-  const footer =
-    content && !isPending ? (
-      <OutputMeta
-        left={<span>{t("tools.fs.lines", { count: lineCount, defaultValue: "{{count}} lines" })}</span>}
-        right={<span>{formatBytes(byteSize)}</span>}
-      />
-    ) : undefined;
-
-  const verb = t("tools.memory.saveAction", { defaultValue: "Save memory" });
-  const primary =
-    isPending && !input.name
-      ? t("tools.memory.saving", { defaultValue: "Saving…" })
-      : buildVerbWithTarget(verb, input.name);
+  const verb =
+    action === "update"
+      ? t("tools.memory.updateAction", { defaultValue: "Update memory" })
+      : t("tools.memory.saveAction", { defaultValue: "Save memory" });
+  const pendingLabel =
+    action === "update"
+      ? t("tools.memory.updating", { defaultValue: "Updating…" })
+      : t("tools.memory.saving", { defaultValue: "Saving…" });
+  const primary = isPending && !input.name ? pendingLabel : buildVerbWithTarget(verb, input.name);
   const secondary =
     !isPending && input.type ? t(`tools.memory.type.${input.type}`, { defaultValue: input.type }) : undefined;
 
   return (
-    <CollapsibleToolLine part={part} icon={SAVE_ICON} primary={primary} secondary={secondary} scrollBody={false}>
+    <CollapsibleToolLine
+      part={part}
+      icon={action === "update" ? UPDATE_ICON : SAVE_ICON}
+      primary={primary}
+      secondary={secondary}
+      scrollBody={false}
+    >
       {part.state === "output-error" ? (
         <ToolErrorEmpty part={part} title={t("tools.memory.error", { defaultValue: "Failed" })} />
       ) : isPending && !content ? (
@@ -124,9 +135,8 @@ export const MemorySaveComponent = ({ part }: ToolComponentProps<SaveMemoryOutpu
       ) : (
         <OutputCell
           header={
-            filename ? <OutputCellHeader title={leafOf(filename)} titleAttr={filename} copyText={content} /> : undefined
+            title ? <OutputCellHeader title={title} titleAttr={filename || undefined} copyText={content} /> : undefined
           }
-          footer={footer}
           followTail={isPending}
         >
           {/* Prose, not source: render the markdown body (see header comment). */}
@@ -137,18 +147,56 @@ export const MemorySaveComponent = ({ part }: ToolComponentProps<SaveMemoryOutpu
       )}
     </CollapsibleToolLine>
   );
+}
+
+export const MemorySaveComponent = ({ part }: ToolComponentProps<SaveMemoryOutput>) => (
+  <MemoryWriteView part={part} action="save" />
+);
+
+export const MemoryUpdateComponent = ({ part }: ToolComponentProps<SaveMemoryOutput>) => (
+  <MemoryWriteView part={part} action="update" />
+);
+
+// ── memory_delete ──
+// A single self-describing line — deletion has no body to expand; the filename IS the whole story.
+
+interface DeleteMemoryOutput {
+  deleted?: boolean;
+  filename?: string;
+  message?: string;
+}
+
+export const MemoryDeleteComponent = ({ part }: ToolComponentProps<DeleteMemoryOutput>) => {
+  const { t } = useTranslation("common");
+  const input = part.input as DeleteMemoryInput | undefined;
+  const { isPending } = getToolStatus(part);
+
+  const verb = t("tools.memory.deleteAction", { defaultValue: "Delete memory" });
+  const filename = input?.filename ? leafOf(input.filename) : undefined;
+  const primary = isPending
+    ? t("tools.memory.deleting", { defaultValue: "Deleting…" })
+    : buildVerbWithTarget(verb, filename);
+
+  return (
+    <CollapsibleToolLine part={part} icon={DELETE_ICON} primary={primary} scrollBody={false}>
+      {part.state === "output-error" ? (
+        <ToolErrorEmpty part={part} title={t("tools.memory.error", { defaultValue: "Failed" })} />
+      ) : null}
+    </CollapsibleToolLine>
+  );
 };
 
-// ── recall_memory ──
+// ── memory_recall ──
 
 /**
- * One matched memory, rendered as a single scannable line: theme-tinted category glyph + title
+ * One matched memory, rendered as a single scannable line: monochrome category glyph + title
  * (the memory's one-line description) + category suffix. The default is ONE line — recall's job is
- * "which memories fired", and the title already summarizes each. Click expands the full content +
- * filename for the rare case the operator wants the whole fact without leaving the chat (the Memory
- * page holds everything). This is deliberately lighter than search results (tavily/exa), whose body
- * is new external prose that must be read; a recalled fact is already known, so a title suffices.
- * The glyph uses the system theme color (`text-primary`); categories differ by icon shape + suffix.
+ * "which memories fired", and the title already summarizes each. Click expands the full content for
+ * the rare case the operator wants the whole fact without leaving the chat (the Memory page holds
+ * everything). The .md filename is storage detail and is NOT shown — the title + category is the
+ * whole story. Deliberately lighter than search results (tavily/exa), whose body is new external
+ * prose that must be read; a recalled fact is already known, so a title suffices. Categories differ
+ * by icon shape + suffix, staying monochrome under any theme.
  */
 function MemoryEntry({ description, filename, content }: RecalledMemory) {
   const { t } = useTranslation("common");
@@ -163,7 +211,7 @@ function MemoryEntry({ description, filename, content }: RecalledMemory) {
     <button
       type="button"
       onClick={() => setExpanded((v) => !v)}
-      className="hover:bg-muted/50 flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors"
+      className="hover:bg-muted/50 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors"
     >
       {/* Bare icon (no chip), sized + toned to the collapsed ToolCompactRow's icon grammar
           (size-3.5 + muted — same as grep's per-file glyph). A recalled memory is a detail line
@@ -188,13 +236,13 @@ function MemoryEntry({ description, filename, content }: RecalledMemory) {
             )}
           </span>
         )}
-        {/* Content + filename only on expand — the collapsed row stays a single scannable line. */}
+        {/* Content only on expand — the collapsed row stays a single scannable line. The .md
+            filename is storage detail, deliberately not shown (see component doc). */}
         {expanded && content && (
           <span className="text-muted-foreground mt-1 block text-xs leading-relaxed whitespace-pre-wrap">
             {content}
           </span>
         )}
-        {expanded && filename && <span className="text-muted-foreground/70 mt-1.5 block text-xs">{filename}</span>}
       </span>
     </button>
   );

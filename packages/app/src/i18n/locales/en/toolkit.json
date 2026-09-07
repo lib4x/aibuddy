@@ -72,7 +72,8 @@
     "deepseek": "DeepSeek V and R series — high performance at low cost.",
     "minimax": "MiniMax — long-context and multimodal models.",
     "qwen": "Alibaba Qwen — long-context and multilingual models.",
-    "doubao": "ByteDance Doubao — fast, cost-effective models via Volcengine Ark."
+    "doubao": "ByteDance Doubao — fast, cost-effective models via Volcengine Ark.",
+    "zhipu": "Zhipu GLM series — strong Chinese and multilingual models via BigModel."
   },
   "providerCard": {
     "models": "Models",

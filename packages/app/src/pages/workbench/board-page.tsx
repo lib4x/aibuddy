@@ -259,7 +259,7 @@ function OpportunityCard({ opp, columnValue }: { opp: PlacedOpp; columnValue: st
       role="button"
       tabIndex={0}
       className={cn(
-        "bg-card focus-visible:ring-ring relative cursor-pointer rounded-xl border px-3.5 py-3 shadow-sm transition-shadow transition-transform outline-none hover:-translate-y-px hover:shadow-md focus-visible:ring-2",
+        "card focus-visible:ring-ring relative cursor-pointer rounded-xl px-3.5 py-3 transition-shadow transition-transform outline-none hover:-translate-y-px hover:shadow-md focus-visible:ring-2",
         isRisk ? "border-destructive/30 pl-4" : isWon ? "border-success/35" : "border-border",
         isDragging && "ring-primary/40 opacity-70 ring-2 ring-offset-1",
       )}

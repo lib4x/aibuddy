@@ -1,11 +1,14 @@
 import type { StopCondition, ToolSet } from "ai";
 
-import { TOOL_NAME_WAIT_AND_RESUME } from "@aibuddy/common";
+import {
+  getToolTurnPolicy,
+  TOOL_NAME_COMPLETE,
+  TOOL_NAME_SUGGEST_ACTIONS,
+  TOOL_NAME_WAIT_AND_RESUME,
+} from "@aibuddy/common";
 import { isPlanComplete } from "@aibuddy/common/tools/plan.tool";
 
 import type { RuntimeContext } from "../context";
-
-const TOOL_NAME_COMPLETE = "complete";
 
 /**
  * Stop condition: stop agent loop when `complete` tool is called.
@@ -24,6 +27,24 @@ export function stopOnComplete(): StopCondition<ToolSet> {
     const todosIncomplete = ctx.todos?.some((t) => t.status !== "done") ?? false;
     const planIncomplete = !isPlanComplete(ctx.plan);
     return !(todosIncomplete || planIncomplete);
+  };
+}
+
+/**
+ * Team-member completion is authoritative at the coordinator boundary, not in
+ * the member's local todo/plan. Stop only after `complete` actually returned a
+ * successful output; a blocked delivery must go back to the model for repair.
+ */
+export function stopOnSuccessfulMemberComplete(): StopCondition<ToolSet> {
+  return ({ steps }) => {
+    const lastStep = steps[steps.length - 1];
+    const results = (lastStep?.toolResults ?? []) as Array<{ toolName?: string; output?: unknown }>;
+    return results.some((result) => {
+      if (result.toolName !== TOOL_NAME_COMPLETE || typeof result.output !== "object" || result.output === null) {
+        return false;
+      }
+      return typeof (result.output as { blocked?: unknown }).blocked !== "string";
+    });
   };
 }
 
@@ -59,16 +80,43 @@ export function stopOnWaitAndResume(): StopCondition<ToolSet> {
  * agent / subagents / team members). Callers spread the result into their own
  * base conditions (`stopOnComplete`, `isStepCount`).
  *
- * Currently only `wait_and_resume` needs this binding: without it, adding the
- * tool to a loadout (e.g. a future subagent) would silently drop the stop that
- * prevents in-turn double-execution, and the fix would live in a different file
- * than the loadout change. Gating on `toolKeys` (the loadout the tool is built
- * from) is the honest signal — a tool that isn't in `toolKeys` can't be built,
- * so an over-inclusion (key present but runtime dep absent) is harmless: the
- * condition just never fires.
+ * Policies come from `@aibuddy/common`, so backend loop control and client
+ * auto-send cannot acquire separate terminal-tool lists. Gating on `toolKeys`
+ * (the loadout the tool is built from) is the honest signal — a tool that isn't
+ * in `toolKeys` cannot run. Team members explicitly exclude the generic
+ * `complete` condition and install `stopOnSuccessfulMemberComplete` instead,
+ * because their coordinator result — rather than local plan state — is authoritative.
  */
-export function loadoutStopConditions(toolKeys: readonly string[]): StopCondition<ToolSet>[] {
+export function loadoutStopConditions(
+  toolKeys: readonly string[],
+  options: { includeComplete?: boolean } = {},
+): StopCondition<ToolSet>[] {
   const conditions: StopCondition<ToolSet>[] = [];
-  if (toolKeys.includes(TOOL_NAME_WAIT_AND_RESUME)) conditions.push(stopOnWaitAndResume());
+  for (const toolKey of toolKeys) {
+    const policy = getToolTurnPolicy(toolKey);
+    if (policy === "stop_on_valid_delivery" && options.includeComplete !== false) {
+      conditions.push(stopOnComplete());
+    } else if (policy === "stop_on_call") {
+      conditions.push(stopOnSuggestActions());
+    } else if (policy === "stop_on_successful_result") {
+      conditions.push(stopOnWaitAndResume());
+    }
+  }
   return conditions;
+}
+
+/**
+ * Stop condition: end the turn once the agent has offered next-step chips via `suggest_actions`.
+ *
+ * The chips are a decision point handed to the user (they tap one → a fresh user message, or type
+ * freely), so the agent should stop right after offering — not ramble or self-advance the flow.
+ * Keyed on the tool CALL (the offer itself ends the turn; there's no output to wait on, unlike a
+ * blocking HITL). Gated on `toolKeys` so it only binds where the tool is granted (see the doc on
+ * `loadoutStopConditions`).
+ */
+export function stopOnSuggestActions(): StopCondition<ToolSet> {
+  return ({ steps }) => {
+    const lastStep = steps[steps.length - 1];
+    return lastStep?.toolCalls?.some((call) => call.toolName === TOOL_NAME_SUGGEST_ACTIONS) ?? false;
+  };
 }

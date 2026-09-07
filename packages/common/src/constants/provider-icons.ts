@@ -36,6 +36,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   minimax: { color: "#1A1A2E", bg: "bg-[#1A1A2E]/8" },
   qwen: { color: "#615CED", bg: "bg-[#615CED]/10", logo: "alibaba" },
   doubao: { color: "#1664FF", bg: "bg-[#1664FF]/10" },
+  zhipu: { color: "#3859FF", bg: "bg-[#3859FF]/10", logo: "zhipuai" },
   meta: { color: "#0668E1", bg: "bg-[#0668E1]/10" },
 
   // ── Gateways / Platforms ──

@@ -1,37 +1,11 @@
 /**
- * 【入口 api】Compaction 模块公开 API + 规范模型(SSOT)。
+ * Compaction 将稳定的 `task_message` 投影为有界的模型上下文：
+ * RECONSTRUCT → NORMALIZE → REPLAY → GATE → REDUCE → SUMMARY → PROJECT。
  *
- * ── 一句话 ────────────────────────────────────────────────────────────────
- * Compaction 是**一条漏斗**,在**四个生命周期点**各跑一次,在**两个 store** 间搬运 parts,守住**三条不变量**。
- * 主轴是漏斗(见 ADR 0003);生命周期 / 存储 / 依赖层都是它的交叉引用。术语规范定义见 `agent/CONTEXT.md`。
+ * 生命周期：turn 起手恢复 snapshot；每个 step 按预算压缩；工具完成后预压；turn 结束时保存 usage anchor。
+ * Snapshot 保存削减形态和 summary，offload 保存可回取的原始工具 I/O。
  *
- * ── 一条漏斗(怎么收敛) ──────────────────────────────────────────────────
- *   RECONSTRUCT → NORMALIZE → REPLAY → [门槛] → PART REDUCE → SUMMARY → PROJECT
- *   restore(turn 起手)= 砍掉 [门槛]→PART REDUCE→SUMMARY 尾巴的特例(只 replay + project);
- *   step          = 跑完整漏斗。二者是同一条漏斗的两个入口,不是两条流程。
- *
- * ── 四个生命周期点(何时跑) ──────────────────────────────────────────────
- *   ① turn 起手   buildTurnInput/runPreflight —— restore:恢复有界 M0(Rolling summary + Raw window)
- *   ② 每一步      createStepCompactor.apply   —— 完整漏斗:门槛过了才做 PART REDUCE / SUMMARY
- *   ③ 工具完成    onToolExecutionEnd          —— 急切预压:Offload 裸 I/O,供 ② 的 REDUCE 读回
- *   ④ turn 末     saveTurnAnchor              —— 写跨-turn anchor,供下一轮 ① 种入
- *
- * ── 两个 store(状态在哪) ────────────────────────────────────────────────
- *   Snapshot       task_compaction_snapshot     内容寻址:削减记录 + Summary + anchor(durable)
- *   Offload 文件   compacted_outputs/(沙箱)     Offload 的裸 I/O(CompactionStorage.write 写、view_tool_call 读;路径见 agent/tool-offload-path)
- *
- * ── 三条不变量(为什么可信) ──────────────────────────────────────────────
- *   ① 有界     输出 M0 不随历史增长 —— SummaryReducer 是地板，恒可把老前缀压成 Summary
- *   ② 可恢复   没有真丢 —— 削减态带 Offload 指针,裸件留在不可变 task_message
- *   ③ 不写回   压缩产物**绝不**落进消息流(铁律 1);渲染期 prefix role=user 非 system
- *
- * ── 角色分类(每个文件恰好一个,见各文件头首行标签) ──────────────────────
- *   表示 representation  part-message · utils/*
- *   store               snapshot/* · (offload 路径约定见 agent/tool-offload-path)
- *   机制 mechanism       reducers · tool-compactor
- *   策略 policy          budget · config · compaction-state
- *   编排 orchestration   engine(含 turn-末 saveTurnAnchor)· compact · normalize-parts
- *   内省 introspection   inspect · evaluate
+ * 不变量：模型上下文有界；原始消息可恢复；压缩产物绝不写回 `task_message`。
  */
 
 export { createCompactionEngine } from "./engine";
@@ -43,9 +17,9 @@ export type { SaveTurnAnchorParams, TurnEndContext } from "./engine";
 export { createToolCompactor, createOnToolExecutionEnd } from "./tool-compactor";
 export type { ToolCompactor } from "./tool-compactor";
 
-export { createCompactionDeps } from "./types";
+export { createCompactionDeps } from "./contracts";
 
-export type { CompactionDeps, CompactionStorage, CompactionRepos } from "./types";
+export type { CompactionDeps, CompactionStorage, CompactionRepos } from "./contracts";
 
 export { estimateTokens } from "./utils/messages";
 
@@ -57,7 +31,7 @@ export { normalizeParts } from "./normalize-parts";
 export type { PartMessage, UIPart } from "./part-message";
 export { ANCHOR_KEY } from "./snapshot/snapshot-store";
 
-// ── Repository ports (compaction-domain; PG/SQLite impls live in server/desktop) ──
+// Repository ports（PG/SQLite 实现在 server/desktop）。
 export type {
   SnapshotRepository,
   SnapshotWrite,
@@ -65,7 +39,7 @@ export type {
   StoredToolCompaction,
 } from "./compaction-repository";
 
-// ── Snapshot data model ──
+// Snapshot 数据模型。
 export type {
   SnapshotEntry,
   PartSnapshot,
@@ -75,7 +49,7 @@ export type {
   StepAddress,
 } from "./snapshot/snapshot-types";
 
-// ── Tool-compaction hook contract (tools declare compact/normalize) + offload path ──
+// 工具侧 compact/normalize 契约与 offload 路径。
 export type {
   ToolCompactedResult,
   ToolCompactLlm,
@@ -84,14 +58,14 @@ export type {
   ToolCompactFn,
   ToolNormalizeFn,
   ToolHookProvider,
-} from "./tool-hooks";
-export { OFFLOAD_DIR_TOOL, toolOffloadPath } from "./tool-offload-path";
+} from "./contracts";
+export { OFFLOAD_DIR_TOOL, toolOffloadPath } from "./tool-compactor";
 
-// ── Token estimation (context budgeting) ──
+// Token 估算。
 export { estimateToolsTokens } from "./token-utils";
 export type { TokenEstimateInput } from "./token-utils";
 
-// ── Read-only introspection + LLM-judge evaluation (admin task-detail Context tab) ──
+// Admin 只读检视与 LLM 评测。
 export { inspectCompaction } from "./inspect";
 export type {
   CompactionInspection,

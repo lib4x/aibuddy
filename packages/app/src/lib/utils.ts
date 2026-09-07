@@ -12,6 +12,23 @@ export function truncate(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
+/**
+ * Decode stray `\uXXXX` escape sequences some models emit when they over-escape
+ * non-ASCII inside tool-call JSON arguments. A field that should read "已核实…"
+ * arrives double-escaped (`\\u5df2…` in the JSON), so the SDK parses it to the
+ * literal 6-char text `已`, which then renders verbatim in the UI.
+ *
+ * Scope: apply ONLY to short, model-authored prose fields (plan evidence/titles,
+ * summaries, labels, questions). NEVER apply to file contents or command output —
+ * those may legitimately contain literal backslash-u text (code, logs) that must
+ * survive intact. Unicode-only by design: over-escaping targets non-ASCII, so we
+ * leave `\n` / `\t` / `\"` alone to avoid mangling deliberate text.
+ */
+export function decodeModelText(text: string): string {
+  if (!text.includes("\\u")) return text;
+  return text.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
 /** Human-readable byte size. */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

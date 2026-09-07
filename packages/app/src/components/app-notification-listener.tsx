@@ -97,6 +97,8 @@ export function AppNotificationListener() {
           toast.info(t("toast.taskNeedsInput"), {
             description: taskTitle,
             action: navigateAction,
+            duration: Infinity, // 需用户决策,不自动消失
+            closeButton: true, // 右侧 X 手动关闭
           });
           if (shouldDesktopNotify("hitl")) {
             notify({
@@ -112,6 +114,8 @@ export function AppNotificationListener() {
           toast.error(t("toast.taskErrored"), {
             description: msg.errorMessage || taskTitle,
             action: navigateAction,
+            duration: Infinity, // 关键错误,留待用户读完/处理
+            closeButton: true, // 右侧 X 手动关闭
           });
           if (shouldDesktopNotify("errored")) {
             notify({

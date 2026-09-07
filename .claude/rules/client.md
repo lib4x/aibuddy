@@ -45,6 +45,13 @@ return useQuery({ queryFn: () => api.chat.listChats() });
 - Class merging: `cn()` from `@/lib/utils`
 - Styling: Tailwind CSS v4. No inline styles, no CSS modules
 - Theme: semantic tokens (`bg-background`, `text-foreground`, `text-muted-foreground`)
+- **Card surfaces follow the skin setting** — a surface that visually reads as a card MUST get its frame from the
+  skin-aware classes, never hardcoded `border` / `shadow-sm` / `shadow-md`. The Appearance → Card Style setting
+  (`cardSkin: "bordered" | "shadow"`) is applied as `<html data-card-skin>`, which switches `--card-*` / `--elevated-*`
+  variables. Use the `<Card>` component (`components/ui/card.tsx`), or the `.card` class for a standalone page panel, or
+  `.surface-elevated` / `.surface-elevated-soft` for chat-stream inline cards. Hardcoding `border`/`shadow` makes the
+  card ignore the setting (the exact bug `PanelCard` used to have). Non-cards — chips, inputs, popovers/overlays (which
+  always elevate), dashed placeholders — are exempt.
 - Icons: `lucide-react`
 - Select/dropdown width is call-site design, not shared-component surgery. For short filters such as time, sort, status,
   and page size, set a fixed trigger/content width that keeps the longest localized option on one line without leaving a

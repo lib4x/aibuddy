@@ -15,10 +15,10 @@
  */
 
 import { TEAM_MESSAGE_BROADCAST, type TeamMember, type WsTeamStateUpdate } from "@aibuddy/common";
-
 import { getLogger } from "@aibuddy/logger";
-import { computeWakePlan } from "./team-graph";
+
 import type { TeamChangeEvent, TeamChangeType } from "./team-event-bus";
+import { computeWakePlan } from "./team-graph";
 import { teamServicesRegistry } from "./team-registry";
 
 const log = getLogger("team-wake-router");
@@ -130,6 +130,7 @@ export function installTeamWakeRouter(deps: TeamWakeRouterDeps): () => void {
       let payload: WsTeamStateUpdate | null = null;
       switch (event.type) {
         case "task_completed":
+        case "task_revised":
         case "task_failed":
         case "task_cancelled":
         case "task_claimed":
@@ -145,7 +146,11 @@ export function installTeamWakeRouter(deps: TeamWakeRouterDeps): () => void {
             memberId: task.assignedTo,
             status: task.status,
             resultSummary: task.result?.summary,
+            artifactPaths: task.result?.artifactPaths,
+            completedAt: task.completedAt,
             failureReason: task.failureReason,
+            revision: task.revision,
+            revisionInstruction: task.revisionInstruction,
           };
           break;
         }
@@ -156,6 +161,7 @@ export function installTeamWakeRouter(deps: TeamWakeRouterDeps): () => void {
           // A status change coincides with a run finalizing, so tokens are now known —
           // push the member's cumulative usage so the roster updates live.
           const usage = await coordinator.getMemberUsage(member.id);
+          const latestRun = (await coordinator.listMemberMessages(member.id, 1))[0];
           payload = {
             type: "team:state-update",
             teamId: event.teamId,
@@ -164,6 +170,8 @@ export function installTeamWakeRouter(deps: TeamWakeRouterDeps): () => void {
             status: member.status,
             totalTokens: usage.totalTokens,
             stepCount: usage.stepCount,
+            runStatus: latestRun?.runStatus,
+            runId: latestRun?.runId,
           };
           break;
         }

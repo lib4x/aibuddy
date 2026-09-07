@@ -40,6 +40,9 @@ export const creditLedger = pgTable(
     balanceAfter: integer("balance_after").notNull(),
     description: text("description"),
     referenceId: text("reference_id"),
+    // Product surface this charge came from (task / chat / team). Null = unattributed
+    // (legacy rows + the flat-mode task job path). Used only for the consumption breakdown.
+    source: varchar("source", { length: 20 }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [

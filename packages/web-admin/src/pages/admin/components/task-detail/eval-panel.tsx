@@ -636,7 +636,7 @@ function ObservedPill({ metric }: { metric: EvalMetric }) {
         <Icon className={cn("size-3.5 shrink-0", style.text)} />
         <span className="truncate">{t(`tasks.detail.eval.metric.${metric.key}`)}</span>
       </span>
-      <span className={cn("font-mono text-xs font-semibold tabular-nums", style.text)}>{metric.score ?? "—"}</span>
+      <span className={cn("text-xs font-semibold tabular-nums", style.text)}>{metric.score ?? "—"}</span>
     </div>
   );
 }
@@ -677,7 +677,7 @@ function RubricInsightCard({ metric }: { metric: EvalMetric }) {
           <Icon className="size-4" />
           {t(`tasks.detail.eval.metric.${metric.key}`)}
         </span>
-        <span className={cn("font-mono text-sm font-semibold tabular-nums", style.text)}>{value}</span>
+        <span className={cn("text-sm font-semibold tabular-nums", style.text)}>{value}</span>
       </div>
       <div className="bg-muted mb-2 h-1.5 overflow-hidden rounded-full">
         <div className={cn("h-full rounded-full", style.fill)} style={{ width: `${metric.score ?? 0}%` }} />

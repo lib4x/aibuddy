@@ -22,7 +22,7 @@ function scorePill(score: number): string {
 /**
  * 工作台 · 职位交付(BD 视角). Shares the hero + JD with the career job detail (same
  * entity); only the right column differs — here it's the delivery view (pooled
- * candidate matches + sibling openings), where career shows the résumé match.
+ * candidate matches + sibling openings), where career shows the resume match.
  */
 export function JobPage({ id }: { id: string }) {
   const { t } = useTranslation("workbench");
@@ -31,7 +31,7 @@ export function JobPage({ id }: { id: string }) {
 
   if (isLoading || !detail) {
     return (
-      <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+      <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
         <WorkbenchHeader crumbs={[{ label: t("nav.job") }]} />
         <div className="px-7 pt-6">
           {isLoading ? (
@@ -47,9 +47,9 @@ export function JobPage({ id }: { id: string }) {
   const { job, company, siblings, matches } = detail;
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader crumbs={[{ label: t("nav.job") }, { label: job.title }]} />
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="flex w-full flex-col gap-5 px-7 py-6 pb-18">
           <JobHero
             job={job}
@@ -160,5 +160,5 @@ export function JobPage({ id }: { id: string }) {
 
 /** Right-rail card — matches the career detail's card language (rounded-2xl + subtle shadow). */
 function RailCard({ children }: { children: ReactNode }) {
-  return <div className="bg-card border-border rounded-2xl border p-5 shadow-sm">{children}</div>;
+  return <div className="card rounded-2xl p-5">{children}</div>;
 }

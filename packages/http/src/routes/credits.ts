@@ -26,7 +26,7 @@ export function createCreditsRoute({ h, service }: CreditsRouteDeps): Hono<AppEn
   app.get(
     "/history",
     h({ auth: true, query: creditHistoryQuerySchema }, async ({ user, validQuery }) => {
-      return service.getHistory(user.id, validQuery.limit);
+      return service.getHistory(user.id, validQuery.page, validQuery.pageSize);
     }),
   );
 
@@ -35,6 +35,14 @@ export function createCreditsRoute({ h, service }: CreditsRouteDeps): Hono<AppEn
     "/subscription",
     h({ auth: true }, async ({ user }) => {
       return service.getSubscription(user.id);
+    }),
+  );
+
+  // GET /api/credits/summary — period consumption (consumed + remaining) from the ledger.
+  app.get(
+    "/summary",
+    h({ auth: true }, async ({ user }) => {
+      return service.getSummary(user.id);
     }),
   );
 

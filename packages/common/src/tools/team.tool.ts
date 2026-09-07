@@ -4,7 +4,7 @@
  * The "team" config key exposes 5 tool names, ALL visible to both Lead and Member:
  *   team_create        — Lead declares the entire DAG (members + dependsOn) in one shot
  *   team_dissolve      — Lead tears down team + aborts member streams
- *   team_replan        — Lead's failure-recovery: cancel members + add new ones
+ *   team_replan        — Lead revises delivered work or replaces failed branches
  *   team_status        — Snapshot of team-wide state (member-centric, no UUIDs)
  *   team_send_message  — Send to member name / "Lead" / "broadcast" (fire-and-forget)
  *
@@ -42,9 +42,7 @@ const memberDeclarationSchema = z.object({
         "team_send_message / team_replan.cancel. Must be unique across the team's ENTIRE history (including " +
         "past cancelled / failed members) — names are never reused.",
     ),
-  agentType: z
-    .string()
-    .describe("SubagentDefinition.type — which agent role to spawn (e.g. 'code-reviewer')."),
+  agentType: z.string().describe("SubagentDefinition.type — which agent role to spawn (e.g. 'code-reviewer')."),
   title: z
     .string()
     .max(120)
@@ -165,10 +163,31 @@ export const teamReplanInputSchema = z
         "New members to spawn — same schema as team_create.members[]. Names must NOT collide with any existing " +
           "member name (including cancelled/failed). dependsOn may reference active members.",
       ),
+    revise: z
+      .array(
+        z.object({
+          name: z
+            .string()
+            .min(1)
+            .max(60)
+            .describe("Existing member name whose delivered logical task must be revised."),
+          instruction: z
+            .string()
+            .min(1)
+            .max(4000)
+            .describe("New facts or correction request to apply to the member's previous delivery."),
+        }),
+      )
+      .optional()
+      .describe(
+        "Reopen an existing member's completed logical task as its next revision. The same member is woken with " +
+          "its previous delivery plus this instruction. Completed downstream tasks are marked stale and revised in " +
+          "DAG order after their updated dependencies arrive. Use a new member for unrelated work.",
+      ),
   })
   .describe(
-    "Atomic replan — failure-recovery for the Lead. Cancel + add in one shot; topological sort + cycle " +
-      "detection runs over the combined graph before any DB write.",
+    "Atomic replan for the Lead. Revise delivered work in place, or cancel + add replacement branches; " +
+      "topological sort + cycle detection runs over additions before any DB write.",
   );
 
 export type TeamReplanInput = z.infer<typeof teamReplanInputSchema>;
@@ -176,6 +195,7 @@ export type TeamReplanInput = z.infer<typeof teamReplanInputSchema>;
 export interface TeamReplanOutput {
   cancelled: string[];
   added: string[];
+  revised: string[];
 }
 
 // ── team_status — read team-wide state ───────────────────────────
@@ -214,6 +234,8 @@ export interface TeamStatusOutput {
       taskId: string;
       title: string;
       status: string;
+      revision: number;
+      revisionInstruction?: string;
       /** Other member names this work is gated on. */
       dependsOn: string[];
       /** Filled when work.status === "completed" — member's summary text. */

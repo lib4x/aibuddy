@@ -101,6 +101,14 @@ export function applyTeamSnapshotToStore(teamId: string, snap: TeamSnapshot, act
       taskTitleByMember.set(tk.assignedTo, tk.title);
     }
   }
+  const latestRunByMember = new Map<string, (typeof snap.memberMessages)[number]>();
+  for (const run of snap.memberMessages) latestRunByMember.set(run.memberId, run);
+  const deliveriesByTask = new Map<string, typeof snap.taskDeliveries>();
+  for (const delivery of snap.taskDeliveries ?? []) {
+    const list = deliveriesByTask.get(delivery.taskId) ?? [];
+    list.push(delivery);
+    deliveriesByTask.set(delivery.taskId, list);
+  }
 
   // Recompute name-based dependsOn from the task graph (dependency task id → its assignee's name).
   const memberIdToName = new Map(snap.members.map((m) => [m.id, m.name]));
@@ -133,6 +141,8 @@ export function applyTeamSnapshotToStore(teamId: string, snap: TeamSnapshot, act
         name: m.name,
         agentType: m.agentType,
         status: m.status as TeamMemberState["status"],
+        latestRunStatus: latestRunByMember.get(m.id)?.runStatus,
+        latestRunId: latestRunByMember.get(m.id)?.runId,
         totalTokens: tokensByMember.get(m.id) ?? 0,
         stepCount: stepsByMember.get(m.id) ?? 0,
         taskTitle: taskTitleByMember.get(m.id),
@@ -151,9 +161,19 @@ export function applyTeamSnapshotToStore(teamId: string, snap: TeamSnapshot, act
         title: task.title,
         prompt: task.prompt,
         status: task.status as TeamTaskState["status"],
+        revision: task.revision,
+        revisionInstruction: task.revisionInstruction,
+        dependencyRevisions: task.dependencyRevisions,
         assignedTo: task.assignedTo,
         resultSummary: task.result?.summary,
         failureReason: task.failureReason,
+        deliveries: (deliveriesByTask.get(task.id) ?? []).map((delivery) => ({
+          revision: delivery.revision,
+          instruction: delivery.instruction,
+          summary: delivery.result.summary,
+          artifactPaths: delivery.result.artifactPaths,
+          completedAt: delivery.completedAt,
+        })),
       },
       { silent: true },
     );
@@ -213,6 +233,8 @@ export function resolveMemberFromSnapshot(snap: TeamSnapshot, memberId: string):
     name: m.name,
     agentType: m.agentType,
     status: m.status as TeamMemberState["status"],
+    latestRunStatus: snap.memberMessages.findLast((run) => run.memberId === memberId)?.runStatus,
+    latestRunId: snap.memberMessages.findLast((run) => run.memberId === memberId)?.runId,
     totalTokens: usage?.totalTokens,
     stepCount: usage?.stepCount,
     taskTitle: primaryTask?.title,
@@ -224,9 +246,21 @@ export function resolveMemberFromSnapshot(snap: TeamSnapshot, memberId: string):
         title: primaryTask.title,
         prompt: primaryTask.prompt,
         status: primaryTask.status as TeamTaskState["status"],
+        revision: primaryTask.revision,
+        revisionInstruction: primaryTask.revisionInstruction,
+        dependencyRevisions: primaryTask.dependencyRevisions,
         assignedTo: primaryTask.assignedTo,
         resultSummary: primaryTask.result?.summary,
         failureReason: primaryTask.failureReason,
+        deliveries: (snap.taskDeliveries ?? [])
+          .filter((delivery) => delivery.taskId === primaryTask.id)
+          .map((delivery) => ({
+            revision: delivery.revision,
+            instruction: delivery.instruction,
+            summary: delivery.result.summary,
+            artifactPaths: delivery.result.artifactPaths,
+            completedAt: delivery.completedAt,
+          })),
       }
     : undefined;
   return { member, memberParts, task };

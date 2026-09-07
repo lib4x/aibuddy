@@ -9,6 +9,8 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
+import type { TeamMemberRunStatus } from "@aibuddy/common";
+
 // ── Types (client-side view, simplified from common types) ──
 
 export interface TeamMemberState {
@@ -25,7 +27,10 @@ export interface TeamMemberState {
    * - done:     terminal (dissolve / max-lifetime / explicit final note)
    * - failed:   stream exited (natural/maxSteps/abort/error) with open tasks
    */
-  status: "spawning" | "idle" | "working" | "done" | "failed";
+  status: "spawning" | "idle" | "working" | "done" | "failed" | "cancelled";
+  /** Latest physical execution state; independent from the durable member identity status. */
+  latestRunStatus?: TeamMemberRunStatus;
+  latestRunId?: string;
   /** TeamTask.id this member is actively working on (when status === "working") */
   currentTaskId?: string;
   /**
@@ -70,11 +75,21 @@ export interface TeamTaskState {
    * recoverable on next snapshot fetch.
    */
   prompt?: string;
-  status: "pending" | "blocked" | "claimable" | "in_progress" | "completed" | "failed";
+  status: "pending" | "blocked" | "stale" | "claimable" | "in_progress" | "completed" | "failed" | "cancelled";
+  revision: number;
+  revisionInstruction?: string;
+  dependencyRevisions?: Record<string, number>;
   assignedTo?: string;
   resultSummary?: string;
   /** Populated when status === "failed" — Coordinator needs this to decide next move */
   failureReason?: string;
+  deliveries?: Array<{
+    revision: number;
+    instruction?: string;
+    summary: string;
+    artifactPaths: string[];
+    completedAt: number;
+  }>;
 }
 
 export interface TeamState {

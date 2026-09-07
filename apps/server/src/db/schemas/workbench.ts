@@ -57,6 +57,9 @@ export const company = pgTable(
     scope: varchar("scope", { length: 16 }),
 
     status: varchar("status", { length: 16 }).notNull().default("pending"),
+    /** Company-intel coach: the interactive intel task backing this company — reused on reopen
+     *  (find-or-create + resume). Null = never opened. */
+    intelTaskId: uuid("intel_task_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -64,6 +67,7 @@ export const company = pgTable(
     index("company_credit_code_idx").on(t.unifiedSocialCreditCode),
     index("company_score_idx").on(t.score),
     index("company_industry_idx").on(t.industry),
+    index("company_intel_task_idx").on(t.intelTaskId),
   ],
 );
 

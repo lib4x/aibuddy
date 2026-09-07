@@ -1,8 +1,18 @@
 {
   "triggeredBySchedule": "Triggered by schedule",
   "newTask": "New Task",
-  "welcome": "Start with a single sentence",
   "welcomeDescription": "Plans and executes on its own, checks in on key decisions, and delivers the complete result.",
+  "hero": {
+    "prefix": "Let me",
+    "phrases": [
+      "research any company",
+      "write the report",
+      "draft the outreach",
+      "dig through the data",
+      "plan your week",
+      "map out the approach"
+    ]
+  },
   "send": "Send",
   "stop": "Stop",
   "placeholder": "Describe your task...",
@@ -124,7 +134,7 @@
       "desc": "Maintain a full todo list; update statuses as work progresses"
     },
     "metronome": {
-      "title": "Metronome",
+      "title": "Stages",
       "desc": "Plan stages up front, then advance one at a time with evidence"
     }
   },
@@ -134,6 +144,35 @@
     "projects": "Projects",
     "artifacts": "Artifacts",
     "comingSoon": "Coming soon..."
+  },
+  "complete": {
+    "deliverables": "Deliverables",
+    "downloadAll": "Download all",
+    "meta": "{{count}} files · {{size}}",
+    "metaFiles_one": "{{count}} file",
+    "metaFiles_other": "{{count}} files",
+    "skippedMeta": "{{count}} skipped",
+    "expandRest": "Show {{count}} more",
+    "collapse": "Collapse",
+    "viewAllInPanel": "View all {{count}}",
+    "skippedTitle_one": "{{count}} not delivered",
+    "skippedTitle_other": "{{count}} not delivered",
+    "error": "Something went wrong during delivery",
+    "denied": "Delivery was rejected",
+    "empty": "Returned data was empty",
+    "errorTitle": "Delivery incomplete",
+    "kind": {
+      "word": "Document",
+      "excel": "Spreadsheet",
+      "ppt": "Slides",
+      "pdf": "PDF",
+      "md": "Markdown",
+      "code": "Code",
+      "image": "Image",
+      "archive": "Archive",
+      "json": "Data",
+      "default": "File"
+    }
   },
   "workspace": {
     "title": "Workspace",
@@ -209,6 +248,8 @@
     }
   },
   "agentState": {
+    "preparing": "Preparing...",
+    "thinking": "Thinking...",
     "agent_building": "Preparing agent...",
     "context_building": "Building context...",
     "mcp_connecting": "Connecting MCP services...",

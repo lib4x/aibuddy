@@ -143,7 +143,7 @@ packages/app/src/
 - `@aibuddy/sandbox` — Node-side leaf; depends only on `common` + `logger`. The `ISandbox` abstraction + `createSandbox`
   factory (node / daytona / e2b). Depended on by `core`, `server`, `desktop` (server/desktop import `createSandbox`
   directly, not via the core barrel). **Web/app must NEVER depend on this** (Node-only).
-- `@aibuddy/memory` — Node-side leaf; agent cross-session memory (owns its `save_memory`/`recall_memory` tool — memory.tool.ts) (`createUserMemoryService`, `extractMemories`,
+- `@aibuddy/memory` — Node-side leaf; agent cross-session memory (owns its `memory_save`/`memory_recall`/`memory_update`/`memory_delete` tools — memory.tool.ts) (`createUserMemoryService`, `extractMemories`,
   `findRelevantMemories`, `MEMORY_PARTIAL`). Depends on `ai` + `sandbox` + `common` + `logger` (no inward core deps).
   Depended on by `core` (agent tools + run-turn services), `server` (memory-worker). Import from `@aibuddy/memory`
   directly — the agent/core barrels no longer re-export it. **Web/app must NEVER depend on this** (Node-only).

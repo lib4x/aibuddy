@@ -3,6 +3,42 @@
   "description": "按计划周期触发 agent。",
   "newSchedule": "新建定时",
   "triggeredBy": "由定时触发：{{name}}",
+  "intro": {
+    "subtitle": "按计划或按需运行你的任务。",
+    "empty": "还没有定时任务。",
+    "templates": {
+      "daily": {
+        "title": "每日简报",
+        "desc": "汇总今天日历、邮件和消息里需要你关注的事。",
+        "prompt": "给我一份晨间简报：今天的日程、重要未读邮件，以及需要我关注的事项。"
+      },
+      "inbox": {
+        "title": "收件箱整理",
+        "desc": "归类收件箱，并为紧急邮件起草回复。",
+        "prompt": "帮我过一遍收件箱：归类邮件，并为紧急的邮件起草回复。"
+      },
+      "meeting": {
+        "title": "会前准备",
+        "desc": "在每个会议前给出简报：与会者、背景与议程。",
+        "prompt": "为我今天日历上的每个会议准备一份简报，包含与会者、背景和建议议程。"
+      },
+      "weekly": {
+        "title": "每周回顾",
+        "desc": "每周五总结本周发生的事。",
+        "prompt": "总结本周发生的事——我完成了什么、还有什么未闭环——并给出下周的优先级建议。"
+      },
+      "content": {
+        "title": "内容灵感",
+        "desc": "每周根据行业最新动态起草几条选题。",
+        "prompt": "根据我所在行业的最新动态，起草几条内容选题。"
+      },
+      "monitor": {
+        "title": "话题监控",
+        "desc": "关注某个话题、竞品或关键词的新闻与提及。",
+        "prompt": "持续关注我所留意话题的新闻与提及，并标记出需要我关注的内容。"
+      }
+    }
+  },
   "detail": {
     "title": "定时详情",
     "history": "运行历史",
@@ -10,6 +46,10 @@
     "agent": "Agent",
     "trigger": "触发",
     "prompt": "指令",
+    "settings": "详情",
+    "repeat": "重复",
+    "saving": "保存中…",
+    "saved": "已保存",
     "defaultModel": "默认模型",
     "paused": "已暂停",
     "lastRanAt": "上次 {{time}}",
@@ -28,6 +68,14 @@
   },
   "list": {
     "empty": "还没有定时任务。新建一条让 agent 按周期运行。",
+    "searchPlaceholder": "搜索定时任务",
+    "enable": "启用",
+    "pause": "暂停",
+    "filters": {
+      "all": "全部",
+      "enabled": "已开启",
+      "paused": "已暂停"
+    },
     "nextUp": "接下来",
     "groups": {
       "attention": "需要关注",
@@ -87,13 +135,14 @@
   },
   "cron": {
     "frequency": "频率",
+    "apply": "应用",
     "or": "或",
     "preset": {
-      "hourly": "每小时",
-      "daily": "每天",
-      "weekly": "每周",
-      "monthly": "每月",
-      "interval": "每 N 分钟",
+      "interval": "分",
+      "hourly": "时",
+      "daily": "日",
+      "monthly": "月",
+      "weekly": "周",
       "custom": "自定义"
     },
     "minute": "分钟",

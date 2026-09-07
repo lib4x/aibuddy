@@ -70,21 +70,24 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* 字体 — 界面/内容统一用 Outfit（与 aibuddy 字标同一面），代码用 Geist Mono（几何 mono，与 Outfit 搭配）。
-     CJK fallback 到 Noto Sans SC（Outfit 无 SC 包，中文走系统 PingFang/YaHei 或 Noto）。
-     注：serif 阅读体裁已退役；--font-prose / --font-heading 保留为语义别名，当前均指向 UI sans（Outfit），
-     若日后重新引入阅读专用字面，只需改这里、无需动组件里的 font-prose class。 */
+  /* 字体 — 界面/正文/代码/标题统一 Source 家族（sans/mono/serif 同一设计），字标保留 Outfit。
+     界面/正文 Source Sans 3（humanist sans，与 Noto Sans SC 内嵌拉丁同源），代码 Source Code Pro，
+     编辑性标题 Source Serif 4（与 Noto Serif SC 内嵌拉丁同源）。
+     中英真·同源：Source Sans/Serif 就是思源黑体/宋体（=Noto Sans/Serif CJK）里的那套拉丁，混排不是跨族拼凑。
+     sans/prose 中文回退 Noto Sans SC（系统 PingFang/YaHei 优先），标题中文回退 Noto Serif SC（宋体）。
+     注：--font-prose 当前 = --font-sans（长读正文仍走 sans）；若日后引入阅读专用衬线，只需改这里、
+     无需动组件里的 font-prose class。--font-heading 独立指向 Source Serif，仅用于 hero 编辑性标题。
+     font-mono 仅用于代码、命令、路径、ID、日志等机器可读内容；普通指标使用 sans + tabular-nums。 */
   --font-sans:
-    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+    "Source Sans 3 Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-heading:
-    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+    "Source Serif 4 Variable", "Noto Serif SC", "Songti SC", SimSun, Georgia, "Times New Roman", ui-serif, serif;
   --font-prose:
-    "Outfit Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+    "Source Sans 3 Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-mono:
-    "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    "Source Code Pro Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-logo: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* 字号 —— 项目自定义最小档（badge / 计数 / chip / ALL-CAPS group header 专用）。
@@ -132,6 +135,20 @@
      客户反馈；有极性的（风险提示/业绩存疑）仍走语义 destructive/warning，中性类走 muted。 */
   --color-note-intel: var(--note-intel);
   --color-note-feedback: var(--note-feedback);
+
+  /* File-type palette — 交付物/附件的**类型色**（categorical, 非语义）。lucide 单线字形分不出
+     md/pdf/doc，用 office 惯例色补足识别：Word 蓝 / Excel 绿 / PPT 橙 / PDF 红 …。中间调、跨主题
+     静态（同 sig / note 分类色策略）。由 lib/file-format 的 fileTypeColor(key) → 这里的 file 色 utility。 */
+  --color-file-word: var(--file-word);
+  --color-file-excel: var(--file-excel);
+  --color-file-ppt: var(--file-ppt);
+  --color-file-pdf: var(--file-pdf);
+  --color-file-md: var(--file-md);
+  --color-file-code: var(--file-code);
+  --color-file-image: var(--file-image);
+  --color-file-archive: var(--file-archive);
+  --color-file-json: var(--file-json);
+  --color-file-default: var(--file-default);
 
   /* 动画 */
   @keyframes float {
@@ -220,6 +237,19 @@
   /* Note categorical palette — 情报/策略走 indigo，客户反馈走 teal（与 success 绿区分开）。 */
   --note-intel: oklch(0.55 0.18 275); /* 面试情报 / 推荐策略 — 靛蓝 */
   --note-feedback: oklch(0.6 0.1 195); /* 客户反馈 — 青 */
+
+  /* File-type categorical palette — 中间调，light/dark 均可读（同 sig / note 分类色策略，跨主题静态）。
+     着色对齐 office 惯例，便于用户一眼辨类型。 */
+  --file-word: oklch(0.62 0.15 250); /* Word — 蓝 */
+  --file-excel: oklch(0.62 0.16 150); /* Excel / csv — 绿 */
+  --file-ppt: oklch(0.66 0.17 55); /* PowerPoint — 橙 */
+  --file-pdf: oklch(0.62 0.21 25); /* PDF — 红 */
+  --file-md: oklch(0.6 0.1 195); /* Markdown — 青 */
+  --file-code: oklch(0.58 0.17 278); /* 代码 / 配置 — 靛 */
+  --file-image: oklch(0.58 0.18 305); /* 图片 — 紫 */
+  --file-archive: oklch(0.64 0.14 70); /* 压缩包 — 琥珀 */
+  --file-json: oklch(0.7 0.15 88); /* JSON — 金 */
+  --file-default: oklch(0.6 0.02 240); /* 纯文本 / 其他 — 中性 */
 }
 
 /* ── 基础样式层 ── */

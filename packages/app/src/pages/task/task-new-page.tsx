@@ -90,7 +90,7 @@ export function TaskNewPage() {
       <NavPanelHeader />
       <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-10 pb-3">
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center">
-          <TaskGuidance onSelect={handleSuggestionSelect} onViewAllSkills={() => navigate("/settings/skills")}>
+          <TaskGuidance onSelect={handleSuggestionSelect}>
             <TaskInput onSend={handleSend} status={createTask.isPending ? "submitted" : "ready"} />
           </TaskGuidance>
         </div>

@@ -41,6 +41,14 @@ export interface TaskInputProps {
   addToolOutput?: ChatAddToolOutputFunction<AppUIMessage>;
   addToolApprovalResponse?: ChatAddToolApproveResponseFunction;
   activityPhase?: TaskActivityPhase;
+  /**
+   * Minimal composer — hides the capability chrome (model selector / planning / MCP / knowledge /
+   * skills / attachments), leaving just the editor + send/stop. Used by the docked CopilotDock,
+   * whose task is already bound and whose surface is a narrow side panel. HITL wiring is unchanged.
+   */
+  minimal?: boolean;
+  /** Composer placeholder. */
+  placeholder?: string;
 }
 
 // ─────────────────────────────────────────────
@@ -92,25 +100,32 @@ function buildReplaceInputArea(props: TaskInputProps): React.ReactNode {
 // ─────────────────────────────────────────────
 
 export function TaskInput(props: TaskInputProps) {
-  const { onSend, status, onStop, hitlToolPart } = props;
+  const { onSend, status, onStop, hitlToolPart, minimal } = props;
   const replaceInputArea = buildReplaceInputArea(props);
   // hitlActive only applies when the editor is still rendered (i.e., no
   // replaceInputArea). For tools with inputControl, the editor is gone.
   // For tools without inputControl (draft_schedule, form in chat), editor
   // remains and we disable it.
   const hitlActive = !replaceInputArea && !!hitlToolPart;
+  // Minimal (dock): strip the capability chrome; the task is already bound so per-message model /
+  // planning / MCP / knowledge / skills / attachments are all irrelevant. HITL stays wired.
+  const full = !minimal;
 
   return (
     <AgentInput
       taskId={props.taskId}
+      showModelSelector={full}
       lockedModelSlug={props.lockedModelSlug}
-      showPlanningMode
+      showPlanningMode={full}
       lockedPlanningMode={props.lockedPlanningMode}
-      showMcp
-      showKnowledge
+      showMcp={full}
+      showKnowledge={full}
       taskKnowledgeIds={props.taskKnowledgeIds}
       onKnowledgeToggle={props.onKnowledgeToggle}
-      showSkills
+      showSkills={full}
+      showAttachments={full}
+      compact={minimal}
+      placeholder={props.placeholder}
       onSend={onSend}
       status={status}
       onStop={onStop}

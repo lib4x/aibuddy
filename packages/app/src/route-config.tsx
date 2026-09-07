@@ -3,8 +3,8 @@ import type { LucideIcon } from "lucide-react";
 import {
   Bell,
   Box,
+  Brain,
   Cable,
-  CalendarDays,
   Compass,
   CreditCard,
   GalleryVertical,
@@ -22,7 +22,6 @@ import { useParams } from "react-router-dom";
 
 import type { Platform } from "@aibuddy/common";
 
-import { CalendarPage } from "@/pages/calendar/calendar-page";
 import { JobPage as CareerJobPage } from "@/pages/career/job-page";
 import { JobsPage as CareerJobsPage } from "@/pages/career/jobs-page";
 import { ResumePage as CareerResumePage } from "@/pages/career/resume-page";
@@ -33,9 +32,7 @@ import { ExpertEditorPage } from "@/pages/experts/expert-editor-page";
 import { ExpertsPage } from "@/pages/experts/experts-page";
 import { KnowledgeDetailPage } from "@/pages/knowledge/knowledge-detail-page";
 import { KnowledgeListPage } from "@/pages/knowledge/knowledge-list-page";
-import { ScheduleDetailPage } from "@/pages/schedule/schedule-detail-page";
-import { ScheduleEditPage } from "@/pages/schedule/schedule-edit-page";
-import { ScheduleListPage } from "@/pages/schedule/schedule-list-page";
+import { SchedulePage } from "@/pages/schedule/schedule-page";
 import { AppearancePage } from "@/pages/settings/appearance-page";
 import { BillingPage } from "@/pages/settings/billing-page";
 import { GeneralPage } from "@/pages/settings/general-page";
@@ -46,6 +43,7 @@ import { TaskDetailPage } from "@/pages/task/task-detail-page";
 import { TaskNewPage } from "@/pages/task/task-new-page";
 import { ApiKeysPage } from "@/pages/toolkit/api-keys-page";
 import { McpPage } from "@/pages/toolkit/mcp-page";
+import { MemoryPage } from "@/pages/toolkit/memory-page";
 import { SkillsPage } from "@/pages/toolkit/skills-page";
 import { BoardPage } from "@/pages/workbench/board-page";
 import { CompanyPage } from "@/pages/workbench/company-page";
@@ -220,10 +218,9 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/tasks", element: <TaskNewPage /> },
       { path: "/tasks/all", element: <AllTasksPage /> },
       { path: "/tasks/:id", element: <TaskDetailRoute /> },
-      { path: "/schedules", element: <ScheduleListPage /> },
-      { path: "/schedules/new", element: <ScheduleEditPage /> },
-      { path: "/schedules/:id", element: <ScheduleDetailPage /> },
-      { path: "/schedules/:id/edit", element: <ScheduleEditPage /> },
+      { path: "/schedules", element: <SchedulePage /> },
+      { path: "/schedules/new", element: <SchedulePage /> },
+      { path: "/schedules/:id", element: <SchedulePage /> },
     ],
   },
   {
@@ -243,15 +240,6 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/teams/experts/:id/edit", element: <ExpertEditRoute /> },
       { path: "/teams/:id", element: <ChatDetailRoute /> },
     ],
-  },
-  {
-    id: "calendar",
-    label: "Calendar",
-    icon: CalendarDays,
-    href: "/calendar",
-    pathPrefixes: ["/calendar"],
-    position: "top",
-    routes: [{ path: "/calendar", element: <CalendarPage /> }],
   },
   {
     id: "deliverables",
@@ -318,6 +306,14 @@ export const MODULE_CONFIG: ModuleConfig[] = [
         sidebar: { id: "knowledge", icon: Library, i18nKey: "sidebar.knowledge", group: "agent" },
       },
       { path: "/settings/knowledge/:id", element: <KnowledgeDetailRoute /> },
+      // Memory — what the agent remembers about you across sessions. Web-only for now
+      // (the fs-backed store already runs on desktop; the IPC surface is deferred).
+      {
+        path: "/settings/memory",
+        element: <MemoryPage />,
+        platform: "web",
+        sidebar: { id: "memory", icon: Brain, i18nKey: "sidebar.memory", group: "agent" },
+      },
       {
         path: "/settings/mcp",
         element: <McpPage />,

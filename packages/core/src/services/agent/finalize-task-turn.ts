@@ -19,7 +19,7 @@ import type { LanguageModel } from "ai";
 import type { AppMessage } from "@aibuddy/common";
 import { INTERRUPTED_TOOL_ERROR_TEXT, terminatePendingToolParts } from "@aibuddy/common";
 import type { Logger } from "@aibuddy/logger";
-import { extractMemories, type MemoryService } from "@aibuddy/memory";
+import { extractMemories, shouldExtractMemories, type MemoryService } from "@aibuddy/memory";
 
 import type { CompactionDeps, CompactionRepos, StepUsageData, SubagentRecord } from "../../agent";
 import { saveTurnAnchor } from "../../agent";
@@ -113,8 +113,9 @@ export async function finalizeTaskTurn(
   // 4. 执行记录(token 用量 + subagent 执行)。
   await taskService.saveExecutionRecords(taskId, userId, assistantMessage.id, stepUsages, subagentExecs);
 
-  // 5. 记忆抽取(后台入队)。
-  if (memoryService && memoryExtractionModel) {
+  // 5. 记忆抽取(后台入队)。先过廉价门控:琐碎轮次(查天气/查资料/无个人信息的编码任务)
+  //    根本不入队,不再"每轮都抽"。门控放行后才由抽取模型做最终判断。
+  if (memoryService && memoryExtractionModel && shouldExtractMemories(messages)) {
     jobQueue.enqueue(
       "memory.extraction",
       {

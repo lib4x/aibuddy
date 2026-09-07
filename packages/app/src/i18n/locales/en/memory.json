@@ -1,0 +1,66 @@
+{
+  "title": "Memory",
+  "subtitle": "Aibuddy remembers durable facts about you so every conversation fits you better. This is everything it remembers — you can review or delete any of it.",
+  "hero": {
+    "title": "Aibuddy remembers {{count}} thing about you",
+    "title_other": "Aibuddy remembers {{count}} things about you",
+    "sub": "Across {{areas}} areas · {{size}} · {{remaining}} slots free"
+  },
+  "summaryCount": "{{count}} memory",
+  "summaryCount_other": "{{count}} memories",
+  "about": {
+    "title": "How memory forms",
+    "body": "Some memories the agent saves during a conversation (you see it happen in chat); others Aibuddy distills automatically from recent conversations. Each is labeled with its source. Deleting one stops it from shaping future conversations."
+  },
+  "stats": {
+    "count": "memories",
+    "size": "storage",
+    "updated": "last updated",
+    "cap": "{{count}} / {{max}} limit"
+  },
+  "search": "Search memories…",
+  "filter": {
+    "heading": "Type",
+    "all": "All",
+    "user": "About you",
+    "feedback": "Working style",
+    "project": "Projects",
+    "reference": "References"
+  },
+  "type": {
+    "user": "About you",
+    "feedback": "Working style",
+    "project": "Project",
+    "reference": "Reference"
+  },
+  "source": {
+    "auto": "Auto-captured",
+    "manual": "Saved by agent",
+    "autoHint": "Distilled automatically from recent conversations — you may not have noticed. Deleting removes it entirely.",
+    "manualHint": "Saved explicitly by the agent during a conversation — you saw it happen in chat."
+  },
+  "actions": {
+    "delete": "Delete",
+    "clearAll": "Clear all",
+    "copy": "Copy"
+  },
+  "empty": {
+    "title": "No memories yet",
+    "body": "As you work with Aibuddy, it will remember durable facts about you here."
+  },
+  "usedCount": "used {{count}}×",
+  "neverUsed": "never used",
+  "noMatch": "No memories match your filter.",
+  "deleteDialog": {
+    "title": "Delete this memory?",
+    "body": "“{{name}}” will be removed and won't shape future conversations. This can't be undone.",
+    "confirm": "Delete",
+    "cancel": "Cancel"
+  },
+  "clearDialog": {
+    "title": "Clear all memories?",
+    "body": "All {{count}} memories will be permanently deleted. Aibuddy will start fresh. This can't be undone.",
+    "confirm": "Clear all",
+    "cancel": "Cancel"
+  }
+}

@@ -12,9 +12,13 @@ interface ScrollAreaProps extends React.ComponentProps<typeof ScrollAreaPrimitiv
 function ScrollArea({ className, children, scrollBarClassName, ...props }: ScrollAreaProps) {
   return (
     <ScrollAreaPrimitive.Root data-slot="scroll-area" className={cn("relative overflow-hidden", className)} {...props}>
+      {/* [&>div]:!block — Radix wraps children in an inline `min-width:100%; display:table` div; table
+          layout sizes to content and ignores the parent width, so any wide child widens it past 100% and
+          shifts/clips the whole page. Forcing `block` makes content respect the viewport width (genuinely
+          wider content still overflows → scrolls, it just no longer inflates the layout). */}
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
-        className="focus-visible:ring-ring/50 h-full w-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:outline-1"
+        className="focus-visible:ring-ring/50 h-full w-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:outline-1 [&>div]:!block"
       >
         {children}
       </ScrollAreaPrimitive.Viewport>

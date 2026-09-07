@@ -1,7 +1,4 @@
-/**
- * Heuristic preflight token estimation by message/block type. It is calibrated by
- * `token-utils.real-data.test.ts`; provider usage is only available after these decisions.
- */
+/** 按 message/block 类型启发式估算 token；真实 provider usage 只能在模型调用后取得。 */
 
 import type { ModelMessage, ToolSet, UIMessage } from "ai";
 
@@ -42,7 +39,7 @@ function looksLikeJson(s: string): boolean {
   return (a === "{" && b === "}") || (a === "[" && b === "]");
 }
 
-/** Anthropic-calibrated defaults; unknown files deliberately use a conservative floor. */
+/** Anthropic 校准值；未知文件使用保守下限。 */
 const IMAGE_TOKEN_ESTIMATE = 2000;
 const UNKNOWN_FILE_TOKEN_ESTIMATE = 8000;
 const SERIALIZATION_FALLBACK_TOKENS = 500;
@@ -234,19 +231,13 @@ export function estimateTokens(data: TokenEstimateInput): number {
     return estimateBlockTokens(obj);
   }
 
-  // Message/part branches already account for binary blocks directly.
+  // Message/part 分支已单独计算 binary block。
   const binaryTokens = estimateEmbeddedBinaryTokens(obj);
   const stripped = binaryTokens > 0 ? stripBinaryData(obj) : obj;
   return tokenizeJson(stripped) + binaryTokens;
 }
 
-/**
- * 估算单条 message 的 token 数。覆盖三种形态:
- *   - ModelMessage: content 是 string 或 part array
- *   - UIMessage / AppMessage: parts array
- *
- * Message-level providerOptions / metadata 字段不计入(LLM 实际不发这些)。
- */
+/** 估算 ModelMessage、UIMessage 或 AppMessage；忽略不会发送给模型的 metadata。 */
 function estimateMessageTokens(msg: Record<string, unknown>): number {
   const content = msg.content;
   if (typeof content === "string") return MESSAGE_FRAMING_TOKENS + tokenizeText(content, false);
@@ -265,23 +256,7 @@ function estimateMessageTokens(msg: Record<string, unknown>): number {
   return 0;
 }
 
-/**
- * 估算单个 block / part 的 token 数。按 type 分发,覆盖:
- *
- * ModelMessage parts:
- *   - text / reasoning: tokenize block.text
- *   - image / file: IMAGE_TOKEN_ESTIMATE 固定
- *   - tool-call: tokenize(toolName) + tokenize(JSON.stringify(input))
- *   - tool-result: 递归 estimateOutputTokens(block.output)
- *
- * UIMessage parts:
- *   - text / reasoning: 同上
- *   - file: IMAGE_TOKEN_ESTIMATE
- *   - tool-{toolName} / dynamic-tool: tokenize(toolName/input/errorText) + estimateOutputTokens(output)
- *   - step-start / step-end: 0(meta-only,不进模型)
- *
- * 自定义 / 未知 type: stripBinary + stringify 兜底。
- */
+/** 按 wire-format block 类型估算；meta block 为 0，未知类型走 JSON 序列化兜底。 */
 function estimateBlockTokens(block: unknown): number {
   if (!block || typeof block !== "object") return 0;
   const b = block as Record<string, unknown>;
@@ -297,18 +272,18 @@ function estimateBlockTokens(block: unknown): number {
     return TEXT_BLOCK_FRAMING_TOKENS + tokenizeText(typeof b.text === "string" ? b.text : "", false);
   }
 
-  // ModelMessage tool-call
+  // ModelMessage tool-call。
   if (type === "tool-call") {
     const toolName = typeof b.toolName === "string" ? b.toolName : "";
     return TOOL_USE_FRAMING_TOKENS + tokenizeText(toolName, false) + tokenizeJson(b.input ?? null);
   }
 
-  // ModelMessage tool-result
+  // ModelMessage tool-result。
   if (type === "tool-result") {
     return TOOL_RESULT_FRAMING_TOKENS + estimateOutputTokens(b.output);
   }
 
-  // Completed UI tool parts become a tool-use block followed by a tool-result block.
+  // 完成态 UI tool part 会展开为 tool-use 与 tool-result 两个 block。
   if (typeof type === "string" && (type.startsWith("tool-") || type === "dynamic-tool")) {
     let sum = TOOL_USE_FRAMING_TOKENS;
     const toolName = typeof b.toolName === "string" ? b.toolName : type.startsWith("tool-") ? type.slice(5) : "";
@@ -323,25 +298,15 @@ function estimateBlockTokens(block: unknown): number {
     return sum;
   }
 
-  // Meta parts contribute zero to model input
+  // Meta part 不进入模型输入。
   if (type === "step-start" || type === "step-end") return 0;
 
-  // Custom / unknown — strip binary + stringify
+  // 未知类型移除 binary 后按 JSON 估算。
   const stripped = stripBinaryData(b);
   return tokenizeJson(stripped);
 }
 
-/**
- * 估算 ToolResultPart.output 的 token 数。
- *
- * ToolResultOutput 是 discriminated union(参考 AI SDK content-part.ts):
- *   - text / error-text: 取 value 字符串
- *   - json / error-json: stringify value
- *   - execution-denied: 取 reason 字符串
- *   - content: 数组,逐 part 估算(text / media / image-* / file-*)
- *
- * 字符串直接 tokenize(兼容旧 AI SDK 路径 / 简化 caller)。
- */
+/** 按 ToolResultOutput 的 discriminated union 估算；字符串兼容旧 AI SDK 路径。 */
 function estimateOutputTokens(output: unknown): number {
   if (output == null) return 0;
   if (typeof output === "string") return tokenizeText(output, looksLikeJson(output));
@@ -384,7 +349,7 @@ function estimateOutputTokens(output: unknown): number {
     return sum;
   }
 
-  // Unknown output shape — preserve safety with stripBinaryData
+  // 未知 output 使用移除 binary 后的保守估算。
   const stripped = stripBinaryData(o);
   return tokenizeJson(stripped);
 }

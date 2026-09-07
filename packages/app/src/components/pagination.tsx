@@ -10,8 +10,13 @@ export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 export const DEFAULT_PAGE_SIZE = 20;
 
 /**
- * Page numbers with ellipsis around current. Mirrors DataTablePagination's
- * `getPageRange` so server-paginated admin views match the client-paginated ones.
+ * Page numbers with ellipsis around current — a window of pages either side of
+ * `current`, anchored by the first + last page. Shared by {@link Pagination} and
+ * DataTablePagination so client- and server-paginated views match.
+ *
+ * Note: a windowed number strip inherently re-shuffles (the window re-centers on the
+ * current page) as you navigate. Views where that motion is undesirable should use the
+ * `simple` prev/next mode of {@link Pagination} instead of numbered pages.
  */
 export function getPageRange(current: number, total: number): (number | "...")[] {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -33,6 +38,12 @@ interface PaginationProps {
   total: number;
   onPageChange: (p: number) => void;
   onPageSizeChange: (s: number) => void;
+  /**
+   * Prev/next + "page X of Y" instead of numbered pages. A numbered strip re-centers on
+   * the current page as you navigate (the numbers visibly re-shuffle); for lists where
+   * that motion reads as flicker, `simple` is calmer and never re-shuffles.
+   */
+  simple?: boolean;
 }
 
 /**
@@ -42,7 +53,7 @@ interface PaginationProps {
  * server or sliced on the client. Reads `pagination.*` from the shared `common`
  * namespace. (For pagination bound to a DataTable instance, see DataTablePagination.)
  */
-export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChange }: PaginationProps) {
+export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChange, simple }: PaginationProps) {
   const { t } = useTranslation("common");
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -69,34 +80,47 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
         <span className="text-muted-foreground text-xs">{t("pagination.entries")}</span>
       </div>
 
-      {/* Page numbers */}
-      {pageCount > 1 && (
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
-            <ChevronLeft className="size-4" />
-          </Button>
-          {pages.map((p, i) =>
-            p === "..." ? (
-              <span key={`dots-${i}`} className="text-muted-foreground px-1 text-xs">
-                ...
-              </span>
-            ) : (
-              <Button
-                key={p}
-                variant={p === page ? "default" : "ghost"}
-                size="icon-sm"
-                className={cn("tabular-nums", p === page && "pointer-events-none")}
-                onClick={() => onPageChange(p as number)}
-              >
-                {p}
-              </Button>
-            ),
-          )}
-          <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      )}
+      {/* Page nav — prev/next + "page X of Y" (simple, never re-shuffles) or numbered pages */}
+      {pageCount > 1 &&
+        (simple ? (
+          <div className="flex items-center gap-1.5">
+            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
+              <ChevronLeft className="size-4" />
+            </Button>
+            <span className="text-muted-foreground px-1 text-xs tabular-nums">
+              {t("pagination.pageOf", { page, pageCount })}
+            </span>
+            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
+              <ChevronLeft className="size-4" />
+            </Button>
+            {pages.map((p, i) =>
+              p === "..." ? (
+                <span key={`dots-${i}`} className="text-muted-foreground px-1 text-xs">
+                  ...
+                </span>
+              ) : (
+                <Button
+                  key={p}
+                  variant={p === page ? "default" : "ghost"}
+                  size="icon-sm"
+                  className={cn("tabular-nums", p === page && "pointer-events-none")}
+                  onClick={() => onPageChange(p as number)}
+                >
+                  {p}
+                </Button>
+              ),
+            )}
+            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+        ))}
 
       {/* Range counter */}
       <p className="text-muted-foreground text-xs tabular-nums">

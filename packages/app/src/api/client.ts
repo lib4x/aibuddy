@@ -7,6 +7,7 @@ import { createCreditModule } from "./modules/credit";
 import { createDeliverablesModule } from "./modules/deliverables";
 import { createKnowledgeModule } from "./modules/knowledge";
 import { createMcpModule } from "./modules/mcp";
+import { createMemoryModule } from "./modules/memory";
 import { createModelModule } from "./modules/model";
 import { createProjectModule } from "./modules/project";
 import { createScheduleModule } from "./modules/schedule";
@@ -32,6 +33,7 @@ export function createApiClient(baseURL = "") {
     deliverables: createDeliverablesModule(request),
     knowledge: createKnowledgeModule(request),
     mcp: createMcpModule(request),
+    memory: createMemoryModule(request),
     model: createModelModule(request),
     project: createProjectModule(request),
     schedule: createScheduleModule(request),

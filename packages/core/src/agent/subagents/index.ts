@@ -1,44 +1,25 @@
 /**
  * Built-in subagent registry.
  *
- * Built-in subagents are code-defined (not DB-backed) capabilities that the
- * platform provides to every tier that has the relevant tools enabled. They
- * coexist with user-customisable subagents from the `agents` table:
+ * Built-in subagents are code-defined (not DB-backed) capabilities a capability
+ * package contributes at boot via `registerBuiltInSubagent` — mirroring how tools
+ * register in `init-tools`. Core stays generic: it names no specific capability.
+ * They coexist with user-customisable subagents from the `agents` table:
  *
- *   subagentDefs = [...builtIn(tierCfg), ...fromDb(tierCfg)]
+ *   subagentDefs = [...builtIn(tier), ...fromDb(tier)]
  *
- * Precedence: built-in wins on slug collision. DB records that shadow a
- * built-in type are skipped with a warning.
+ * Precedence: built-in wins on slug collision (DB records shadowing a built-in type
+ * are skipped with a warning). The engine (`buildSubagentDefs`) resolves each
+ * registration's blueprint per run and adds the run-neutral half (tier model /
+ * compaction + the canonical stop stack).
  *
- * A built-in subagent is the right shape for tools whose useful unit is a
- * *ReAct loop*, not a single action (e.g. the knowledge subagent's search →
- * read → answer chain). Exposing such tools to the main agent forces the main
- * context to host the inner loop, which scales quadratically with the main
- * conversation length. Wrapping them in a subagent keeps the main context
- * clean and lets the inner loop run in an isolated RuntimeContext.
+ * A built-in subagent is the right shape for tools whose useful unit is a *ReAct
+ * loop*, not a single action (e.g. the knowledge subagent's search → read → answer
+ * chain). Wrapping them keeps the main context clean and runs the inner loop in an
+ * isolated RuntimeContext instead of the main conversation.
  */
 
-import type { ModelRef } from "@aibuddy/common";
-
-import type { SubagentDefinition } from "@aibuddy/tool";
-import { createKnowledgeSubagent, KNOWLEDGE_SUBAGENT_TYPE } from "./knowledge-subagent";
-
-export { KNOWLEDGE_SUBAGENT_TYPE, KNOWLEDGE_SUBAGENT_INSTRUCTIONS } from "./knowledge-subagent";
-
-/** Inputs needed to resolve every built-in subagent for a tier. */
-export interface BuiltInSubagentDeps {
-  allowedTools: readonly string[];
-  defaultModelId: string;
-  /** Context window of `defaultModelId` — agentLoop needs it for compaction thresholds. */
-  defaultContextWindow: number;
-  /** Tier-level compaction (cheap) model + window — shared across all subagents on this tier. */
-  compactionModel: ModelRef;
-  maxSteps?: number;
-  /** Whether the current task has knowledge documents attached. The knowledge
-   *  subagent is offered only when true (in addition to the tier's `knowledge`
-   *  gate) — with nothing attached there's nothing to answer from. Default false. */
-  hasKnowledge?: boolean;
-}
+import type { BuiltInSubagentRegistration } from "@aibuddy/tool";
 
 /**
  * Master rollback for the whole built-in-subagent mechanism: set
@@ -49,32 +30,34 @@ export function builtInSubagentsEnabled(): boolean {
   return process.env.ENABLE_BUILTIN_SUBAGENTS !== "false";
 }
 
-/** Produce every built-in subagent definition applicable to the given tier. */
-export function createBuiltInSubagents(deps: BuiltInSubagentDeps): SubagentDefinition[] {
-  if (!builtInSubagentsEnabled()) return [];
-  return [
-    createKnowledgeSubagent(deps),
-    // Future built-ins slot in here.
-  ].filter((x): x is SubagentDefinition => x !== null);
-}
-
-/** Built-in subagent type slugs — used to filter DB records that shadow built-ins. */
-export const BUILT_IN_SUBAGENT_TYPES: ReadonlySet<string> = new Set([KNOWLEDGE_SUBAGENT_TYPE]);
+const registrations: BuiltInSubagentRegistration[] = [];
 
 /**
- * Tools that ONLY appear in built-in subagent loadouts — never on the main
- * agent's direct toolkit.
- *
- * Their presence in a tier's `allowedTools` remains the tier gate (see each
- * subagent's factory — it reads `allowedTools`), but the main agent itself
- * receives a filtered loadout that strips these entries.
- *
- * When the feature flag is off, this set is empty — main agent regains direct
- * access to these tools as a rollback path.
+ * Register a built-in subagent. A capability package calls this once at boot (see
+ * `init-tools`), the same way it registers its tool. Idempotent by `type` so a
+ * repeated boot (tests) can't double-register.
  */
-const INTERNAL_ONLY_TOOLS_SET: ReadonlySet<string> = new Set(["knowledge"]);
+export function registerBuiltInSubagent(registration: BuiltInSubagentRegistration): void {
+  if (registrations.some((r) => r.type === registration.type)) return;
+  registrations.push(registration);
+}
 
+/** The registrations to resolve for a run — empty when the feature flag is off (rollback path). */
+export function builtInSubagentRegistrations(): readonly BuiltInSubagentRegistration[] {
+  return builtInSubagentsEnabled() ? registrations : [];
+}
+
+/** Built-in subagent type slugs — used to skip DB records that would shadow a built-in. */
+export function builtInSubagentTypes(): ReadonlySet<string> {
+  return new Set(registrations.map((r) => r.type));
+}
+
+/**
+ * Tools that ONLY appear in built-in subagent loadouts — stripped from the main
+ * agent's direct toolkit. Derived from the registrations' declared `internalOnlyTools`.
+ * Empty when the feature flag is off (main agent regains direct access — rollback path).
+ */
 export function internalOnlyToolsForMainAgent(): ReadonlySet<string> {
   if (!builtInSubagentsEnabled()) return new Set();
-  return INTERNAL_ONLY_TOOLS_SET;
+  return new Set(registrations.flatMap((r) => r.internalOnlyTools ?? []));
 }

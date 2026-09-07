@@ -56,6 +56,7 @@ export type { TaskBudgetRepository, TaskBudgetWrite } from "./repositories/task-
 // Compaction subsystem (engine, snapshot model, repo ports, tool-hooks, inspect/eval,
 // token estimation) moved to @aibuddy/compaction — import directly from there.
 export type { PreferenceRepository } from "./repositories/preference-repository";
+export type { SettingRepository } from "./repositories/setting-repository";
 export type { DeliveryRepository } from "./repositories/delivery-repository";
 export type {
   RbacRepository,
@@ -86,8 +87,9 @@ export type { TaskLock } from "./infra/task-lock";
 export { createInMemoryTaskLock } from "./infra/task-lock";
 export type { Locker, LockHandle, InMemoryLockerOptions } from "./infra/locker";
 export { createInMemoryLocker } from "./infra/locker";
-export type { StreamBuffer, StreamStatus } from "./infra/stream-buffer";
-export { createNoOpStreamBuffer } from "./infra/stream-buffer";
+export type { StreamBuffer, StreamStatus, InMemoryStreamBufferOptions } from "./infra/stream-buffer";
+export { createNoOpStreamBuffer, createInMemoryStreamBuffer } from "./infra/stream-buffer";
+export { chunksToJson, jsonToChunks } from "./infra/ui-chunk-codec";
 export type { AbortRegistry } from "./infra/abort-registry";
 export { createInMemoryAbortRegistry } from "./infra/abort-registry";
 export { createInMemoryTeamRepository } from "./infra/in-memory-team-repository";
@@ -126,6 +128,7 @@ export { mergeUsage, mergeAdjacentUserMessages } from "./utils/message-utils";
 export { computeNextRun, previewNextRuns, validateCron } from "./utils/cron-next";
 export { createProjectService, type ProjectService } from "./services/project-service";
 export { createPreferenceService, type PreferenceService } from "./services/preference-service";
+export { createSettingService, type SettingService, type DefaultModelRef } from "./services/setting-service";
 export { createAgentService, type AgentService } from "./services/agent/agent-service";
 export { createChatService, type ChatService } from "./services/chat-service";
 export { createUserService, type UserService } from "./services/user-service";
@@ -138,6 +141,7 @@ export {
 export { createModelService, type ModelService } from "./services/model-service";
 export { lookupOpenRouterModel, type OpenRouterLookupResult } from "./services/openrouter";
 export { attributeMemberDelivery, buildChannelInstructions } from "./services/agent/chat-turn-helpers";
+export { aggregateUsageByModel, type ModelUsageSlice } from "./services/agent/billing-usage";
 export {
   runChatTurn,
   type RunChatTurnParams,

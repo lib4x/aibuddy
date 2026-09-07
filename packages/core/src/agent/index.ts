@@ -7,15 +7,14 @@ export type {
   ToolDiscoveryPool,
   DiscoverableToolEntry,
   Scenario,
-  ScenarioKind,
+  ScenarioDescriptor,
   TeamContext,
   SubagentDefinition,
   SubagentRecord,
 } from "@aibuddy/tool";
-export { matchScenario, enrichScenario, deepEnrichScenario, scenarioBindings } from "@aibuddy/tool";
-
-// Scenario → tool loadout resolver.
-export { resolveLoadout } from "./loadout";
+// General-assistant base loadout. Product-scenario loadouts are composed app-side
+// (see the server scenario registry) and carried on `Scenario.toolKeys`.
+export { baseTaskLoadout } from "./loadout";
 
 // Agent setup helpers — small atomic context-baseline actions shared by the
 // three main-flow callers (task-orchestrator / agent-handler / chat-execution-service).
@@ -51,6 +50,7 @@ export {
   ALL_TOOL_KEYS,
   EXPERIMENTAL_TOOL_KEYS,
   stopOnComplete,
+  stopOnSuccessfulMemberComplete,
   stopOnWaitAndResume,
   loadoutStopConditions,
   type ToolRegistry,

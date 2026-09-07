@@ -67,7 +67,7 @@ export type DataStatus =
 /**
  * A dossier section the enrichment cascade tracks. Open-web enrichment tries each;
  * whatever it can't fill is marked `public_exhausted` — the work-order for the
- * targeted deep-enrich pass, which reads the company's OWN public careers site.
+ * intel coach's careers-site phase, which reads the company's OWN public careers site.
  * `org` / `hiring` / `reputation` are the deep sections; `insight` / `pitch` are the
  * publicly-synthesized ones.
  *
@@ -245,6 +245,8 @@ export interface Company {
 
   // ── Lifecycle ──
   status: DataStatus;
+  /** Company-intel coach: the interactive intel task backing this company (find-or-create + resume). Null = never opened. */
+  intelTaskId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -322,7 +324,7 @@ export interface DeptHeadcount {
 }
 
 /** One talent-flow edge — an adjacent employer with a headcount. Originally the mock
- *  `inflow`/`outflow` [company, count]; `companyId` is set when the real (résumé-derived)
+ *  `inflow`/`outflow` [company, count]; `companyId` is set when the real (resume-derived)
  *  flow resolves the employer to a tracked company (links the row to its 360). */
 export interface TalentFlow {
   company: string;

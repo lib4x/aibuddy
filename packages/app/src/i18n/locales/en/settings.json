@@ -13,6 +13,7 @@
     "billing": "Billing",
     "skills": "Skills",
     "knowledge": "Knowledge",
+    "memory": "Memory",
     "apiKeys": "API Keys",
     "mcp": "MCP"
   },
@@ -70,6 +71,76 @@
     "save": "Save",
     "saving": "Saving..."
   },
+  "profile": {
+    "actions": {
+      "invite": "Invite",
+      "share": "Share",
+      "private": "Private",
+      "public": "Public",
+      "edit": "Edit"
+    },
+    "stats": {
+      "tokensTotal": "Total tokens",
+      "tokensPeak": "Peak tokens",
+      "activeDays": "Active days",
+      "longestChat": "Longest chat",
+      "currentStreak": "Current streak",
+      "longestStreak": "Longest streak"
+    },
+    "durationHm": "{{h}}h {{m}}m",
+    "dayCount": "{{count}} days",
+    "activity": {
+      "title": "Token activity",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "cumulative": "Total"
+    },
+    "insights": {
+      "title": "Activity insights",
+      "fastMode": "Fast mode",
+      "fastModeValue": "Not used",
+      "topEffort": "Most-used reasoning effort",
+      "topEffortValue": "Medium · 65%",
+      "skillsExplored": "Skills explored",
+      "skillsTotal": "Skills used",
+      "chatsTotal": "Total chats"
+    },
+    "plugins": {
+      "title": "Top plugins",
+      "runs": "{{count}} runs"
+    },
+    "placeholderNote": "Sample data — real usage stats are coming soon.",
+    "edit": {
+      "title": "Edit profile",
+      "description": "Update your identity and password.",
+      "identity": "Identity",
+      "password": "Change password",
+      "save": "Save changes"
+    },
+    "invite": {
+      "title": "Invite friends",
+      "description": "Share your link — friends who join earn you bonus credits.",
+      "linkLabel": "Your invite link",
+      "emailLabel": "Or invite by email",
+      "emailPlaceholder": "friend@example.com",
+      "send": "Send invite",
+      "soon": "Email invites are coming soon."
+    },
+    "share": {
+      "title": "Share profile",
+      "description": "Anyone with this link can view your public profile.",
+      "linkLabel": "Public profile link"
+    },
+    "visibility": {
+      "title": "Profile visibility",
+      "description": "Choose who can see your profile.",
+      "privateDesc": "Only you can see your profile and activity.",
+      "publicDesc": "Anyone with the link can view your profile.",
+      "save": "Save"
+    },
+    "copy": "Copy",
+    "copied": "Copied"
+  },
   "appearance": {
     "title": "Appearance",
     "description": "Customize theme, colors, and visual preferences",
@@ -85,11 +156,10 @@
     "colors": {
       "teal": "Teal",
       "blue": "Blue",
-      "indigo": "Indigo",
+      "green": "Green",
       "purple": "Purple",
       "rose": "Rose",
       "amber": "Amber",
-      "green": "Green",
       "mono": "Mono"
     },
     "lightBackground": "Light Background",
@@ -179,6 +249,25 @@
     "period": "Billing period",
     "daysLeft": "{{days}} days left",
     "credits": "Credits",
-    "remaining": "remaining"
+    "remaining": "remaining",
+    "usedThisPeriod": "{{n}} used this period",
+    "bySource": "Consumption by source",
+    "source": {
+      "task": "Tasks",
+      "chat": "Chat",
+      "team": "Teams",
+      "other": "Other"
+    },
+    "history": "Transaction history",
+    "historyDesc": "Every credit granted and consumed — the complete ledger.",
+    "noHistory": "No transactions yet.",
+    "loadMore": "Load more",
+    "balanceAfter": "Balance {{n}}",
+    "txnType": {
+      "consume": "Usage",
+      "grant": "Grant",
+      "reset": "Reset",
+      "adjust": "Adjustment"
+    }
   }
 }

@@ -27,32 +27,34 @@ export const ModelSelectorTrigger = (props: ModelSelectorTriggerProps) => <Popov
 export type ModelSelectorContentProps = ComponentProps<typeof PopoverContent>;
 
 export const ModelSelectorContent = ({ className, children, ...props }: ModelSelectorContentProps) => (
+  // 「精致浮层」质感与 ResourcePicker 对齐：large-panel 圆角（xl）+ 抬升阴影（lg）+ overflow-hidden
+  // 裁角；collisionPadding 让浮层离边缘留白（不贴边），sideOffset 离触发器留空隙。
   <PopoverContent
-    className={cn("w-72 p-0", className)}
+    className={cn("w-72 overflow-hidden rounded-xl p-0 shadow-lg", className)}
     side="top"
     align="start"
     sideOffset={8}
-    collisionPadding={8}
+    collisionPadding={12}
     onOpenAutoFocus={(e) => e.preventDefault()}
     {...props}
   >
-    <Command className="**:data-[slot=command-input-wrapper]:h-auto">{children}</Command>
+    <Command>{children}</Command>
   </PopoverContent>
 );
 
 export type ModelSelectorInputProps = ComponentProps<typeof CommandInput>;
 
 export const ModelSelectorInput = ({ className, ...props }: ModelSelectorInputProps) => (
-  <CommandInput className={cn("h-auto py-2.5", className)} {...props} />
+  // Filled search — matches ResourcePicker's inset field (the「精致浮层」look).
+  <CommandInput variant="filled" className={className} {...props} />
 );
 
 export type ModelSelectorListProps = ComponentProps<typeof CommandList>;
 
 export const ModelSelectorList = ({ className, ...props }: ModelSelectorListProps) => (
-  // `p-1` mirrors the MCP popover's outer padding around the list — gives the
-  // first/last rows breathing room from the header / footer borders, and lets
-  // each row's `rounded-md` hover background pull cleanly away from the edge.
-  <CommandList className={cn("max-h-80 scrollbar-thin p-1", className)} {...props} />
+  // `p-1.5` insets the list so each row's `rounded-md` hover pulls cleanly off the
+  // popover edge — matches ResourcePicker's airier inset.
+  <CommandList className={cn("max-h-80 scrollbar-thin p-1.5", className)} {...props} />
 );
 
 export type ModelSelectorEmptyProps = ComponentProps<typeof CommandEmpty>;
@@ -68,11 +70,10 @@ export const ModelSelectorGroup = ({ className, ...props }: ModelSelectorGroupPr
 export type ModelSelectorItemProps = ComponentProps<typeof CommandItem>;
 
 export const ModelSelectorItem = ({ className, ...props }: ModelSelectorItemProps) => (
-  // Match MCP row's box: `h-8` fixed height + `rounded-md` hover surface +
-  // `gap-2` between leading icon / name / badges. Visual rhythm across the
-  // task-input popovers is identical at the row level — keep this in lockstep
-  // with `add-menu.tsx`'s MCP row height.
-  <CommandItem className={cn("h-8 gap-2 rounded-md", className)} {...props} />
+  // `h-9` airier row + `rounded-md` hover surface + `gap-2` between leading icon /
+  // name / meta — one row rhythm across the task-input popovers. `my-0.5` gives the
+  // same row-to-row gap as ResourcePicker so options don't sit flush against each other.
+  <CommandItem className={cn("my-0.5 h-9 gap-2 rounded-md", className)} {...props} />
 );
 
 export type ModelSelectorShortcutProps = ComponentProps<typeof CommandShortcut>;

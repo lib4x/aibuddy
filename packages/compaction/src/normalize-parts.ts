@@ -1,39 +1,21 @@
 /**
- * 【编排 orchestration】parts 归一化 pass —— 对每个注册了 `normalize` 钩子的工具 part,用工具自己声明的规范形态改写它。
- *
- * **通用机制,不含任何工具专属逻辑**:遍历 parts,凡带 `normalize` 钩子且已有 output 的工具 part,交给该钩子改写;
- * 钩子返回 null / 未答则原样保留。"哪些工具要归一化"完全由工具是否注册 `normalize` 决定——本 pass 对此一视同仁。
- *
- * 当前唯一实例是 HITL(`ask_user_question` / `confirm`):一次答完的澄清/确认语义上是**用户提供的决定**,不是工具操作,
- * 故它们的钩子把自己改写成 **role=user** 文本——role 正确(模型把 user 消息当权威约束)、无 tool 残渣、且**无恢复损失**
- * (问题脚手架 options/defaults 答完即死,决定已完整落在文本里,不像 skill/file 有重取价值)。将来任何工具都可注册 `normalize`
- * 复用本 pass(改写成别的规范形态),无需动这里——所以文件名叫 normalize-parts 而非 hitl。
- *
- * 这一步**无条件**跑(不看预算),在 reconstruct 之后、replay/reduce 之前:带钩子的工具 part 在此被换成规范文本,
- * 下游只见到一个 ephemeral 寻址的文本 part(不再是可削的 tool part)。渲染逻辑归工具自己的 `normalize` 钩子(它懂自己的
- * schema);本 pass 只做结构替换。未答的交互(output 缺失,如当前轮尚在等待)保持 tool part 原样。
+ * 在 replay 前应用工具注册的 normalize hook。典型用途是把已完成的 HITL 工具结果还原为 user-role 决定；
+ * 未完成、无 hook 或返回 null 的 part 保持原样。
  */
 
 import { isToolUIPart } from "ai";
 
-import type { ToolNormalizeFn } from "./tool-hooks";
+import type { ToolNormalizeFn } from "./contracts";
 import { deriveAddress, toolNameOf, type PartMessage, type UIPart } from "./part-message";
 import { estimateTokens } from "./token-utils";
 
-/**
- * 对带 `normalize` 钩子的工具 part 应用其钩子、改写成规范文本 part。无钩子 / 未答的 part 原样返回。
- *
- * `normalizers`(toolName → normalize fn)由调用方注入 —— 引擎从 `deps.toolHooks.getNormalizers()` 取好经
- * `CompactContext` 传入。compaction 因此不再 import 全局 `toolRegistry`(依赖接口而非实现)。测试直接传 map;
- * 空 map → 整体 no-op。
- */
+/** 应用 toolName 对应的 normalize hook；空 map 是 no-op。 */
 export function normalizeParts(parts: PartMessage[], normalizers: Record<string, ToolNormalizeFn>): PartMessage[] {
   if (Object.keys(normalizers).length === 0) return parts;
 
   return parts.map((pm, i) => {
     if (pm.address.by !== "tool" || !isToolUIPart(pm.part)) return pm;
-    // undroppable = 与**带签名 reasoning** 共处同一 assistant 轮(见 flatten)。把这种 tool_use 归一化掉,会让思考签名
-    // 块变成 reasoning-only 的 assistant 消息、被 provider 拒(正是 undroppable 要防的孤儿)。留作 tool part,不归一化。
+    // 归一化会孤立同一步的 signed reasoning，因此 undroppable part 必须保留结构。
     if (pm.undroppable) return pm;
     const toolName = toolNameOf(pm.part);
     const normalize = toolName ? normalizers[toolName] : undefined;
@@ -48,8 +30,7 @@ export function normalizeParts(parts: PartMessage[], normalizers: Record<string,
     const text = normalize({ toolName: toolName as string, input: input ?? {}, output });
     if (text == null) return pm;
 
-    // 归一化后它就是一个普通 text part —— 按与其它重建 part 相同的方案寻址(`deriveAddress`):
-    // 答复长(≥MIN)→ content(hash,可去重 / 可当 summary 锚),短 → ephemeral。不再硬编码地址。
+    // 使用统一寻址规则，确保长文本仍可作为稳定 summary anchor。
     const part = { type: "text", text } as UIPart;
     const tokens = estimateTokens(part);
     return {

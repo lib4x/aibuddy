@@ -76,7 +76,7 @@ function MainLayoutInner() {
           )}
           <div
             data-surface={isProductSurface ? "product" : undefined}
-            className="bg-background border-border/60 flex flex-1 overflow-hidden rounded-md border"
+            className="bg-background border-border/60 flex min-w-0 flex-1 overflow-hidden rounded-md border"
           >
             <Outlet />
           </div>

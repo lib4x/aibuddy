@@ -1,4 +1,4 @@
-/** Durable persistence contracts for compaction. */
+/** Compaction 持久化契约。 */
 
 import type { SnapshotEntry } from "./snapshot/snapshot-types";
 
@@ -14,14 +14,12 @@ export interface StoredToolCompaction {
   rawTokens: number | null;
   compactedTokens: number | null;
   offloadRef: string | null;
-  /** Which compaction strategy the tool used — `trim` (deterministic slice) / `llm` (model summary) /
-   *  `drop` (tool declared the output disposable → index card + offload). Audit/traceability; null for
-   *  rows written before the column existed. */
+  /** 压缩策略；旧记录没有该字段时为 null。 */
   method: "trim" | "llm" | "drop" | null;
 }
 
 export interface ToolCompactionRepository {
-  /** Upsert by `(taskId, toolCallId)`. */
+  /** 按 `(taskId, toolCallId)` upsert。 */
   put(taskId: string, entry: StoredToolCompaction): Promise<void>;
   find(taskId: string, toolCallId: string): Promise<StoredToolCompaction | null>;
 }

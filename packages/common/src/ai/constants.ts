@@ -112,6 +112,8 @@ export const TOOL_NAME_WORKBENCH_SAVE_RESEARCH = "workbench_save_research" as co
 export const TOOL_NAME_WORKBENCH_GET_COMPANY = "workbench_get_company" as const;
 /** Deep enrichment: save deep dossier sections (org / hiring / reputation) — the targeted (careers-site / manual) pass. */
 export const TOOL_NAME_WORKBENCH_SAVE_DOSSIER = "workbench_save_dossier_section" as const;
+/** Read a company's real open job postings — the intel coach derives salary bands from them. */
+export const TOOL_NAME_WORKBENCH_LIST_JOBS = "workbench_list_jobs" as const;
 
 // ============================================================================
 // 人岗匹配工具（Matching — one config key, 3 tool names; candidate × job → JobMatch）
@@ -127,14 +129,48 @@ export const TOOL_NAME_MATCHING_GET_JOB = "matching_get_job" as const;
 export const TOOL_NAME_MATCHING_SAVE_MATCH = "matching_save_match" as const;
 
 // ============================================================
+// 求职教练工具（Career Job-Coach — 简历优化 / 面试准备 / 模拟面试 阶段）
+// ============================================================
+
+/** Config key (tier allowedTools / TOOL_CONFIG_METAS). */
+export const TOOL_NAME_CAREER_COACH = "career_coach" as const;
+/** Present resume-optimization suggestions derived from the match analysis. */
+export const TOOL_NAME_RESUME_SUGGEST = "resume_suggest" as const;
+/** Apply one previously persisted, evidence-grounded resume suggestion. */
+export const TOOL_NAME_RESUME_APPLY = "resume_apply" as const;
+/** Undo one previously applied resume suggestion (restore the original text). */
+export const TOOL_NAME_RESUME_REVERT = "resume_revert" as const;
+/** Read the persisted coaching phase and artifacts for recovery across turns. */
+export const TOOL_NAME_COACH_GET_STATE = "coach_get_state" as const;
+/** Present tailored interview questions + company angles. */
+export const TOOL_NAME_INTERVIEW_PREP = "interview_prep" as const;
+/** Start a durable live interview-practice session. */
+export const TOOL_NAME_INTERVIEW_START = "interview_start" as const;
+/** Recover the active or latest interview-practice session. */
+export const TOOL_NAME_INTERVIEW_GET_STATE = "interview_get_state" as const;
+/** Record one answer + assessment and persist the next question. */
+export const TOOL_NAME_INTERVIEW_ADVANCE = "interview_advance" as const;
+/** Finish the interview-practice session with an evidence-backed review. */
+export const TOOL_NAME_INTERVIEW_FINISH = "interview_finish" as const;
+
+// ============================================================
+// 建议动作工具（Suggested Actions — agent 给下一步 chip,点选即发消息）
+// ============================================================
+
+/** Config key + tool name — offer next-step quick-reply chips; a tap sends the chip's message. */
+export const TOOL_NAME_SUGGEST_ACTIONS = "suggest_actions" as const;
+
+// ============================================================
 // 记忆工具（Memory Tools）
 // ============================================================
 
 /** Config key（tier allowedTools / TOOL_CONFIG_METAS 使用）*/
 export const TOOL_NAME_MEMORY = "memory" as const;
-/** 实际工具名（模型调用时使用）*/
-export const TOOL_NAME_SAVE_MEMORY = "save_memory" as const;
-export const TOOL_NAME_RECALL_MEMORY = "recall_memory" as const;
+/** 实际工具名（模型调用时使用）—— 统一 `memory_*` 前缀。 */
+export const TOOL_NAME_MEMORY_SAVE = "memory_save" as const;
+export const TOOL_NAME_MEMORY_RECALL = "memory_recall" as const;
+export const TOOL_NAME_MEMORY_UPDATE = "memory_update" as const;
+export const TOOL_NAME_MEMORY_DELETE = "memory_delete" as const;
 
 /** Config key + tool name — judge which conclusions survive question drift, persist the ones that travel. */
 export const TOOL_NAME_INHERIT_CONTEXT = "inherit_context" as const;
@@ -233,13 +269,16 @@ export type ToolName =
   | typeof TOOL_NAME_WORKBENCH_SAVE_RESEARCH
   | typeof TOOL_NAME_WORKBENCH_GET_COMPANY
   | typeof TOOL_NAME_WORKBENCH_SAVE_DOSSIER
+  | typeof TOOL_NAME_WORKBENCH_LIST_JOBS
   | typeof TOOL_NAME_MATCHING
   | typeof TOOL_NAME_MATCHING_GET_CANDIDATE
   | typeof TOOL_NAME_MATCHING_GET_JOB
   | typeof TOOL_NAME_MATCHING_SAVE_MATCH
   | typeof TOOL_NAME_MEMORY
-  | typeof TOOL_NAME_SAVE_MEMORY
-  | typeof TOOL_NAME_RECALL_MEMORY
+  | typeof TOOL_NAME_MEMORY_SAVE
+  | typeof TOOL_NAME_MEMORY_RECALL
+  | typeof TOOL_NAME_MEMORY_UPDATE
+  | typeof TOOL_NAME_MEMORY_DELETE
   | typeof TOOL_NAME_INHERIT_CONTEXT
   | typeof TOOL_NAME_TEAM
   | typeof TOOL_NAME_TEAM_CREATE
@@ -248,20 +287,49 @@ export type ToolName =
   | typeof TOOL_NAME_TEAM_STATUS
   | typeof TOOL_NAME_TEAM_SEND_MESSAGE
   | typeof TOOL_NAME_WAIT_AND_RESUME
-  | typeof TOOL_NAME_DRAFT_SCHEDULE;
+  | typeof TOOL_NAME_DRAFT_SCHEDULE
+  | typeof TOOL_NAME_CAREER_COACH
+  | typeof TOOL_NAME_COACH_GET_STATE
+  | typeof TOOL_NAME_RESUME_SUGGEST
+  | typeof TOOL_NAME_RESUME_APPLY
+  | typeof TOOL_NAME_RESUME_REVERT
+  | typeof TOOL_NAME_INTERVIEW_PREP
+  | typeof TOOL_NAME_INTERVIEW_START
+  | typeof TOOL_NAME_INTERVIEW_GET_STATE
+  | typeof TOOL_NAME_INTERVIEW_ADVANCE
+  | typeof TOOL_NAME_INTERVIEW_FINISH
+  | typeof TOOL_NAME_SUGGEST_ACTIONS;
 
 // ============================================================
 // 工具名称数组（用于验证和迭代）
 // ============================================================
 
+/** How a tool hands control away from the current agent turn. */
+export type ToolTurnPolicy = "stop_on_call" | "stop_on_valid_delivery" | "stop_on_successful_result";
+
 /**
- * 定义需要停止的工具名称，是工具名称的数组
+ * Single source of truth for tools that end an agent turn.
+ *
+ * Consumers apply the policy at their own boundary:
+ * - the backend evaluates the policy's runtime condition and stops the model loop;
+ * - the client never auto-submits a completed response whose last tool has a policy here.
+ *
+ * `complete` remains conditional because an unfinished plan/todo blocks delivery.
+ * `wait_and_resume` stops only after the backend confirms that a continuation was scheduled.
  */
-export const STOP_TOOL_NAMES: readonly ToolName[] = [TOOL_NAME_COMPLETE] as const;
+export const TOOL_TURN_POLICIES = {
+  [TOOL_NAME_COMPLETE]: "stop_on_valid_delivery",
+  [TOOL_NAME_SUGGEST_ACTIONS]: "stop_on_call",
+  [TOOL_NAME_WAIT_AND_RESUME]: "stop_on_successful_result",
+} as const satisfies Partial<Record<ToolName, ToolTurnPolicy>>;
+
+/** Return the shared turn policy for a concrete model-facing tool name, if it has one. */
+export function getToolTurnPolicy(toolName: string): ToolTurnPolicy | undefined {
+  return (TOOL_TURN_POLICIES as Partial<Record<string, ToolTurnPolicy>>)[toolName];
+}
 
 /**
  * 核心工具集 — main-instructions.ts 中 Triage Rules / Delivery Strategy 硬编码引用的工具。
- * 每个 tier 的工具集必须包含全部核心工具，否则系统提示词的行为指令将无法被执行。
  */
 export const CORE_TOOL_NAMES = [
   TOOL_NAME_CONFIRM,
@@ -303,7 +371,7 @@ export const TEAM_MEMBER_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 // ============================================================
-// 工具 Config Key 元数据（用于 Tier 配置 UI）
+// 工具 Config Key 元数据
 // ============================================================
 
 export type ToolGroup = "core" | "system" | "advanced";
@@ -462,6 +530,20 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
     icon: "target",
   },
   {
+    key: TOOL_NAME_CAREER_COACH,
+    label: "Career Coach",
+    description: "Career job-coach phases — resume suggestions, interview prep, and mock interview",
+    group: "advanced",
+    icon: "graduation-cap",
+  },
+  {
+    key: TOOL_NAME_SUGGEST_ACTIONS,
+    label: "Suggested Actions",
+    description: "Offer the user next-step quick actions as tappable chips",
+    group: "core",
+    icon: "list-plus",
+  },
+  {
     key: TOOL_NAME_REFLECT,
     label: "Self-Reflection",
     description: "Pause to evaluate the current approach and adjust the plan",
@@ -493,7 +575,7 @@ export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
   {
     key: TOOL_NAME_MEMORY,
     label: "Persistent Memory",
-    description: "Save and recall memory across sessions",
+    description: "Save, recall, update, and delete memory across sessions",
     group: "advanced",
     icon: "book-marked",
   },
@@ -548,7 +630,7 @@ export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
  * Config key 与模型实际调用的 tool name 之间的关系。
  *
  * 一个 config key 可以对外暴露多个 tool name（tool group，例如 `filesystem`
- * 组暴露 6 个 tool；`memory` 组暴露 `save_memory` + `recall_memory`）。
+ * 组暴露 6 个 tool；`memory` 组暴露 memory_save / memory_recall / memory_update / memory_delete）。
  *
  * 这是**唯一**的映射声明来源：
  * - backend 的 `registerToolNameMappings` 从它派生
@@ -590,18 +672,33 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_WORKBENCH_SAVE_RESEARCH,
     TOOL_NAME_WORKBENCH_GET_COMPANY,
     TOOL_NAME_WORKBENCH_SAVE_DOSSIER,
+    TOOL_NAME_WORKBENCH_LIST_JOBS,
   ],
-  [TOOL_NAME_MATCHING]: [
-    TOOL_NAME_MATCHING_GET_CANDIDATE,
-    TOOL_NAME_MATCHING_GET_JOB,
-    TOOL_NAME_MATCHING_SAVE_MATCH,
+  [TOOL_NAME_MATCHING]: [TOOL_NAME_MATCHING_GET_CANDIDATE, TOOL_NAME_MATCHING_GET_JOB, TOOL_NAME_MATCHING_SAVE_MATCH],
+  // Career job-coach — state + resume / interview / mock actions → 1 config key
+  [TOOL_NAME_CAREER_COACH]: [
+    TOOL_NAME_COACH_GET_STATE,
+    TOOL_NAME_RESUME_SUGGEST,
+    TOOL_NAME_RESUME_APPLY,
+    TOOL_NAME_RESUME_REVERT,
+    TOOL_NAME_INTERVIEW_PREP,
+    TOOL_NAME_INTERVIEW_START,
+    TOOL_NAME_INTERVIEW_GET_STATE,
+    TOOL_NAME_INTERVIEW_ADVANCE,
+    TOOL_NAME_INTERVIEW_FINISH,
   ],
+  [TOOL_NAME_SUGGEST_ACTIONS]: [TOOL_NAME_SUGGEST_ACTIONS],
   // Advanced
   [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],
   [TOOL_NAME_TASK]: [TOOL_NAME_TASK],
   [TOOL_NAME_VIEW_SKILL]: [TOOL_NAME_VIEW_SKILL],
   [TOOL_NAME_VIEW_TOOL_CALL]: [TOOL_NAME_VIEW_TOOL_CALL],
-  [TOOL_NAME_MEMORY]: [TOOL_NAME_SAVE_MEMORY, TOOL_NAME_RECALL_MEMORY],
+  [TOOL_NAME_MEMORY]: [
+    TOOL_NAME_MEMORY_SAVE,
+    TOOL_NAME_MEMORY_RECALL,
+    TOOL_NAME_MEMORY_UPDATE,
+    TOOL_NAME_MEMORY_DELETE,
+  ],
   [TOOL_NAME_INHERIT_CONTEXT]: [TOOL_NAME_INHERIT_CONTEXT],
   // Agent Team — 5 tool names → 1 config key. Same set for Lead and Member;
   // role enforcement is via throws inside each tool's execute. Member-facing

@@ -9,6 +9,15 @@ directories:
   buildResources: build
   output: release
 
+# Skip electron-builder's own native-module rebuild. It walks the whole shared
+# pnpm store (node_modules/.pnpm/node_modules/**) and dies on dangling
+# cross-platform optional deps that belong to *other* workspace packages (e.g.
+# @cloudflare/workerd-darwin-64 via apps/web's wrangler — not a desktop dep at
+# all). The one native module we ship (better-sqlite3-multiple-ciphers) is
+# already rebuilt for Electron by the package's postinstall (electron-rebuild
+# -w), so this step is redundant as well as fragile.
+npmRebuild: false
+
 files:
   - out/**
   - package.json

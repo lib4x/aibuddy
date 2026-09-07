@@ -1,4 +1,4 @@
-/** Turn-scoped token prediction and anti-thrash state: measured anchor + estimated next increment. */
+/** Turn-scoped token 预测与防抖状态：实测锚点加下一步增量估算。 */
 
 import type { LanguageModelUsage } from "ai";
 
@@ -11,7 +11,7 @@ export interface CompactionState {
    * output,不减 overhead)。onStepEnd 调:usage 立锚、inc 供下一步门控。
    */
   observeUsage(usage: LanguageModelUsage | undefined, inc: number): void;
-  /** Restore a measured anchor and attach the next estimated increment. */
+  /** 恢复实测锚点并设置下一步增量。 */
   seedAnchor(real: number, inc: number): void;
   /**
    * 本步预测输入 token 数 = (锚 ?? 0) + 增量。无锚(冷启)→ 锚记 0,= 纯增量。门槛判断 / reduce 起点 / admin 遥测共用。

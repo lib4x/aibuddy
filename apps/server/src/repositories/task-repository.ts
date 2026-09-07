@@ -78,6 +78,9 @@ export function createTaskRepository(db: Database): TaskRepository {
             planningMode: data.planningMode ?? null,
             // Knowledge docs bound at create, same immutability contract.
             knowledgeIds: data.knowledgeIds ?? null,
+            // Scenario descriptor (server-only) → makes the run's scenario durable: every turn
+            // rehydrates it from here rather than relying on the client hitting a scenario route.
+            metadata: extras?.scenario ? { scenario: extras.scenario } : null,
           })
           .returning();
 

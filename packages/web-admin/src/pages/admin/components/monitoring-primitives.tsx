@@ -148,7 +148,7 @@ export function BacklogSpill({ waiting }: { waiting: number }) {
     >
       {backed ? (
         <>
-          <span className="font-mono tabular-nums">{waiting}</span>
+          <span className="tabular-nums">{waiting}</span>
           {t("monitoring.queued", "queued")}
         </>
       ) : (
@@ -187,7 +187,7 @@ export function MemoryCeiling({
   return (
     <div className="text-muted-foreground flex items-baseline gap-2 text-xs">
       <span>{t("monitoring.container", "Container")}</span>
-      <span className="text-foreground font-mono font-medium tabular-nums">
+      <span className="text-foreground font-medium tabular-nums">
         {(usedMb / 1024).toFixed(2)}
         <span className="text-muted-foreground font-normal">
           {" / "}
@@ -195,7 +195,7 @@ export function MemoryCeiling({
         </span>
       </span>
       {headroom != null && (
-        <span className="text-muted-foreground ml-auto font-mono tabular-nums">
+        <span className="text-muted-foreground ml-auto tabular-nums">
           {t("monitoring.headroom", "Headroom")} {Math.round(headroom)} MB
         </span>
       )}
@@ -236,7 +236,7 @@ export function ProcessRow({
         {/* The label is a caption; the figure is what the row is for, so it
             carries the size and weight and the label steps back. */}
         <span className="text-muted-foreground w-14 shrink-0 text-xs">{label}</span>
-        <span className="font-mono text-sm tabular-nums">
+        <span className="text-sm tabular-nums">
           {known ? (
             <>
               <span className={`font-medium ${severity === "ok" ? "" : SEVERITY_TEXT[severity]}`}>
@@ -252,7 +252,7 @@ export function ProcessRow({
           )}
         </span>
         <span
-          className={`ml-auto font-mono tabular-nums ${
+          className={`ml-auto tabular-nums ${
             lagHot ? "font-medium text-[var(--token-warning)]" : "text-muted-foreground"
           }`}
         >
@@ -447,7 +447,7 @@ export function QueueAges({
       <div className="flex items-baseline gap-1.5">
         {/* The card's focal point: everything else is context for these two. */}
         <span
-          className={`font-mono text-lg leading-none font-semibold tabular-nums ${
+          className={`text-lg leading-none font-semibold tabular-nums ${
             hot ? hotClass : value === "—" ? "text-muted-foreground/50" : ""
           }`}
         >
@@ -539,7 +539,7 @@ export function ProcessDetail({ label, metrics }: { label: string; metrics: Proc
         {rows.map((r) => (
           <div key={r.k} className="flex items-baseline justify-between gap-2">
             <dt className="text-muted-foreground text-xs">{r.k}</dt>
-            <dd className={`font-mono text-xs tabular-nums ${r.hot ? "font-medium text-[var(--token-warning)]" : ""}`}>
+            <dd className={`text-xs tabular-nums ${r.hot ? "font-medium text-[var(--token-warning)]" : ""}`}>
               {r.v}
             </dd>
           </div>
@@ -623,7 +623,7 @@ export function ThroughputSpark({
           capacity figure. It is throughput — jobs finished in the last minute. */}
       <span className="text-muted-foreground text-xs whitespace-nowrap">
         {t("monitoring.throughput", "Throughput")}{" "}
-        <span className="text-foreground font-mono font-medium tabular-nums">{current}</span>
+        <span className="text-foreground font-medium tabular-nums">{current}</span>
         {t("monitoring.perMinSuffix", "/min")}
       </span>
     </span>

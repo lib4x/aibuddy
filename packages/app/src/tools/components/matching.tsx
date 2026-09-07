@@ -1,42 +1,35 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Briefcase, Target, UserRound } from "lucide-react";
+import { Briefcase, Building2, Target, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type {
   Candidate,
+  Company,
   ExperienceEntry,
   JobPosting,
-  RequirementVerdict,
+  MatchGap,
+  RequirementHit,
   SaveJobMatchInput,
   SkillRating,
   ToolComponentProps,
 } from "@aibuddy/common";
 
-import { cn, getToolStatus } from "@/lib/utils";
+import { getToolStatus } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
+import { DimensionBars, Sec, VerdictBar, VerdictRow } from "@/tools/components/coach-kit";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 
 /**
- * The three `matching_*` tool cards — get_candidate / get_job / save_match.
+ * The three `matching_*` tool renders — all Mode-B process/verification lines.
  *
- * All three use `CollapsibleToolLine` (the shared borderless narrative-row shell,
- * same as read_file / memory / search): a compact line collapsed, an inspectable
- * body on click. The READ tools render what the agent fetched (résumé / JD) so the
- * user can verify accuracy; `save_match` renders what the agent WROTE (the
- * analysis — its rich payload rides `part.input`, the tool output is only a
- * status/score echo).
+ * These are the agent WORKING, not artifacts the user reads: get_candidate / get_job show what the
+ * agent read (résumé / JD + company); save_match is the agent PERSISTING its analysis — the agent
+ * narrates the verdict in prose and the full match lives on the job-detail page, so here it is a thin
+ * collapsed line whose body lets the user glance at the structured breakdown on demand. No action
+ * buttons: "what's next" is the agent's prose + `suggest_actions`, never a competing card footer.
  */
-
-function Sec({ children }: { children: ReactNode }) {
-  return (
-    <div className="text-muted-foreground text-2xs mt-3 mb-1.5 font-bold tracking-wide uppercase first:mt-0">
-      {children}
-    </div>
-  );
-}
 
 function SkillBars({ skills }: { skills: SkillRating[] }) {
   return (
@@ -72,7 +65,7 @@ function ExperienceList({ items }: { items: ExperienceEntry[] }) {
           {e.stack && e.stack.length > 0 ? (
             <div className="mt-1 flex flex-wrap gap-1">
               {e.stack.slice(0, 6).map((s, j) => (
-                <span key={j} className="bg-muted text-muted-foreground text-2xs rounded-[4px] px-1.5 py-px">
+                <span key={j} className="bg-muted text-muted-foreground text-2xs rounded-sm px-1.5 py-px">
                   {s}
                 </span>
               ))}
@@ -84,7 +77,7 @@ function ExperienceList({ items }: { items: ExperienceEntry[] }) {
   );
 }
 
-// ── matching_get_candidate ──
+// ── matching_get_candidate (Mode B — collapsible verification) ──
 
 export const MatchingCandidateComponent = ({ part }: ToolComponentProps<Candidate>) => {
   const { t } = useTranslation("common");
@@ -105,7 +98,9 @@ export const MatchingCandidateComponent = ({ part }: ToolComponentProps<Candidat
     ) : c ? (
       <div className="pt-0.5 text-sm">
         <div className="text-foreground text-xs font-medium">{c.headline}</div>
-        <div className="text-muted-foreground text-xs">{[c.currentCompany, c.func].filter(Boolean).join(" · ")}</div>
+        <div className="text-muted-foreground text-xs">
+          {[c.currentCompany, c.func, c.city].filter(Boolean).join(" · ")}
+        </div>
         {c.skills.length > 0 ? (
           <>
             <Sec>{t("tools.matching.skills", { defaultValue: "技能" })}</Sec>
@@ -122,25 +117,22 @@ export const MatchingCandidateComponent = ({ part }: ToolComponentProps<Candidat
     ) : undefined;
 
   return (
-    <CollapsibleToolLine
-      part={part}
-      icon={<UserRound className="size-3.5" />}
-      primary={primary}
-      secondary={secondary}
-      scrollBody={false}
-    >
+    <CollapsibleToolLine part={part} icon={<UserRound className="size-3.5" />} primary={primary} secondary={secondary}>
       {body}
     </CollapsibleToolLine>
   );
 };
 
-// ── matching_get_job ──
+// ── matching_get_job (Mode B — collapsible; carries owning company) ──
 
-export const MatchingJobComponent = ({ part }: ToolComponentProps<JobPosting>) => {
+type JobWithCompany = JobPosting & { company?: Company | null };
+
+export const MatchingJobComponent = ({ part }: ToolComponentProps<JobWithCompany>) => {
   const { t } = useTranslation("common");
   const { isPending } = getToolStatus(part);
-  const j = part.output as JobPosting | undefined;
+  const j = part.output as JobWithCompany | undefined;
   const inputId = (part.input as { jobId?: string } | undefined)?.jobId;
+  const company = j?.company ?? undefined;
 
   const verb = t("tools.matching.readJob", { defaultValue: "读取职位" });
   const primary =
@@ -166,7 +158,18 @@ export const MatchingJobComponent = ({ part }: ToolComponentProps<JobPosting>) =
           {j.department ? (
             <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs">{j.department}</span>
           ) : null}
+          {j.experience ? (
+            <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs">{j.experience}</span>
+          ) : null}
         </div>
+        {company ? (
+          <div className="text-muted-foreground mt-2 flex items-center gap-1.5 text-xs">
+            <Building2 className="size-3.5 shrink-0" />
+            <span className="text-foreground font-medium">{company.name}</span>
+            <span className="text-muted-foreground/60">·</span>
+            {[company.industry, company.stage].filter(Boolean).join(" · ")}
+          </div>
+        ) : null}
         {j.requirements.length > 0 ? (
           <>
             <Sec>{t("tools.matching.requirements", { defaultValue: "任职要求" })}</Sec>
@@ -184,76 +187,89 @@ export const MatchingJobComponent = ({ part }: ToolComponentProps<JobPosting>) =
     ) : undefined;
 
   return (
-    <CollapsibleToolLine
-      part={part}
-      icon={<Briefcase className="size-3.5" />}
-      primary={primary}
-      secondary={undefined}
-      scrollBody={false}
-    >
+    <CollapsibleToolLine part={part} icon={<Briefcase className="size-3.5" />} primary={primary} secondary={undefined}>
       {body}
     </CollapsibleToolLine>
   );
 };
 
-// ── matching_save_match ──
-
-const MARK: Record<RequirementVerdict, string> = { met: "✓", partial: "~", unmet: "✕" };
-const MARK_CLS: Record<RequirementVerdict, string> = {
-  met: "bg-success text-white",
-  partial: "bg-warning text-white",
-  unmet: "bg-destructive text-white",
-};
-
-function scoreColor(score: number): string {
-  if (score >= 80) return "text-success";
-  if (score >= 60) return "text-warning";
-  return "text-destructive";
-}
+// ── matching_save_match (Mode B — thin line; agent narrates, job page holds the full view) ──
 
 interface SaveMatchOutput {
   score?: number;
-  status?: string;
+}
+
+function countVerdicts(hits: RequirementHit[] | undefined) {
+  let met = 0,
+    partial = 0,
+    unmet = 0;
+  for (const h of hits ?? []) {
+    if (h.verdict === "met") met += 1;
+    else if (h.verdict === "partial") partial += 1;
+    else unmet += 1;
+  }
+  return { met, partial, unmet, total: met + partial + unmet };
+}
+
+function GapItem({ gap }: { gap: MatchGap }) {
+  return (
+    <li className="text-muted-foreground flex gap-2 text-xs leading-relaxed">
+      <span className="bg-destructive mt-1.5 size-1 shrink-0 rounded-full" />
+      <span>
+        <span className="text-foreground">{gap.gap}</span>
+        {gap.plan ? ` — ${gap.plan}` : ""}
+      </span>
+    </li>
+  );
 }
 
 export const MatchingSaveMatchComponent = ({ part }: ToolComponentProps<SaveMatchOutput>) => {
   const { t } = useTranslation("common");
   const { isPending } = getToolStatus(part);
-  // The analysis rides the INPUT (what the agent wrote); output is a status echo.
+  // The analysis rides the INPUT (what the agent wrote); output is a status/score echo.
   const m = (part.input ?? {}) as Partial<SaveJobMatchInput>;
   const score = (part.output as SaveMatchOutput | undefined)?.score ?? m.score;
+  const hits = m.requirementHits;
+  const v = countVerdicts(hits);
 
-  const verb = t("tools.matching.saveMatch", { defaultValue: "保存匹配分析" });
-  const primary = isPending && score == null ? t("tools.matching.analyzing", { defaultValue: "分析中…" }) : verb;
-  const secondary = score != null ? `${m.verdict ? `${m.verdict} · ` : ""}${score}` : undefined;
+  const primary =
+    isPending && score == null && v.total === 0
+      ? t("tools.matching.analyzing", { defaultValue: "分析中…" })
+      : t("tools.matching.matchTitle", { defaultValue: "匹配分析" });
+  const secondary = score != null ? [m.verdict, `${score}`].filter(Boolean).join(" · ") : undefined;
 
+  const hasBody = v.total > 0 || (m.dimensions?.length ?? 0) > 0 || (m.gaps?.length ?? 0) > 0;
   const body =
     part.state === "output-error" ? (
       <ToolErrorEmpty part={part} title={t("tools.matching.saveFailed", { defaultValue: "保存失败" })} />
-    ) : m.requirementHits || m.gaps || score != null ? (
+    ) : hasBody ? (
       <div className="pt-0.5">
-        {score != null ? (
-          <div className="flex items-baseline gap-2">
-            <span className={cn("text-2xl font-bold tabular-nums", scoreColor(score))}>{score}</span>
-            {m.verdict ? <span className="text-foreground text-xs font-medium">{m.verdict}</span> : null}
-          </div>
-        ) : null}
-        {m.requirementHits && m.requirementHits.length > 0 ? (
+        {v.total > 0 ? (
           <>
-            <Sec>{t("tools.matching.hits", { defaultValue: "要求命中" })}</Sec>
-            <div className="flex flex-col gap-1">
-              {m.requirementHits.map((r, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      "text-2xs flex size-4 shrink-0 items-center justify-center rounded-full font-bold",
-                      MARK_CLS[r.verdict],
-                    )}
-                  >
-                    {MARK[r.verdict]}
-                  </span>
-                  <span className="text-foreground min-w-0 flex-1 truncate text-xs">{r.requirement}</span>
-                </div>
+            <Sec>
+              {t("tools.matching.hits", { defaultValue: "要求命中" })} · {v.total}
+            </Sec>
+            <VerdictBar met={v.met} partial={v.partial} unmet={v.unmet} />
+          </>
+        ) : null}
+        {m.dimensions && m.dimensions.length > 0 ? (
+          <>
+            <Sec>{t("tools.matching.dimensions", { defaultValue: "分维度" })}</Sec>
+            <DimensionBars dims={m.dimensions} />
+          </>
+        ) : null}
+        {hits && hits.length > 0 ? (
+          <>
+            <Sec>{t("tools.matching.allHits", { defaultValue: "全部命中" })}</Sec>
+            <div className="flex flex-col gap-2">
+              {hits.map((h, i) => (
+                <VerdictRow
+                  key={i}
+                  requirement={h.requirement}
+                  verdict={h.verdict}
+                  evidence={h.evidence}
+                  evidenceSource={h.evidenceSource}
+                />
               ))}
             </div>
           </>
@@ -263,13 +279,7 @@ export const MatchingSaveMatchComponent = ({ part }: ToolComponentProps<SaveMatc
             <Sec>{t("tools.matching.gaps", { defaultValue: "缺口" })}</Sec>
             <ul className="flex flex-col gap-1.5">
               {m.gaps.map((g, i) => (
-                <li key={i} className="text-muted-foreground flex gap-2 text-xs leading-relaxed">
-                  <span className="bg-destructive mt-1.5 size-1 shrink-0 rounded-full" />
-                  <span>
-                    <span className="text-foreground">{g.gap}</span>
-                    {g.plan ? ` — ${g.plan}` : ""}
-                  </span>
-                </li>
+                <GapItem key={i} gap={g} />
               ))}
             </ul>
           </>
@@ -278,13 +288,7 @@ export const MatchingSaveMatchComponent = ({ part }: ToolComponentProps<SaveMatc
     ) : undefined;
 
   return (
-    <CollapsibleToolLine
-      part={part}
-      icon={<Target className="size-3.5" />}
-      primary={primary}
-      secondary={secondary}
-      scrollBody={false}
-    >
+    <CollapsibleToolLine part={part} icon={<Target className="size-3.5" />} primary={primary} secondary={secondary}>
       {body}
     </CollapsibleToolLine>
   );

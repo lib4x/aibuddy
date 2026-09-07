@@ -597,10 +597,10 @@
   },
   "process": {
     "processed": "Processed",
-    "steps_one": "{{count}} step",
-    "steps_other": "{{count}} steps",
-    "tools_one": "{{count}} tool",
-    "tools_other": "{{count}} tools"
+    "elapsed": "Elapsed {{duration}}",
+    "unitHour": "h",
+    "unitMin": "m",
+    "unitSec": "s"
   },
   "input": {
     "writeMessage": "Write a message...",

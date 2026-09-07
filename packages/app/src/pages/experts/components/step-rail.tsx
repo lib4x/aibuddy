@@ -95,10 +95,10 @@ export function StepRail({
         })}
       </ol>
 
-      <div className="bg-card mt-6 flex flex-col gap-2 rounded-lg border p-3 shadow-xs">
+      <div className="card mt-6 flex flex-col gap-2 rounded-lg p-3">
         <div className="flex items-baseline justify-between">
           <span className="text-muted-foreground text-xs">{t("experts.editor.rail.completion")}</span>
-          <span className="font-mono text-xs">{completion}%</span>
+          <span className="text-xs tabular-nums">{completion}%</span>
         </div>
         <Progress value={completion} aria-label={t("experts.editor.rail.completion")} className="h-1" />
         <p className="text-muted-foreground text-xs leading-relaxed text-pretty">{gapSummary}</p>

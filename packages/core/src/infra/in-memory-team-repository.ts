@@ -18,6 +18,7 @@ import type {
   TeamMessage,
   TeamStatus,
   TeamTask,
+  TeamTaskDelivery,
   TeamTaskFailureCause,
   TeamTaskResult,
   TeamTaskStatus,
@@ -33,6 +34,7 @@ export function createInMemoryTeamRepository(): TeamRepository {
   const teams = new Map<string, Team>();
   const members = new Map<string, TeamMember>();
   const tasks = new Map<string, TeamTask>();
+  const taskDeliveries = new Map<string, TeamTaskDelivery[]>();
   const messages = new Map<string, TeamMessage>();
   const memberMessages = new Map<string, TeamMemberMessage>();
 
@@ -156,6 +158,7 @@ export function createInMemoryTeamRepository(): TeamRepository {
 
     async claimMemberStream(memberId: string, runId: string): Promise<boolean> {
       if (!members.has(memberId)) return false;
+      if (streamClaims.has(memberId)) return false;
       streamClaims.set(memberId, { runId, heartbeatAt: Date.now() });
       return true;
     },
@@ -173,6 +176,13 @@ export function createInMemoryTeamRepository(): TeamRepository {
       streamClaims.delete(memberId);
     },
 
+    async reapMemberStream(memberId: string, runId: string, staleBefore: Date): Promise<boolean> {
+      const claim = streamClaims.get(memberId);
+      if (!claim || claim.runId !== runId || claim.heartbeatAt >= staleBefore.getTime()) return false;
+      streamClaims.delete(memberId);
+      return true;
+    },
+
     async listStaleStreams(staleBefore: Date): Promise<Array<{ teamId: string; memberId: string; runId: string }>> {
       const cutoff = staleBefore.getTime();
       const out: Array<{ teamId: string; memberId: string; runId: string }> = [];
@@ -187,10 +197,10 @@ export function createInMemoryTeamRepository(): TeamRepository {
       return out;
     },
 
-    async forceReleaseAllStreams(): Promise<number> {
-      const before = streamClaims.size;
+    async forceReleaseAllStreams(): Promise<Array<{ memberId: string; runId: string }>> {
+      const claims = [...streamClaims].map(([memberId, claim]) => ({ memberId, runId: claim.runId }));
       streamClaims.clear();
-      return before;
+      return claims;
     },
 
     // ── Team Tasks ──
@@ -203,9 +213,11 @@ export function createInMemoryTeamRepository(): TeamRepository {
         teamId,
         title: input.title,
         prompt: input.prompt,
+        revision: 1,
         status: "pending",
         assignedTo: input.assignedTo,
         dependencies: input.dependencies ?? [],
+        dependencyRevisions: {},
         createdAt: Date.now(),
       };
       tasks.set(task.id, task);
@@ -234,12 +246,16 @@ export function createInMemoryTeamRepository(): TeamRepository {
       return [...ids].map((id) => tasks.get(id)!).filter(Boolean);
     },
 
-    async updateTaskStatus(taskId: string, status: TeamTaskStatus, assignedTo?: string): Promise<TeamTask> {
+    async transitionTaskStatus(
+      taskId: string,
+      expectedStatuses: TeamTaskStatus[],
+      status: TeamTaskStatus,
+      assignedTo?: string,
+    ): Promise<TeamTask> {
       const task = tasks.get(taskId);
       if (!task) throw new Error(`Team task "${taskId}" not found`);
-      // Guard against concurrent claims
-      if (status === "in_progress" && assignedTo && task.status !== "claimable") {
-        throw new Error(`Task "${taskId}" is no longer claimable (concurrent claim)`);
+      if (!expectedStatuses.includes(task.status)) {
+        throw new Error(`Task "${taskId}" is no longer in expected state: ${expectedStatuses.join(", ")}`);
       }
       task.status = status;
       if (assignedTo) {
@@ -252,15 +268,64 @@ export function createInMemoryTeamRepository(): TeamRepository {
     async completeTask(taskId: string, result: TeamTaskResult): Promise<TeamTask> {
       const task = tasks.get(taskId);
       if (!task) throw new Error(`Team task "${taskId}" not found`);
+      if (task.status === "completed") return { ...task };
+      if (task.status !== "in_progress") {
+        throw new Error(`Team task "${taskId}" is ${task.status}, not in_progress`);
+      }
+      const delivery: TeamTaskDelivery = {
+        id: randomUUID(),
+        taskId,
+        revision: task.revision,
+        instruction: task.revisionInstruction,
+        dependencyRevisions: { ...task.dependencyRevisions },
+        result,
+        completedAt: Date.now(),
+      };
+      const deliveries = taskDeliveries.get(taskId) ?? [];
+      deliveries.push(delivery);
+      taskDeliveries.set(taskId, deliveries);
       task.status = "completed";
       task.result = result;
       task.completedAt = Date.now();
       return { ...task };
     },
 
+    async reviseTask(
+      taskId: string,
+      instruction: string,
+      status: "in_progress" | "stale" = "in_progress",
+    ): Promise<TeamTask> {
+      const task = tasks.get(taskId);
+      if (!task) throw new Error(`Team task "${taskId}" not found`);
+      if (task.status !== "completed") throw new Error(`Team task "${taskId}" is not completed and cannot be revised`);
+      task.status = status;
+      task.revision += 1;
+      task.revisionInstruction = instruction;
+      task.completedAt = undefined;
+      task.failureCause = undefined;
+      task.failureReason = undefined;
+      task.failedAt = undefined;
+      return { ...task };
+    },
+
+    async updateTaskDependencyRevisions(taskId: string, revisions: Record<string, number>): Promise<TeamTask> {
+      const task = tasks.get(taskId);
+      if (!task) throw new Error(`Team task "${taskId}" not found`);
+      task.dependencyRevisions = { ...revisions };
+      return { ...task };
+    },
+
+    async listTaskDeliveries(taskId: string): Promise<TeamTaskDelivery[]> {
+      return (taskDeliveries.get(taskId) ?? []).map((delivery) => ({ ...delivery }));
+    },
+
     async failTask(taskId: string, cause: TeamTaskFailureCause, reason: string): Promise<TeamTask> {
       const task = tasks.get(taskId);
       if (!task) throw new Error(`Team task "${taskId}" not found`);
+      if (task.status === "failed") return { ...task };
+      if (task.status !== "claimable" && task.status !== "in_progress") {
+        throw new Error(`Team task "${taskId}" cannot transition to failed`);
+      }
       task.status = "failed";
       task.failureCause = cause;
       task.failureReason = reason;
@@ -271,6 +336,10 @@ export function createInMemoryTeamRepository(): TeamRepository {
     async cancelTask(taskId: string, reason: string): Promise<TeamTask> {
       const task = tasks.get(taskId);
       if (!task) throw new Error(`Team task "${taskId}" not found`);
+      if (task.status === "cancelled") return { ...task };
+      if (!["pending", "blocked", "stale", "claimable", "in_progress"].includes(task.status)) {
+        throw new Error(`Team task "${taskId}" cannot transition to cancelled`);
+      }
       task.status = "cancelled";
       task.failureReason = reason;
       task.failedAt = Date.now();
@@ -355,9 +424,13 @@ export function createInMemoryTeamRepository(): TeamRepository {
     async startMemberMessage(input: StartMemberMessageInput): Promise<TeamMemberMessage> {
       const msg: TeamMemberMessage = {
         id: randomUUID(),
+        runId: input.runId,
         teamId: input.teamId,
         memberId: input.memberId,
         trigger: input.trigger,
+        activationMode: input.activationMode,
+        taskId: input.taskId,
+        runStatus: "running",
         wakeReason: input.wakeReason,
         finishReason: "idle", // placeholder until finalize
         parts: [],
@@ -376,7 +449,14 @@ export function createInMemoryTeamRepository(): TeamRepository {
     async finalizeMemberMessage(input: FinalizeMemberMessageInput): Promise<TeamMemberMessage> {
       const msg = memberMessages.get(input.messageId);
       if (!msg) throw new Error(`team_member_message "${input.messageId}" not found`);
+      if (msg.endedAt !== undefined) return { ...msg };
       msg.finishReason = input.finishReason;
+      msg.runStatus =
+        input.finishReason === "cancelled"
+          ? "interrupted"
+          : input.finishReason === "error" || input.finishReason === "maxSteps"
+            ? "failed"
+            : "completed";
       msg.parts = input.parts;
       msg.stepCount = input.stepCount;
       msg.inputTokens = input.inputTokens;
@@ -385,6 +465,21 @@ export function createInMemoryTeamRepository(): TeamRepository {
       msg.endedAt = input.endedAt ?? Date.now();
       msg.errorMessage = input.errorMessage;
       return { ...msg };
+    },
+
+    async interruptMemberRun(memberId: string, runId: string, reason: string): Promise<boolean> {
+      const ids = memberMessagesByMember.get(memberId);
+      if (!ids) return false;
+      for (const id of ids) {
+        const msg = memberMessages.get(id);
+        if (!msg || msg.runId !== runId || msg.runStatus !== "running") continue;
+        msg.runStatus = "interrupted";
+        msg.finishReason = "cancelled";
+        msg.endedAt = Date.now();
+        msg.errorMessage = reason;
+        return true;
+      }
+      return false;
     },
 
     async markMemberMessageCreditConsumed(messageId: string): Promise<void> {

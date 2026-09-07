@@ -23,6 +23,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import type { TFunction } from "i18next";
 import {
   Activity,
+  Award,
   BookMarked,
   BookOpenText,
   Briefcase,
@@ -44,16 +45,22 @@ import {
   Goal,
   History,
   Lightbulb,
+  ListPlus,
   ListTodo,
   MessageSquare,
+  Mic,
   Milestone,
   Network,
   NotebookText,
   Radar,
   SearchCheck,
+  Sparkles,
+  SquarePen,
   Target,
   Terminal,
   TextSearch,
+  Trash2,
+  Undo2,
   User,
   UserMinus,
   UserRound,
@@ -65,6 +72,18 @@ import type { AppToolPart, ToolComponentProps, ToolDisplayMode } from "@aibuddy/
 import { getToolStatus, humanDelay, truncate } from "@/lib/utils";
 import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { AskUserQuestionFormPanel, AskUserQuestionInlineComponent } from "@/tools/components/ask-user-question";
+import {
+  CoachGetStateComponent,
+  InterviewAdvanceComponent,
+  InterviewFinishComponent,
+  InterviewGetStateComponent,
+  InterviewPrepComponent,
+  InterviewStartComponent,
+  ResumeApplyComponent,
+  ResumeRevertComponent,
+  ResumeSuggestComponent,
+  SuggestActionsComponent,
+} from "@/tools/components/career-coach";
 import { CompleteInlineComponent } from "@/tools/components/complete";
 import { ConfirmInlineComponent, ConfirmInputControl } from "@/tools/components/confirm";
 import { DraftScheduleInlineComponent } from "@/tools/components/draft-schedule";
@@ -84,7 +103,12 @@ import {
   MatchingJobComponent,
   MatchingSaveMatchComponent,
 } from "@/tools/components/matching";
-import { MemoryRecallComponent, MemorySaveComponent } from "@/tools/components/memory";
+import {
+  MemoryDeleteComponent,
+  MemoryRecallComponent,
+  MemorySaveComponent,
+  MemoryUpdateComponent,
+} from "@/tools/components/memory";
 import { PlanStageComponent } from "@/tools/components/plan";
 import { ReflectComponent } from "@/tools/components/reflect";
 import { ShellComponent } from "@/tools/components/shell";
@@ -94,7 +118,15 @@ import { TeamDissolveInline, TeamMessageInline, TeamReplanInline } from "@/tools
 import { TeamCreateComponent, TeamCreateInline } from "@/tools/components/team-spawn";
 import { TeamStatusInline } from "@/tools/components/team-status";
 import { ViewSkillComponent } from "@/tools/components/view-skill";
-import { WorkbenchCompanyReadComponent, WorkbenchToolDetail } from "@/tools/components/workbench";
+import {
+  WorkbenchCompanyReadComponent,
+  WorkbenchFindCompanyComponent,
+  WorkbenchListJobsComponent,
+  WorkbenchRecordSignalComponent,
+  WorkbenchSaveDossierComponent,
+  WorkbenchSaveResearchComponent,
+  WorkbenchUpsertCompanyComponent,
+} from "@/tools/components/workbench";
 
 // ── 客户端工具配置类型 ────────────────────────────────────────
 
@@ -504,16 +536,32 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   // is click-to-expand. save reveals the persisted content; recall lists WHICH memories it surfaced
   // this turn — the one place that's auditable (the Memory page shows all memories, not the per-call
   // selection). Content is the user's OWN data, not confidential IP, so showing it on demand is fine.
-  save_memory: {
-    name: "save_memory",
+  memory_save: {
+    name: "memory_save",
     icon: BookMarked,
     tier: "T1",
     family: "memory",
     expand: "none",
     component: MemorySaveComponent,
   },
-  recall_memory: {
-    name: "recall_memory",
+  memory_update: {
+    name: "memory_update",
+    icon: SquarePen,
+    tier: "T1",
+    family: "memory",
+    expand: "none",
+    component: MemoryUpdateComponent,
+  },
+  memory_delete: {
+    name: "memory_delete",
+    icon: Trash2,
+    tier: "T1",
+    family: "memory",
+    expand: "none",
+    component: MemoryDeleteComponent,
+  },
+  memory_recall: {
+    name: "memory_recall",
     icon: TextSearch,
     tier: "T1",
     family: "memory",
@@ -534,68 +582,41 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   },
 
   // ── Advanced — Workbench ingestion (signal → auto-file) ──
+  // Component-driven T1 (same lane as matching / save_research): a collapsible
+  // narrative row whose body is a purpose-built view — candidates / identity grid /
+  // signal-atom→outcome — not a generic key/value dump. Status rides the row's
+  // secondary (生成商机 / 待复核 / 无候选).
   workbench_find_company: {
     name: "workbench_find_company",
     icon: Radar,
-    tier: "T2",
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: WorkbenchToolDetail,
-    toRow: (part, { t }) => {
-      const input = part.input as { name?: string; domain?: string; creditCode?: string } | undefined;
-      const target = input?.name ?? input?.domain ?? input?.creditCode ?? "";
-      return {
-        primary: t("tools.workbench.find_company", { defaultValue: "Find company" }),
-        secondary: target ? truncate(target, 48) : undefined,
-      };
-    },
+    expand: "none",
+    component: WorkbenchFindCompanyComponent,
   },
   workbench_upsert_company: {
     name: "workbench_upsert_company",
     icon: Building2,
-    tier: "T2",
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: WorkbenchToolDetail,
-    toRow: (part, { t }) => {
-      const input = part.input as { id?: string; name?: string } | undefined;
-      return {
-        primary: t(input?.id ? "tools.workbench.update_company" : "tools.workbench.create_company", {
-          defaultValue: input?.id ? "Update company" : "Create company",
-        }),
-        secondary: input?.name ? truncate(input.name, 48) : undefined,
-      };
-    },
+    expand: "none",
+    component: WorkbenchUpsertCompanyComponent,
   },
   workbench_record_signal: {
     name: "workbench_record_signal",
     icon: Radar,
-    tier: "T2",
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: WorkbenchToolDetail,
-    toRow: (part, { t }) => {
-      const input = part.input as { title?: string } | undefined;
-      return {
-        primary: t("tools.workbench.record_signal", { defaultValue: "Record signal" }),
-        secondary: input?.title ? truncate(input.title, 48) : undefined,
-      };
-    },
+    expand: "none",
+    component: WorkbenchRecordSignalComponent,
   },
   workbench_save_research: {
     name: "workbench_save_research",
-    icon: NotebookText,
-    tier: "T2",
+    icon: Sparkles,
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: WorkbenchToolDetail,
-    toRow: (part, { t }) => {
-      const input = part.input as { insight?: { verdict?: string } } | undefined;
-      return {
-        primary: t("tools.workbench.save_research", { defaultValue: "Save research" }),
-        secondary: input?.insight?.verdict ? truncate(input.insight.verdict, 48) : undefined,
-      };
-    },
+    expand: "none",
+    component: WorkbenchSaveResearchComponent,
   },
   workbench_get_company: {
     name: "workbench_get_company",
@@ -608,17 +629,18 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
   workbench_save_dossier_section: {
     name: "workbench_save_dossier_section",
     icon: NotebookText,
-    tier: "T2",
+    tier: "T1",
     family: "search",
-    expand: "inline",
-    panelComponent: WorkbenchToolDetail,
-    toRow: (part, { t }) => {
-      const input = part.input as { section?: string } | undefined;
-      return {
-        primary: t("tools.workbench.save_dossier", { defaultValue: "Save deep dossier" }),
-        secondary: input?.section ? truncate(input.section, 48) : undefined,
-      };
-    },
+    expand: "none",
+    component: WorkbenchSaveDossierComponent,
+  },
+  workbench_list_jobs: {
+    name: "workbench_list_jobs",
+    icon: Briefcase,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: WorkbenchListJobsComponent,
   },
 
   // ── Advanced — Job matching (candidate × job → JobMatch) ──
@@ -647,6 +669,88 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     family: "search",
     expand: "none",
     component: MatchingSaveMatchComponent,
+  },
+
+  // ── Career job-coach (resume / interview / mock phases) + suggested-action chips ──
+  coach_get_state: {
+    name: "coach_get_state",
+    icon: History,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: CoachGetStateComponent,
+  },
+  resume_suggest: {
+    name: "resume_suggest",
+    icon: Sparkles,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: ResumeSuggestComponent,
+  },
+  resume_apply: {
+    name: "resume_apply",
+    icon: CheckCircle,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: ResumeApplyComponent,
+  },
+  resume_revert: {
+    name: "resume_revert",
+    icon: Undo2,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: ResumeRevertComponent,
+  },
+  interview_prep: {
+    name: "interview_prep",
+    icon: MessageSquare,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: InterviewPrepComponent,
+  },
+  interview_start: {
+    name: "interview_start",
+    icon: Mic,
+    tier: "T1",
+    family: "flow",
+    expand: "none",
+    component: InterviewStartComponent,
+  },
+  interview_get_state: {
+    name: "interview_get_state",
+    icon: History,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: InterviewGetStateComponent,
+  },
+  interview_advance: {
+    name: "interview_advance",
+    icon: MessageSquare,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: InterviewAdvanceComponent,
+  },
+  interview_finish: {
+    name: "interview_finish",
+    icon: Award,
+    tier: "T1",
+    family: "search",
+    expand: "none",
+    component: InterviewFinishComponent,
+  },
+  suggest_actions: {
+    name: "suggest_actions",
+    icon: ListPlus,
+    tier: "T2",
+    family: "flow",
+    expand: "none",
+    component: SuggestActionsComponent,
   },
 
   // ── Advanced — Agent Team (5 unified tools, shared by Coordinator and Member) ──

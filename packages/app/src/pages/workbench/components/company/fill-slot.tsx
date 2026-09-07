@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { CircleDashed, Loader2, PenLine, Plus, Sparkles, Trash2, UserPen } from "lucide-react";
+import { CircleDashed, Loader2, Plus, Trash2, UserPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type {
   Confidence,
   DataStatus,
   DossierSection,
-  DossierSectionDraft,
   SaveCompanyResearchInput,
   SaveDossierSectionInput,
 } from "@aibuddy/common";
@@ -17,20 +16,14 @@ import { Input } from "@/components/ui/input";
 import { SaveButton } from "@/components/ui/save-button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  useDraftDossierSection,
-  useEnrichCompany,
-  useSaveCompanyResearch,
-  useSaveDossierSection,
-} from "@/hooks/queries/use-workbench";
+import { useSaveCompanyResearch, useSaveDossierSection } from "@/hooks/queries/use-workbench";
 
 /**
- * 谁能补齐一个缺口 —— 直接决定按钮可见性(见 docs/info-completion-gap-fill-design.md)。
- *   `public-ai`/`careers-ai`/`browser-ai` → 「AI 补齐」(fire-and-forget 聚焦富化,agent 直写库)
- *   `ai-draft`                            → 「AI 起草」(同步草稿预填表单,人确认后才写)
- *   `manual`                              → 「手动补齐」(空表单)
+ * 谁能补一个缺口。块级现只用 `manual` 决定「手动补齐」是否出现;AI 补齐已上移到 tab 级
+ * 「补齐这块」(→ 情报官对话),块级不再各自触发 AI。其余标记(public-ai/careers-ai/ai-draft)
+ * 暂保留为"这块有 AI 源"的语义标注,不驱动块级按钮。
  */
-export type FillAgent = "public-ai" | "careers-ai" | "browser-ai" | "ai-draft" | "resume-derive" | "manual";
+export type FillAgent = "public-ai" | "careers-ai" | "ai-draft" | "manual";
 
 /** 逐行表单的 shape(config-driven,见 SHAPES);对象型 shape(reviews/research)走 FillSlot 的专用分支。 */
 type RowShape = "money-bands" | "dept-list" | "risk-list";
@@ -42,7 +35,7 @@ export interface CompanyGap {
   section: DossierSection;
   /** 具体字段。省略 = 整段(如 insight/pitch 一次公开富化补齐),AI 补齐则跑全量 pass、无 focus。 */
   field?: string;
-  /** 手动/AI 起草表单形态;AI-only 缺口可省略。 */
+  /** 手动补齐表单形态;AI-only 缺口可省略。 */
   shape?: GapShape;
   status?: DataStatus;
   fillableBy: FillAgent[];
@@ -64,8 +57,6 @@ interface ShapeSpec {
   titleKey: string;
   columns: Column[];
   empty: () => Row;
-  /** AI draft → prefilled rows (only shapes the draft service supports). */
-  toDraftRows?: (draft: DossierSectionDraft) => Row[] | undefined;
   /** Rows → save payload (null when nothing valid to save). Section-scoped. */
   build: (rows: Row[], evidence: string) => SaveDossierSectionInput | null;
 }
@@ -79,7 +70,6 @@ const SHAPES: Record<RowShape, ShapeSpec> = {
       { key: "high", labelKey: "fill.salary.high", type: "number", w: "72px" },
     ],
     empty: () => ({ band: "", low: 0, high: 0 }),
-    toDraftRows: (d) => d.salaryBands?.map((b) => ({ band: b.band, low: b.low, high: b.high })),
     build: (rows, evidence) => {
       const salaryBands = rows
         .filter((r) => String(r.band).trim() && (Number(r.low) || Number(r.high)))
@@ -162,41 +152,20 @@ const SHAPES: Record<RowShape, ShapeSpec> = {
 };
 
 /**
- * 可操作的空态 —— 取代死标签 NeedInput。把"补什么 / 人怎么补 / AI 怎么补"摆到每个空位:
- * 富化在跑时显示进度;否则按 `fillableBy` 出三条通路 —— AI 补齐(聚焦富化)/ AI 起草
- * (草稿预填表单)/ 手动补齐(空表单)。AI 起草与手动共用同一 shape 表单,起草只预填初值。
+ * 可操作的空态 —— 取代死标签 NeedInput。块级只保留「手动补齐」(空表单直录,对话外);
+ * AI 补齐已上移到 tab 级「补齐这块」(→ 情报官对话)。无「手动」源的块(如招聘节奏)只显示
+ * 待补占位,由 tab 级补齐。
  */
 export function FillSlot({ gap, label }: { gap: CompanyGap; label?: string }) {
   const { t } = useTranslation("workbench");
-  const enrich = useEnrichCompany();
-  const draft = useDraftDossierSection(gap.companyId);
   const rowSpec =
     gap.shape === "money-bands" || gap.shape === "dept-list" || gap.shape === "risk-list"
       ? SHAPES[gap.shape]
       : undefined;
   const [open, setOpen] = useState(false);
-  const [initialRows, setInitialRows] = useState<Row[] | undefined>(undefined);
-
-  const canAiFill = gap.fillableBy.some((a) => a === "public-ai" || a === "careers-ai" || a === "browser-ai");
-  const canAiDraft = gap.fillableBy.includes("ai-draft");
   const canManual = gap.fillableBy.includes("manual");
 
-  const openManual = () => {
-    setInitialRows(undefined);
-    setOpen(true);
-  };
-  const openDraft = () =>
-    draft.mutate(
-      { section: gap.section, field: gap.field },
-      {
-        onSuccess: (d) => {
-          setInitialRows(rowSpec?.toDraftRows?.(d) ?? []);
-          setOpen(true);
-        },
-      },
-    );
-
-  if (gap.status === "enriching" || enrich.isPending) {
+  if (gap.status === "enriching") {
     return (
       <div className="text-primary bg-primary/5 border-primary/20 flex items-center justify-center gap-1.5 rounded-md border py-6 text-xs">
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -211,91 +180,50 @@ export function FillSlot({ gap, label }: { gap: CompanyGap; label?: string }) {
         <CircleDashed className="h-3.5 w-3.5 shrink-0" />
         <span>{label ?? t("company.needInput")}</span>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {canAiFill && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5 text-xs"
-            onClick={() =>
-              enrich.mutate({
-                id: gap.companyId,
-                // No field = whole-section pass (insight/pitch fill together); with a field, focus it.
-                focus: gap.field ? { section: gap.section, field: gap.field } : undefined,
-              })
-            }
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {t("fill.ai")}
-          </Button>
-        )}
-        {canAiDraft && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5 text-xs"
-            disabled={draft.isPending}
-            onClick={openDraft}
-          >
-            {draft.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PenLine className="h-3.5 w-3.5" />}
-            {draft.isPending ? t("fill.drafting") : t("fill.draft")}
-          </Button>
-        )}
-        {canManual && (
-          <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={openManual}>
-            <UserPen className="h-3.5 w-3.5" />
-            {t("fill.manual")}
-          </Button>
-        )}
-      </div>
+      {canManual && (
+        <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setOpen(true)}>
+          <UserPen className="h-3.5 w-3.5" />
+          {t("fill.manual")}
+        </Button>
+      )}
 
       {gap.shape === "reviews-object" ? (
         canManual && <ReviewsDialog companyId={gap.companyId} open={open} onOpenChange={setOpen} />
       ) : gap.shape === "research-object" ? (
         canManual && <ResearchDialog companyId={gap.companyId} open={open} onOpenChange={setOpen} />
-      ) : rowSpec && (canManual || canAiDraft) ? (
-        <GapFormDialog
-          companyId={gap.companyId}
-          spec={rowSpec}
-          open={open}
-          onOpenChange={setOpen}
-          initialRows={initialRows}
-        />
+      ) : rowSpec && canManual ? (
+        <GapFormDialog companyId={gap.companyId} spec={rowSpec} open={open} onOpenChange={setOpen} />
       ) : null}
     </div>
   );
 }
 
 /**
- * 通用逐行表单 —— AI 起草与手动补齐共用,按 ShapeSpec 渲染列。`initialRows` 有值即 AI 草稿
- * (预填 + 默认来源标「AI 起草·人工确认」),否则手动从头填。提交经 saveDossierSection →
- * confirmed,provenance 记为 human(见 SectionState 的谁补的徽标)。
+ * 手动补齐逐行表单 —— 按 ShapeSpec 渲染列,从头填。提交经 saveDossierSection → confirmed,
+ * provenance 记为 human(见 SectionState 的谁补的徽标)。
  */
 function GapFormDialog({
   companyId,
   spec,
   open,
   onOpenChange,
-  initialRows,
 }: {
   companyId: string;
   spec: ShapeSpec;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initialRows?: Row[];
 }) {
   const { t } = useTranslation("workbench");
   const save = useSaveDossierSection(companyId);
   const [rows, setRows] = useState<Row[]>([spec.empty()]);
   const [evidence, setEvidence] = useState("");
 
-  // Reset the form each time it opens — from the AI draft when present, else blank.
+  // Reset the form to blank each time it opens.
   useEffect(() => {
     if (!open) return;
-    const drafted = Boolean(initialRows?.length);
-    setRows(drafted ? initialRows!.map((r) => ({ ...r })) : [spec.empty()]);
-    setEvidence(drafted ? t("fill.evidenceAiDraft") : "");
-  }, [open, initialRows, spec, t]);
+    setRows([spec.empty()]);
+    setEvidence("");
+  }, [open, spec]);
 
   const setCell = (i: number, key: string, value: string | number) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [key]: value } : r)));

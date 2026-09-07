@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Layers, Loader2, Sparkles } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Loader2, PencilLine, Radar, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 
@@ -7,14 +8,15 @@ import { normalizeFacetValue, type Company, type JobPosting } from "@aibuddy/com
 
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
+import { CopilotHost, useCopilot } from "@/components/copilot/copilot-host";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRouter } from "@/context/router-context";
 import {
   useCompanies,
   useCompanyDetail,
   useCompanyJobs,
-  useDeepEnrichCompany,
-  useEnrichCompany,
+  useOpenIntel,
   useTalentFlow,
 } from "@/hooks/queries/use-workbench";
 
@@ -22,7 +24,6 @@ import {
   HiringTab,
   InsiderTab,
   OrgTab,
-  OverviewTimeline,
   RelationsTab,
   RiskTab,
   SignalsTab,
@@ -36,39 +37,78 @@ import { companyVM } from "./lib/company-vm";
 import { toMockCompany, toMockCompanyMap, toMockExtra } from "./lib/from-backend";
 import { useWorkbenchUIStore } from "./store/workbench-store";
 
-// relations 是条件 tab —— 仅集团型企业（有母/子公司）出现
-const ALL_TAB_IDS = ["overview", "relations", "signals", "org", "hiring", "insider", "risk"] as const;
+// 视图重构:总览毕业进左侧「作战面板」;右侧 tab 只留纯证据。
+// relations 仅集团型企业(有母/子公司)出现;reg(工商)仅真实后端公司出现。
+const ALL_TAB_IDS = ["insight", "signals", "org", "hiring", "relations", "insider", "risk", "reg"] as const;
 type TabId = (typeof ALL_TAB_IDS)[number];
+
+// 分区补齐 —— 按“这段采不采得到公开源”分档,feasibility 驱动 banner:
+//   ai     = 有真实源路径(公网搜索 / 招聘站 curl / 库内派生)→ 弹「补齐这块」进情报官,发这条 section-scoped prompt;
+//   manual = 无公开源(口碑/风险,登录墙站点不在范围)→ 只给手动导向提示,不弹 AI CTA(避免过度承诺)。
+// playbook 按 prompt 路由到对应阶段;块级不再各自触发 AI(只留手动)。
+type SectionFill = { kind: "ai"; prompt: string } | { kind: "manual" };
+const SECTION_FILL: Partial<Record<TabId, SectionFill>> = {
+  // insight/pitch 的补齐已移到左侧作战面板(verdict 空态的 FillSlot);tab 级只保留深度段。
+  org: {
+    kind: "ai",
+    prompt: "补齐组织的部门构成(从企业招聘站按招聘口径聚合),这一块;人才流动由平台自动派生,不用你补。",
+  },
+  hiring: {
+    kind: "ai",
+    prompt: "深挖招聘与薪资:招聘节奏、岗位停留、薪酬带宽(薪酬读在招职位派生给我确认),这一块。",
+  },
+  risk: { kind: "manual" },
+};
 
 /** 工作台 · 企业 360 —— 设计稿 isCompany 分支 */
 export function CompanyPage({ id }: { id: string }) {
+  // 商机情报官对话停靠在右侧(CopilotHost),与求职教练同一套底层。
+  return (
+    <CopilotHost>
+      <CompanyDetailView id={id} />
+    </CopilotHost>
+  );
+}
+
+function CompanyDetailView({ id }: { id: string }) {
   const { t } = useTranslation("workbench");
   const { navigate } = useRouter();
   const fire = useWorkbenchUIStore((s) => s.fire);
+  const copilot = useCopilot();
+  const queryClient = useQueryClient();
+  const openIntel = useOpenIntel();
 
   const { data: detail, isLoading } = useCompanyDetail(id);
   const { data: companies = [] } = useCompanies();
   const { data: openJobs = [] } = useCompanyJobs(id);
   const { data: talentFlow } = useTalentFlow(id);
-  const enrich = useEnrichCompany();
-  const deepEnrich = useDeepEnrichCompany();
-
-  // Enrichment state drives the header badge + trigger. Only real backend companies
-  // (detail present) can be enriched; mock-link fallbacks have no dossier to deepen.
-  const dossier = detail?.dossier ?? null;
-  const enriching = dossier?.status === "enriching" || enrich.isPending || deepEnrich.isPending;
-  const hasEnrichment = Boolean(
-    dossier &&
-    dossier.status !== "enriching" &&
-    (dossier.insight.verdict !== "" ||
-      dossier.pitch.opener !== "" ||
-      Object.keys(dossier.sectionStatus ?? {}).length > 0),
-  );
-  // A `public_exhausted` deep section (org / hiring / reputation) is the work order
-  // for the private (desktop browser MCP) pass — surface a 「私域深挖」trigger when any is flagged.
-  const hasExhausted = Boolean(
-    (["org", "hiring", "reputation"] as const).some((s) => dossier?.sectionStatus?.[s] === "public_exhausted"),
-  );
+  // 情报官:开(find-or-create)这家的交互式富化对话,停靠右侧;`seed` = 分区/块级「AI 补齐」的聚焦
+  // prompt(整家入口省略)。新建 task 时 seed 就是 kickoff(自动发);已存在则把 seed 作为新一轮发进去。
+  // 关闭后刷新 360 反映 agent 的改动。
+  const launchIntel = (seed?: string) => {
+    openIntel.mutate(
+      { id, seed },
+      {
+        onSuccess: ({ taskId, created }) => {
+          copilot.open({
+            taskId,
+            title: t("company.intel.panelTitle", { defaultValue: "商机情报官" }),
+            subtitle: detail?.company.name,
+            icon: <Radar className="size-3.5" />,
+            placeholder: t("company.intel.composer", { defaultValue: "顺着建议点,或直接说要补什么…" }),
+            // Fresh task → auto-run its kickoff; reopen → never auto-continue a stopped/aborted turn.
+            autoStart: created,
+            // Refetch the 360 each time a turn settles → tool-filled sections show live (not only on close).
+            onTurnSettled: () => void queryClient.invalidateQueries({ queryKey: ["workbench", "company", id] }),
+            onClose: () => void queryClient.invalidateQueries({ queryKey: ["workbench", "company", id] }),
+          });
+          // A fresh task's own seed already carries the kickoff; for an existing task, push the scoped
+          // section prompt into the conversation as a new turn.
+          if (!created && seed) copilot.send(seed);
+        },
+      },
+    );
+  };
 
   // 后端命中：拉取 360 + 全部公司（供关系/相似查找），适配为 VM 输入；
   // 未命中（旧 mock 链接）回退到 mock 常量。
@@ -82,14 +122,18 @@ export function CompanyPage({ id }: { id: string }) {
     return null;
   }, [detail, companies, id]);
 
-  const tabIds = useMemo(() => (co ? ALL_TAB_IDS.filter((x) => x !== "relations" || co.hasRelations) : []), [co]);
+  const tabIds = useMemo(
+    () =>
+      co ? ALL_TAB_IDS.filter((x) => (x !== "relations" || co.hasRelations) && (x !== "reg" || Boolean(detail))) : [],
+    [co, detail],
+  );
 
   // 支持 ?tab=insider 深链 —— 用 react-router 的 useSearchParams 读 location,
   // 桌面 HashRouter 下也能取到(window.location.search 在 hash 路由下恒为空)。
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<TabId>(() => {
     const wanted = searchParams.get("tab");
-    return ALL_TAB_IDS.some((x) => x === wanted) ? (wanted as TabId) : "overview";
+    return ALL_TAB_IDS.some((x) => x === wanted) ? (wanted as TabId) : "insight";
   });
   // Keep the active tab in sync with ?tab= so in-page deep links (信号时间轴 / 商机的
   // 「可交付职位」→ ?tab=hiring) switch the tab even when already on this company.
@@ -97,12 +141,14 @@ export function CompanyPage({ id }: { id: string }) {
   useEffect(() => {
     if (tabParam && ALL_TAB_IDS.some((x) => x === tabParam)) setTab(tabParam as TabId);
   }, [tabParam]);
-  // relations 深链到无集团结构的企业时回退
-  const activeTab: TabId = tab === "relations" && !co?.hasRelations ? "overview" : tab;
+  // 深链到当前不可用的 tab(relations 无集团 / reg 无后端 / 旧 overview 链接)时回退到洞察
+  const activeTab: TabId = tabIds.includes(tab) ? tab : "insight";
+  // 分区补齐入口只在真实后端公司(有 detail)上出现;kind 决定弹 AI CTA 还是手动提示。
+  const sectionFill = detail ? SECTION_FILL[activeTab] : undefined;
 
   if (!co) {
     return (
-      <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+      <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
         <WorkbenchHeader crumbs={[{ label: t("nav.radar"), to: "/workbench" }]} />
         <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">
           {isLoading ? t("common.loading") : t("company.notFound")}
@@ -111,8 +157,8 @@ export function CompanyPage({ id }: { id: string }) {
     );
   }
 
-  // 顶栏只放 BD 主动作(认领/关注)—— "对这家公司做什么"。数据维护(富化/私域深挖)不在这里,
-  // 它们跟着 dossier 富化状态放在身份卡第一行右侧。
+  // 顶栏只放 BD 主动作(认领/关注)—— "对这家公司做什么"。数据补全(情报补全)不在这里,
+  // 它跟着身份卡第一行右侧的「情报补全」CTA。
   const headerActions = (
     <div className="flex items-center gap-2">
       <button
@@ -133,13 +179,13 @@ export function CompanyPage({ id }: { id: string }) {
   );
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader
         crumbs={[{ label: t("nav.radar"), to: "/workbench" }, { label: co.name }]}
         right={headerActions}
       />
 
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="pb-18">
           {/* 企业头部 —— 卡片底，横跨整宽 */}
           <div className="bg-card px-7 pt-6 pb-4">
@@ -183,33 +229,21 @@ export function CompanyPage({ id }: { id: string }) {
                   {/* 资料补全 —— 数据维护动作与富化状态同框,贴第一行右侧(不入全局顶栏,那里只放 BD 动作) */}
                   {detail && (
                     <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-                      {enriching ? (
-                        <span className="text-primary inline-flex items-center gap-1 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => launchIntel()}
+                        disabled={openIntel.isPending || copilot.busy}
+                        className="text-primary inline-flex items-center gap-1 text-xs font-medium disabled:opacity-50"
+                      >
+                        {openIntel.isPending ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          {t("company.enrich.enriching")}
-                        </span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => enrich.mutate({ id })}
-                            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                            {hasEnrichment ? t("company.enrich.reenrich") : t("company.enrich.action")}
-                          </button>
-                          {hasExhausted && (
-                            <button
-                              type="button"
-                              onClick={() => deepEnrich.mutate(id)}
-                              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-                            >
-                              <Layers className="h-3.5 w-3.5" />
-                              {t("company.enrich.deepAction")}
-                            </button>
-                          )}
-                        </>
-                      )}
+                        ) : (
+                          <Radar className="h-3.5 w-3.5" />
+                        )}
+                        {detail.company.intelTaskId
+                          ? t("company.intel.resume", { defaultValue: "继续情报" })
+                          : t("company.intel.action", { defaultValue: "情报补全" })}
+                      </button>
                     </div>
                   )}
                 </div>
@@ -227,7 +261,7 @@ export function CompanyPage({ id }: { id: string }) {
                 )}
               </div>
             </div>
-
+            {/* 商机分等 KPI 独立成行(不与结论拼接);商机分未评时显示"待评分" */}
             <div className="mt-5 flex flex-wrap gap-8 gap-y-3">
               {co.kpis.map((k) => (
                 <div key={k.label}>
@@ -238,7 +272,7 @@ export function CompanyPage({ id }: { id: string }) {
             </div>
           </div>
 
-          {/* Tab 栏 —— 独立整行，承载分隔线；选中项下划线压在分隔线上 */}
+          {/* Tab 栏 —— 整行,承载分隔线;选中项下划线压在线上。「洞察」为首(承接毕业的总览)。 */}
           <div className="bg-card border-border border-b">
             <div className="flex gap-[26px] overflow-x-auto px-7">
               {tabIds.map((id2) => (
@@ -259,20 +293,52 @@ export function CompanyPage({ id }: { id: string }) {
             </div>
           </div>
 
+          {/* 内容全宽 —— 情报官(CopilotHost)按需右滑时,内容只让位一次,不再左右双栏夹击 */}
           <div className="px-7 pt-5">
-            {activeTab === "overview" && (
-              <>
-                <VerdictCard
-                  co={co}
-                  companyId={detail ? co.id : undefined}
-                  provenance={detail?.dossier?.sectionProvenance?.insight}
-                />
-                {detail ? <RegistrationCard company={detail.company} /> : null}
-                <OverviewTimeline co={co} />
-              </>
+            {/* 分区补齐入口 —— AI 档弹「补齐这块」进情报官;manual 档(无公开源)只给手动导向提示 */}
+            {sectionFill?.kind === "manual" ? (
+              <div className="border-border/70 mb-5 flex items-center gap-3 rounded-lg border border-dashed px-4 py-3">
+                <span className="bg-muted text-muted-foreground flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
+                  <PencilLine className="h-4 w-4" />
+                </span>
+                <p className="text-muted-foreground min-w-0 flex-1 text-xs leading-relaxed text-pretty">
+                  {t("company.intel.sectionManual")}
+                </p>
+              </div>
+            ) : sectionFill?.kind === "ai" ? (
+              <div className="border-border/70 mb-5 flex items-center gap-3 rounded-lg border border-dashed px-4 py-3">
+                <span className="bg-primary/10 text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
+                  <Radar className="h-4 w-4" />
+                </span>
+                <p className="text-muted-foreground min-w-0 flex-1 text-xs leading-relaxed text-pretty">
+                  {t("company.intel.sectionHint")}
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => launchIntel(sectionFill.prompt)}
+                  disabled={openIntel.isPending || copilot.busy}
+                  className="h-8 shrink-0 gap-1.5"
+                >
+                  {openIntel.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {t("company.intel.section", { defaultValue: "补齐这块" })}
+                </Button>
+              </div>
+            ) : null}
+
+            {/* 洞察 = BD 作战简报(承接毕业的总览):结论/理由/动作/开场白(可复制)/卖点·风险/该打的人/费率基数 */}
+            {activeTab === "insight" && (
+              <VerdictCard
+                co={co}
+                companyId={detail ? co.id : undefined}
+                provenance={detail?.dossier?.sectionProvenance?.insight}
+              />
             )}
-            {activeTab === "relations" && <RelationsTab co={co} />}
             {activeTab === "signals" && <SignalsTab co={co} />}
+            {activeTab === "relations" && <RelationsTab co={co} />}
             {activeTab === "org" && (
               <OrgTab
                 co={co}
@@ -300,6 +366,7 @@ export function CompanyPage({ id }: { id: string }) {
                 provenance={detail?.dossier?.sectionProvenance?.reputation}
               />
             )}
+            {activeTab === "reg" && detail ? <RegistrationCard company={detail.company} /> : null}
           </div>
         </div>
       </ScrollArea>

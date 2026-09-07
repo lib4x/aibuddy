@@ -109,14 +109,19 @@ export function startLocalApiServer(services: LocalApiServices) {
   });
 
   // Desktop task streaming — the renderer's DefaultChatTransport POSTs here and
-  // consumes the SSE response, exactly like web. runTaskTurn runs inline (no Redis);
-  // a client disconnect aborts the turn via the request's AbortSignal.
+  // consumes the SSE response, exactly like web. The turn drains into an in-memory
+  // buffer decoupled from this request, so a disconnect doesn't end it (stopping is
+  // explicit via /abort); a reconnect replays via GET .../stream below.
   app.post("/api/tasks/:id/messages", async (c) => {
     const body = receivedMessageSchema.parse(await c.req.json());
-    return services.taskStreamer.runTaskStream(c.req.param("id"), body, c.req.raw.signal);
+    return services.taskStreamer.runTaskStream(c.req.param("id"), body);
   });
-  // No resume buffer on desktop (single process) — 204, like the old IPC path.
-  app.get("/api/tasks/:id/stream", (c) => c.body(null, 204));
+  // Resume an interrupted stream from the in-memory buffer; 204 when nothing to resume
+  // (not found / already done), which the AI SDK resume protocol expects.
+  app.get("/api/tasks/:id/stream", async (c) => {
+    const response = await services.taskStreamer.resumeStream(c.req.param("id"));
+    return response ?? c.body(null, 204);
+  });
 
   // Chat streaming over WebSocket — the renderer's use-websocket connects to
   // ws://localhost:8003/ws. Frames flow over the socket (no IPC). Single-user, so

@@ -12,7 +12,7 @@ import {
   updateTaskSchema,
 } from "@aibuddy/common";
 import type { ArtifactContent } from "@aibuddy/common";
-import { createInlineJobQueue } from "@aibuddy/core";
+import { createInlineJobQueue, type ScenarioDescriptor } from "@aibuddy/core";
 import { createSandbox } from "@aibuddy/sandbox";
 
 import { h } from "@/lib/h";
@@ -24,6 +24,7 @@ import { db } from "@/db";
 import { createBullMQJobQueue } from "@/infra/bullmq-job-queue";
 import { requireAuth } from "@/middleware/auth";
 import { serverServices } from "@/service-registry";
+import { cleanupDeletedScenarioTask } from "@/services/scenario-cleanup";
 import { createTaskOrchestrator } from "@/services/task-orchestrator";
 
 const log = createLogger("task");
@@ -89,7 +90,12 @@ app.patch(
 app.delete(
   "/:id",
   h({ auth: true }, async ({ user, params }) => {
-    return taskService.remove(user.id, params.id);
+    // Read the task's scenario descriptor (its "source") BEFORE removal, then run the cleanup that
+    // source implies — e.g. a job_coach task drops its dangling link on the JobMatch. App-level
+    // cascade by source, not a DB FK. No-op for ordinary tasks.
+    const doomed = await taskService.getTaskForExecution(user.id, params.id);
+    await taskService.remove(user.id, params.id);
+    await cleanupDeletedScenarioTask(doomed?.metadata?.scenario as ScenarioDescriptor | undefined);
   }),
 );
 

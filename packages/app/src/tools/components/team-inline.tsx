@@ -95,11 +95,12 @@ export function TeamReplanInline({ part }: ToolInlineComponentProps) {
   // them) over input names while still streaming.
   const cancelled = joinNames(output?.cancelled ?? input?.cancel);
   const added = joinNames(output?.added ?? input?.add?.map((m) => m.name));
+  const revised = joinNames(output?.revised ?? input?.revise?.map((m) => m.name));
 
   let primary: React.ReactNode;
   if (part.state !== "output-available") {
     primary = t("teamReplanning", { defaultValue: "Replanning…" });
-  } else if (!cancelled && !added) {
+  } else if (!cancelled && !added && !revised) {
     primary = t("teamReplanNoop", { defaultValue: "Replan: no changes" });
   } else {
     const segments: string[] = [];
@@ -108,6 +109,9 @@ export function TeamReplanInline({ part }: ToolInlineComponentProps) {
     }
     if (added) {
       segments.push(t("teamReplanAdded", { names: added, defaultValue: "Added {{names}}" }));
+    }
+    if (revised) {
+      segments.push(t("teamReplanRevised", { names: revised, defaultValue: "Revising {{names}}" }));
     }
     primary = segments.join(" · ");
   }

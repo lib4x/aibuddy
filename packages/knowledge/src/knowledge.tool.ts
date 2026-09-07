@@ -24,12 +24,13 @@ import {
   TOOL_NAME_READ_SECTION,
   TOOL_NAME_SEARCH_DOCS,
 } from "@aibuddy/common/ai/constants";
-import { readDocInputSchema, readSectionInputSchema, searchDocsInputSchema } from "@aibuddy/common/tools/knowledge.tool";
-
-import type { KnowledgeAccess } from "@aibuddy/tool";
-import { defineTool } from "@aibuddy/tool";
-import { compacted, skipCompaction } from "@aibuddy/tool";
-import type { GroupToolConfig } from "@aibuddy/tool";
+import {
+  readDocInputSchema,
+  readSectionInputSchema,
+  searchDocsInputSchema,
+} from "@aibuddy/common/tools/knowledge.tool";
+import type { GroupToolConfig, KnowledgeAccess } from "@aibuddy/tool";
+import { compacted, defineTool, skipCompaction } from "@aibuddy/tool";
 
 // ── Instructions (KB map + workflow) — rendered into the subagent's prompt ──
 
@@ -37,13 +38,21 @@ const KNOWLEDGE_WORKFLOW = `### Knowledge Base: \`read_doc\`, \`search_docs\`, \
 
 Navigate the internal knowledge base like a code repository — never dump a whole document.
 
-- **read_doc(document)** — open a document's outline: its summary, intro, and the list of sections (each with an \`anchor\` and a rough token size). Start here to see a document's shape.
-- **search_docs(query, document?)** — ranked keyword search across the base (or within one document). Give the key terms (word-level, case-insensitive, CJK-aware); it returns the best-matching **sections** ranked by relevance, each with a snippet and a \`sectionAnchor\` — feed that straight into read_section. Wrap the query in double quotes for an exact-substring lookup (ids, codes, verbatim phrases).
-- **read_section(document, section, cursor?)** — read one bounded unit. \`section\` is an anchor (from search_docs / read_doc) or a heading title. A long section returns a \`cursor\`; pass it back to continue. If it lists \`subsections\`, jump to one instead of paging.
+- **read_doc(document)** — open a document's outline: its summary, intro, and the list of
+  sections (each with an \`anchor\` and a rough token size). Start here to see a document's shape.
+- **search_docs(query, document?)** — ranked keyword search across the base (or within one
+  document). Give the key terms (word-level, case-insensitive, CJK-aware); it returns the
+  best-matching **sections** ranked by relevance, each with a snippet and a \`sectionAnchor\` —
+  feed that straight into read_section. Wrap the query in double quotes for an exact-substring
+  lookup (ids, codes, verbatim phrases).
+- **read_section(document, section, cursor?)** — read one bounded unit. \`section\` is an anchor
+  (from search_docs / read_doc) or a heading title. A long section returns a \`cursor\`; pass it
+  back to continue. If it lists \`subsections\`, jump to one instead of paging.
 
-**Loop:** read_doc or search_docs to locate → read_section to read → cite the document + section title in your answer. If nothing matches, say so plainly — do not invent an answer.`;
+**Loop:** read_doc or search_docs to locate → read_section to read → cite the document + section
+title in your answer. If nothing matches, say so plainly — do not invent an answer.`;
 
-function renderKnowledgeMap(docs: KnowledgeDocInfo[]): string {
+function renderKnowledgeInstructions(docs: KnowledgeDocInfo[]): string {
   if (docs.length === 0) {
     return `${KNOWLEDGE_WORKFLOW}\n\n**The knowledge base is currently empty** — no documents are available to search.`;
   }
@@ -56,11 +65,24 @@ function renderKnowledgeMap(docs: KnowledgeDocInfo[]): string {
 
 // ── Per-tool descriptions (manual reference) ──
 
-const READ_DOC_DESCRIPTION = `Open a knowledge-base document by exact title and return its outline: summary, intro text, and the list of sections (anchor + heading + level + rough token size). Use this to see a document's shape before reading, or when the instructions' document list points you at one.`;
+const READ_DOC_DESCRIPTION = `Open a knowledge-base document by exact title and return its outline:
+summary, intro text, and the list of sections (anchor + heading + level + rough token size).
+Use this to see a document's shape before reading, or when the instructions' document list points you at one.`;
 
-const SEARCH_DOCS_DESCRIPTION = `Ranked keyword search over the knowledge base. Give the key terms of what you're looking for (word-level, case-insensitive, and CJK-aware — Chinese queries match on shared characters, so "餐补" still finds "餐饮补助"). Returns the best-matching sections ranked by relevance — one hit per section, each tagged with its document, section anchor, and a representative snippet. Feed a hit's \`sectionAnchor\` into read_section to read the section. Wrap the query in double quotes ("…") for an exact-substring lookup (ids, codes, verbatim phrases). Pass \`document\` to scope to one title. If results are truncated, narrow the query.`;
+const SEARCH_DOCS_DESCRIPTION = `Ranked keyword search over the knowledge base.
+Give the key terms of what you're looking for (word-level, case-insensitive, and CJK-aware —
+Chinese queries match on shared characters, so "餐补" still finds "餐饮补助").
+Returns the best-matching sections ranked by relevance — one hit per section,
+each tagged with its document, section anchor, and a representative snippet.
+Feed a hit's \`sectionAnchor\` into read_section to read the section.
+Wrap the query in double quotes ("…") for an exact-substring lookup (ids, codes, verbatim phrases).
+Pass \`document\` to scope to one title. If results are truncated, narrow the query.`;
 
-const READ_SECTION_DESCRIPTION = `Read one bounded unit of a document. \`section\` is a section anchor (from search_docs / read_doc) or a heading title. Returns Markdown clipped to one page: a non-null \`cursor\` means the section continues — call again with that cursor. A \`subsections\` list means you can jump to a child section instead of paging.`;
+const READ_SECTION_DESCRIPTION = `Read one bounded unit of a document.
+\`section\` is a section anchor (from search_docs / read_doc) or a heading title.
+Returns Markdown clipped to one page: a non-null \`cursor\` means the section continues —
+call again with that cursor.
+A \`subsections\` list means you can jump to a child section instead of paging.`;
 
 export const knowledgeServerConfig: GroupToolConfig<{ knowledgeService?: KnowledgeAccess }> = {
   name: TOOL_NAME_KNOWLEDGE,
@@ -69,7 +91,7 @@ export const knowledgeServerConfig: GroupToolConfig<{ knowledgeService?: Knowled
     const { knowledgeService, userId } = deps;
     if (!knowledgeService || !userId) return "";
     const docs = await knowledgeService.listForAgent(userId);
-    return renderKnowledgeMap(docs);
+    return renderKnowledgeInstructions(docs);
   },
 
   createTools: async (deps): Promise<ToolSet> => {

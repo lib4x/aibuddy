@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { isToolUIPart } from "ai";
-import { CheckCircle, Circle, Lock, ShieldAlert } from "lucide-react";
+import { CheckCircle, Circle, CircleOff, History, Lock, RotateCcw, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AppMessage, AppMessagePart } from "@aibuddy/common";
@@ -100,6 +100,10 @@ export function MemberStatusIcon({ status }: { status: string }) {
       return <Lock className="text-warning size-3" />;
     case "failed":
       return <ShieldAlert className="text-destructive size-3" />;
+    case "interrupted":
+      return <CircleOff className="text-warning size-3" />;
+    case "cancelled":
+      return <CircleOff className="text-muted-foreground size-3" />;
     case "spawning":
     default:
       return <Circle className="text-muted-foreground/40 size-3" />;
@@ -112,6 +116,7 @@ export function MemberStatusIcon({ status }: { status: string }) {
 // cached field). Recompute from the source of truth on every render.
 
 export function deriveMemberDisplayStatus(member: TeamMemberState, tasks: TeamTaskState[]): TeamMemberState["status"] {
+  if (member.latestRunStatus === "running") return "working";
   const hasInProgress = tasks.some((t) => t.assignedTo === member.id && t.status === "in_progress");
   if (hasInProgress) return "working";
   if (member.status === "working") return "idle";
@@ -124,7 +129,7 @@ export function deriveMemberDisplayStatus(member: TeamMemberState, tasks: TeamTa
 // Surfaced as its own display state (amber lock) + a "waiting on X" hint so the
 // roster explains WHY a member hasn't started.
 
-export type MemberDisplayStatus = TeamMemberState["status"] | "blocked";
+export type MemberDisplayStatus = TeamMemberState["status"] | "blocked" | "interrupted";
 
 // The member's unsatisfied upstream: each dependency (by name) not yet done, with
 // its own live display status. A blocker whose status is "failed" is the high-
@@ -149,6 +154,7 @@ export function memberBlockers(
 // states (working / done / failed / spawning) pass through unchanged.
 export function deriveMemberDisplay(member: TeamMemberState, team: TeamState): MemberDisplayStatus {
   const base = deriveMemberDisplayStatus(member, team.tasks);
+  if (base === "idle" && member.latestRunStatus === "interrupted") return "interrupted";
   if (base === "idle" && memberBlockers(member, team).length > 0) return "blocked";
   return base;
 }
@@ -214,6 +220,22 @@ export function MemberStatusBadge({ status }: { status: MemberDisplayStatus }) {
       <span className="text-destructive text-2xs inline-flex items-center gap-1 font-medium">
         <ShieldAlert className="size-3" />
         {t("memberStatus.failed")}
+      </span>
+    );
+  }
+  if (status === "interrupted") {
+    return (
+      <span className="text-warning text-2xs inline-flex items-center gap-1 font-medium">
+        <CircleOff className="size-3" />
+        {t("memberStatus.interrupted")}
+      </span>
+    );
+  }
+  if (status === "cancelled") {
+    return (
+      <span className="text-muted-foreground text-2xs inline-flex items-center gap-1">
+        <CircleOff className="size-3" />
+        {t("memberStatus.cancelled")}
       </span>
     );
   }
@@ -571,10 +593,43 @@ function MemberStreamPane({ member, team, t }: { member: TeamMemberState; team: 
             {memberTasks.map((task) => (
               <Message from="user" key={task.id}>
                 <MessageContent>
-                  <div className="leading-snug font-medium">{task.title}</div>
+                  <div className="flex items-center gap-2 leading-snug font-medium">
+                    <span>{task.title}</span>
+                    <span className="text-muted-foreground text-2xs font-normal tabular-nums">
+                      {t("taskRevision", { revision: task.revision })}
+                    </span>
+                  </div>
+                  {task.status === "stale" && (
+                    <div className="text-warning mt-1.5 flex items-center gap-1.5 text-xs">
+                      <RotateCcw className="size-3.5" />
+                      {t("taskStale")}
+                    </div>
+                  )}
+                  {task.revisionInstruction && (
+                    <div className="bg-muted text-muted-foreground mt-2 rounded-md px-2.5 py-2 text-xs whitespace-pre-wrap">
+                      {task.revisionInstruction}
+                    </div>
+                  )}
                   {task.prompt && (
                     <div className="text-muted-foreground/90 mt-1.5 line-clamp-6 text-sm whitespace-pre-wrap">
                       {task.prompt}
+                    </div>
+                  )}
+                  {task.deliveries && task.deliveries.length > 0 && (
+                    <div className="border-border/60 mt-2 space-y-1.5 border-t pt-2">
+                      <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+                        <History className="size-3.5" />
+                        {t("deliveryHistory")}
+                      </div>
+                      {task.deliveries.map((delivery) => (
+                        <div key={delivery.revision} className="text-muted-foreground text-xs">
+                          <span className="text-foreground/80 font-medium">
+                            {t("taskRevision", { revision: delivery.revision })}
+                          </span>
+                          <span className="text-muted-foreground/50"> · </span>
+                          {delivery.summary}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </MessageContent>

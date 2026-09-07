@@ -1,7 +1,9 @@
 import type {
   Candidate,
   CandidateActivitySignal,
+  CandidateLink,
   CandidateListItem,
+  CandidateProject,
   CandidateSource,
   CandidateStatus,
   CandidateSummary,
@@ -11,11 +13,14 @@ import type {
   DataStatus,
   EducationEntry,
   EmploymentType,
+  EngineeringPractice,
   ExperienceEntry,
   IntentLevel,
+  InterviewSessionReport,
   JobMatch,
   JobMatchStatus,
   JobPosting,
+  LabeledText,
   SalaryRange,
   SignalType,
   SkillRating,
@@ -27,6 +32,7 @@ import type {
   candidateActivitySignal,
   candidateEducation,
   candidateExperience,
+  candidateProject,
   candidateSkill,
   candidateTouch,
   jobMatch,
@@ -37,6 +43,7 @@ type CandidateRow = typeof candidate.$inferSelect;
 type ExperienceRow = typeof candidateExperience.$inferSelect;
 type EducationRow = typeof candidateEducation.$inferSelect;
 type SkillRow = typeof candidateSkill.$inferSelect;
+type ProjectRow = typeof candidateProject.$inferSelect;
 type TouchRow = typeof candidateTouch.$inferSelect;
 type ActivitySignalRow = typeof candidateActivitySignal.$inferSelect;
 type JobRow = typeof jobPosting.$inferSelect;
@@ -46,14 +53,16 @@ type CandidateInsert = typeof candidate.$inferInsert;
 type ExperienceInsert = typeof candidateExperience.$inferInsert;
 type EducationInsert = typeof candidateEducation.$inferInsert;
 type SkillInsert = typeof candidateSkill.$inferInsert;
+type ProjectInsert = typeof candidateProject.$inferInsert;
 type JobInsert = typeof jobPosting.$inferInsert;
 type JobMatchInsert = typeof jobMatch.$inferInsert;
 
-/** The five normalized child collections, mapped to API shapes and ready to compose onto a full Candidate. */
+/** The normalized child collections, mapped to API shapes and ready to compose onto a full Candidate. */
 export interface CandidateChildren {
   experience: ExperienceEntry[];
   education: EducationEntry[];
   skills: SkillRating[];
+  projects: CandidateProject[];
   touches: CandidateTouch[];
   activitySignals: CandidateActivitySignal[];
 }
@@ -61,8 +70,18 @@ export interface CandidateChildren {
 /** The jsonb `data` blob of a job_match row — everything not stored as a column. */
 type JobMatchData = Omit<
   JobMatch,
-  "id" | "candidateId" | "jobId" | "status" | "score" | "confidence" | "verdict" | "createdAt" | "updatedAt"
+  | "id"
+  | "candidateId"
+  | "jobId"
+  | "status"
+  | "score"
+  | "confidence"
+  | "verdict"
+  | "coachTaskId"
+  | "createdAt"
+  | "updatedAt"
 >;
+type LegacyJobMatchData = JobMatchData & { mockReport?: InterviewSessionReport };
 
 // ── Candidate: main row (the lean summary) ──
 
@@ -91,6 +110,10 @@ export function toCandidateSummary(row: CandidateRow): CandidateSummary {
     certifications: row.certifications as string[],
     languages: row.languages as string[],
     attachments: row.attachments as string[],
+    links: row.links as CandidateLink[],
+    positioning: row.positioning as LabeledText[],
+    practices: row.practices as EngineeringPractice[],
+    interests: row.interests as string[],
     culturePreferences: row.culturePreferences as CulturePreference[],
     risks: row.risks as string[],
     similar: row.similar as string[],
@@ -144,6 +167,7 @@ export function toExperienceEntry(row: ExperienceRow): ExperienceEntry {
     leaveReason: row.leaveReason ?? undefined,
     stack: row.stack as string[],
     projects: row.projects as string[],
+    achievements: row.achievements as string[],
     interviewIntel: (row.interviewIntel as ExperienceEntry["interviewIntel"]) ?? undefined,
   };
 }
@@ -154,6 +178,20 @@ export function toEducationEntry(row: EducationRow): EducationEntry {
 
 export function toSkillRating(row: SkillRow): SkillRating {
   return { name: row.name, level: row.level };
+}
+
+export function toProject(row: ProjectRow): CandidateProject {
+  return {
+    name: row.name,
+    url: row.url ?? undefined,
+    role: row.role ?? undefined,
+    period: row.period,
+    intro: row.intro,
+    facts: row.facts as LabeledText[],
+    highlights: row.highlights as CandidateProject["highlights"],
+    achievements: row.achievements as string[],
+    stack: row.stack as string[],
+  };
 }
 
 export function toCandidateTouch(row: TouchRow): CandidateTouch {
@@ -189,6 +227,10 @@ export function toNewCandidate(data: NewCandidateData): CandidateInsert {
     highlights: data.highlights ?? [],
     certifications: data.certifications ?? [],
     languages: data.languages ?? [],
+    links: data.links ?? [],
+    positioning: data.positioning ?? [],
+    practices: data.practices ?? [],
+    interests: data.interests ?? [],
     risks: data.risks ?? [],
     currentComp: data.currentComp ?? null,
     expectedSalary: data.expectedSalary ?? null,
@@ -225,6 +267,10 @@ export function toCandidateUpdate(patch: UpdateCandidatePatch): Partial<Candidat
   if (patch.highlights !== undefined) u.highlights = patch.highlights;
   if (patch.certifications !== undefined) u.certifications = patch.certifications;
   if (patch.languages !== undefined) u.languages = patch.languages;
+  if (patch.links !== undefined) u.links = patch.links;
+  if (patch.positioning !== undefined) u.positioning = patch.positioning;
+  if (patch.practices !== undefined) u.practices = patch.practices;
+  if (patch.interests !== undefined) u.interests = patch.interests;
   if (patch.currentComp !== undefined) u.currentComp = patch.currentComp;
   if (patch.expectedSalary !== undefined) u.expectedSalary = patch.expectedSalary;
   if (patch.marketPct !== undefined) u.marketPct = patch.marketPct;
@@ -256,6 +302,7 @@ export function toExperienceRows(candidateId: string, entries: ExperienceEntry[]
     summary: e.summary ?? null,
     stack: e.stack ?? [],
     projects: e.projects ?? [],
+    achievements: e.achievements ?? [],
     interviewIntel: e.interviewIntel ?? null,
   }));
 }
@@ -266,6 +313,22 @@ export function toEducationRows(candidateId: string, entries: EducationEntry[]):
 
 export function toSkillRows(candidateId: string, entries: SkillRating[]): SkillInsert[] {
   return entries.map((s, i) => ({ candidateId, ordinal: i, name: s.name, level: s.level }));
+}
+
+export function toProjectRows(candidateId: string, entries: CandidateProject[]): ProjectInsert[] {
+  return entries.map((p, i) => ({
+    candidateId,
+    ordinal: i,
+    name: p.name,
+    url: p.url ?? null,
+    role: p.role ?? null,
+    period: p.period ?? "",
+    intro: p.intro ?? "",
+    facts: p.facts ?? [],
+    highlights: p.highlights ?? [],
+    achievements: p.achievements ?? [],
+    stack: p.stack ?? [],
+  }));
 }
 
 // ── Job posting ──
@@ -352,7 +415,7 @@ export function toJobUpdate(patch: UpdateJobPatch): Partial<JobInsert> {
 // ── Job match ──
 
 export function toJobMatch(row: JobMatchRow): JobMatch {
-  const data = row.data as Partial<JobMatchData>;
+  const data = row.data as Partial<LegacyJobMatchData>;
   return {
     id: row.id,
     candidateId: row.candidateId,
@@ -371,13 +434,19 @@ export function toJobMatch(row: JobMatchRow): JobMatch {
     managerFit: data.managerFit,
     pitch: data.pitch,
     provenance: data.provenance,
+    coachTaskId: row.coachTaskId ?? undefined,
+    coachPhase: data.coachPhase,
+    resumeSuggestions: data.resumeSuggestions,
+    interviewSession: data.interviewSession,
+    interviewSessionReport: data.interviewSessionReport ?? data.mockReport,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
 export function toNewJobMatch(match: JobMatch): JobMatchInsert {
-  const { id, candidateId, jobId, status, score, confidence, verdict, createdAt, updatedAt, ...data } = match;
+  const { id, candidateId, jobId, status, score, confidence, verdict, coachTaskId, createdAt, updatedAt, ...data } =
+    match;
   return {
     id,
     candidateId,
@@ -386,6 +455,7 @@ export function toNewJobMatch(match: JobMatch): JobMatchInsert {
     score,
     confidence,
     verdict,
+    coachTaskId: coachTaskId ?? null,
     data,
     createdAt: new Date(createdAt),
     updatedAt: new Date(updatedAt),

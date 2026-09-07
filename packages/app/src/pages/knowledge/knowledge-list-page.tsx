@@ -190,7 +190,7 @@ export function KnowledgeListPage() {
                             {t("detail.meta.sections")} {doc.outline.length}
                           </span>
                           <span className="text-border">·</span>
-                          <span className="font-mono tabular-nums">{formatTokens(doc.outline)}</span>
+                          <span className="tabular-nums">{formatTokens(doc.outline)}</span>
                           <span className="text-border">·</span>
                           <span>{formatWhen(doc.updatedAt)}</span>
                         </div>

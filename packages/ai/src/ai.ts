@@ -8,6 +8,7 @@ import { getLogger } from "@aibuddy/logger";
 import { createModel, type ProviderKey } from "./model";
 import { DEFAULT_MAX_RETRIES, withProviderRetry, type ProviderRetryOptions } from "./retry";
 import { aiTelemetry } from "./telemetry";
+import { emitModelUsage, getUsageContext, type ModelUsageTokens } from "./usage";
 
 const log = getLogger("ai");
 
@@ -75,6 +76,38 @@ function retryOptions(params: AIBaseParams, functionId: string): ProviderRetryOp
 }
 
 // ---------------------------------------------------------------------------
+// Usage metering — every call emits one ModelInteraction at this boundary.
+// ---------------------------------------------------------------------------
+
+const ZERO_TOKENS: ModelUsageTokens = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+
+function toTokens(u: LanguageModelUsage): ModelUsageTokens {
+  return {
+    inputTokens: u.inputTokens ?? 0,
+    outputTokens: u.outputTokens ?? 0,
+    totalTokens: u.totalTokens ?? 0,
+    cacheReadTokens: u.inputTokenDetails?.cacheReadTokens,
+    cacheWriteTokens: u.inputTokenDetails?.cacheWriteTokens,
+    reasoningTokens: u.outputTokenDetails?.reasoningTokens,
+  };
+}
+
+/** Provider/model/byok for the event — from the requested id, falling back to the response's. */
+function modelMeta(params: AIBaseParams, resolvedModelId?: string) {
+  const modelId = params.modelId ?? resolvedModelId ?? "unknown";
+  const provider = modelId.includes("/") ? modelId.slice(0, modelId.indexOf("/")) : "unknown";
+  return { provider, modelId, byok: Boolean(params.providerKey) };
+}
+
+function failureOutcome(params: AIBaseParams): "error" | "aborted" {
+  return params.abortSignal?.aborted ? "aborted" : "error";
+}
+
+function errorKindOf(err: unknown): string {
+  return err instanceof Error ? err.name : "unknown";
+}
+
+// ---------------------------------------------------------------------------
 // Functions
 // ---------------------------------------------------------------------------
 
@@ -87,25 +120,46 @@ function retryOptions(params: AIBaseParams, functionId: string): ProviderRetryOp
 export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGenerateTextResult> {
   const functionId = params.functionId ?? "ai.generate-text";
   const model = resolveModel(params);
-  const result = await withProviderRetry(
-    () =>
-      generateText({
-        model,
-        instructions: params.instructions,
-        prompt: params.prompt,
-        abortSignal: params.abortSignal,
-        maxOutputTokens: params.maxOutputTokens,
-        // Retry is owned by withProviderRetry (single, transport-aware policy) — disable the SDK's.
-        maxRetries: 0,
-        telemetry: aiTelemetry(functionId),
-      }),
-    retryOptions(params, functionId),
-  );
+  const startedAt = Date.now();
+  try {
+    const result = await withProviderRetry(
+      () =>
+        generateText({
+          model,
+          instructions: params.instructions,
+          prompt: params.prompt,
+          abortSignal: params.abortSignal,
+          maxOutputTokens: params.maxOutputTokens,
+          // Retry is owned by withProviderRetry (single, transport-aware policy) — disable the SDK's.
+          maxRetries: 0,
+          telemetry: aiTelemetry(functionId),
+        }),
+      retryOptions(params, functionId),
+    );
 
-  return {
-    text: result.text,
-    usage: result.usage,
-  };
+    emitModelUsage({
+      ...modelMeta(params, result.finalStep?.response?.modelId),
+      usage: toTokens(result.usage),
+      outcome: "ok",
+      startedAt,
+      durationMs: Date.now() - startedAt,
+    });
+
+    return {
+      text: result.text,
+      usage: result.usage,
+    };
+  } catch (err) {
+    emitModelUsage({
+      ...modelMeta(params),
+      usage: ZERO_TOKENS,
+      outcome: failureOutcome(params),
+      errorKind: errorKindOf(err),
+      startedAt,
+      durationMs: Date.now() - startedAt,
+    });
+    throw err;
+  }
 }
 
 /**
@@ -116,26 +170,47 @@ export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGe
 export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Promise<AIStructuredResult<T>> {
   const functionId = params.functionId ?? "ai.generate-structured";
   const model = resolveModel(params);
-  const result = await withProviderRetry(
-    () =>
-      generateText({
-        model,
-        instructions: params.instructions,
-        prompt: params.prompt,
-        output: Output.object({ schema: params.schema }),
-        abortSignal: params.abortSignal,
-        maxOutputTokens: params.maxOutputTokens,
-        // Retry is owned by withProviderRetry (single, transport-aware policy) — disable the SDK's.
-        maxRetries: 0,
-        telemetry: aiTelemetry(functionId),
-      }),
-    retryOptions(params, functionId),
-  );
+  const startedAt = Date.now();
+  try {
+    const result = await withProviderRetry(
+      () =>
+        generateText({
+          model,
+          instructions: params.instructions,
+          prompt: params.prompt,
+          output: Output.object({ schema: params.schema }),
+          abortSignal: params.abortSignal,
+          maxOutputTokens: params.maxOutputTokens,
+          // Retry is owned by withProviderRetry (single, transport-aware policy) — disable the SDK's.
+          maxRetries: 0,
+          telemetry: aiTelemetry(functionId),
+        }),
+      retryOptions(params, functionId),
+    );
 
-  return {
-    output: result.output ?? null,
-    usage: result.usage,
-  };
+    emitModelUsage({
+      ...modelMeta(params, result.finalStep?.response?.modelId),
+      usage: toTokens(result.usage),
+      outcome: "ok",
+      startedAt,
+      durationMs: Date.now() - startedAt,
+    });
+
+    return {
+      output: result.output ?? null,
+      usage: result.usage,
+    };
+  } catch (err) {
+    emitModelUsage({
+      ...modelMeta(params),
+      usage: ZERO_TOKENS,
+      outcome: failureOutcome(params),
+      errorKind: errorKindOf(err),
+      startedAt,
+      durationMs: Date.now() - startedAt,
+    });
+    throw err;
+  }
 }
 
 /**
@@ -145,6 +220,9 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
  * `textStream` or convert to response via `toTextStreamResponse()`.
  */
 export function aiStreamText(params: AIGenerateTextParams) {
+  const startedAt = Date.now();
+  const context = getUsageContext();
+  const meta = modelMeta(params);
   return streamText({
     model: resolveModel(params),
     instructions: params.instructions,
@@ -155,6 +233,25 @@ export function aiStreamText(params: AIGenerateTextParams) {
     // rewound. The SDK's maxRetries retries only the initial request (pre-first-chunk).
     maxRetries: DEFAULT_MAX_RETRIES,
     telemetry: aiTelemetry(params.functionId ?? "ai.stream-text"),
+    onFinish: ({ totalUsage }) =>
+      emitModelUsage({
+        ...meta,
+        usage: toTokens(totalUsage),
+        outcome: "ok",
+        startedAt,
+        durationMs: Date.now() - startedAt,
+        contextOverride: context,
+      }),
+    onError: ({ error }) =>
+      emitModelUsage({
+        ...meta,
+        usage: ZERO_TOKENS,
+        outcome: failureOutcome(params),
+        errorKind: errorKindOf(error),
+        startedAt,
+        durationMs: Date.now() - startedAt,
+        contextOverride: context,
+      }),
   });
 }
 
@@ -165,6 +262,9 @@ export function aiStreamText(params: AIGenerateTextParams) {
  * `partialOutputStream`, `textStream`, or await `output` / `usage`.
  */
 export function aiStreamStructured<T>(params: AIStructuredParams<T>) {
+  const startedAt = Date.now();
+  const context = getUsageContext();
+  const meta = modelMeta(params);
   return streamText({
     model: resolveModel(params),
     instructions: params.instructions,
@@ -175,5 +275,24 @@ export function aiStreamStructured<T>(params: AIStructuredParams<T>) {
     // See aiStreamText: SDK-level pre-first-chunk retry only; a consumed stream can't be rewound.
     maxRetries: DEFAULT_MAX_RETRIES,
     telemetry: aiTelemetry(params.functionId ?? "ai.stream-structured"),
+    onFinish: ({ totalUsage }) =>
+      emitModelUsage({
+        ...meta,
+        usage: toTokens(totalUsage),
+        outcome: "ok",
+        startedAt,
+        durationMs: Date.now() - startedAt,
+        contextOverride: context,
+      }),
+    onError: ({ error }) =>
+      emitModelUsage({
+        ...meta,
+        usage: ZERO_TOKENS,
+        outcome: failureOutcome(params),
+        errorKind: errorKindOf(error),
+        startedAt,
+        durationMs: Date.now() - startedAt,
+        contextOverride: context,
+      }),
   });
 }

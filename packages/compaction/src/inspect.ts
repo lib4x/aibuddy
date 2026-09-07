@@ -204,7 +204,7 @@ export async function inspectCompaction(opts: InspectCompactionOptions): Promise
 
   for (let i = 0; i < rawParts.length; i++) {
     const pm = rawParts[i];
-    // step-start is an internal SDK turn marker with no content — noise in the transcript, skip it.
+    // step-start 是无内容的 SDK 内部标记，不进入检视文本。
     if (pm.part.type === "step-start") continue;
     const key = addressKey(pm.address);
     const rawText = textOf(pm.part);

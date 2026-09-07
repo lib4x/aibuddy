@@ -298,12 +298,12 @@ html.dark[data-theme-dark="gray"] {
   --primary-foreground: var(--color-zinc-900);
 }
 
-/* 主色 - Indigo */
-html[data-theme-primary="indigo"] {
+/* 主色 - Green（命名为 green，沿用 indigo 靛色令牌，仅名称语义为绿） */
+html[data-theme-primary="green"] {
   --primary: var(--color-indigo-600);
   --primary-foreground: var(--color-indigo-50);
 }
-html.dark[data-theme-primary="indigo"] {
+html.dark[data-theme-primary="green"] {
   --primary: var(--color-indigo-500);
   --primary-foreground: var(--color-indigo-50);
 }
@@ -318,16 +318,6 @@ html.dark[data-theme-primary="blue"] {
   --primary-foreground: var(--color-blue-50);
 }
 
-/* 主色 - Green */
-html[data-theme-primary="green"] {
-  --primary: var(--color-green-600);
-  --primary-foreground: var(--color-green-50);
-}
-html.dark[data-theme-primary="green"] {
-  --primary: var(--color-green-500);
-  --primary-foreground: var(--color-green-50);
-}
-
 /* 主色 - Teal（Buddy Teal，与 aibuddy-web 品牌一致，默认主色） */
 html[data-theme-primary="teal"] {
   --primary: var(--color-teal-700);
@@ -338,23 +328,16 @@ html.dark[data-theme-primary="teal"] {
   --primary-foreground: var(--color-teal-950);
 }
 
-/* ── 产品面固定品牌 ──
-   career / workbench 是被刻意 art-direct 的产品界面,不应被主题选择器重绘。
-   在 [data-surface="product"] 作用域内把品牌色钉死为 Buddy Teal —— 因为该规则
-   直接命中容器本身,其子树取本规则的 --primary 而非从 <html> 继承的主题色,
-   故主题选择器换色对这两页无效。中性表面(background/card/foreground/…)不覆盖,
-   仍随 light/dark 翻转,所以深色模式照常可用。薪资金 / 匹配状态色本就是固定语义色。 */
+/* ── 产品面固定色系 ──
+   career / workbench 是被刻意 art-direct 的产品界面。此处**只钉死色系**:品牌色
+   (--primary,Buddy Teal)与语义状态色(success/warning/info/destructive),使其不被
+   全局主题选择器重绘。中性表面(background/card/foreground/muted/border)**刻意不覆盖**,
+   继承 <html> 上主题配置(data-theme-gray slate/gray/neutral + light/dark)设定的值,
+   因此背景色与主站保持一致、随主题联动。薪资金 / 匹配状态色本就是固定语义色。 */
 [data-surface="product"] {
   /* brand */
   --primary: var(--color-teal-700);
   --primary-foreground: var(--color-teal-50);
-  /* neutrals — pinned to the design spec (Untitled-UI-style cool greys) */
-  --background: #f5f6f8;
-  --card: #ffffff;
-  --foreground: #101828;
-  --muted: #eef0f4;
-  --muted-foreground: #667085;
-  --border: #e7e9ee;
   /* status lanes — the exact design hexes (deeper than the global theme tokens) */
   --success: #067647;
   --warning: #b54708;
@@ -364,13 +347,6 @@ html.dark[data-theme-primary="teal"] {
 .dark [data-surface="product"] {
   --primary: var(--color-teal-500);
   --primary-foreground: var(--color-teal-950);
-  /* dark neutrals reuse the app's dark ramp so there's no bright island in dark mode */
-  --background: var(--token-dark-900);
-  --card: var(--token-dark-850);
-  --foreground: var(--token-dark-100);
-  --muted: var(--token-dark-800);
-  --muted-foreground: var(--token-dark-400);
-  --border: var(--token-dark-750);
   /* status lifted for contrast on dark */
   --success: #47cd89;
   --warning: #f79009;

@@ -25,7 +25,8 @@ interface Props {
   timezone: string;
 }
 
-const PRESETS: CronPreset[] = ["hourly", "daily", "weekly", "monthly", "interval", "custom"];
+// Ordered like cron fields — minute · hour · day · month · week · custom.
+const PRESETS: CronPreset[] = ["interval", "hourly", "daily", "monthly", "weekly", "custom"];
 const INTERVAL_OPTIONS = [1, 5, 10, 15, 20, 30] as const;
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 /** 1-28 only: avoids 29-31 month-edge skips (Feb especially). "Last day of month" support is tracked separately. */
@@ -283,25 +284,35 @@ function CronPreview({ value, timezone }: { value: CronPickerValue; timezone: st
 
   return (
     <div className="border-foreground/8 border-t pt-3">
-      <p className="text-foreground text-sm">
-        {summary}
-        <span className="text-muted-foreground"> · {timezone}</span>
-      </p>
+      <p className="text-foreground text-sm">{summary}</p>
 
-      {error ? (
-        <p className="text-destructive mt-1.5 text-xs">{t("cron.previewInvalid")}</p>
-      ) : runs && runs.length > 0 ? (
-        <ul className="text-muted-foreground mt-1.5 space-y-0.5 text-xs">
-          {runs.map((ts) => (
-            <li key={ts} className="flex items-baseline justify-between gap-3 tabular-nums">
-              <span>{formatRelativeTime(ts, i18n.language)}</span>
-              <span className="text-muted-foreground/60">{absoluteFormatter.format(new Date(ts))}</span>
+      {/* Always 3 fixed-height rows — skeletons while computing, times when ready,
+          error in the first row — so opening the editor never flashes or resizes. */}
+      <ul className="text-muted-foreground mt-1.5 space-y-0.5 text-xs">
+        {error ? (
+          <>
+            <li className="text-destructive flex h-4 items-baseline">{t("cron.previewInvalid")}</li>
+            <li className="h-4" aria-hidden />
+            <li className="h-4" aria-hidden />
+          </>
+        ) : (
+          (runs ?? [null, null, null]).map((ts, i) => (
+            <li key={ts ?? i} className="flex h-4 items-baseline justify-between gap-3 tabular-nums">
+              {ts != null ? (
+                <>
+                  <span>{formatRelativeTime(ts, i18n.language)}</span>
+                  <span className="text-muted-foreground/60">{absoluteFormatter.format(new Date(ts))}</span>
+                </>
+              ) : (
+                <>
+                  <span className="bg-muted-foreground/15 h-2.5 w-24 animate-pulse rounded-sm" />
+                  <span className="bg-muted-foreground/15 h-2.5 w-16 animate-pulse rounded-sm" />
+                </>
+              )}
             </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-muted-foreground mt-1.5 text-xs">{t("cron.previewLoading")}</p>
-      )}
+          ))
+        )}
+      </ul>
     </div>
   );
 }

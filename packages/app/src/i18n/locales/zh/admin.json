@@ -9,6 +9,7 @@
     "skills": "技能",
     "knowledge": "知识库",
     "tiers": "套餐",
+    "settings": "设置",
     "schedules": "定时任务",
     "tasks": "任务",
     "tableUsers": "用户表格",
@@ -16,6 +17,23 @@
     "analytics": "统计",
     "evaluations": "Agent 评估",
     "monitoring": "服务监控"
+  },
+  "settings": {
+    "description": "服务端创建的任务(教练、后台流程)在没有客户端可选择模型 / 规划模式时,所绑定的部署级默认值。",
+    "sectionTitle": "服务端默认值",
+    "sectionDesc": "应用于无客户端参与的新任务 —— 教练与后台流程。",
+    "defaultModel": "默认模型",
+    "selectModel": "选择模型",
+    "defaultModelHint": "以平台模型绑定。在纯 BYOK 部署(如桌面端)会改为自动探测用户自己的模型。",
+    "defaultPlanning": "默认规划模式",
+    "planningHint": "Agent 如何拆解任务并把控推进节奏。",
+    "planning": {
+      "metronome": "节拍模式",
+      "classic": "经典模式"
+    },
+    "save": "保存",
+    "saved": "设置已保存",
+    "saveFailed": "保存失败,请重试"
   },
   "skills": {
     "title": "系统技能",

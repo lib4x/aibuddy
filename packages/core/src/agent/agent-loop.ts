@@ -18,7 +18,7 @@ import {
   type LoadoutTool,
   type ModelRef,
 } from "@aibuddy/common";
-import { aiTelemetry, markPrefixCacheBoundary } from "@aibuddy/ai";
+import { aiTelemetry, emitModelUsage, markPrefixCacheBoundary, wrapReminderInjection, type UsageSource } from "@aibuddy/ai";
 import {
   COMPACTION_SUMMARIZE_TIMEOUT_MS,
   createCompactionDeps,
@@ -117,25 +117,7 @@ function createPrepareStep(
       log.info("compaction.step_fired", { taskId, step: steps.length, savedTokens });
     }
 
-    // Reminders 必须位于稳定缓存前缀之后，否则每步都会破坏缓存命中。
     const preparedMessages = markPrefixCacheBoundary(compactedMessages, model as LanguageModel);
-
-    carry.reminderFired = ctx.reminders.size > 0;
-    if (ctx.reminders.size > 0) {
-      preparedMessages.push({
-        role: "user",
-        content: ctx.getRemindersText(),
-      });
-      for (const key of [...ctx.reminders.keys()]) {
-        if (key.startsWith("once:")) ctx.clearReminder(key);
-      }
-    }
-
-    const pool = ctx.toolDiscovery;
-    // 历史消息引用的延迟工具仍需保持激活。
-    if (pool?.active) pool.discover(referencedDeferredToolNames(preparedMessages, pool));
-    const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
-    carry.activeToolCount = activeTools?.length;
 
     // 无实测锚时才回落到全量估算。
     carry.predictedTokens =
@@ -152,6 +134,12 @@ function createPrepareStep(
       messages: preparedMessages.map(summarizeMessageForLog),
     });
 
+    const pool = ctx.toolDiscovery;
+    // 历史消息引用的延迟工具仍需保持激活。
+    if (pool?.active) pool.discover(referencedDeferredToolNames(preparedMessages, pool));
+    const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
+    carry.activeToolCount = activeTools?.length;
+
     return {
       messages: preparedMessages,
       ...(activeTools && { activeTools }),
@@ -165,6 +153,8 @@ function createOnStepEnd(
   carry: StepCarry,
   stepCompactor: StepCompactor,
   taskId: string,
+  userId: string,
+  usageSource: UsageSource | undefined,
 ): GenerateTextOnStepEndCallback {
   let stepCounter = 0;
   return (step) => {
@@ -197,6 +187,29 @@ function createOnStepEnd(
         reminderFired: carry.reminderFired ?? false,
         warnings,
         responseId: step.response?.id,
+      });
+
+      // Meter this step (product lane). `source` is the run's explicit usageSource
+      // (task/chat/…, set by the entry path on RuntimeContext — robust across the
+      // stream), plus the userId/taskId we authoritatively know. Falls back to the
+      // ambient usage context when unset. See the metering seam in @aibuddy/ai.
+      const meteredModelId = step.response?.modelId ?? "unknown";
+      emitModelUsage({
+        provider: meteredModelId.includes("/") ? meteredModelId.slice(0, meteredModelId.indexOf("/")) : "unknown",
+        modelId: meteredModelId,
+        byok: false,
+        usage: {
+          inputTokens: u.inputTokens ?? 0,
+          outputTokens: u.outputTokens ?? 0,
+          totalTokens: u.totalTokens ?? 0,
+          cacheReadTokens: u.inputTokenDetails?.cacheReadTokens,
+          cacheWriteTokens: u.inputTokenDetails?.cacheWriteTokens,
+          reasoningTokens: u.outputTokenDetails?.reasoningTokens,
+        },
+        outcome: "ok",
+        startedAt: carry.stepStartedAt ?? Date.now(),
+        durationMs: carry.stepStartedAt != null ? Date.now() - carry.stepStartedAt : 0,
+        contextOverride: { userId, taskId, ...(usageSource ? { source: usageSource } : {}) },
       });
 
       log.debug("stream.step_usage", {
@@ -273,10 +286,7 @@ export function buildCompactionDeps(
 }
 
 /** 创建 agent loop 使用的压缩引擎。 */
-async function createAgentCompactionEngine(
-  params: AgentLoopParams,
-  inputs: AgentInputs,
-): Promise<CompactionEngine> {
+async function createAgentCompactionEngine(params: AgentLoopParams, inputs: AgentInputs): Promise<CompactionEngine> {
   const { context, config } = params;
 
   const compactionDeps = buildCompactionDeps(config, context, params.models.compaction);
@@ -438,7 +448,19 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
 
   const agent = new ToolLoopAgent<never, ToolSet, RuntimeContext>({
     id: context.taskId,
-    model: inputs.model,
+    // Wrap for per-call reminder injection (tail-recency anti-forgetting). Ephemeral by construction:
+    // appended fresh before each provider call, never persisted, never accumulating. `consumeOnce`
+    // mirrors the old prepareStep "inject then clear once:" atomically.
+    model: wrapReminderInjection(inputs.model, {
+      read: () => context.getRemindersText(),
+      // Retire one-shot reminders now that they've been delivered — the domain meaning of the
+      // generic `onInjected` hook lives here in core, not in the @aibuddy/ai port.
+      onInjected: () => {
+        for (const key of [...context.reminders.keys()]) {
+          if (key.startsWith("once:")) context.clearReminder(key);
+        }
+      },
+    }),
     instructions: inputs.instructions,
     tools: inputs.tools,
     telemetry: aiTelemetry(`agent.${input.kind ?? "main"}`),
@@ -456,7 +478,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     messages: modelMessages,
     abortSignal: control?.abortSignal,
     onToolExecutionEnd: engine.onToolExecutionEnd(control?.abortSignal),
-    onStepEnd: createOnStepEnd(stepUsages, carry, stepCompactor, context.taskId),
+    onStepEnd: createOnStepEnd(stepUsages, carry, stepCompactor, context.taskId, context.userId, context.usageSource),
     timeout: buildStreamTimeouts(control),
   });
 

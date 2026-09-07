@@ -11,3 +11,4 @@ export * from "./use-admin-schedules";
 export * from "./use-admin-tasks";
 export * from "./use-admin-skills";
 export * from "./use-admin-monitoring";
+export * from "./use-admin-settings";

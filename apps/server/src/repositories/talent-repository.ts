@@ -26,6 +26,7 @@ import {
   candidateActivitySignal,
   candidateEducation,
   candidateExperience,
+  candidateProject,
   candidateSkill,
   candidateTouch,
   jobMatch,
@@ -47,6 +48,8 @@ import {
   toNewCandidate,
   toNewJob,
   toNewJobMatch,
+  toProject,
+  toProjectRows,
   toSkillRating,
   toSkillRows,
 } from "@/mappers/talent-mapper";
@@ -77,7 +80,7 @@ const EDUCATION_PREVIEW_CAP = 1;
 export function createCandidateRepository(db: Database): CandidateRepository {
   /** Read the five normalized child collections and compose the full Candidate. */
   async function assembleFromRow(row: CandidateRow): Promise<Candidate> {
-    const [experience, education, skills, touches, activitySignals] = await Promise.all([
+    const [experience, education, skills, projects, touches, activitySignals] = await Promise.all([
       db
         .select()
         .from(candidateExperience)
@@ -95,6 +98,11 @@ export function createCandidateRepository(db: Database): CandidateRepository {
         .orderBy(asc(candidateSkill.ordinal)),
       db
         .select()
+        .from(candidateProject)
+        .where(eq(candidateProject.candidateId, row.id))
+        .orderBy(asc(candidateProject.ordinal)),
+      db
+        .select()
         .from(candidateTouch)
         .where(eq(candidateTouch.candidateId, row.id))
         .orderBy(asc(candidateTouch.ordinal)),
@@ -108,6 +116,7 @@ export function createCandidateRepository(db: Database): CandidateRepository {
       experience: experience.map(toExperienceEntry),
       education: education.map(toEducationEntry),
       skills: skills.map(toSkillRating),
+      projects: projects.map(toProject),
       touches: touches.map(toCandidateTouch),
       activitySignals: activitySignals.map(toCandidateActivitySignal),
     });
@@ -144,7 +153,7 @@ export function createCandidateRepository(db: Database): CandidateRepository {
     const eduBy = groupBy(eduRows, (r) => r.candidateId);
     const touchBy = groupBy(touchRows, (r) => r.candidateId);
     return rows.map((row) => {
-      // ordinal 0 = most recent (résumé order) → slice the head for the preview.
+      // ordinal 0 = most recent (resume order) → slice the head for the preview.
       const touches = touchBy.get(row.id) ?? [];
       return toCandidateListItem(row, {
         experiencePreview: (expBy.get(row.id) ?? []).slice(0, EXPERIENCE_PREVIEW_CAP).map(toExperienceEntry),
@@ -238,6 +247,7 @@ export function createCandidateRepository(db: Database): CandidateRepository {
         if (data.education?.length)
           await tx.insert(candidateEducation).values(toEducationRows(created.id, data.education));
         if (data.skills?.length) await tx.insert(candidateSkill).values(toSkillRows(created.id, data.skills));
+        if (data.projects?.length) await tx.insert(candidateProject).values(toProjectRows(created.id, data.projects));
         return created;
       });
       return assembleFromRow(row);
@@ -265,13 +275,18 @@ export function createCandidateRepository(db: Database): CandidateRepository {
           await tx.delete(candidateSkill).where(eq(candidateSkill.candidateId, candidateId));
           if (patch.skills.length) await tx.insert(candidateSkill).values(toSkillRows(candidateId, patch.skills));
         }
+        if (patch.projects !== undefined) {
+          await tx.delete(candidateProject).where(eq(candidateProject.candidateId, candidateId));
+          if (patch.projects.length)
+            await tx.insert(candidateProject).values(toProjectRows(candidateId, patch.projects));
+        }
         return updated;
       });
       return assembleFromRow(row);
     },
 
     async getTalentFlow(companyId: string): Promise<CompanyTalentFlow> {
-      // Résumés are stored newest-first (ordinal 0 = current job). Around an anchor
+      // Resumes are stored newest-first (ordinal 0 = current job). Around an anchor
       // row (company_id = X): the SMALLER ordinal (LAG) is the NEWER employer — where
       // the person went after X (outflow); the LARGER ordinal (LEAD) is the OLDER
       // employer — where they came from before X (inflow). One pass, windowed per
@@ -386,6 +401,7 @@ export function createJobMatchRepository(db: Database): JobMatchRepository {
             confidence: row.confidence,
             verdict: row.verdict,
             data: row.data,
+            coachTaskId: row.coachTaskId,
             updatedAt: row.updatedAt,
           },
         })

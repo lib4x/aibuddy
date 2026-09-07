@@ -6,6 +6,8 @@ export interface SegmentedControlOption<T extends string> {
   value: T;
   label?: string;
   icon?: ReactNode;
+  /** Optional trailing count/badge (e.g. per-filter totals). Renders `0` too. */
+  badge?: ReactNode;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -46,13 +48,16 @@ export function SegmentedControl<T extends string>({
               : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {opt.icon && opt.label ? (
+          {opt.icon && !opt.label && opt.badge === undefined ? (
+            opt.icon
+          ) : (
             <span className="flex items-center gap-1.5">
               {opt.icon}
               {opt.label}
+              {opt.badge !== undefined && (
+                <span className="bg-muted-foreground/20 text-2xs rounded px-1 tabular-nums">{opt.badge}</span>
+              )}
             </span>
-          ) : (
-            (opt.icon ?? opt.label)
           )}
         </button>
       ))}

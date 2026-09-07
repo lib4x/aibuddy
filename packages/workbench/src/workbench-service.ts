@@ -2,6 +2,7 @@ import {
   freshnessScore,
   normalizeFacetValue,
   scoreOpportunity,
+  SIGNAL_IMPACT_STRENGTH,
   type Company,
   type CompanyDetail,
   type CompanyDossier,
@@ -13,7 +14,6 @@ import {
   type ReviewQueueItem,
   type SaveCompanyResearchInput,
   type SaveDossierSectionInput,
-  type SignalImpact,
   type UpsertCompanyInput,
 } from "@aibuddy/common";
 import { AppError } from "@aibuddy/errors";
@@ -24,9 +24,6 @@ import type { RecordSignalResult } from "@aibuddy/tool";
 import type { WorkbenchRepository } from "./workbench-repository";
 
 const log = getLogger("workbench-service");
-
-/** Signal impact → base signal-strength score (0-100), the `s` input to scoring. */
-const IMPACT_STRENGTH: Record<SignalImpact, number> = { strong: 90, medium: 70, weak: 45, reverse: 30 };
 
 /** Deterministic idempotency key when the caller doesn't supply one. */
 function deriveDedupeKey(source: string, occurredAt: string, title: string): string {
@@ -72,6 +69,8 @@ function emptyDossier(companyId: string, now: string): CompanyDossier {
 export interface WorkbenchService {
   listCompanies(): Promise<Company[]>;
   getCompanyDetail(companyId: string): Promise<CompanyDetail>;
+  /** Link the intel task to this company (find-or-create + resume anchor), or `null` to clear a dangling link (task deleted). */
+  setIntelTask(companyId: string, taskId: string | null): Promise<void>;
   listOpportunities(): Promise<Opportunity[]>;
   claimOpportunity(opportunityId: string, ownerId: string): Promise<Opportunity>;
 
@@ -137,6 +136,11 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
       if (!company) throw AppError.notFound("Company not found");
       const [dossier, signals] = await Promise.all([repo.getDossier(companyId), repo.listSignalsByCompany(companyId)]);
       return { company, dossier, signals };
+    },
+
+    async setIntelTask(companyId: string, taskId: string | null): Promise<void> {
+      await repo.updateCompany(companyId, { intelTaskId: taskId });
+      log.info("workbench.company.intel_task_linked", { companyId, taskId });
     },
 
     async listOpportunities(): Promise<Opportunity[]> {
@@ -217,7 +221,7 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
 
       // S4 scoring. `fit` needs OUR talent-pool / delivery data we don't have yet,
       // so it's left pending (0) and flagged — s + f (65% of weight) still rank it.
-      const signalStrength = IMPACT_STRENGTH[input.impact];
+      const signalStrength = SIGNAL_IMPACT_STRENGTH[input.impact];
       const freshness = freshnessScore(nowIso, Date.now());
       // fitPending 必须传给算分：与下面写库的 fitPending: true 是同一个事实，
       // 漏传会让服务端算出 61 分上限，而前端按归一化算出 94 分 —— 两边对不上。
@@ -336,10 +340,14 @@ export function createWorkbenchService(repo: WorkbenchRepository): WorkbenchServ
       let merged: CompanyDossier = { ...base, companyId };
       // Only the arrays the caller sourced overwrite; the rest of the dossier stays.
       if (input.section === "org") {
+        // Normalize department names to a short facet token on write — schema caps the
+        // length, this strips any annotation ("算法（含AI/机器人）" → "算法") so the bars
+        // stay clean and never char-wrap in a narrow column.
+        const departments = input.departments?.map((d) => ({ ...d, name: normalizeFacetValue(d.name, 20) }));
         merged = {
           ...merged,
           headcountTrend: input.headcountTrend ?? base.headcountTrend,
-          departments: input.departments ?? base.departments,
+          departments: departments ?? base.departments,
           inflow: input.inflow ?? base.inflow,
           outflow: input.outflow ?? base.outflow,
           tenure: input.tenure ?? base.tenure,

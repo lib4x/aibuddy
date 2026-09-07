@@ -99,3 +99,5 @@ export * from "./monitoring";
 export * from "./rbac";
 export * from "./workbench";
 export * from "./talent";
+export * from "./usage";
+export * from "./setting";

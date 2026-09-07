@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Bot, CheckCircle2, ChevronDown, CircleDashed, Loader2, Lock, UserCheck } from "lucide-react";
+import { Bot, CheckCircle2, ChevronDown, CircleDashed, ExternalLink, Loader2, Lock, UserCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { DataStatus, DossierSectionProvenance } from "@aibuddy/common";
@@ -10,7 +10,7 @@ import type { CompanyVM } from "@/pages/workbench/lib/company-vm";
 
 /** 设计稿的标准白卡 */
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("bg-card border-border rounded-lg border p-[18px]", className)}>{children}</div>;
+  return <div className={cn("card rounded-lg p-[18px]", className)}>{children}</div>;
 }
 
 export function CardTitle({ title, sub }: { title: string; sub?: string }) {
@@ -34,9 +34,9 @@ export function NeedInput({ label }: { label?: string }) {
 }
 
 /**
- * 深度 section（组织/招聘/口碑）的富化状态横幅 —— 解释这块为什么空、是否在填、是否已私域补全,
- * 让 360 上 scout→公开→私域 的进度可读。`pending` / 未知不渲染(mock 企业与未采集不打扰)。
- * 触发动作在页头「私域深挖」按钮,横幅只作说明。
+ * 深度 section（组织/招聘/口碑）的补全状态横幅 —— 解释这块为什么空、是否在填、是否已补全,
+ * 让 360 上 scout→公开→招聘站 的进度可读。`pending` / 未知不渲染(mock 企业与未采集不打扰)。
+ * 触发补齐用各空块的「AI 补齐」或 tab 顶「补齐这块」(都进情报官对话),横幅只作说明。
  */
 export function SectionState({ status, provenance }: { status?: DataStatus; provenance?: DossierSectionProvenance }) {
   const { t } = useTranslation("workbench");
@@ -214,7 +214,8 @@ export function HistoryCard({ co, className }: { co: CompanyVM; className?: stri
 
 /** 完整信号时间轴（概览「时间轴优先」与「信号时间轴」标签页共用） */
 export function TimelineCard({ co, title }: { co: CompanyVM; title: string }) {
-  const { t } = useTranslation("workbench");
+  // 外层翻译函数取别名 `tw`,避免被下方 map 的 item 形参 `t` 遮蔽。
+  const { t: tw } = useTranslation("workbench");
   const { navigate } = useRouter();
   return (
     <Card className="p-5">
@@ -222,7 +223,7 @@ export function TimelineCard({ co, title }: { co: CompanyVM; title: string }) {
         <span className="text-sm font-semibold">{title}</span>
         <span className="text-muted-foreground text-xs">{co.timelineHint}</span>
       </div>
-      {co.timeline.length === 0 && <NeedInput label={t("company.signalsEmpty")} />}
+      {co.timeline.length === 0 && <NeedInput label={tw("company.signalsEmpty")} />}
       {co.timeline.map((t) => (
         <div key={t.date + t.title} className="grid grid-cols-[76px_20px_1fr]">
           <div className="text-muted-foreground pt-0.5 text-xs tabular-nums">{t.date}</div>
@@ -231,9 +232,20 @@ export function TimelineCard({ co, title }: { co: CompanyVM; title: string }) {
             <span className="bg-border w-px flex-1" />
           </div>
           <div className="pb-5.5 pl-3.5">
-            <div className="mb-[5px] flex items-center gap-2">
+            <div className="mb-[5px] flex flex-wrap items-center gap-2">
               <span className={t.badgeClass}>{t.type}</span>
               <span className="text-muted-foreground text-xs">{t.source}</span>
+              {t.url ? (
+                <a
+                  href={t.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary inline-flex items-center gap-0.5 text-xs hover:underline"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  {tw("company.sourceLink", { defaultValue: "原文" })}
+                </a>
+              ) : null}
               <span
                 className={cn(
                   "text-2xs rounded-full border px-1.5 py-px",

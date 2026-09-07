@@ -32,7 +32,7 @@ export function PreflightPanel({ structure, toolCount, highRiskToolCount, onJump
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="bg-card flex flex-col gap-4 rounded-xl border p-5 shadow-xs">
+      <div className="card flex flex-col gap-4 rounded-xl p-5">
         <CardHeading
           title={t("experts.editor.preflight.title")}
           hint={

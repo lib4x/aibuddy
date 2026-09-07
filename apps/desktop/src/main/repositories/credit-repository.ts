@@ -13,7 +13,7 @@ export function createCreditRepository(): CreditRepository {
     },
 
     async getHistory() {
-      return [];
+      return { items: [], total: 0 };
     },
 
     async getSubscription() {
@@ -35,7 +35,15 @@ export function createCreditRepository(): CreditRepository {
       return { credits: Infinity };
     },
 
+    async getSummary() {
+      return { consumed: 0, remaining: 0, periodStart: new Date().toISOString(), periodEnd: null, bySource: [] };
+    },
+
     async consume() {
+      return { creditsUsed: 0, balanceAfter: 0 };
+    },
+
+    async consumeCredits() {
       return { creditsUsed: 0, balanceAfter: 0 };
     },
   };

@@ -50,15 +50,12 @@ import {
   type TeamStatusInput,
   type TeamStatusOutput,
 } from "@aibuddy/common/tools/team.tool";
-
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
+import type { ServerToolConfig, SubagentDefinition, TeamContext, ToolContext } from "@aibuddy/tool";
+import { compacted, defineTool, skipCompaction } from "@aibuddy/tool";
+
 import { teamServicesRegistry } from "../../services/team/team-registry";
-import type { TeamContext, ToolContext } from "@aibuddy/tool";
-import { defineTool } from "@aibuddy/tool";
-import { compacted, skipCompaction } from "@aibuddy/tool";
-import type { ServerToolConfig } from "@aibuddy/tool";
-import type { SubagentDefinition } from "@aibuddy/tool";
 
 const log = getLogger("team-tool");
 
@@ -240,7 +237,11 @@ function topoSortAndValidate(decls: NewMemberDecl[], existingNames: Set<string>)
 const placeholderInputSchema = teamCreateInputSchema;
 type PlaceholderInputSchema = typeof placeholderInputSchema;
 
-export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown, { subagentDefs?: SubagentDefinition[] }> = {
+export const teamServerConfig: ServerToolConfig<
+  PlaceholderInputSchema,
+  unknown,
+  { subagentDefs?: SubagentDefinition[] }
+> = {
   name: TOOL_NAME_TEAM,
 
   instructions: async (deps) => {
@@ -458,7 +459,8 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown,
 
       [TOOL_NAME_TEAM_REPLAN]: defineTool({
         description:
-          "Failure recovery: cancel one or more members + add replacements in one atomic call. `cancel` lists " +
+          "Revise or recover team work. `revise` reopens an existing member's delivered logical task with new " +
+          "information and wakes the SAME member. `cancel` lists " +
           "member names to remove (their open + downstream tasks are marked cancelled). `add` lists new members " +
           "using the same schema as team_create.members[] (names must be unique across team history). " +
           "Topological sort + cycle detection runs over the combined graph. **Coordinator only**.",
@@ -474,9 +476,10 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown,
           const teamId = await resolveTeamId(innerCtx, coordinator);
           const cancelNames = input.cancel ?? [];
           const addDecls = input.add ?? [];
+          const reviseDecls = input.revise ?? [];
 
-          if (cancelNames.length === 0 && addDecls.length === 0) {
-            throw AppError.validation("team_replan requires at least one of `cancel` or `add`.");
+          if (cancelNames.length === 0 && addDecls.length === 0 && reviseDecls.length === 0) {
+            throw AppError.validation("team_replan requires at least one of `cancel`, `add`, or `revise`.");
           }
 
           // Validate cancel: every name must currently exist as an active member
@@ -499,6 +502,15 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown,
                 `Cannot cancel "${name}" — not an active member. Active: ` +
                   ([...activeMembersByName.keys()].join(", ") || "(none)"),
               );
+            }
+          }
+
+          for (const revision of reviseDecls) {
+            if (cancelNames.includes(revision.name)) {
+              throw AppError.validation(`Cannot both cancel and revise "${revision.name}" in one replan.`);
+            }
+            if (!activeMembersByName.has(revision.name)) {
+              throw AppError.validation(`Cannot revise "${revision.name}" — not an active member.`);
             }
           }
 
@@ -542,7 +554,34 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown,
             cancelledMembers.push(name);
           }
 
-          // 2. Add (in topo order)
+          // 2. Reopen delivered logical tasks. The task/member identity remains
+          // stable; only its monotonic revision advances. Wake is deferred until
+          // the Coordinator turn commits, matching create/add lifecycle ordering.
+          const revisedMembers: string[] = [];
+          const tasksBeforeAdd = await coordinator.listTasks(teamId);
+          for (const revision of reviseDecls) {
+            const member = activeMembersByName.get(revision.name)!;
+            const task = tasksBeforeAdd.find((candidate) => candidate.assignedTo === member.id);
+            if (!task) throw AppError.validation(`Cannot revise "${revision.name}" — member has no logical task.`);
+            if (task.status !== "completed") {
+              throw AppError.validation(
+                `Cannot revise "${revision.name}" — task "${task.title}" is ${task.status}, not completed.`,
+              );
+            }
+            await coordinator.reviseTask(task.id, revision.instruction);
+            revisedMembers.push(revision.name);
+            (teamCtx.deferredActions ??= []).push(() => {
+              execution
+                .wakeMember(teamId, member.id, `Revision requested for "${task.title}": ${revision.instruction}`, {
+                  mode: "revise",
+                })
+                .catch((err) => {
+                  log.error("team.member.revision_wake_failed", { teamId, memberId: member.id, err });
+                });
+            });
+          }
+
+          // 3. Add (in topo order)
           // For add[].dependsOn pointing to other add[] members, use nameToTaskId.
           // For dependsOn pointing to existing surviving active members, look up the member's in-progress
           // (or any non-terminal) task id from DB.
@@ -558,6 +597,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown,
                 tt.assignedTo === m.id &&
                 (tt.status === "in_progress" ||
                   tt.status === "blocked" ||
+                  tt.status === "stale" ||
                   tt.status === "claimable" ||
                   tt.status === "pending"),
             );
@@ -628,7 +668,7 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown,
             }
           }
 
-          return { cancelled: cancelledMembers, added: addedNames };
+          return { cancelled: cancelledMembers, added: addedNames, revised: revisedMembers };
         },
       }),
 
@@ -700,6 +740,8 @@ export const teamServerConfig: ServerToolConfig<PlaceholderInputSchema, unknown,
                         taskId: t.id,
                         title: t.title,
                         status: t.status,
+                        revision: t.revision,
+                        revisionInstruction: t.revisionInstruction,
                         dependsOn: t.dependencies
                           .map((depId) => taskIdToInfo.get(depId)?.ownerName)
                           .filter((n): n is string => Boolean(n)),

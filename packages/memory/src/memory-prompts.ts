@@ -35,6 +35,13 @@ export const MEMORY_TOOL_INSTRUCTIONS = `### Memory
 Memory serves *future* conversations, not this one: store what will help a later session know who the user is and why
 they work the way they do — never this task's working state.
 
+Four tools, each with a distinct job — keep the store accurate, don't just let it grow:
+- **memory_save** — record something genuinely new (a filename that doesn't exist yet).
+- **memory_update** — revise an existing memory in place when a remembered fact changes or a preference is refined.
+  Prefer this over saving a near-duplicate; recall the memory first if you need its current text.
+- **memory_delete** — remove a memory that is obsolete or wrong, or when the user asks you to forget it.
+- **memory_recall** — retrieve saved context before assuming defaults.
+
 Three principles govern every save:
 - **Record success, not just failure.** Save confirmations of your approach as readily as corrections — otherwise you
   drift from what the user already validated and grow overly cautious.

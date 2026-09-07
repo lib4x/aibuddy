@@ -137,6 +137,9 @@
     "summary": "Summary",
     "highlights": "Highlights",
     "workContent": "Responsibilities: ",
+    "expContent": "Responsibilities",
+    "expAchievement": "Achievements",
+    "projAchievement": "Achievements",
     "experience": "Experience",
     "skills": "Skills",
     "education": "Education",
@@ -168,7 +171,11 @@
       "skills": "Skills",
       "education": "Education",
       "certs": "Certifications",
-      "languages": "Languages"
+      "languages": "Languages",
+      "positioning": "Positioning",
+      "projects": "Projects",
+      "practices": "Engineering practice",
+      "interests": "Interests"
     },
     "act": { "edit": "Edit", "cancel": "Cancel", "done": "Done", "add": "Add", "aiPolish": "AI polish" },
     "field": {
@@ -188,6 +195,7 @@
       "period": "Period",
       "department": "Department",
       "content": "What you did",
+      "achievement": "Achievements",
       "stack": "Skill tags",
       "roleSummary": "Summary",
       "school": "School",
@@ -203,6 +211,7 @@
       "emptyEdu": "No education added yet",
       "emptyCerts": "No certifications yet",
       "emptyLangs": "No languages yet",
+      "emptySummary": "No summary added yet",
       "content": "One item per line",
       "addChip": "Type and press Enter"
     },

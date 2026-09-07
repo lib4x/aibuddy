@@ -50,6 +50,7 @@ function toMockTimeline(s: Signal): TimelineEvent {
     title: s.title,
     body: s.detail,
     jobs: s.impliedRoles,
+    url: s.provenance.sourceUrl,
   };
 }
 

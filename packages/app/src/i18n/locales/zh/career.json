@@ -137,6 +137,9 @@
     "summary": "个人优势",
     "highlights": "亮点",
     "workContent": "工作内容：",
+    "expContent": "工作内容",
+    "expAchievement": "工作业绩",
+    "projAchievement": "项目业绩",
     "experience": "工作经历",
     "skills": "技能",
     "education": "教育",
@@ -165,10 +168,14 @@
       "summary": "个人优势",
       "expect": "期望职位",
       "experience": "工作经历",
-      "skills": "技能",
+      "skills": "专业技能",
       "education": "教育经历",
       "certs": "资格证书",
-      "languages": "语言"
+      "languages": "语言",
+      "positioning": "能力定位",
+      "projects": "项目经历",
+      "practices": "研发实践",
+      "interests": "兴趣"
     },
     "act": { "edit": "编辑", "cancel": "取消", "done": "完成", "add": "添加", "aiPolish": "AI 润色" },
     "field": {
@@ -188,6 +195,7 @@
       "period": "在职时间",
       "department": "部门",
       "content": "工作内容",
+      "achievement": "工作业绩",
       "stack": "技能标签",
       "roleSummary": "小结",
       "school": "学校",
@@ -203,6 +211,7 @@
       "emptyEdu": "尚未添加教育经历",
       "emptyCerts": "尚未添加资格证书",
       "emptyLangs": "尚未添加语言",
+      "emptySummary": "尚未填写个人概览",
       "content": "每行一条",
       "addChip": "输入后回车添加"
     },

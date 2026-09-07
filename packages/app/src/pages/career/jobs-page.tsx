@@ -231,12 +231,12 @@ function StatStrip({
   return (
     <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
       {stats.map((s) => (
-        <div key={s.k} className="bg-card border-border relative overflow-hidden rounded-xl border p-4 shadow-sm">
+        <div key={s.k} className="card relative overflow-hidden rounded-xl p-4">
           <div className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
             <span className={cn("size-1.5 rounded-full", s.dot)} />
             {s.k}
           </div>
-          <div className={cn("mt-2 font-mono text-2xl font-bold tabular-nums", s.vc)}>{s.v}</div>
+          <div className={cn("mt-2 text-2xl font-bold tabular-nums", s.vc)}>{s.v}</div>
           <div className={cn("text-2xs mt-0.5 font-medium", s.dc)}>{s.d}</div>
           {s.spark ? (
             <svg
@@ -276,7 +276,7 @@ function MatchChip({ match }: { match?: JobMatch }) {
       >
         <span
           className={cn(
-            "text-2xs grid size-5 place-items-center rounded-full font-mono font-bold text-white tabular-nums",
+            "text-2xs grid size-5 place-items-center rounded-full font-bold text-white tabular-nums",
             TIER_DOT[tier],
           )}
         >
@@ -352,7 +352,7 @@ function JobCard({
           onOpen();
         }
       }}
-      className="bg-card border-border hover:border-primary/40 flex cursor-pointer flex-col gap-2.5 rounded-xl border p-4 shadow-sm transition-colors hover:shadow-md"
+      className="card hover:border-primary/40 flex cursor-pointer flex-col gap-2.5 rounded-xl p-4 transition-colors hover:shadow-md"
     >
       {/* row 1 — title + salary · posted/updated date */}
       <div className="flex items-baseline justify-between gap-4">

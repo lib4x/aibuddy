@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarClock,
-  CalendarDays,
   ChevronRight,
   GalleryVertical,
   PackageCheck,
@@ -29,7 +28,7 @@ import type { DrillModule } from "./nav-sidebar";
  *
  * Composition mirrors the agreed model:
  *   - "New task" pinned at top (Tasks module quick-create; root only).
- *   - Module entries: direct items (schedules / calendar) navigate; drill
+ *   - Module entries: direct items (schedules) navigate; drill
  *     items (agents / toolkit) replace the panel via `onDrill`.
  *   - Task list below — the Tasks module is the home surface, so its list
  *     lives at root rather than behind a drill.
@@ -40,9 +39,9 @@ export type RootItem =
   | { kind: "drill"; id: string; icon: LucideIcon; module: DrillModule; href: string; prefix: string };
 
 // Ordering rationale: create action first, then the two agent workspaces (both
-// drills, kept adjacent), then the two time surfaces (schedules + calendar), then
-// outputs. Schedules is a lower-frequency setup surface, so it sits with calendar
-// rather than up between the workspaces.
+// drills, kept adjacent), then the time surface (schedules), then outputs.
+// Schedules is a lower-frequency setup surface, so it sits down here rather than
+// up between the workspaces.
 export const ROOT_ITEMS: RootItem[] = [
   { kind: "direct", id: "newTask", icon: SquarePlus, href: "/tasks" },
   // 核心业务 —— agent-native 主战场。像对话一样 drill 进二级菜单。
@@ -55,9 +54,8 @@ export const ROOT_ITEMS: RootItem[] = [
     prefix: "/workbench",
   },
   { kind: "drill", id: "chats", icon: Users, module: "chats", href: "/teams", prefix: "/teams" },
-  // 时间面 —— 定时任务与日历相邻。
+  // 时间面 —— 定时任务。
   { kind: "direct", id: "schedules", icon: CalendarClock, href: "/schedules" },
-  { kind: "direct", id: "calendar", icon: CalendarDays, href: "/calendar" },
   { kind: "direct", id: "deliverables", icon: PackageCheck, href: "/deliverables" },
 ];
 

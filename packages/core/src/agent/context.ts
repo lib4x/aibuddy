@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { DataPartEventType, DataParts } from "@aibuddy/common";
 import type { PlanState } from "@aibuddy/common/tools/plan.tool";
 import type { TodoItem } from "@aibuddy/common/tools/write-todos.tool";
+import type { UsageSource } from "@aibuddy/ai";
 import type { ISandbox } from "@aibuddy/sandbox";
 // Tool-facing contract types (ToolContext + its team/run-scope/subagent shapes) + tool-discovery
 // live in @aibuddy/tool now; RuntimeContext (below) structurally satisfies ToolContext.
@@ -137,16 +138,24 @@ export const runtimeContextSchema = z
         "Agent Team feature — coordinator, execution callback, member identity. Absent unless team tier is enabled.",
       ),
 
-    // Scenario — what a run IS, set by its entry/spawn path. Decides the tool loadout
-    // (upstream, via resolveLoadout) and carries the entity bindings tools default to,
-    // so the model needn't thread ids through prose. In-memory (rides the run/job
-    // invocation, NOT persisted like task.model_slug); absent (= task) for normal runs.
+    // Scenario — what a run IS, set by its entry/spawn path. Carries the app-composed
+    // tool loadout (`scenario.toolKeys`) and the entity bindings tools default to, so the
+    // model needn't thread ids through prose. In-memory (rides the run/job invocation,
+    // NOT persisted like task.model_slug); absent (= task base) for normal runs.
     scenario: z
       .custom<Scenario>()
       .optional()
       .describe(
         "The run's scenario (e.g. the workbench company a background enrich run targets). Tools read its bindings as a default so ids need not be threaded through the model. Set by the spawn path; undefined (= general task) for ordinary user runs.",
       ),
+
+    // Usage source — which product surface this run is (task/chat/team/subagent).
+    // Set by the entry/spawn path; read by agent-loop's per-step metering to
+    // attribute model_usage rows (product lane). In-memory (rides the invocation).
+    usageSource: z
+      .custom<UsageSource>()
+      .optional()
+      .describe("Product surface for model-usage metering (task/chat/team/subagent). Set by the entry path."),
   })
   .transform((ctx) => {
     // Mutate ctx directly — avoids spread copy so field writes (e.g. ctx.plan = ...)

@@ -10,7 +10,11 @@ import { getAuthToken, setAuthToken, type AuthClient } from "@aibuddy/app";
 // `createAuthClient()` below uses it without re-instantiating.
 
 const betterAuthClient = createBetterAuthClient({
-  baseURL: typeof window !== "undefined" ? window.location.origin : "http://localhost:8001",
+  // Prod: point auth at the API domain (baked in at build). Dev/local: fall back to
+  // same-origin so the Vite proxy forwards /api/auth to :8001.
+  baseURL:
+    import.meta.env.AIBUDDY_API_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "http://localhost:8001"),
   plugins: [jwtClient()],
   fetchOptions: {
     // /api/auth/get-session 响应里 jwt 插件会写 set-auth-jwt (用 JWKS 私钥签的真 JWT),

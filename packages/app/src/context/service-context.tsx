@@ -11,6 +11,7 @@ import type { CreditClient } from "@/contracts/credit.contract";
 import type { DeliverablesClient } from "@/contracts/deliverables.contract";
 import type { KnowledgeClient } from "@/contracts/knowledge.contract";
 import type { McpClient } from "@/contracts/mcp.contract";
+import type { MemoryClient } from "@/contracts/memory.contract";
 import type { ModelClient } from "@/contracts/model.contract";
 import type { ProjectClient } from "@/contracts/project.contract";
 import type { ScheduleClient } from "@/contracts/schedule.contract";
@@ -38,6 +39,7 @@ interface Clients {
   skill: SkillClient;
   credit: CreditClient;
   knowledge?: KnowledgeClient; // web-only initially; desktop wiring deferred
+  memory?: MemoryClient; // web-only initially; desktop wiring deferred (fs store already runs on desktop)
   deliverables: DeliverablesClient;
   workbench?: WorkbenchClient; // web-only initially; desktop wiring deferred (see north-star)
   career?: CareerClient; // web-only initially; shares the recruiting domain with workbench
@@ -111,6 +113,11 @@ export function useKnowledgeClient() {
  */
 export function useKnowledgeClientOptional() {
   return useClients().knowledge;
+}
+export function useMemoryClient() {
+  const clients = useClients();
+  if (!clients.memory) throw new Error("MemoryClient is not available on this platform");
+  return clients.memory;
 }
 export const useDeliverablesClient = () => useClients().deliverables;
 export function useWorkbenchClient() {

@@ -9,6 +9,7 @@ import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/paginatio
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
+import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { useRouter } from "@aibuddy/app/context/router-context";
@@ -183,31 +184,18 @@ export function AdminTasksPage() {
 
           {/* Filter tabs + search */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="bg-secondary inline-flex rounded-lg p-1">
-              {FILTERS.map((f) => {
-                const v = f.statKey && stats.data ? stats.data[f.statKey] : undefined;
-                return (
-                  <button
-                    key={f.id}
-                    onClick={() => {
-                      setFilterId(f.id);
-                      setPage(1);
-                    }}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
-                      filterId === f.id
-                        ? "bg-popover text-popover-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    <span>{t(f.i18nKey)}</span>
-                    {v !== undefined && (
-                      <span className="bg-muted-foreground/20 text-2xs rounded px-1 tabular-nums">{v}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              value={filterId}
+              onChange={(id) => {
+                setFilterId(id);
+                setPage(1);
+              }}
+              options={FILTERS.map((f) => ({
+                value: f.id,
+                label: t(f.i18nKey),
+                badge: f.statKey && stats.data ? stats.data[f.statKey] : undefined,
+              }))}
+            />
             <div className="relative">
               <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
               <Input

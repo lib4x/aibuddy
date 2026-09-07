@@ -1,15 +1,22 @@
 /**
  * Memory tool — server config.
  *
- * Provides save_memory and recall_memory tools for persistent cross-session memory.
- * Memory files are .md with YAML frontmatter, persisted via the injected MemoryService.
+ * Provides memory_save / memory_recall / memory_update / memory_delete for persistent
+ * cross-session memory. Memory files are .md with YAML frontmatter, persisted via the
+ * injected MemoryService. `source` provenance is injected here (manual), never model-authored.
  *
- * If memoryService is not available on context, both tools and prompt are omitted.
+ * If memoryService is not available on context, all tools and the prompt are omitted.
  */
 
 import { zodSchema, type LanguageModel, type ToolSet } from "ai";
 
-import { recallMemorySchema, saveMemorySchema, type MemoryFile } from "@aibuddy/common";
+import {
+  deleteMemorySchema,
+  recallMemorySchema,
+  saveMemorySchema,
+  updateMemorySchema,
+  type MemoryFile,
+} from "@aibuddy/common";
 import { compacted, defineTool } from "@aibuddy/tool";
 import type { GroupToolConfig } from "@aibuddy/tool";
 
@@ -37,8 +44,9 @@ export const memoryServerConfig: GroupToolConfig<MemoryToolDeps> = {
 
     const saveMemory = defineTool({
       description: [
-        "Save a persistent memory available in all future conversations.",
+        "Create a new persistent memory available in all future conversations.",
         "Call it when the user says to remember something, corrects or confirms your approach, or when you learn durable context.",
+        "The filename must be new — to revise an existing memory use memory_update instead.",
         "type — user: role/expertise/preferences/background; feedback: a correction or confirmation on how you work; project: ongoing work/goals/decisions not in files or connected systems (dates absolute, 'Thursday' → '2026-07-16'); reference: a pointer to an external system (board, channel, dashboard, drive).",
         "For feedback and project, write content as the rule/fact, then a 'Why:' line and a 'How to apply:' line.",
         "Other fields: filename (e.g. 'user_role.md'), name (human-readable), description (one-line summary), content (markdown).",
@@ -46,14 +54,46 @@ export const memoryServerConfig: GroupToolConfig<MemoryToolDeps> = {
       ].join(" "),
       inputSchema: zodSchema(saveMemorySchema),
       execute: async (input) => {
-        const { filename } = await memoryService.saveMemory({
+        const { filename } = await memoryService.createMemory({
           filename: input.filename,
+          name: input.name,
+          description: input.description,
+          type: input.type,
+          source: "manual",
+          content: input.content,
+        });
+        return { saved: true, filename, message: `Memory "${input.name}" saved.` };
+      },
+    });
+
+    const updateMemory = defineTool({
+      description: [
+        "Revise an existing memory, replacing its content in full. The filename must already exist.",
+        "Call it to keep memory current — when a remembered fact changes, a preference is refined, or a project moves on.",
+        "Provide the complete replacement (name, description, type, content); recall the memory first if you need its current text.",
+        "To record something brand new, use memory_save; to remove an obsolete memory, use memory_delete.",
+      ].join(" "),
+      inputSchema: zodSchema(updateMemorySchema),
+      execute: async (input) => {
+        const { filename } = await memoryService.updateMemory(input.filename, {
           name: input.name,
           description: input.description,
           type: input.type,
           content: input.content,
         });
-        return { saved: true, filename, message: `Memory "${input.name}" saved.` };
+        return { saved: true, filename, message: `Memory "${input.name}" updated.` };
+      },
+    });
+
+    const deleteMemory = defineTool({
+      description: [
+        "Delete a memory permanently. Call it when a remembered fact is obsolete, wrong, or the user asks you to forget it.",
+        "Prefer memory_update when the memory should be corrected rather than removed.",
+      ].join(" "),
+      inputSchema: zodSchema(deleteMemorySchema),
+      execute: async (input) => {
+        await memoryService.deleteMemory(input.filename);
+        return { deleted: true, filename: input.filename, message: `Memory "${input.filename}" deleted.` };
       },
     });
 
@@ -88,7 +128,12 @@ export const memoryServerConfig: GroupToolConfig<MemoryToolDeps> = {
       },
     });
 
-    return { save_memory: saveMemory, recall_memory: recallMemory };
+    return {
+      memory_save: saveMemory,
+      memory_recall: recallMemory,
+      memory_update: updateMemory,
+      memory_delete: deleteMemory,
+    };
   },
 
   // Model-context reduction only — a later turn doesn't need the recalled bodies re-fed, just the
@@ -99,6 +144,9 @@ export const memoryServerConfig: GroupToolConfig<MemoryToolDeps> = {
     if ("memories" in o) {
       const memories = o.memories as unknown[];
       return compacted({ output: { memoryCount: memories.length, message: o.message } });
+    }
+    if ("deleted" in o) {
+      return compacted({ output: { deleted: o.deleted, message: o.message } });
     }
     return compacted({ output: { saved: o.saved, message: o.message } });
   },

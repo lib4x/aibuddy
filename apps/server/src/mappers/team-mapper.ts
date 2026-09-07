@@ -5,20 +5,24 @@
 import type {
   Team,
   TeamMember,
+  TeamMemberActivationMode,
   TeamMemberMessage,
   TeamMemberMessageFinishReason,
+  TeamMemberRunStatus,
   TeamMemberMessageTrigger,
   TeamMessage,
   TeamTask,
+  TeamTaskDelivery,
   TeamTaskFailureCause,
   TeamTaskResult,
 } from "@aibuddy/common";
 
-import type { team, teamMember, teamMemberMessage, teamMessage, teamTask } from "@/db/schemas";
+import type { team, teamMember, teamMemberMessage, teamMessage, teamTask, teamTaskDelivery } from "@/db/schemas";
 
 type TeamRow = typeof team.$inferSelect;
 type TeamMemberRow = typeof teamMember.$inferSelect;
 type TeamTaskRow = typeof teamTask.$inferSelect;
+type TeamTaskDeliveryRow = typeof teamTaskDelivery.$inferSelect;
 type TeamMessageRow = typeof teamMessage.$inferSelect;
 type TeamMemberMessageRow = typeof teamMemberMessage.$inferSelect;
 
@@ -53,9 +57,15 @@ export function toTeamTask(row: TeamTaskRow): TeamTask {
     teamId: row.teamId,
     title: row.title,
     prompt: row.prompt,
+    revision: row.revision,
+    revisionInstruction: row.revisionInstruction ?? undefined,
     status: row.status as TeamTask["status"],
     assignedTo: row.assignedTo ?? undefined,
     dependencies: Array.isArray(row.dependencies) ? (row.dependencies as string[]) : [],
+    dependencyRevisions:
+      row.dependencyRevisions && typeof row.dependencyRevisions === "object"
+        ? (row.dependencyRevisions as Record<string, number>)
+        : {},
     result: row.result && typeof row.result === "object" ? (row.result as TeamTaskResult) : undefined,
     failureCause: (row.failureCause as TeamTaskFailureCause | null) ?? undefined,
     failureReason: row.failureReason ?? undefined,
@@ -63,6 +73,21 @@ export function toTeamTask(row: TeamTaskRow): TeamTask {
     createdAt: row.createdAt.getTime(),
     claimedAt: row.claimedAt?.getTime(),
     completedAt: row.completedAt?.getTime(),
+  };
+}
+
+export function toTeamTaskDelivery(row: TeamTaskDeliveryRow): TeamTaskDelivery {
+  return {
+    id: row.id,
+    taskId: row.taskId,
+    revision: row.revision,
+    instruction: row.instruction ?? undefined,
+    dependencyRevisions:
+      row.dependencyRevisions && typeof row.dependencyRevisions === "object"
+        ? (row.dependencyRevisions as Record<string, number>)
+        : {},
+    result: row.result as TeamTaskResult,
+    completedAt: row.completedAt.getTime(),
   };
 }
 
@@ -81,9 +106,13 @@ export function toTeamMessage(row: TeamMessageRow): TeamMessage {
 export function toTeamMemberMessage(row: TeamMemberMessageRow): TeamMemberMessage {
   return {
     id: row.id,
+    runId: row.streamRunId ?? undefined,
     teamId: row.teamId,
     memberId: row.memberId,
     trigger: row.trigger as TeamMemberMessageTrigger,
+    activationMode: (row.activationMode as TeamMemberActivationMode | null) ?? undefined,
+    taskId: row.taskId ?? undefined,
+    runStatus: row.runStatus as TeamMemberRunStatus,
     wakeReason: row.wakeReason ?? undefined,
     finishReason: row.finishReason as TeamMemberMessageFinishReason,
     parts: Array.isArray(row.parts) ? (row.parts as unknown[]) : [],

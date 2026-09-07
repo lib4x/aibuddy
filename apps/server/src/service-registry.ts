@@ -35,6 +35,7 @@ import {
   createPreferenceService,
   createProjectService,
   createRbacService,
+  createSettingService,
   createSkillService,
   createTaskService,
   createUploadService,
@@ -58,6 +59,7 @@ import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
 import { createProjectRepository } from "@/repositories/project-repository";
 import { createRbacRepository } from "@/repositories/rbac-repository";
+import { createSettingRepository } from "@/repositories/setting-repository";
 import { createSkillRepository } from "@/repositories/skill-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import { createUploadRepository } from "@/repositories/upload-repository";
@@ -88,6 +90,7 @@ const modelRepo = memo(() => createModelRepository(db));
 const preferenceRepo = memo(() => createPreferenceRepository(db));
 const projectRepo = memo(() => createProjectRepository(db));
 const rbacRepo = memo(() => createRbacRepository(db));
+const settingRepo = memo(() => createSettingRepository(db));
 const skillRepo = memo(() => createSkillRepository(db));
 const taskRepo = memo(() => createTaskRepository(db));
 const uploadRepo = memo(() => createUploadRepository(db));
@@ -110,6 +113,7 @@ const modelService = memo(() => createModelService(modelRepo(), apiKeyService())
 const preferenceService = memo(() => createPreferenceService(preferenceRepo()));
 const projectService = memo(() => createProjectService(projectRepo()));
 const rbacService = memo(() => createRbacService(rbacRepo()));
+const settingService = memo(() => createSettingService(settingRepo()));
 const skillService = memo(() => createSkillService(skillRepo()));
 const uploadService = memo(() => createUploadService(uploadRepo(), createR2FileStorage(createR2Client())));
 const userService = memo(() => createUserService(userRepo()));
@@ -204,6 +208,9 @@ export const serverServices = {
   },
   get rbac() {
     return rbacService();
+  },
+  get setting() {
+    return settingService();
   },
   get skill() {
     return skillService();

@@ -1,4 +1,4 @@
-/** Flat, content-addressed working representation used by the compaction pipeline. */
+/** 压缩流水线使用的扁平、内容寻址中间表示。 */
 
 import { createHash } from "node:crypto";
 import {
@@ -19,21 +19,21 @@ import { toUIMessages } from "./utils/model-to-ui";
  */
 export type UIPart = UIMessage["parts"][number] | ToolUIPart | DynamicToolUIPart;
 
-/** Tool IDs and content hashes are stable; ephemeral positions are never persisted or used as summary anchors. */
+/** Tool id 与内容 hash 可跨 turn 稳定重建；ephemeral 位置不持久化，也不作为 summary anchor。 */
 export type PartAddress =
   | { by: "tool"; toolCallId: string }
   | { by: "content"; hash: string }
   | { by: "ephemeral"; at: `${number}:${number}` };
 
-/** SDK part plus the addressing and ordering data used during compaction. */
+/** SDK part 及压缩所需的寻址、顺序信息。 */
 export interface PartMessage {
   role: "user" | "assistant";
   address: PartAddress;
   tokens: number;
   part: UIPart;
-  /** Model-generation boundary, used for recent-step protection and aligned reduction. */
+  /** 模型生成边界，用于 recent-step 保护和对齐削减。 */
   stepIdx?: number;
-  /** Structural removal would invalidate a signed reasoning step; in-place shrinking remains safe. */
+  /** 结构删除会破坏 signed reasoning；原位缩小仍然安全。 */
   undroppable?: boolean;
 }
 
@@ -101,7 +101,7 @@ export function toolNameOf(part: UIPart): string | null {
 }
 
 // ============================================================================
-// SDK messages ↔ the flat compaction representation.
+// SDK messages ↔ 扁平压缩表示。
 // ============================================================================
 
 function hasReasoningSignature(part: UIPart): boolean {
@@ -170,7 +170,7 @@ export function toPartMessages(messages: readonly ModelMessage[]): PartMessage[]
   return flattenToPartMessages(toUIMessages([...messages]));
 }
 
-/** Groups adjacent parts by role before converting back to model messages. */
+/** 按 role 合并相邻 parts，再投影回 model messages。 */
 function groupPartsIntoUIMessages(parts: readonly PartMessage[]): UIMessage[] {
   const out: UIMessage[] = [];
   let curRole: PartMessage["role"] | null = null;

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { CandidateListItem, CandidateSource, Gender, IntentLevel, SalaryRange } from "@aibuddy/common";
 
+import { candidateAvatar } from "@/lib/candidate-avatar";
 import {
   facetCounts,
   initialFilterState,
@@ -13,7 +14,6 @@ import {
   type FilterState,
   type FilterValue,
 } from "@/lib/filter";
-import { candidateAvatar } from "@/lib/candidate-avatar";
 import { durationLabel } from "@/lib/period";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -188,9 +188,9 @@ export function TalentsPage() {
   const open = (id: string) => navigate(`/workbench/talents/${id}`);
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader crumbs={[{ label: t("nav.talents") }]} />
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="px-6 pt-6 pb-16">
           {/* KPI band */}
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -238,7 +238,7 @@ export function TalentsPage() {
                     >
                       {k !== "all" ? <span className={cn("size-1.5 rounded-full", INTENT_DOT[k])} /> : null}
                       <span>{t(`talents.intentLabel.${k}`)}</span>
-                      <span className="text-2xs font-mono tabular-nums opacity-60">
+                      <span className="text-2xs tabular-nums opacity-60">
                         {k === "all" ? intentFacet.total : (intentFacet.byOption.get(k) ?? 0)}
                       </span>
                     </button>
@@ -301,7 +301,7 @@ export function TalentsPage() {
 
 function KpiTile({ dot, label, value, loading }: { dot: string; label: string; value: number; loading: boolean }) {
   return (
-    <div className="bg-card border-border rounded-xl border p-4">
+    <div className="card rounded-xl p-4">
       <div className="text-muted-foreground mb-1.5 flex items-center gap-2 text-xs">
         <span className={cn("size-2 rounded-full", dot)} />
         {label}
@@ -317,8 +317,7 @@ function KpiTile({ dot, label, value, loading }: { dot: string; label: string; v
 
 // ── Grid card ───────────────────────────────────────────────────────────────
 
-
-/** One résumé-timeline row on a card: an experience or education entry. */
+/** One resume-timeline row on a card: an experience or education entry. */
 interface TimelineRow {
   key: string;
   /** Shown only on the first row of each section (work / education); a dot otherwise. */
@@ -361,11 +360,11 @@ function TalentCard({ c, onOpen }: { c: CandidateListItem; onOpen: () => void })
     <button
       type="button"
       onClick={onOpen}
-      className="group bg-card border-border hover:border-primary/40 flex w-full cursor-pointer gap-4 rounded-xl border p-4 text-left shadow-sm transition-colors hover:shadow-md"
+      className="group card hover:border-primary/40 flex w-full cursor-pointer gap-4 rounded-xl p-4 text-left transition-colors hover:shadow-md"
     >
       <CandidateAvatar id={c.id} gender={c.gender} intent={c.intent} className="size-12" />
 
-      {/* right: identity + résumé timeline + touches */}
+      {/* right: identity + resume timeline + touches */}
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
@@ -453,7 +452,7 @@ function TalentTable({ list, onOpen }: { list: CandidateListItem[]; onOpen: (id:
   const { t, i18n } = useTranslation("workbench");
   const cols = ["name", "intent", "func", "city", "years", "expect", "market", "updated"] as const;
   return (
-    <div className="bg-card border-border overflow-x-auto rounded-xl border">
+    <div className="card overflow-x-auto rounded-xl">
       <table className="w-full min-w-[860px] border-collapse text-sm">
         <thead>
           <tr className="border-border/60 text-muted-foreground border-b text-left text-xs">
@@ -506,7 +505,7 @@ function TalentTable({ list, onOpen }: { list: CandidateListItem[]; onOpen: (id:
                         style={{ width: `${Math.min(100, Math.max(0, c.marketPct))}%` }}
                       />
                     </div>
-                    <span className="text-muted-foreground font-mono text-xs tabular-nums">{c.marketPct}</span>
+                    <span className="text-muted-foreground text-xs tabular-nums">{c.marketPct}</span>
                   </div>
                 ) : (
                   <span className="text-muted-foreground/50">—</span>

@@ -1,0 +1,64 @@
+{
+  "title": "记忆",
+  "subtitle": "Aibuddy 会记住关于你的持久事实,让每次对话都更贴合你。这里是它记住的全部内容——你随时可以查看和删除。",
+  "hero": {
+    "title": "Aibuddy 记住了关于你的 {{count}} 件事",
+    "sub": "覆盖 {{areas}} 个方面 · 占用 {{size}} · 还可存 {{remaining}} 条"
+  },
+  "summaryCount": "{{count}} 条记忆",
+  "about": {
+    "title": "记忆如何形成?",
+    "body": "一部分由智能体在对话中主动保存(你会在聊天里看到),另一部分由 Aibuddy 从近期对话中自动提炼。每条记忆都标注了来源。删除后不再影响后续对话。"
+  },
+  "stats": {
+    "count": "条记忆",
+    "size": "占用空间",
+    "updated": "最近更新",
+    "cap": "{{count}} / {{max}} 条上限"
+  },
+  "search": "搜索记忆…",
+  "filter": {
+    "heading": "类型",
+    "all": "全部",
+    "user": "关于你",
+    "feedback": "协作偏好",
+    "project": "进行中的项目",
+    "reference": "参考"
+  },
+  "type": {
+    "user": "关于你",
+    "feedback": "协作偏好",
+    "project": "项目",
+    "reference": "参考"
+  },
+  "source": {
+    "auto": "自动记录",
+    "manual": "主动保存",
+    "autoHint": "Aibuddy 从近期对话中自动提炼,你可能未曾留意。删除即彻底移除。",
+    "manualHint": "智能体在对话中明确保存,你当时就在聊天流里看到过。"
+  },
+  "actions": {
+    "delete": "删除",
+    "clearAll": "清空全部",
+    "copy": "复制"
+  },
+  "empty": {
+    "title": "还没有记忆",
+    "body": "随着你与 Aibuddy 协作,它会在这里记住关于你的持久事实。"
+  },
+  "usedCount": "已用 {{count}} 次",
+  "neverUsed": "从未使用",
+  "noMatch": "没有符合筛选条件的记忆。",
+  "deleteDialog": {
+    "title": "删除这条记忆?",
+    "body": "「{{name}}」将被移除,不再影响后续对话。此操作无法撤销。",
+    "confirm": "删除",
+    "cancel": "取消"
+  },
+  "clearDialog": {
+    "title": "清空全部记忆?",
+    "body": "全部 {{count}} 条记忆将被永久删除,Aibuddy 将从头开始。此操作无法撤销。",
+    "confirm": "清空全部",
+    "cancel": "取消"
+  }
+}

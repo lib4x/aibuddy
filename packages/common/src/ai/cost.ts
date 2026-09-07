@@ -64,3 +64,15 @@ export function computeCost(usage: CostUsage, pricing: ModelPricing): CostBreakd
     total: input + output + cacheRead + cacheWrite,
   };
 }
+
+/**
+ * Whole credits for a monetary `cost`, rounding up. `creditValue` is the money one
+ * credit is worth (same currency/denomination as `cost`).
+ *
+ * Aggregate a whole turn's cost BEFORE calling — rounding per sub-item (per step or
+ * per model) would over-charge, since each fragment rounds up independently.
+ */
+export function creditsForCost(cost: number, creditValue: number): number {
+  if (cost <= 0 || creditValue <= 0) return 0;
+  return Math.ceil(cost / creditValue);
+}

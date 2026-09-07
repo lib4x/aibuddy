@@ -1,4 +1,4 @@
-/** Summary policy used by the compaction floor. */
+/** Summary floor 使用的生成策略。 */
 
 export const SUMMARY_TARGET_TOKENS = 1800;
 export const SUMMARY_MAX_TOKENS = 2500;

@@ -85,6 +85,7 @@ export function toCompany(row: CompanyRow, extras?: CompanyExtras): Company {
     relationToParent: (row.relationToParent as CompanyRelation | null) ?? undefined,
     scope: (row.scope as CompanyScope | null) ?? undefined,
     status: row.status as DataStatus,
+    intelTaskId: row.intelTaskId ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -155,6 +156,7 @@ export function toCompanyUpdate(patch: UpdateCompanyPatch): Partial<CompanyInser
   if (patch.status !== undefined) u.status = patch.status;
   if (patch.score !== undefined) u.score = patch.score;
   if (patch.culture !== undefined) u.culture = patch.culture;
+  if (patch.intelTaskId !== undefined) u.intelTaskId = patch.intelTaskId;
   return u;
 }
 

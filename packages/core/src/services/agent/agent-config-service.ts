@@ -13,9 +13,13 @@ import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "@aibuddy/compaction";
 import { getLogger } from "@aibuddy/logger";
 import { MEMORY_RECALL_MODEL_ID } from "@aibuddy/memory";
 
-import { ALL_TOOL_KEYS, loadoutStopConditions, resolveLoadout, stopOnComplete } from "../../agent";
-import type { ResolvedAgentRuntime, ScenarioKind, SubagentDefinition } from "../../agent";
-import { BUILT_IN_SUBAGENT_TYPES, createBuiltInSubagents, internalOnlyToolsForMainAgent } from "../../agent/subagents";
+import { ALL_TOOL_KEYS, baseTaskLoadout, loadoutStopConditions } from "../../agent";
+import type { ResolvedAgentRuntime, Scenario, SubagentDefinition } from "../../agent";
+import {
+  builtInSubagentRegistrations,
+  builtInSubagentTypes,
+  internalOnlyToolsForMainAgent,
+} from "../../agent/subagents";
 import type { McpToolProvider } from "../../infra/mcp-tool-provider";
 import type { ModelService } from "../model-service";
 import type { AgentService } from "./agent-service";
@@ -67,7 +71,7 @@ function composeLoadoutStops(
   const toolKeys = selectPlanningTool(filtered, opts.planningMode);
   return {
     toolKeys,
-    stopConditions: [stopOnComplete(), ...loadoutStopConditions(toolKeys), isStepCount(opts.maxSteps)],
+    stopConditions: [...loadoutStopConditions(toolKeys), isStepCount(opts.maxSteps)],
   };
 }
 
@@ -80,8 +84,8 @@ export interface AgentConfigService {
     modelSlug?: string,
     modelProvider?: string,
     planningMode?: PlanningMode | null,
-    /** The run's scenario — decides the tool loadout. Defaults to the broad `task` set. */
-    scenarioKind?: ScenarioKind,
+    /** The run's scenario — carries the app-composed `toolKeys`. Absent ⇒ the broad `task` base. */
+    scenario?: Scenario,
   ): Promise<ResolvedAgentRuntime>;
   buildSubagentDefs(userId: string, tier: ModelTier, opts?: { hasKnowledge?: boolean }): Promise<SubagentDefinition[]>;
   connectMcpTools(userId: string, taskId: string): Promise<ToolSet | undefined>;
@@ -102,7 +106,7 @@ export function createAgentConfigService(
       modelSlug?: string,
       modelProvider?: string,
       planningMode?: PlanningMode | null,
-      scenarioKind: ScenarioKind = "task",
+      scenario?: Scenario,
     ): Promise<ResolvedAgentRuntime> {
       const tierCfg = await modelService.getTierConfig(tier);
       const slug = modelSlug ?? tierCfg.defaultModelSlug;
@@ -129,15 +133,15 @@ export function createAgentConfigService(
 
       // Tools are decided by the run's SCENARIO, not by tier — tier controls quota/model
       // only (see the capability-universal decision, so `tier_configs.allowedTools` is
-      // vestigial). `resolveLoadout(kind)` gives the scenario's base set: `task` is the
-      // broad general-assistant loadout (all built-ins minus scenario-only product tools
-      // like matching/workbench); scoped passes (match/enrich/deep_enrich) are narrow.
-      // `composeLoadoutStops` then strips internal-only tools (e.g. `knowledge`, loaded
-      // inside the knowledge subagent), collapses the planning capability to the chosen
-      // mode (so the model never sees both write_todos and plan/advance), and derives the
-      // stop conditions. Bound at create, immutable across turns (like model — cache prefix).
+      // vestigial). The app composes each scenario's loadout and passes it via
+      // `scenario.toolKeys`; absent (ordinary chat / task) ⇒ the broad general-assistant
+      // base (all built-ins minus scenario-only product tools). `composeLoadoutStops` then
+      // strips internal-only tools (e.g. `knowledge`, loaded inside the knowledge subagent),
+      // collapses the planning capability to the chosen mode (so the model never sees both
+      // write_todos and plan/advance), and derives the stop conditions. Bound at create,
+      // immutable across turns (like model — cache prefix).
       const resolvedPlanningMode = planningMode ?? DEFAULT_PLANNING_MODE;
-      const { toolKeys: mainToolKeys, stopConditions } = composeLoadoutStops(resolveLoadout(scenarioKind), {
+      const { toolKeys: mainToolKeys, stopConditions } = composeLoadoutStops(scenario?.toolKeys ?? baseTaskLoadout(), {
         exclude: internalOnlyToolsForMainAgent(),
         planningMode: resolvedPlanningMode,
         maxSteps: tierCfg.maxSteps,
@@ -150,7 +154,7 @@ export function createAgentConfigService(
         isUserKey: resolved.isUserKey,
         hasProviderKey: !!resolved.providerKey,
         maxSteps: tierCfg.maxSteps,
-        scenarioKind,
+        scenarioKind: scenario?.kind,
         toolCount: mainToolKeys.length,
         planningMode: resolvedPlanningMode,
       });
@@ -197,22 +201,46 @@ export function createAgentConfigService(
       // subagent's search → read → answer chain).
       const compactionModel = resolveCompactionModel(tierCfg);
 
-      const builtIn = createBuiltInSubagents({
-        // Universal capability (see buildAgentRuntime) — subagent gates read the full
-        // set, not the tier allowlist.
+      // Built-in subagents: each registration yields a capability BLUEPRINT (identity,
+      // tools, role prompt); the engine adds the run-neutral half here — tier model /
+      // compaction + the SAME composeLoadoutStops tail the DB-agent path below uses. So a
+      // built-in gets the canonical stop stack for free and core names no capability.
+      // Universal capability (see buildAgentRuntime) — subagent gates read the full set,
+      // not the tier allowlist.
+      const builtInDeps = {
         allowedTools: ALL_TOOL_KEYS,
         defaultModelId: resolvedDefault.gatewayModelId,
         defaultContextWindow: resolvedDefault.contextWindow,
         compactionModel,
         maxSteps: tierCfg.maxSteps,
         hasKnowledge: opts?.hasKnowledge ?? false,
-      });
+      };
+      const builtIn: SubagentDefinition[] = builtInSubagentRegistrations()
+        .map((r) => r.create(builtInDeps))
+        .filter((bp): bp is NonNullable<typeof bp> => bp !== null)
+        .map((bp) => {
+          const { toolKeys, stopConditions } = composeLoadoutStops(bp.toolKeys, {
+            exclude: SUBAGENT_EXCLUDED_TOOLS,
+            planningMode: DEFAULT_PLANNING_MODE,
+            maxSteps: bp.maxSteps,
+          });
+          return {
+            type: bp.type,
+            description: bp.description,
+            model: { id: resolvedDefault.gatewayModelId, contextWindow: resolvedDefault.contextWindow },
+            maxSteps: bp.maxSteps,
+            toolKeys,
+            stopConditions,
+            compactionModel,
+            instructions: bp.instructions,
+          };
+        });
 
       const fromDb = await Promise.all(
         agents.map(async (a): Promise<SubagentDefinition | null> => {
           // Built-ins take precedence over DB records on slug collision so the
           // platform capability can't be accidentally shadowed by a user config.
-          if (BUILT_IN_SUBAGENT_TYPES.has(a.slug)) {
+          if (builtInSubagentTypes().has(a.slug)) {
             log.warn("agent.subagent.shadowed_by_builtin", { slug: a.slug });
             return null;
           }

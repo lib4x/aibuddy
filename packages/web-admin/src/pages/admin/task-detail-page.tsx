@@ -6,7 +6,6 @@ import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header"
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aibuddy/app/components/ui/tabs";
-import { cn } from "@aibuddy/app/lib/utils";
 import {
   useAdminTask,
   useAdminTaskLoadout,
@@ -127,7 +126,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
               <TabsTrigger value="eval" className="px-4">
                 {t("tasks.detail.tabs.eval")}
               </TabsTrigger>
-              <TabsTrigger value="steps" className={cn("px-4", task.stepCount === 0 && "text-muted-foreground")}>
+              <TabsTrigger value="steps" className="px-4">
                 {t("tasks.detail.tabs.steps")}
                 {task.stepCount > 0 && (
                   <span className="bg-muted-foreground/20 text-2xs ml-1.5 rounded px-1 tabular-nums">
@@ -135,10 +134,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
                   </span>
                 )}
               </TabsTrigger>
-              <TabsTrigger
-                value="subagents"
-                className={cn("px-4", task.subagentCount === 0 && "text-muted-foreground")}
-              >
+              <TabsTrigger value="subagents" className="px-4">
                 {t("tasks.detail.tabs.subagents")}
                 {task.subagentCount > 0 && (
                   <span className="bg-muted-foreground/20 text-2xs ml-1.5 rounded px-1 tabular-nums">

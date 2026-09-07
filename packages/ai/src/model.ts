@@ -36,6 +36,9 @@ export function parseModelId(id: string): { prefix: string; slug: string } {
   if (id.startsWith("qwen")) {
     return { prefix: "qwen", slug: id };
   }
+  if (id.startsWith("glm-")) {
+    return { prefix: "zhipu", slug: id };
+  }
   return { prefix: "anthropic", slug: id };
 }
 
@@ -146,6 +149,47 @@ function wrapDevTools(model: LanguageModel): LanguageModel {
   if (process.env.NODE_ENV !== "development") return model;
   // gateway() always returns an object, safe to narrow from LanguageModel
   return wrapLanguageModel({ model: model as any, middleware: devToolsMiddleware() });
+}
+
+/** Per-call reminder injection — see {@link wrapReminderInjection}. */
+export interface ReminderInjection {
+  /** Current reminder text to append at the prompt tail (empty string = inject nothing). */
+  read: () => string;
+  /**
+   * Fired right after a non-empty inject — a lifecycle hook, not a command. The reminder owner
+   * decides the consequence (e.g. retiring one-shot reminders); this port stays ignorant of that
+   * domain concept.
+   */
+  onInjected: () => void;
+}
+
+/**
+ * Wrap a model so that, right before every provider call, the current reminder text is
+ * appended as a trailing `user` message — the model-boundary home for ephemeral, tail-recency
+ * "anti-forgetting" reminders.
+ *
+ * Why here and not `prepareStep`: in AI SDK 7 a `prepareStep` `messages` override carries forward
+ * as the base for later steps, so pushing a reminder there accumulates it across steps. `transformParams`
+ * runs per call and the SDK rebuilds `params` each time, so the injection is ephemeral by construction —
+ * present at the tail on every call, never persisted, never accumulating.
+ *
+ * `onInjected` fires immediately after a non-empty inject to mirror the old prepareStep "push then
+ * clear `once:`" in one atomic step. Caveat: a provider-level retry re-runs `transformParams`; the
+ * retried attempt won't carry a one-shot reminder already retired by the first (failed) attempt. This
+ * is acceptable for one-shot nudges — the standing reminders are unaffected.
+ */
+export function wrapReminderInjection(model: LanguageModel, reminders: ReminderInjection): LanguageModel {
+  return wrapLanguageModel({
+    model: model as Parameters<typeof wrapLanguageModel>[0]["model"],
+    middleware: {
+      transformParams: async ({ params }) => {
+        const text = reminders.read();
+        if (!text) return params;
+        reminders.onInjected();
+        return { ...params, prompt: [...params.prompt, { role: "user", content: [{ type: "text", text }] }] };
+      },
+    },
+  });
 }
 
 // ============================================================================
@@ -294,46 +338,54 @@ const AIBUDDY_PROVIDER_NS = "aibuddy";
  * Context 不再是 system 消息,无法再靠"开头连续 system"识别。标记不影响 wire(provider 忽略
  * `aibuddy` 命名空间),仅作进程内的缓存锚点信号。
  */
-export function markTaskContextAnchor<T extends ModelMessage>(msg: T): T {
+export function markSummaryBoundary<T extends ModelMessage>(msg: T): T {
   const prev = msg.providerOptions as Record<string, unknown> | undefined;
-  return { ...msg, providerOptions: { ...prev, [AIBUDDY_PROVIDER_NS]: { taskContext: true } } };
+  return { ...msg, providerOptions: { ...prev, [AIBUDDY_PROVIDER_NS]: { summaryBoundary: true } } };
 }
 
-function isTaskContextAnchor(msg: ModelMessage): boolean {
+function isSummaryBoundary(msg: ModelMessage): boolean {
   const ns = (msg.providerOptions as Record<string, Record<string, unknown>> | undefined)?.[AIBUDDY_PROVIDER_NS];
-  return ns?.taskContext === true;
+  return ns?.summaryBoundary === true;
 }
 
 /**
- * 算出两个**可选**的内部锚点下标（升序、各 < tailIdx）—— 全部从消息结构推导,无需上游喂边界:
+ * 给 ③ tool-reduce boundary(最新一个被削减的 tool 的消息)打锚点标记。compaction 在压缩产出后调用
+ * (`markToolBoundary`);`computeInnerAnchors` 据此定位。boundary 之前的削减态在两次工具压缩之间字节稳定
+ * (下一次工具压缩只向前延伸它),故是 ②(summary)与 ④(tail)之间的稳定中途锚。标记不影响 wire
+ * (`aibuddy` 命名空间被 provider 忽略),仅作进程内缓存锚点信号。
+ */
+export function markToolBoundary<T extends ModelMessage>(msg: T): T {
+  const prev = msg.providerOptions as Record<string, unknown> | undefined;
+  return { ...msg, providerOptions: { ...prev, [AIBUDDY_PROVIDER_NS]: { toolBoundary: true } } };
+}
+
+function isToolBoundary(msg: ModelMessage): boolean {
+  const ns = (msg.providerOptions as Record<string, Record<string, unknown>> | undefined)?.[AIBUDDY_PROVIDER_NS];
+  return ns?.toolBoundary === true;
+}
+
+/**
+ * 算出两个**可选**的内部锚点下标（升序、各 < tailIdx）—— 都由 compaction 标记、无需上游喂边界。两者都是
+ * **压缩产物,稳定到下次同类压缩**(turn-agnostic —— 不依赖"轮"的概念):
  *
- *   ② turn 压缩点 —— 带 `aibuddy.taskContext` 标记的 Task Context 消息（v2/v1 摘要块,user role）。
- *      摘要稳定时跨轮命中。
- *   ③ 当前轮边界 —— 最后一条 user 消息（=本轮触发)之前一条,即"所有已完成轮"的末尾。本轮 step 在它
- *      之后增长,故它在整轮内 byte-stable,缓存到 Task Context + 全部已完成轮。
+ *   ② fold boundary —— 带 `aibuddy.summaryBoundary` 标记的 Task Context 摘要块（user role）。summary 是 fold
+ *      输出,两次 **fold** 之间字节稳定。
+ *   ③ tool-reduce boundary —— 带 `aibuddy.toolBoundary` 标记的、最新一个被削减 tool 的消息。工具削减
+ *      oldest-first 单调向前,故 boundary 之前在两次**工具压缩**之间稳定;一次工具压缩只延伸 boundary、
+ *      不改其前字节,缓存因此能命中到上一个 boundary(而不必回落到 ②)。
  *
- * 二者按需出现(没有摘要 / 没有更早轮就不放),自然退化:冷启动只剩 ④(+①)。`reduceToBudget` 的
- * 工具压缩是**就地散点替换**、不形成连续前缀,故没有独立的"step 压缩点"可锚 —— ③(当前轮起点)就是
- * in-loop 增长所对的稳定锚。
+ * 二者按需出现(没摘要 / 没削过 tool 就不放),自然退化:冷启动只剩 ④(+①)。嵌套兜底 ②⊂③⊂④。
  */
 function computeInnerAnchors(messages: ModelMessage[], tailIdx: number): number[] {
   const out: number[] = [];
 
-  // ② Task Context 摘要块(由 buildTurnInput 打 aibuddy.taskContext 标记;user role,块级缓存)
-  const summaryIdx = messages.findIndex(isTaskContextAnchor);
+  // ② Task Context 摘要块(compaction 打 aibuddy.summaryBoundary 标记;user role,块级缓存)
+  const summaryIdx = messages.findIndex(isSummaryBoundary);
   if (summaryIdx >= 0 && summaryIdx < tailIdx) out.push(summaryIdx);
 
-  // ③ 最后一条 user 之前一条（已完成轮的末尾）。Task Context 现也是 user,但从尾部回扫只会命中
-  //    本轮触发 user,不受影响。
-  let lastUser = -1;
-  for (let i = tailIdx; i >= 0; i--) {
-    if (messages[i].role === "user") {
-      lastUser = i;
-      break;
-    }
-  }
-  const priorIdx = lastUser - 1;
-  if (priorIdx > summaryIdx && priorIdx < tailIdx) out.push(priorIdx);
+  // ③ tool-reduce boundary(compaction 打 aibuddy.toolBoundary 标记;须在 ② 之后、tail 之前)
+  const boundaryIdx = messages.findIndex(isToolBoundary);
+  if (boundaryIdx > summaryIdx && boundaryIdx < tailIdx) out.push(boundaryIdx);
 
   return out;
 }
@@ -359,17 +411,20 @@ function markCache(msg: ModelMessage): ModelMessage {
  * 放 Anthropic cache 断点 —— 最多 4 个（含 `createCachedInstructions` 独立放的 ① system）:
  *
  *   ① system          —— tools + system,`createCachedInstructions` 放,恒在(不在此函数)。
- *   ② turn 压缩点      —— Task Context 摘要块(可选;user → block 级,靠 `aibuddy.taskContext` 标记定位)。
- *   ③ 当前轮边界       —— 已完成轮末尾 / 本轮起点(可选;非 system → block 级,挺过 tool/user 合并)。
- *   ④ tail            —— reminder 之前的最后一块(恒放;非 system → block 级,挺过 reminder 合并)。
+ *   ② fold boundary    —— Task Context 摘要块(可选;user → block 级,靠 `aibuddy.summaryBoundary` 标记定位)。
+ *   ③ tool-reduce boundary —— 最新被削 tool 的消息(可选;非 system → block 级,靠 `aibuddy.toolBoundary` 标记)。
+ *   ④ tail            —— 最后一块(恒放;非 system → block 级,挺过 adapter 的同 role 合并)。
  *
- * 打法由 `markCache` 按 role 统一裁决(system→message 级,其余→block 级),不在此特判。
+ * 打法由 `markCache` 按 role 统一裁决(system→message 级,其余→block 级),不在此特判。②③ 都是 compaction
+ * 打的标记 —— **压缩产物,稳定到下次同类压缩**(turn-agnostic,不依赖"轮")。
  *
  * ②③ 是稳定的中途锚:tail(④)随 step 前移、靠 Anthropic 20-block loopback 链式命中,但一旦压缩重写
  * 前缀或单步跨度 >20 block,loopback 断链 —— 中途锚让读仍能命中一长段前缀(②⊂③⊂④ 嵌套,逐层兜底)。
- * 全部从消息结构推导,无稳定边界(冷启动/无摘要)就不放,退化回 ①④。
+ * 无稳定标记(冷启动/无摘要/未削过 tool)就不放,退化回 ①④。
  *
- * **调用约定**:必须在追加每步 reminder **之前**调用 —— 尾块是稳定历史,④ 据此落在 reminder 前。
+ * **关于 reminder**:每步瞬态 reminder 由 `wrapReminderInjection` 在 **provider 边界(transformParams)** 注入
+ * —— 在本函数**之后**、且不在消息构建路径里。故此函数恒见**无 reminder** 的 messages,④ 天然落在真实尾块;
+ * ④ 走 block 级正是为挺过 adapter 把追加的 reminder 合并进 ④ 那条同 role 消息(合并后 message 级会失效)。
  */
 export function markPrefixCacheBoundary(messages: ModelMessage[], model: LanguageModel): ModelMessage[] {
   if (!isAnthropicModel(model) || messages.length === 0) {
@@ -384,7 +439,7 @@ export function markPrefixCacheBoundary(messages: ModelMessage[], model: Languag
   const inner = computeInnerAnchors(result, tailIdx);
   for (const i of inner) result[i] = markCache(result[i]);
 
-  // ④ 尾块。非 system → block 级(挺过 reminder 合并);system tail(退化情形)→ message 级,不崩。
+  // ④ 尾块。非 system → block 级(挺过 adapter 合并 transformParams 追加的 reminder);system tail(退化)→ message 级。
   result[tailIdx] = markCache(result[tailIdx]);
 
   return result;

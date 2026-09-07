@@ -1,28 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useChat } from "@ai-sdk/react";
-import { useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport } from "ai";
+import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 
 import type {
   AggregatedUsage,
   AppMessage,
-  AppUIMessage,
   AssistantMetadata,
   MessageData,
   PlanningMode,
   TaskStreamStatus,
 } from "@aibuddy/common";
-import { buildReconnectToStreamRequest, buildSendMessagesRequest } from "@aibuddy/common/ai/transport";
-import { shouldSendAutomatically } from "@aibuddy/common/ai/utils";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getAuthToken } from "@/api/auth-token";
-import { createWsFetch } from "@/api/ws-fetch-adapter";
-import { useTransport } from "@/context/transport-context";
-import { useAbortTask, useTask, useTaskMessages, useUpdateTask } from "@/hooks/queries/use-task";
+import { ChatActionsProvider } from "@/context/chat-actions-context";
+import { useTask, useTaskMessages, useUpdateTask } from "@/hooks/queries/use-task";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
 import { useTaskUIActions } from "@/stores/task-ui-store";
@@ -34,9 +25,7 @@ import { TaskHeader, type ScheduleTriggerInfo } from "./components/task-header";
 import { TaskInput } from "./components/task-input";
 import { TaskToolModal } from "./components/task-tool-modal";
 import { TaskToolWorkspace } from "./components/task-tool-workspace";
-import { useTaskActivityPhase } from "./hooks/use-task-activity-phase";
-import { useTaskEvents } from "./hooks/use-task-events";
-import { useTaskMessageParts } from "./hooks/use-task-messages";
+import { useTaskChat } from "./hooks/use-task-chat";
 
 function UserMsgSkeleton({ width }: { width: string }) {
   return (
@@ -147,33 +136,6 @@ function readScheduleTrigger(messages: MessageData[]): ScheduleTriggerInfo | nul
 }
 
 // ============================================================================
-// Pending protection — prevents duplicate sends on page refresh
-// ============================================================================
-
-const PENDING_TTL_MS = 3000;
-
-function getPendingKey(taskId: string) {
-  return `aibuddy:task_pending_${taskId}`;
-}
-
-function markPending(taskId: string) {
-  sessionStorage.setItem(getPendingKey(taskId), Date.now().toString());
-}
-
-function clearPending(taskId: string) {
-  sessionStorage.removeItem(getPendingKey(taskId));
-}
-
-function isPendingRecent(taskId: string): boolean {
-  const ts = sessionStorage.getItem(getPendingKey(taskId));
-  if (!ts) return false;
-  const elapsed = Date.now() - parseInt(ts, 10);
-  if (elapsed < PENDING_TTL_MS) return true;
-  clearPending(taskId);
-  return false;
-}
-
-// ============================================================================
 // Inner content — owns useChat instance, re-created on task switch via key={}
 // ============================================================================
 
@@ -204,92 +166,25 @@ function TaskDetailContent({
   scheduleTrigger,
 }: TaskDetailContentProps) {
   const { t } = useTranslation("task");
-  const abortTask = useAbortTask();
-  const queryClient = useQueryClient();
-  const { handleDataEvent } = useTaskEvents(id);
-  const { setTaskAgentStatus } = useTaskUIActions();
-  const didAutoSendRef = useRef(false);
-  const streamStatusRef = useRef(streamStatus);
-  streamStatusRef.current = streamStatus;
-  const { customFetch } = useTransport();
 
-  const initialMessages = useMemo(() => toAibuddyMessages(historicMessages), [historicMessages]);
-
-  // Transport: send messages + reconnect to stream.
-  // Default path: HTTP POST → SSE response. Desktop uses IPC via `customFetch`.
-  // Opt-in WS path (VITE_TASK_WS_TRANSPORT=1, web only): `createWsFetch` intercepts
-  // the POST and streams frames over the shared WebSocket singleton. SSE path is
-  // unchanged; the WS path stays off unless explicitly enabled.
-  const transport = useMemo(() => {
-    const useWs = !customFetch && import.meta.env.VITE_TASK_WS_TRANSPORT === "1";
-    return new DefaultChatTransport({
-      api: `/api/tasks/${id}/messages`,
-      credentials: "include",
-      headers: (): Record<string, string> => {
-        const token = getAuthToken();
-        return token ? { Authorization: `Bearer ${token}` } : {};
-      },
-      fetch: useWs ? createWsFetch() : customFetch,
-      prepareSendMessagesRequest: (options) => {
-        return buildSendMessagesRequest(options);
-      },
-      prepareReconnectToStreamRequest: (options) => {
-        return buildReconnectToStreamRequest(options);
-      },
-    });
-  }, [id, customFetch]);
-
-  // useChat: messages from initialMessages, resume by streamStatus, sendAutomaticallyWhen for auto-send
+  // The task streaming brain (transport / useChat / auto-send / kickoff / data events / send-part
+  // builder / activity phase / HITL + workspace tool parts / stop) is shared with the CopilotDock —
+  // see useTaskChat. This page adds only its own chrome: usage, document title, knowledge, workspace.
   const {
-    messages: rawMessages,
+    messages,
     status,
-    sendMessage,
+    isStreaming,
+    activityPhase,
+    sendMessage: handleSendMessage,
+    stop: handleStop,
     addToolOutput,
     addToolApprovalResponse,
-  } = useChat({
-    id,
-    transport,
-    messages: initialMessages,
-    resume: streamStatus === "active",
-    sendAutomaticallyWhen: ({ messages: chatMessages }) => {
-      // Active stream should be handled by resume, not auto-send
-      if (streamStatusRef.current === "active") return false;
-
-      if (!shouldSendAutomatically(chatMessages)) return false;
-
-      // Tool results: always allow auto-send
-      const lastMsg = chatMessages[chatMessages.length - 1];
-      if (lastMsg?.role === "assistant") return true;
-
-      // User messages: check pending guard (prevent duplicate on refresh)
-      return !isPendingRecent(id);
-    },
-    generateId: () => crypto.randomUUID(),
-    onData: handleDataEvent,
-    onFinish: async () => {
-      clearPending(id);
-      setTaskAgentStatus(id, null);
-      void queryClient.invalidateQueries({ queryKey: ["task", "detail", id] });
-      void queryClient.invalidateQueries({ queryKey: ["task", "messages", id] });
-      void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
-      // Deliverables were recorded server-side during this turn's `complete` calls —
-      // refetch so the header count / panel / newest-file preview reflect them.
-      void queryClient.invalidateQueries({ queryKey: ["deliverables"] });
-    },
-    onError: (error) => {
-      toast.error(error.message || "An unexpected error occurred");
-      clearPending(id);
-      setTaskAgentStatus(id, null);
-      // Refresh task data so error state (persisted by server onError) is reflected
-      void queryClient.invalidateQueries({ queryKey: ["task", "detail", id] });
-      void queryClient.invalidateQueries({ queryKey: ["task", "messages", id] });
-      void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
-      void queryClient.invalidateQueries({ queryKey: ["deliverables"] });
-    },
-  });
-
-  // UIMessage → AppMessage (metadata 已按 role 区分)
-  const messages = rawMessages as AppMessage[];
+    hitlToolPart,
+    panelToolParts,
+    panelIndexById,
+    modalToolParts,
+    modalIndexById,
+  } = useTaskChat({ taskId: id, historicMessages, streamStatus });
 
   // 任务级 usage：把每条 assistant message 的 totalUsage 横向累加。
   // 流式中部分消息没有 totalUsage（要等 onFinish），这些自然跳过；当至少
@@ -304,88 +199,10 @@ function TaskDetailContent({
     [messages, historicMessages],
   );
 
-  // Wrap sendMessage: mark pending before send, build parts array carrying
-  // both text and file uploads. Server-side `sanitizeFileParts` reads
-  // `{ type: "file", path, filename, mediaType }` shape — keep it exact.
-  const handleSendMessage = useCallback(
-    (message?: unknown) => {
-      markPending(id);
-      const msg = message as
-        | {
-            text?: string;
-            files?: Array<{ path?: string; filename?: string; mediaType?: string; uploadId?: string }>;
-            metadata?: Record<string, unknown>;
-          }
-        | undefined;
-
-      const parts: Array<Record<string, unknown>> = [];
-      if (msg?.text) parts.push({ type: "text" as const, text: msg.text });
-      for (const f of msg?.files ?? []) {
-        if (f.path) {
-          parts.push({
-            type: "file" as const,
-            path: f.path,
-            filename: f.filename,
-            mediaType: f.mediaType,
-            // uploadId lets the run-start seed locate the staged bytes.
-            ...(f.uploadId && { uploadId: f.uploadId }),
-          });
-        }
-      }
-      if (parts.length === 0) return;
-
-      sendMessage({
-        parts,
-        ...(msg?.metadata ? { metadata: msg.metadata } : {}),
-      } as Parameters<typeof sendMessage>[0]);
-    },
-    [id, sendMessage],
-  );
-
-  const { panelToolParts, panelIndexById, modalToolParts, modalIndexById, hitlToolPart } =
-    useTaskMessageParts(messages);
-  const isStreaming = status === "submitted" || status === "streaming";
-  const activityPhase = useTaskActivityPhase(messages, status);
-
   // 同步浏览器标签:仅承担"这个 tab 是哪个任务"的上下文,不编码状态。
   // 状态信号已由对话区指示 / sidebar 徽章 / toast 各自承担,title 不重复表达。
   const titleText = title?.trim() || t("untitled");
   useDocumentTitle(`${titleText} — Aibuddy`);
-
-  // Initial auto-send: sendAutomaticallyWhen doesn't trigger on Chat init.
-  // For new tasks (last msg is user, no active stream), manually trigger first send.
-  useEffect(() => {
-    if (didAutoSendRef.current) return;
-    if (streamStatus === "active") return; // Active stream → handled by resume
-    if (shouldSendAutomatically(initialMessages) && !isPendingRecent(id)) {
-      const lastMsg = initialMessages[initialMessages.length - 1];
-      if (lastMsg?.role === "user") {
-        didAutoSendRef.current = true;
-        markPending(id);
-        sendMessage();
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Clear pending when stream starts (server has taken over)
-  useEffect(() => {
-    if (status === "streaming") {
-      clearPending(id);
-    }
-  }, [status, id]);
-
-  // 当前任务进入/退出 HITL 等待态时刷新侧边栏列表 ——
-  // 服务端在 finalizeTurn / updateToolInvocations 已写好 awaitingUserInputAt;
-  // 这里只触发客户端的 task list 重取,让"等待回复"徽章实时跟上。
-  const isAwaitingInput = !!hitlToolPart;
-  useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
-  }, [isAwaitingInput, queryClient]);
-
-  const handleStop = useCallback(() => {
-    void abortTask.mutateAsync(id);
-  }, [abortTask, id]);
 
   // Knowledge is an editable resource on an existing task: toggling persists the new
   // set to task.knowledge_ids, which the NEXT message's run reads (never rewrites
@@ -416,43 +233,47 @@ function TaskDetailContent({
 
   // Conversation column extracted once so both branches share the same JSX
   // (avoids two-way drift between resizable and single-column layouts).
+  // ChatActionsProvider exposes sendMessage so inline `suggest_actions` chips work in the
+  // generic task view too (not only the career coach) — tapping a chip starts a new turn.
   const conversation = (
-    <div className="flex h-full min-w-0 flex-1 flex-col">
-      <TaskHeader
-        taskId={id}
-        title={title}
-        isActive={isActive}
-        isStreaming={isStreaming}
-        usage={taskUsage}
-        scheduleTrigger={scheduleTrigger}
-      />
-      <TaskConversation
-        messages={messages}
-        status={status}
-        addToolOutput={addToolOutput}
-        activityPhase={activityPhase}
-        taskId={id}
-      />
-      <div className="shrink-0 px-6 pt-2">
-        <div className="mx-auto w-full max-w-3xl">
-          <TaskInput
-            taskId={id}
-            lockedModelSlug={modelSlug}
-            lockedPlanningMode={planningMode}
-            taskKnowledgeIds={knowledgeIds}
-            onKnowledgeToggle={handleKnowledgeToggle}
-            onSend={handleSendMessage}
-            status={status}
-            onStop={handleStop}
-            hitlToolPart={hitlToolPart}
-            addToolOutput={addToolOutput}
-            addToolApprovalResponse={addToolApprovalResponse}
-            activityPhase={activityPhase}
-          />
+    <ChatActionsProvider value={{ sendMessage: (text) => handleSendMessage({ text }) }}>
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        <TaskHeader
+          taskId={id}
+          title={title}
+          isActive={isActive}
+          isStreaming={isStreaming}
+          usage={taskUsage}
+          scheduleTrigger={scheduleTrigger}
+        />
+        <TaskConversation
+          messages={messages}
+          status={status}
+          addToolOutput={addToolOutput}
+          activityPhase={activityPhase}
+          taskId={id}
+        />
+        <div className="shrink-0 px-6 pt-2">
+          <div className="mx-auto w-full max-w-3xl">
+            <TaskInput
+              taskId={id}
+              lockedModelSlug={modelSlug}
+              lockedPlanningMode={planningMode}
+              taskKnowledgeIds={knowledgeIds}
+              onKnowledgeToggle={handleKnowledgeToggle}
+              onSend={handleSendMessage}
+              status={status}
+              onStop={handleStop}
+              hitlToolPart={hitlToolPart}
+              addToolOutput={addToolOutput}
+              addToolApprovalResponse={addToolApprovalResponse}
+              activityPhase={activityPhase}
+            />
+          </div>
         </div>
+        <TaskToolModal toolParts={modalToolParts} toolIndexById={modalIndexById} messages={messages} />
       </div>
-      <TaskToolModal toolParts={modalToolParts} toolIndexById={modalIndexById} messages={messages} />
-    </div>
+    </ChatActionsProvider>
   );
 
   return (
@@ -494,26 +315,6 @@ function TaskDetailContent({
 // ============================================================================
 // Helpers
 // ============================================================================
-
-/**
- * Convert server MessageData[] to AppMessage[] for useChat initialMessages.
- *
- * Mirrors myna: parts are passed through as-is — DB stores AI SDK format directly,
- * no conversion needed. useChat + MessagePart handle rendering.
- */
-function toAibuddyMessages(messages: MessageData[]): AppUIMessage[] {
-  return messages.map((msg) => ({
-    id: msg.id,
-    role: msg.role,
-    // Fold the persisted 👍/👎 into metadata so the message footer can seed its
-    // toggle from it — useChat's live message copy carries only id/role/parts/
-    // metadata, so top-level MessageData.feedback would otherwise be lost on
-    // hydration. Client-only; never round-trips to the server (the stream path
-    // sends content, not messages).
-    metadata: msg.feedback != null ? { ...msg.metadata, feedback: msg.feedback } : msg.metadata,
-    parts: msg.parts,
-  })) as unknown as AppUIMessage[];
-}
 
 /**
  * Sum every assistant message's `metadata.totalUsage` into a single

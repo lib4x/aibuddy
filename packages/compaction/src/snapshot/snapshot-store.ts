@@ -1,4 +1,4 @@
-/** Write-through snapshot cache backed by an optional durable repository. */
+/** 可选持久 repository 支撑的 write-through snapshot cache。 */
 
 import type { SnapshotRepository, SnapshotWrite } from "../compaction-repository";
 import type { PartSnapshot, SnapshotEntry, SummarySnapshot } from "./snapshot-types";
@@ -21,7 +21,7 @@ export function summaryKey(boundaryAddressKey: string): string {
 }
 
 export interface SnapshotStore {
-  /** Idempotently warm the cache before replay. */
+  /** Replay 前幂等加载持久状态。 */
   load(): Promise<void>;
   get(key: string): SnapshotEntry | undefined;
   parts(): ReadonlyMap<string, PartSnapshot>;

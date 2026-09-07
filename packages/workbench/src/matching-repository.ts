@@ -16,11 +16,11 @@ import type {
 
 /**
  * Data access for the matching / delivery side of the recruiting domain —
- * candidates (the talent pool, incl. self-owned résumés), job postings, and the
+ * candidates (the talent pool, incl. self-owned resumes), job postings, and the
  * candidate↔job matches. Dual of `workbench-repository.ts` (companies / signals /
  * opportunities).
  *
- * Same discipline: the repos stay dumb. Résumé extraction, entity resolution,
+ * Same discipline: the repos stay dumb. Resume extraction, entity resolution,
  * the match lifecycle guard, and scoring are the service's job.
  */
 
@@ -48,10 +48,20 @@ export interface NewCandidateData {
   experience?: Candidate["experience"];
   education?: Candidate["education"];
   skills?: Candidate["skills"];
+  /** Flagship / core projects (核心项目) — showcase entities distinct from employment. */
+  projects?: Candidate["projects"];
   skillsInferred?: boolean;
   highlights?: string[];
   certifications?: string[];
   languages?: string[];
+  /** Contact / social / portfolio links (GitHub, personal site). */
+  links?: Candidate["links"];
+  /** 能力定位 — 核心优势 / 能解决的问题. */
+  positioning?: Candidate["positioning"];
+  /** AI-Native / engineering-practice methodology blocks (研发实践). */
+  practices?: Candidate["practices"];
+  /** Personal interests. */
+  interests?: string[];
   currentComp?: SalaryRange;
   expectedSalary?: SalaryRange;
   /** 0-100 market percentile the candidate sits at. */
@@ -120,7 +130,7 @@ export interface CandidateRepository {
   /**
    * 人才流动 for a tracked company — inflow (prior employers) + outflow (next
    * employers), derived from `candidate_experience` adjacency. Each edge is
-   * capped and sorted by headcount descending. Empty until pooled résumés
+   * capped and sorted by headcount descending. Empty until pooled resumes
    * carry an experience row linked to `companyId`.
    */
   getTalentFlow(companyId: string): Promise<CompanyTalentFlow>;

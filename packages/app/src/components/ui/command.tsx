@@ -49,10 +49,30 @@ function CommandDialog({
   );
 }
 
-function CommandInput({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+function CommandInput({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  /**
+   * `default` — full-width search with a bottom divider (command palette).
+   * `filled` — an inset, filled search field with a focus ring; used by the
+   * composer pickers (ResourcePicker / ModelSelector) for a softer "浮层" look.
+   */
+  variant?: "default" | "filled";
+}) {
+  const filled = variant === "filled";
   return (
-    <div data-slot="command-input-wrapper" className="flex h-9 items-center gap-2 border-b px-3">
-      <Search className="size-4 shrink-0 opacity-50" />
+    <div
+      data-slot="command-input-wrapper"
+      className={cn(
+        "flex items-center gap-2",
+        filled
+          ? "m-2 mb-1 h-9 rounded-lg border px-2.5 transition-colors bg-muted/40 focus-within:bg-background focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15"
+          : "h-9 border-b px-3",
+      )}
+    >
+      <Search className={cn("size-4 shrink-0 opacity-50", filled && "opacity-60")} />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(

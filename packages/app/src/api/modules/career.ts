@@ -16,5 +16,8 @@ export function createCareerModule(request: RequestFn) {
     getJobDetail: (id: string) => request<JobDetail>(`/api/career/jobs/${id}`),
 
     analyzeMatch: (id: string) => request<JobDetail>(`/api/career/jobs/${id}/match`, { method: "POST" }),
+
+    openCoach: (id: string) =>
+      request<{ taskId: string; created: boolean }>(`/api/career/jobs/${id}/coach`, { method: "POST" }),
   };
 }

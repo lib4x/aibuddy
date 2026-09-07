@@ -51,6 +51,8 @@ export interface TimelineEvent {
   title: string;
   body: string;
   jobs: string[];
+  /** 溯源原文 URL(真实信号的 provenance.sourceUrl);mock 无。有则时间轴显示「原文」外链。 */
+  url?: string;
 }
 
 /** 展示型公司引用 —— id 可选：母公司未必是我们跟进的商机 */

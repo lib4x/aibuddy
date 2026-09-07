@@ -3,6 +3,7 @@
 import { createUIMessageStreamResponse } from "ai";
 
 import type { ReceivedMessageInput, WsServerMessage } from "@aibuddy/common";
+import { jsonToChunks } from "@aibuddy/core";
 import type { JobQueue, Scenario, StreamStatus } from "@aibuddy/core";
 
 import { clearAbortRequest, publishAbort } from "@/lib/abort-bus";
@@ -13,7 +14,6 @@ import type { AuthUser } from "@/lib/types";
 import { wsHub } from "@/lib/ws-hub";
 import type { Database } from "@/db";
 import { getStreamBuffer } from "@/infra/redis-stream-buffer";
-import { jsonToChunks } from "@/infra/ui-chunk-codec";
 import { buildTaskRunDeps, preflightTask, runTaskToStore, runTaskTurnAsUIStream } from "@/services/task-runner";
 
 // Preserve the existing scope for compatible log filtering.

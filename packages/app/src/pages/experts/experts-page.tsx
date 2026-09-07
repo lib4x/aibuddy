@@ -79,7 +79,7 @@ export function ExpertsPage() {
               <p className="text-muted-foreground/70 mb-2 text-xs font-semibold tracking-wider uppercase">
                 {t("experts.eyebrow")}
               </p>
-              <h1 className="font-prose text-foreground text-3xl font-bold tracking-tight">{t("experts.title")}</h1>
+              <h1 className="font-heading text-foreground text-3xl font-bold tracking-tight">{t("experts.title")}</h1>
               <p className="text-muted-foreground mt-2 max-w-xl text-sm leading-relaxed">{t("experts.subtitle")}</p>
             </div>
             {agents.length > 0 && (

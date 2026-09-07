@@ -7,6 +7,7 @@ import {
   TOOL_NAME_ADVANCE,
   TOOL_NAME_COMPLETE,
   TOOL_NAME_PLAN,
+  TOOL_NAME_SUGGEST_ACTIONS,
   TOOL_NAME_WRITE_TODOS,
 } from "@aibuddy/common/ai/constants";
 import type { PlanInput, PlanState, PlanToolOutput } from "@aibuddy/common/tools/plan.tool";
@@ -84,7 +85,12 @@ export function computeProcessStats(parts: readonly AppMessagePart[]): ProcessSt
     }
     if (isToolUIPart(part)) {
       const name = getToolName(part);
-      if (name !== TOOL_NAME_COMPLETE && name !== TOOL_NAME_ADVANCE && !isChainToolName(name)) {
+      if (
+        name !== TOOL_NAME_COMPLETE &&
+        name !== TOOL_NAME_SUGGEST_ACTIONS &&
+        name !== TOOL_NAME_ADVANCE &&
+        !isChainToolName(name)
+      ) {
         toolCount++;
       }
     }
@@ -180,6 +186,7 @@ function stabilizeToolPart(item: AppToolPart, prev: AppToolPart): AppToolPart {
   if (itemStage?.stageId !== undefined || prevStage?.stageId !== undefined) {
     if (itemStage?.stageId !== prevStage?.stageId) return item;
     if (itemStage?.status !== prevStage?.status) return item;
+    if (itemStage?.isCurrent !== prevStage?.isCurrent) return item;
     if (itemStage?.evidence !== prevStage?.evidence) return item;
     if (itemStage?.isStreaming !== prevStage?.isStreaming) return item;
     if (itemStage?.hasNext !== prevStage?.hasNext) return item;
@@ -391,6 +398,8 @@ function computePlanMergedParts(
         deliverable: stage.deliverable,
         gate: stage.gate,
         status: stageRenderStatus(stage.status, terminal, finishReason),
+        // Raw in_progress = execution frontier (survives the terminal → done conversion above).
+        isCurrent: stage.status === "in_progress",
         evidence: stage.evidence,
         subparts,
         hasNext: i < total - 1,
@@ -464,6 +473,8 @@ function computeTodosMergedParts(
         content: todo.content,
         deliverable: "", // classic todos have no per-stage deliverable field
         status: stageRenderStatus(todo.status, terminal, finishReason),
+        // Raw in_progress = execution frontier (survives the terminal → done conversion above).
+        isCurrent: todo.status === "in_progress",
         subparts,
         hasNext: i < total - 1,
         isStreaming,

@@ -17,6 +17,7 @@ import { McpAdminPage } from "./pages/admin/mcp-admin-page";
 import { ModelsPage } from "./pages/admin/models-page";
 import { MonitoringPage } from "./pages/admin/monitoring-page";
 import { AdminSchedulesPage } from "./pages/admin/schedules-page";
+import { SettingsPage } from "./pages/admin/settings-page";
 import { SkillsAdminPage } from "./pages/admin/skills-admin-page";
 import { TableCoursesPage } from "./pages/admin/table-courses-page";
 import { TableUsersPage } from "./pages/admin/table-users-page";
@@ -88,6 +89,7 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/knowledge", element: <KnowledgeAdminPage /> },
     { path: "/admin/knowledge/:id", element: <AdminKnowledgeDetailRoute /> },
     { path: "/admin/tiers", element: <TiersPage /> },
+    { path: "/admin/settings", element: <SettingsPage /> },
     { path: "/admin/schedules", element: <AdminSchedulesPage /> },
     { path: "/admin/tasks", element: <AdminTasksPage /> },
     { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },

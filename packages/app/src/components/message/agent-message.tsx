@@ -3,6 +3,7 @@ import { isTextUIPart } from "ai";
 import { useTranslation } from "react-i18next";
 
 import type { AppMessage, AppMessagePart, MessageData, ToolComponentProps } from "@aibuddy/common";
+import { isHiddenPart } from "@aibuddy/common";
 
 import { Message, MessageBranch, MessageBranchContent, MessageCopyButton } from "@/components/ai-elements/message";
 import {
@@ -42,6 +43,8 @@ export interface AgentMessageProps {
   legacyMessage?: MessageData;
   /** 该消息是否正在被活跃地流式传输（仅最后一条 assistant 消息在流式期间为 true） */
   isActiveStream?: boolean;
+  /** 是否是对话中的最后一条消息 —— 决定 `suggest_actions` chips 是否仍是"当前决策点"（非最新则隐藏）。 */
+  isLast?: boolean;
   /** 是否处于"工具完成、等下一轮 token"的思考间隔态 —— 末尾追加 inline 思考指示 */
   thinkingBetween?: boolean;
   /** Task id —— 思考指示读取 agentStatus 用 */
@@ -61,6 +64,7 @@ function AgentMessageComponent({
   legacyMessage,
   isActiveStream,
   thinkingBetween,
+  isLast,
   taskId,
   addToolOutput,
   addToolApprovalResponse,
@@ -71,6 +75,7 @@ function AgentMessageComponent({
         message={message}
         isActiveStream={isActiveStream}
         thinkingBetween={thinkingBetween}
+        isLast={isLast}
         taskId={taskId}
         addToolOutput={addToolOutput}
         addToolApprovalResponse={addToolApprovalResponse}
@@ -83,10 +88,10 @@ function AgentMessageComponent({
 
 export const AgentMessage = memo(AgentMessageComponent);
 
-// 拼接消息里的纯文本 part —— 供 user 消息的复制动作取文（附件 / 工具 part 不进剪贴板）。
+// 拼接消息里的纯文本 part —— 供 user 消息的复制动作取文（附件 / 工具 / 隐藏上下文 part 不进剪贴板）。
 function collectText(parts: AppMessagePart[]): string {
   return parts
-    .filter((p): p is Extract<AppMessagePart, { type: "text" }> => p.type === "text")
+    .filter((p): p is Extract<AppMessagePart, { type: "text" }> => p.type === "text" && !isHiddenPart(p))
     .map((p) => p.text)
     .join("\n\n")
     .trim();
@@ -121,6 +126,7 @@ function AgentMessageView({
   message,
   isActiveStream = false,
   thinkingBetween = false,
+  isLast = true,
   taskId,
   addToolOutput,
   addToolApprovalResponse,
@@ -128,6 +134,7 @@ function AgentMessageView({
   message: AppMessage;
   isActiveStream?: boolean;
   thinkingBetween?: boolean;
+  isLast?: boolean;
   taskId?: string | null;
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
@@ -176,6 +183,7 @@ function AgentMessageView({
               chainEnd={chainEnd}
               role={message.role as "user" | "assistant"}
               isStreaming={isActiveStream}
+              isLastMessage={isLast}
               addToolOutput={addToolOutput}
               addToolApprovalResponse={addToolApprovalResponse}
               renderPart={skillTextRenderer(message.role as "user" | "assistant")}
@@ -184,7 +192,7 @@ function AgentMessageView({
               processStats={processStats}
             />
             {message.role === "assistant" && thinkingBetween && (
-              <AgentThinkingIndicator taskId={taskId ?? null} compact className="mt-1" />
+              <AgentThinkingIndicator taskId={taskId ?? null} phase="thinking-between" compact className="mt-1" />
             )}
             {message.role === "assistant" && <AssistantTerminalStatus metadata={metadata} />}
           </div>

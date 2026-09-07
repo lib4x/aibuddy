@@ -10,6 +10,8 @@
       "@aibuddy/ai/*": ["../ai/src/*"],
       "@aibuddy/common": ["../common/src/index.ts"],
       "@aibuddy/common/*": ["../common/src/*"],
+      "@aibuddy/errors": ["../errors/src/index.ts"],
+      "@aibuddy/errors/*": ["../errors/src/*"],
       "@aibuddy/logger": ["../logger/src/index.ts"],
       "@aibuddy/logger/*": ["../logger/src/*"],
       "@aibuddy/tool": ["../tool/src/index.ts"],

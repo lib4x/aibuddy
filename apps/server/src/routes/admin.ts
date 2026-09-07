@@ -33,6 +33,7 @@ import {
   permissionGroupUpdateSchema,
   permissionUpdateSchema,
   roleUpdateSchema,
+  updateAppSettingsSchema,
 } from "@aibuddy/common";
 import { UnzipError, unzipToSkillFiles } from "@aibuddy/skill";
 
@@ -53,6 +54,7 @@ const app = new Hono<AppEnv>();
 const adminService = serverServices.admin;
 const agentService = serverServices.agent;
 const rbacService = serverServices.rbac;
+const settingService = serverServices.setting;
 
 // =========================================================================
 // Users
@@ -647,6 +649,22 @@ app.delete(
     await rbacService.deleteRole(params.id);
     return null;
   }),
+);
+
+// =========================================================================
+// Global app settings (the deployment-wide defaults server-created tasks bind)
+// =========================================================================
+
+// GET /api/admin/settings
+app.get(
+  "/settings",
+  h({ auth: ["admin"] }, async () => settingService.getSettings()),
+);
+
+// PATCH /api/admin/settings
+app.patch(
+  "/settings",
+  h({ auth: ["admin"], body: updateAppSettingsSchema }, async ({ body }) => settingService.update(body)),
 );
 
 export default app;

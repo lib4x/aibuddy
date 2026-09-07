@@ -115,11 +115,10 @@ export function computeWakePlan(snapshot: TeamGraphSnapshot, event: TeamChangeEv
       return { coordinator: true, members: [] };
     case "task_completed": {
       // Wake every member with a genuinely-ready task — INCLUDING the closer
-      // itself: a member can own a downstream task that its own just-completed
-      // task unblocked (self-chain via replan). Excluding `event.memberId` here
-      // would strand that task if the closer's stream had already idle-exited.
-      // wakeMember is idempotent (no-op if the closer is still running), so
-      // re-waking the closer is safe.
+      // itself as a legacy-data safeguard. New writes enforce one logical task
+      // per member, but older rows may still contain a self-chain; excluding the
+      // closer would strand that task. wakeMember is idempotent, so retaining
+      // this defensive route is harmless for the new invariant.
       const ready = readyAssignees(tasks);
       const wokenMembers = members.filter((m) => m.role !== TEAM_ROLE_COORDINATOR && ready.has(m.id)).map((m) => m.id);
       return { coordinator: wokenMembers.length === 0 && !anyInProgress(tasks), members: wokenMembers };

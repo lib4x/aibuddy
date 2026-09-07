@@ -3,7 +3,6 @@ import { initReactI18next } from "react-i18next";
 
 import enAdmin from "./locales/en/admin.json";
 import enAuth from "./locales/en/auth.json";
-import enCalendar from "./locales/en/calendar.json";
 import enCareer from "./locales/en/career.json";
 import enChat from "./locales/en/chat.json";
 import enCommon from "./locales/en/common.json";
@@ -11,6 +10,7 @@ import enDeliverables from "./locales/en/deliverables.json";
 import enEvaluation from "./locales/en/evaluation.json";
 import enJob from "./locales/en/job.json";
 import enKnowledge from "./locales/en/knowledge.json";
+import enMemory from "./locales/en/memory.json";
 import enMenu from "./locales/en/menu.json";
 import enModel from "./locales/en/model.json";
 import enRbac from "./locales/en/rbac.json";
@@ -24,7 +24,6 @@ import enTools from "./locales/en/tools.json";
 import enWorkbench from "./locales/en/workbench.json";
 import zhAdmin from "./locales/zh/admin.json";
 import zhAuth from "./locales/zh/auth.json";
-import zhCalendar from "./locales/zh/calendar.json";
 import zhCareer from "./locales/zh/career.json";
 import zhChat from "./locales/zh/chat.json";
 import zhCommon from "./locales/zh/common.json";
@@ -32,6 +31,7 @@ import zhDeliverables from "./locales/zh/deliverables.json";
 import zhEvaluation from "./locales/zh/evaluation.json";
 import zhJob from "./locales/zh/job.json";
 import zhKnowledge from "./locales/zh/knowledge.json";
+import zhMemory from "./locales/zh/memory.json";
 import zhMenu from "./locales/zh/menu.json";
 import zhModel from "./locales/zh/model.json";
 import zhRbac from "./locales/zh/rbac.json";
@@ -57,11 +57,11 @@ export const namespaces = [
   "tools",
   "admin",
   "knowledge",
+  "memory",
   "deliverables",
   "evaluation",
   "model",
   "schedule",
-  "calendar",
   "workbench",
   "career",
   "job",
@@ -84,11 +84,11 @@ const resources = {
     tools: enTools,
     admin: enAdmin,
     knowledge: enKnowledge,
+    memory: enMemory,
     deliverables: enDeliverables,
     evaluation: enEvaluation,
     model: enModel,
     schedule: enSchedule,
-    calendar: enCalendar,
     workbench: enWorkbench,
     career: enCareer,
     job: enJob,
@@ -107,11 +107,11 @@ const resources = {
     tools: zhTools,
     admin: zhAdmin,
     knowledge: zhKnowledge,
+    memory: zhMemory,
     deliverables: zhDeliverables,
     evaluation: zhEvaluation,
     model: zhModel,
     schedule: zhSchedule,
-    calendar: zhCalendar,
     workbench: zhWorkbench,
     career: zhCareer,
     job: zhJob,

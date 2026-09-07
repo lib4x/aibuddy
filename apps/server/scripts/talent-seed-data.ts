@@ -5,7 +5,7 @@
  *   - three job postings hung off the workbench seed companies (澜图 / 衡术),
  *   so the job list is populated and "生成分析" has a real (candidate, job) pair.
  *
- * The candidate is Jonathan's REAL résumé (ported from the aibuddy-web /resume
+ * The candidate is Jonathan's REAL resume (ported from the aibuddy-web /resume
  * page's `resume-data.ts`): an AI & Agent + full-stack engineer out of a
  * recruiting-SaaS company → a strong-but-imperfect match for 澜图's Agent/infra
  * roles (Agent/RAG yes, Rust/CUDA no) and a clear mismatch for 衡术's regulatory
@@ -103,138 +103,241 @@ export const CAREER_JOBS = [
 ];
 
 /**
- * The demo self-owned résumé — Jonathan's real profile, ported from aibuddy-web's
+ * The demo self-owned resume — Jonathan's real profile, ported from aibuddy-web's
  * `resume-data.ts`. `ownerUserId` is attached at seed time (the admin user's id is
  * generated per seed, so it can't be a static constant here). Skill levels are
- * inferred (the source résumé lists skills without scores) → `skillsInferred`.
+ * inferred (the source resume lists skills without scores) → `skillsInferred`.
  */
 export const CAREER_CANDIDATE = {
   id: "e0000000-0000-4000-8000-000000000001",
-  name: "Jonathan",
-  headline: "AI & Agent 工程师 · 全栈 / 平台",
+  name: "张建阳",
+  headline: "AI 架构师 / 技术负责人 · 独立 AI Builder",
   currentCompany: "科锐国际",
   gender: "male",
   age: 38,
   city: "苏州",
   years: 13,
-  func: "AI Agent 工程",
+  func: "AI 架构 / Agent 工程",
   industry: "AI Agent",
-  phone: "137 0512 8899",
-  email: "jonathan@aibuddy.day",
-  wechat: "jonathan_ai",
+  phone: "189 1269 0699",
+  email: "jianyang1209@outlook.com",
   summary:
-    "2023 年开始投入 AI 工程化，从招聘场景里的简历智能助手、语义匹配系统，逐步走向 ReAct、Agent 工程化落地和 Agent Harness。关注点不是单次模型调用，而是把 LLM 能力落到可观测、可恢复、可预算的工程闭环。具备 13 年全栈工程经验，长期负责 Java / Spring 后端、TypeScript / React 前端、平台架构演进和小团队交付。",
+    "具备 13 年全栈、平台架构与技术交付经验，近 3 年专注 AI 工程与 Agent 系统。在科锐国际负责医脉同道生成式 AI 功能和 MS 中心人才与简历智能检索的架构及核心开发，并主导 Mira Agent 产品建设与核心实现：以提示词沉淀招聘场景 SOP，通过统一 Tool 契约、由 view-skill Tool 按需加载 Skills，以及上下文压缩支撑多步骤任务执行。同时独立设计、开发并持续维护生产级通用 Agent 工作平台 aibuddy，支持通用 Agent 执行 Task 与 Agent Team 协作，并落地招聘 BD 商机雷达和职位—简历匹配两个业务场景，覆盖从产品定义、系统架构、核心开发到多端交付的完整链路。",
+  // 联系方式链接:GitHub / 主页(填补主表 phone/email/wechat 之外的硬缺口)。
+  links: [
+    { label: "GitHub", url: "https://github.com/lib4x/" },
+    { label: "主页", url: "https://www.aibuddy.day" },
+  ],
+  // 能力定位(能力定位块) —— 企业 AI 产品 / Agent 系统工程 / 技术领导与交付。
+  positioning: [
+    { label: "企业 AI 产品", value: "覆盖生成式 AI 功能产品化、人才与简历智能检索，以及招聘 Agent 产品建设。" },
+    {
+      label: "Agent 系统工程",
+      value: "能够落地通用 Agent、Agent Team、任务运行时、工具与 Skills、Sandbox、评估及运行治理。",
+    },
+    { label: "技术领导与交付", value: "兼具业务建模、架构取舍、核心开发、团队协作与生产交付能力。" },
+  ],
+  // AI-Native 研发实践(研发实践块)。
+  practices: [
+    {
+      title: "将 Harness Engineering 延伸到研发过程",
+      intro:
+        "将 Agentic Coding 作为当前主要研发方式之一，持续把项目知识和验证机制沉淀进仓库，让开发者与 Coding Agent 共享架构上下文、代码边界和交付标准。",
+      points: [
+        {
+          label: "可读上下文",
+          value: "将架构原则、包职责、依赖边界、代码规范和关键决策沉淀为版本化仓库文档与 Skills。",
+        },
+        {
+          label: "可执行约束",
+          value:
+            "通过 TypeScript strict、Zod Schema、Format、Lint、Stylelint、Typecheck 和 Build 将质量要求转化为自动检查。",
+        },
+        {
+          label: "跨端复用",
+          value:
+            "以 pnpm + Turborepo 组织 15 个职责明确的工作区包，复用 Agent Runtime、UI、Hooks 与 Contracts，通过适配层区分 Web 与 Desktop 存储和运行环境。",
+        },
+      ],
+    },
+  ],
+  // 核心项目(与工作经历并列的展示实体) —— aibuddy 旗舰项目。
+  projects: [
+    {
+      name: "aibuddy",
+      url: "https://www.aibuddy.day",
+      role: "独立 AI Builder",
+      period: "2023 – 至今",
+      intro:
+        "个人独立设计、开发并持续维护的生产级通用 Agent 工作平台，支持通用 Agent 独立执行任务、Agent Team 协作、计划任务与结构化交付，并在招聘与人才服务领域完成双侧业务场景落地。",
+      facts: [
+        { label: "通用产品", value: "Agent Tasks 与交付物 · Teams 与 Experts · Schedules · Agent Toolkit" },
+        { label: "业务场景", value: "招聘 BD 商机雷达 · 职位—简历匹配与求职教练" },
+        { label: "核心架构", value: "TypeScript · React · AI SDK · Hono · BullMQ · Electron" },
+        { label: "运行与隔离", value: "PostgreSQL / Redis · SQLite · Node / Daytona / E2B Sandbox" },
+      ],
+      highlights: [
+        {
+          title: "构建通用 Agent 产品与协作体系",
+          body: "以目标、约束、上下文、工具、状态、交付物和验收标准定义 Task，支持通用 Agent 独立执行，以及 Agent Team 通过任务分工、专家协作和结构化交付完成复杂目标。",
+        },
+        {
+          title: "落地招聘与人才服务双侧场景",
+          body: "Workbench 面向招聘 BD，组织公司、市场信号、商机、职位、人才与交付力；Career 面向候选人，以简历和目标职位为证据完成匹配分析、简历优化、面试准备与模拟面试。",
+        },
+        {
+          title: "建设完整的生产运行配套",
+          body: "围绕 Agent Runtime 统一 Tools、MCP、Skills、知识、记忆和上下文压缩，以 Tool 承载人工介入，并配套后台任务、定时运行、Sandbox、执行轨迹、用量分析与评估观测，交付 Web 和 Desktop 产品。",
+        },
+      ],
+      achievements: [
+        "独立完成从产品定义、系统架构、核心开发到多端交付的完整链路，形成 15 个职责明确的工作区包",
+        "落地招聘 BD 商机雷达与职位—简历匹配两个业务场景，交付 Web 与 Desktop 双端产品",
+      ],
+      stack: [
+        "Harness Engineering",
+        "Long-Horizon Agents",
+        "Context Engineering",
+        "Tool Use / MCP",
+        "Sandboxed Execution",
+        "Agent Evals / Observability",
+      ],
+    },
+  ],
+  interests: ["机械键盘", "骑行", "下厨", "亲子陪伴"],
   experience: [
     {
       period: "2023.06 – 至今",
       company: "科锐国际",
-      title: "AI / Agent 工程师",
-      department: "研发",
+      title: "AI 平台架构师",
       summary:
-        "围绕招聘业务中的内容生成、语义检索和 Agent 工程化，按阶段推进 AI 能力从业务辅助工具走向可复用的 Agent 应用能力。",
-      stack: ["Agent", "MCP", "Agent Skills", "Vercel AI SDK", "RAG", "Prompt"],
+        "围绕垂直招聘与中心人才数据场景，在三个独立产品中持续推进 AI 能力落地：2023 年负责医脉同道生成式 AI 功能架构，2024 年负责 MS 智能检索架构，2025 年起主导 Mira Agent 产品建设；主要承担技术方案、系统边界、核心契约与关键链路实现。",
+      stack: [
+        "Python",
+        "LangChain / Pydantic",
+        "Hybrid Search",
+        "LLM-as-a-Judge",
+        "Tool Definition",
+        "Agent Skills",
+        "Context Compaction",
+        "Harness Engineering",
+      ],
       projects: [
-        "2023 年，建设简历智能助手，覆盖简历解析、内容改写、JD 对齐和多端实时输出，提升招聘顾问处理候选人材料的效率",
-        "2024 年，建设语义匹配系统，将关键词检索扩展为 Embedding、BM25、规则召回与 rerank 组合，提高人岗匹配的可解释性和召回质量",
-        "2025 年，从 ReAct 原型探索推进到 Agent 工程化落地，整合 Sandbox、MCP、Skills、知识 / 记忆和浏览器自动化能力，提供统一执行入口",
-        "2026 年，将 Agent 工程实践整理为 aibuddy 开源项目与公开文档，沉淀运行时、上下文系统和 Harness 工程设计经验",
+        "2023｜医脉同道 · 生成式 AI 产品化：负责 AI 功能架构并参与核心开发，将简历解析与优化、JD 改写等能力接入垂直招聘产品，落地结构化输入输出、多端流式交互和业务系统集成",
+        "2024｜MS · 中心人才与简历智能检索：负责检索架构并参与核心开发，以结构化语义抽取识别职位、技能、行业和经验等条件，构建 Embedding + BM25 + 业务规则召回 + rerank 混合检索；使用 Python 构建离线评估脚本，组织评测集并批量运行检索与 LLM-as-a-Judge",
+        "2025–至今｜Mira · Agent 架构设计：参考 LangChain 体系及其 Deep Research 项目并调研 Pydantic 校验机制，选择 TypeScript 作为 AI-Native 主技术栈，主导形成统一 Tool 契约与执行体系，以 Tool 承载人工介入，并通过 view-skill Tool 按需加载 Skills，配合上下文压缩支撑多步骤任务",
+        "2025–至今｜Mira · 招聘能力落地：将招聘业务流程、判断规则、执行步骤和输出标准沉淀为场景提示词；按业务目标设计具体 Tools 的能力粒度、职责边界、输入输出和错误语义",
+      ],
+      achievements: [
+        "使 Prompt 原型进入真实用户流程，推动生成式 AI 从能力验证进入实际业务使用",
+        "以离线评估 + LLM-as-a-Judge 建立检索质量的评分、版本对比与失败归因机制",
+        "将招聘 SOP 沉淀为可组合、可复用的 Agent Skills，Agent 能按业务目标组合能力完成任务",
       ],
     },
     {
       period: "2020.12 – 2023.06",
       company: "科锐国际",
-      title: "高级全栈工程师",
-      department: "研发",
-      summary: "参与一站式招聘平台的核心架构演进，负责服务拆分、领域分层和关键链路性能优化。",
-      stack: ["Spring Cloud", "整洁架构", "性能调优", "Elasticsearch", "灰度发布"],
+      title: "资深全栈工程师 · 技术负责人",
+      summary:
+        "前期负责医脉同道 C 端招聘系统重构与核心链路建设，后期作为技术负责人推动科技招聘业务从 0→1 孵化及持续迭代，覆盖需求评估、架构设计、核心开发、任务拆解和生产交付。",
+      stack: ["Spring Cloud", "整洁架构", "Elasticsearch", "DataWorks", "数据治理", "研发效能"],
       projects: [
-        "主导部分业务从单体迁移到 Spring Cloud 微服务，按适配、应用、领域、基础设施四层梳理模块边界",
-        "基于 Elasticsearch 重构推荐和分发逻辑，推动人均曝光、点击率、沟通转化等核心指标提升 25%+",
-        "参与建立 CFD 虚拟团队协作机制和 LightMerge 多分支方案，系统故障 MTTR 降低约 20%",
+        "医脉同道｜C 端系统重构：为支撑小程序和后续产品迭代，重新设计后端接口与核心业务模型，通过新旧实现渐进替换控制改造风险；随后主导 Spring Cloud 微服务重构，按适配、应用、领域和基础设施分层明确系统边界",
+        "科技招聘｜0→1 业务孵化：作为技术负责人将业务目标拆解为首版范围和迭代计划，负责需求评估、方案取舍、核心开发、任务分工与交付节奏",
+        "数据与推荐：打通垂直招聘系统与公司数据中台，基于 DataWorks 建设数据同步和加工链路，参与招聘主题建模并统一职位、候选人、曝光、沟通及转化指标；基于 Elasticsearch 重构推荐与分发逻辑",
+        "研发效能与稳定性：参与建设 CFD 跨职能协作机制和 LightMerge 多分支集成方案，优化需求流转、分支协作与故障响应",
+      ],
+      achievements: [
+        "推动科技招聘产品从 0→1 上线并进入持续迭代",
+        "推荐 / 分发相关核心指标最高提升 25%+",
+        "系统故障 MTTR 降低约 20%",
       ],
     },
     {
       period: "2018.09 – 2020.12",
       company: "华尔英赛",
       title: "技术负责人",
-      summary: "从 0→1 搭建跨境电商 ERP 技术体系，负责团队组建、系统架构和外部平台数据集成。",
-      stack: ["Java", "Spring Boot", "模块化单体", "React", "ERP 对接", "团队管理"],
+      summary: "从 0→1 组建技术团队并建设跨境电商 ERP，负责业务梳理、架构设计、核心开发、任务拆解与版本交付。",
+      stack: ["Spring Boot", "模块化单体", "跨境电商 ERP", "系统集成", "团队管理"],
       projects: [
-        "组建技术团队并负责日常技术交付，搭建 Spring Boot 模块化单体后端，按采购、库存、订单、财务等业务域拆分 20+ 模块",
-        "统一 Amazon、Walmart、百胜 ERP、自研 ERP 和独立站等 5+ 系统的数据模型，减少多平台重复录入和人工对账",
-        "整理研发成果并主导申请 20+ 软件著作权，配合公司完成国家高新技术企业申报",
+        "团队与交付：从业务流程和首版范围入手拆解采购、库存、订单与财务等核心需求，组织研发任务和版本节奏",
+        "模块化单体架构：考虑早期业务边界持续变化和团队规模，采用 Spring Boot 模块化单体而非过早拆分微服务，按业务域控制模块职责与依赖",
+        "多平台数据集成：建立内部标准数据模型和系统适配边界，对接 Amazon、Walmart、百胜 ERP、自研 ERP 与独立站等系统",
+      ],
+      achievements: [
+        "推动 ERP 从 0→1 完成建设并上线投入使用，累计建设 20+ 核心模块",
+        "统一 5+ 平台的商品、订单与库存数据链路，减少重复录入和人工对账",
       ],
     },
     {
       period: "2016.11 – 2018.09",
       company: "智慧芽",
       title: "高级后端工程师",
-      summary: "负责 SaaS 平台基础能力建设，重点投入用户中心、权限体系和表单引擎中台化。",
-      stack: ["用户中心", "表单引擎中台化", "Spring Cloud", "Kafka", "最终一致性"],
+      summary:
+        "面向不同企业对业务流程与数据结构的差异化需求，建设可配置的表单、流程与数据协同能力，降低 SaaS 场景下的重复定制成本。",
+      stack: ["表单引擎", "BPM", "Spring Cloud", "Kafka", "最终一致性"],
       projects: [
-        "建设用户中心能力，统一登录、组织架构和权限模型，支撑 10+ 子系统的身份识别与授权",
-        "主导表单引擎中台化重构，统一配置、渲染和接入流程，支撑 50+ 业务表单快速上线",
-        "参与 10+ 核心服务的 Spring Cloud 拆分，通过 Kafka 和补偿机制处理跨服务最终一致性问题",
+        "表单与流程配置化：将稳定的表单运行机制与企业差异化配置分离，设计覆盖表单定义、前端渲染、校验规则、BPM 编排和数据分发的配置模型，并协同前端与业务服务统一接口，支撑 50+ 业务表单灵活编排和快速上线",
+        "事件驱动数据协同：设计表单提交后的数据路由与分发链路，根据配置连接 BPM、检索引擎和多个业务微服务，通过 Kafka 异步解耦、失败重试与补偿机制处理跨服务最终一致性",
       ],
     },
     {
       period: "2014.07 – 2016.11",
       company: "海贝网络科技（益进）",
       title: "全栈工程师",
-      summary: "负责移动 APP 后端从 0 到上线，并逐步补齐搜索、缓存和发布链路等工程能力。",
-      stack: ["PHP", "APP 后端", "Elasticsearch", "Docker", "Jenkins", "Redis"],
+      summary: "基于既有 Web 业务独立建设移动 APP 后端，并持续完善搜索、性能优化与自动化交付能力。",
+      stack: ["APP 后端", "Elasticsearch", "Redis", "Docker", "Jenkins CI/CD"],
       projects: [
-        "独立负责移动 APP 后端从 0 到上线，2 个月内交付认证、内容、搜索、通知等核心模块",
-        "接入 Elasticsearch 支撑内容搜索，并通过 Docker 容器化与 Jenkins CI/CD 打通提交到发布链路",
-        "为高频接口接入 Redis 缓存，降低热点请求延迟并提升接口稳定性",
+        "APP 后端建设：基于既有 Web 系统，独立完成移动 APP 后端设计与开发，在 2 个月内建成用户认证、内容服务、搜索与消息通知等核心能力，保障 APP 如期上线",
+        "搜索与性能优化：接入 Elasticsearch 建设内容搜索能力，并通过 Redis 缓存优化高频接口，降低热点请求延迟、提升服务稳定性",
+        "自动化交付链路：引入 Docker 容器化与 Jenkins CI/CD，打通代码提交、构建与发布流程",
       ],
     },
     {
       period: "2013.01 – 2014.07",
       company: "育儿网",
       title: "全栈工程师",
-      summary: "从市场活动页和社区互动功能起步，完整参与前端页面、接口开发和上线联调。",
-      stack: ["PHP", "jQuery", "活动页开发", "评论系统"],
+      summary: "负责母婴社区活动与互动功能开发，覆盖需求理解、前后端实现、系统对接及上线交付。",
+      stack: ["全栈开发", "活动项目", "社区互动", "系统对接"],
       projects: [
-        "独立完成市场活动页从需求、切图、交互到接口联调的完整交付",
-        "开发评论、点赞、分享等互动功能，并与论坛团队对接评论系统",
+        "活动项目交付：独立完成市场活动页的需求拆解、页面实现、交互开发、接口联调与上线",
+        "社区互动建设：开发评论、点赞、分享等互动能力，并与论坛团队完成评论系统对接",
       ],
     },
   ],
   education: [{ school: "华侨大学", degree: "数学 · 本科", year: "" }],
   skillsInferred: true,
   skills: [
-    { name: "Agent Harness", level: 92 },
-    { name: "Agent", level: 90 },
-    { name: "MCP", level: 86 },
-    { name: "RAG", level: 85 },
-    { name: "ReAct", level: 84 },
-    { name: "Prompt", level: 84 },
-    { name: "Java", level: 90 },
-    { name: "Spring Cloud / Boot", level: 90 },
-    { name: "TypeScript", level: 88 },
-    { name: "React", level: 86 },
-    { name: "Elasticsearch", level: 82 },
-    { name: "Kafka", level: 80 },
+    { name: "Harness Engineering", level: 92 },
+    { name: "Long-Horizon Agents", level: 90 },
+    { name: "Context Engineering", level: 88 },
+    { name: "Tool Use / MCP / Agent Skills", level: 88 },
+    { name: "Agent Evals / Observability", level: 85 },
+    { name: "Python / TypeScript / Node.js", level: 90 },
+    { name: "React / Electron", level: 86 },
+    { name: "Java / Spring", level: 90 },
+    { name: "PostgreSQL / MySQL", level: 85 },
+    { name: "Redis / Kafka", level: 82 },
+    { name: "Docker / CI/CD", level: 82 },
   ],
   highlights: [
-    "招聘场景 AI 落地四连跳：简历智能助手(2023) → 语义匹配系统(2024) → Agent 工程化(2025) → Agent Harness(2026)",
-    "主导单体到 Spring Cloud 微服务迁移与 ES 重构，核心指标提升 25%+、系统 MTTR 降低约 20%",
+    "科锐国际招聘场景 AI 三连跳：医脉同道生成式 AI 功能(2023) → MS 中心人才与简历智能检索(2024) → Mira Agent 产品建设(2025)",
+    "独立构建生产级通用 Agent 工作平台 aibuddy，支持通用 Agent 执行 Task、Agent Team 协作，并落地招聘 BD 商机雷达与职位—简历匹配",
     "13 年全栈工程：Java / Spring 后端 + TypeScript / React 前端 + 平台架构与小团队交付",
-    "开源 aibuddy，沉淀长任务 Agent 的状态管理、上下文预算、恢复机制与可观测设计",
+    "主导单体到 Spring Cloud 微服务迁移与 ES 重构，核心指标提升 25%+、系统 MTTR 降低约 20%",
   ],
   certifications: [],
   languages: [],
-  tags: ["Agent Harness", "长任务 Agent", "RAG", "MCP", "全栈", "从 0 到 1", "平台架构"],
+  tags: ["Long Horizon", "Harness Engineering", "Agent Evals", "RAG", "MCP", "全栈", "平台架构"],
   aiPortrait:
-    "13 年全栈工程转型 AI / Agent 工程，擅长把 LLM 能力落到可观测、可恢复、可预算的工程闭环；从简历助手到 Agent Harness 连续四年演进，平台架构与小团队交付经验扎实。",
+    "13 年全栈工程转型 AI 架构，擅长把 LLM 能力落到可观测、可恢复、可控的工程闭环；在科锐国际连续推进生成式 AI、智能检索与 Mira Agent 三代招聘 AI 产品，并独立构建生产级通用 Agent 工作平台 aibuddy，平台架构与小团队交付经验扎实。",
   intent: "high",
   source: "self",
   status: "ready",
 };
 
 /**
- * Pooled candidates (not self-owned) — so the 人才库 list renders the résumé-timeline
+ * Pooled candidates (not self-owned) — so the 人才库 list renders the resume-timeline
  * cards with real experience / education / touch data (the lean list row previews
  * the top-2 experience + top-1 education + touch count/latest). Normalized shape
  * like CAREER_CANDIDATE, plus a `touches` timeline (ordinal 0 = latest). Fixed

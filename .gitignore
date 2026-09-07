@@ -22,6 +22,8 @@ dist/
 
 # Electron build output
 apps/desktop/out/
+apps/desktop/release/
+apps/*/release/
 #
 apps/server/.devtools/
 

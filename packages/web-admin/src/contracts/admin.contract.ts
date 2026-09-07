@@ -1,10 +1,12 @@
 import type {
   AdminSystemSkill,
+  AppSettings,
   CompactionEval,
   MonitoringSnapshot,
   SkillDetail,
   TaskBudgetSnapshot,
   TaskLoadout,
+  UpdateAppSettingsInput,
 } from "@aibuddy/common";
 
 export interface AdminUserItem {
@@ -403,6 +405,10 @@ export interface AdminClient {
   // Tier Configs
   listTierConfigs(): Promise<unknown[]>;
   updateTierConfig(tier: string, data: Record<string, unknown>): Promise<void>;
+
+  // Global app settings (deployment-wide defaults server-created tasks bind)
+  getSettings(): Promise<AppSettings>;
+  updateSettings(data: UpdateAppSettingsInput): Promise<AppSettings>;
 
   // Invitation Codes
   listInvitationCodes(): Promise<AdminInvitationCode[]>;

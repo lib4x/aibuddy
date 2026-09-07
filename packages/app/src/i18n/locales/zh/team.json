@@ -23,6 +23,7 @@
   "teamReplanNoop": "重新规划：无变更",
   "teamReplanCancelled": "取消 {{names}}",
   "teamReplanAdded": "新增 {{names}}",
+  "teamReplanRevised": "修订 {{names}}",
   "memberActivity": "成员活动",
   "steps": "步",
   "stepCount_one": "{{count}} 步",
@@ -36,6 +37,9 @@
   "nowStepCounter_one": "第 {{count}} 步 · 流式输出中…",
   "nowStepCounter_other": "已 {{count}} 步 · 流式输出中…",
   "taskBlockedHint": "等待前置任务完成",
+  "taskStale": "上游任务已修订，等待新版本后重新执行",
+  "taskRevision": "版本 {{revision}}",
+  "deliveryHistory": "交付历史",
   "taskFailedNoReason": "失败 —— 无错误详情",
   "noTasksYet": "暂无任务",
   "coordinatorPlanning": "Coordinator 正在规划工作",
@@ -63,6 +67,8 @@
     "working": "进行中",
     "done": "完成",
     "failed": "失败",
+    "interrupted": "执行已中断",
+    "cancelled": "已取消",
     "blocked": "阻塞"
   },
   "relativeTime": {

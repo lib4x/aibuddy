@@ -332,7 +332,7 @@ export function RolesTab() {
                       const catPerms = groups.flatMap((g) => g.permissions);
                       const on = catPerms.filter((p) => draft.keys.has(p.key)).length;
                       return on > 0 ? (
-                        <span className="text-muted-foreground/50 text-2xs shrink-0 font-mono tabular-nums">
+                        <span className="text-muted-foreground/50 text-2xs shrink-0 tabular-nums">
                           {on}/{catPerms.length}
                         </span>
                       ) : null;

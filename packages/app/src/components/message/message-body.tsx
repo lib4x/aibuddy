@@ -3,9 +3,11 @@ import { getToolName, isFileUIPart, isReasoningUIPart, isTextUIPart, isToolUIPar
 import { useTranslation } from "react-i18next";
 
 import type { AppMessagePart, AppToolPart, ToolComponentProps } from "@aibuddy/common";
-import { TOOL_NAME_COMPLETE } from "@aibuddy/common/ai/constants";
+import { isHiddenPart } from "@aibuddy/common";
+import { TOOL_NAME_COMPLETE, TOOL_NAME_SUGGEST_ACTIONS } from "@aibuddy/common/ai/constants";
 
 import { ChainBridge } from "@/components/ai-elements/queue";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 import { isViewSkillPart, ViewSkillGroup, viewSkillNameOf } from "@/tools/components/view-skill";
 
 import { FilePartGroup, MessagePart } from "./message-part";
@@ -23,8 +25,35 @@ function isSkippableGap(part: AppMessagePart): boolean {
   return false;
 }
 
-function isCompletePart(part: AppMessagePart): boolean {
-  return isToolUIPart(part) && getToolName(part) === TOOL_NAME_COMPLETE;
+function isDeliveryPart(part: AppMessagePart): boolean {
+  if (!isToolUIPart(part)) return false;
+  const name = getToolName(part);
+  return name === TOOL_NAME_COMPLETE || name === TOOL_NAME_SUGGEST_ACTIONS;
+}
+
+/**
+ * 该 turn 是否正等待用户作答 —— 末尾出现一个 `awaitsUser`(HITL)工具停在 input-available /
+ * approval-requested。HITL 暂停时流已结束(finishReason "tool-calls")→ terminal 为真,但这条
+ * turn 并未「完成」,只是挂起等人。此时绝不能折叠:折叠会把交互问题卡收进「已处理」摘要头、
+ * 用户无从作答。与 `suggest_actions`(非阻塞 chips,点了发新消息)区分——后者是已完成的结论,照常折叠。
+ * 判定信号与 extractHitlPart / extractChatHitl 同源(clientToolConfigs.awaitsUser + 等待态)。
+ */
+function isAwaitingUserPart(part: AppMessagePart): boolean {
+  if (!isToolUIPart(part)) return false;
+  const config = clientToolConfigs[getToolName(part)];
+  if (!config?.awaitsUser) return false;
+  const state = (part as { state?: string }).state;
+  return state === "input-available" || state === "approval-requested";
+}
+
+/**
+ * `suggest_actions` chips are a LIVE decision point (non-blocking turn-ender): tapping one sends a
+ * fresh user message. So they're only meaningful on the **last** message — once any newer message
+ * exists (the tap became the user's next turn, or a new turn started), the old set is stale and
+ * would mislead (still tappable → re-sends). Dropped before rendering when the message isn't last.
+ */
+function isSuggestActionsPart(part: AppMessagePart): boolean {
+  return isToolUIPart(part) && getToolName(part) === TOOL_NAME_SUGGEST_ACTIONS;
 }
 
 /** 折叠头摘要（步数 / 工具数 / 耗时）；由调用方在 RAW parts + metadata 上算好传入。 */
@@ -38,7 +67,9 @@ export interface ProcessStatsMeta {
  * 交付区起点 —— 从尾部回扫，把末尾连续的「交付」part 视为结论（常展开），其前的一切都是
  * 「过程」（折进摘要头）。
  *
- * 交付标记只认 **text（非空）与 complete**。**reasoning 是思考（过程），不是完成标记** ——
+ * 交付标记只认 **text（非空）、complete 与 suggest_actions**。后者是交互式结论：和 complete
+ * 一样常驻展开，供用户选择下一步；其前的 interview_finish 等工具仍属于过程并折叠。
+ * **reasoning 是思考（过程），不是完成标记** ——
  * 非空 reasoning 作为过程边界让回扫终止（它落进折叠里，且本身已是自折叠的「思考」块）；空
  * reasoning / step-start / 空 text 是不渲染的填充，透明跳过、不算交付。
  *
@@ -54,7 +85,7 @@ function findDeliveryStart(parts: readonly AppMessagePart[]): number {
   let sawReal = false;
   for (let i = parts.length - 1; i >= 0; i--) {
     const part = parts[i];
-    if (isCompletePart(part)) {
+    if (isDeliveryPart(part)) {
       sawReal = true;
       start = i;
       continue;
@@ -79,15 +110,16 @@ function findDeliveryStart(parts: readonly AppMessagePart[]): number {
 const S_IN_MIN = 60;
 const S_IN_HOUR = 3600;
 
-/** 语言中立的耗时格式：`2m 27s` / `1h 3m` / `45s`。 */
-function formatDuration(ms: number): string {
+/** 本地化耗时格式：`3分钟 3秒` / `1小时 3分钟` / `45秒`（en: `3m 3s` / `1h 3m` / `45s`）。
+ *  单位后缀由调用方按当前语言传入，避免为「h/m/s」引入 i18next 复数机制（英文单位不变复数）。 */
+function formatDuration(ms: number, units: { h: string; m: string; s: string }): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const h = Math.floor(total / S_IN_HOUR);
   const m = Math.floor((total % S_IN_HOUR) / S_IN_MIN);
   const s = total % S_IN_MIN;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
-  return `${s}s`;
+  if (h > 0) return `${h}${units.h} ${m}${units.m}`;
+  if (m > 0) return `${m}${units.m} ${s}${units.s}`;
+  return `${s}${units.s}`;
 }
 
 export interface MessageBodyProps {
@@ -113,6 +145,12 @@ export interface MessageBodyProps {
   chainEnd?: number;
   role: "user" | "assistant";
   isStreaming?: boolean;
+  /**
+   * 是否是对话中的最后一条消息（默认 true）。仅影响 `suggest_actions`:非最新消息上的 chips 是
+   * 过期决策点(用户的选择已成为后续消息),渲染前剔除。默认 true 使不传该 prop 的调用方(chat /
+   * legacy)保持原样。
+   */
+  isLastMessage?: boolean;
   addToolOutput?: ToolComponentProps["addToolOutput"];
   addToolApprovalResponse?: ToolComponentProps["addToolApprovalResponse"];
   /**
@@ -151,11 +189,12 @@ export interface MessageBodyProps {
  * block placement) is the caller's job.
  */
 export function MessageBody({
-  parts,
+  parts: allParts,
   chainStart,
   chainEnd = -1,
   role,
   isStreaming,
+  isLastMessage = true,
   addToolOutput,
   addToolApprovalResponse,
   renderPart,
@@ -165,6 +204,11 @@ export function MessageBody({
   processStats,
 }: MessageBodyProps) {
   const { t } = useTranslation("chat");
+
+  // Model-only context parts (e.g. the job-coach kickoff snapshot) are never rendered — the
+  // model sees them, the user does not. Drop them before any indexing / folding runs. Stale
+  // `suggest_actions` chips (on any non-last message) are dropped too — see isSuggestActionsPart.
+  const parts = allParts.filter((p) => !isHiddenPart(p) && (isLastMessage || !isSuggestActionsPart(p)));
 
   // Each rendered node carries its group's START index (`gi`) so the process fold below can
   // partition process vs delivery without re-walking. Grouped rows (files / view_skill runs)
@@ -191,7 +235,7 @@ export function MessageBody({
       continue;
     }
 
-    // Fold ≥2 consecutive same-skill view_skill reads (SKILL.md + resources) into one collapsible
+    // Merge ≥2 consecutive same-skill view_skill reads (SKILL.md + resources) into ONE narration
     // row — otherwise they stack as N near-identical "View skill · name" lines. Skips step-start /
     // empty narrative between reads so a step boundary doesn't split the run. <2 → render normally.
     if (isViewSkillPart(part)) {
@@ -243,22 +287,33 @@ export function MessageBody({
   // Independent of the stage-chain fold: `findDeliveryStart` looks only at the trailing
   // text/complete run, never at chainStart/chainEnd. Gated by `enableProcessFold` (off for
   // subagent / member panels). Only folds a terminal assistant turn that actually produced a
-  // conclusion (deliveryStart splits process from delivery).
+  // conclusion (deliveryStart splits process from delivery) — never a turn still awaiting the
+  // user (HITL pause is terminal-by-finishReason but not "done"; folding would hide the question).
+  const awaitingUser = parts.some(isAwaitingUserPart);
   const deliveryStart =
-    enableProcessFold && terminal && role === "assistant" && processStats ? findDeliveryStart(parts) : parts.length;
+    enableProcessFold && terminal && role === "assistant" && processStats && !awaitingUser
+      ? findDeliveryStart(parts)
+      : parts.length;
   const shouldFold = enableProcessFold && Boolean(processStats) && deliveryStart > 0 && deliveryStart < parts.length;
 
   if (!shouldFold || !processStats) {
     return <>{nodes.map((entry) => entry.node)}</>;
   }
 
-  // 折叠头只展示「步数 + 耗时」——步数是更完整的过程规模代理（含纯思考轮 / 一步多工具），
-  // 与工具数数值耦合，并列两者是冗余噪声。toolCount 仍由 computeProcessStats 算出，留作将来
-  // 别处（tooltip / 详情面板）复用，此处刻意不展示。
-  const segments: string[] = [t("process.processed")];
-  if (processStats.stepCount > 0) segments.push(t("process.steps", { count: processStats.stepCount }));
-  if (processStats.durationMs != null) segments.push(formatDuration(processStats.durationMs));
-  const label = segments.join(" · ");
+  // 折叠头只展示「已用时」——读作「已用时 3分钟 3秒」。步数 / 工具数由 computeProcessStats 算出，
+  // 留作将来别处（tooltip / 详情面板）复用，此处刻意不展示。整行同色（不再把耗时压成更淡的灰），
+  // 「已用时」与时长是一句完整短语、无主次之分。极少数拿不到时长时回退到中性的「已处理」。
+  const durationText =
+    processStats.durationMs != null
+      ? formatDuration(processStats.durationMs, {
+          h: t("process.unitHour"),
+          m: t("process.unitMin"),
+          s: t("process.unitSec"),
+        })
+      : null;
+  const label = (
+    <span>{durationText != null ? t("process.elapsed", { duration: durationText }) : t("process.processed")}</span>
+  );
 
   const processNodes = nodes.filter((entry) => entry.gi < deliveryStart).map((entry) => entry.node);
   const deliveryNodes = nodes.filter((entry) => entry.gi >= deliveryStart).map((entry) => entry.node);

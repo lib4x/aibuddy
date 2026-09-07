@@ -63,6 +63,7 @@ import type { PreferenceService } from "../preference-service";
 import type { TaskService } from "../task-service";
 import type { TitleService } from "../title-service";
 import type { AgentConfigService } from "./agent-config-service";
+import { aggregateUsageByModel, type ModelUsageSlice } from "./billing-usage";
 import { finalizeTaskTurn } from "./finalize-task-turn";
 import type { TurnCapabilities } from "./turn-capabilities";
 
@@ -88,8 +89,20 @@ export interface TaskTurnFinalizedInfo {
   taskId: string;
   userId: string;
   assistantMessage: AppMessage;
-  /** Accumulated usage for this turn (from finalizeTurn), for credit metering. */
+  /** Accumulated (cumulative) usage for this message so far — main turn only, from finalizeTurn. */
   roundUsage: { totalTokens?: number } | null;
+  /**
+   * Cumulative main-turn tokens already accounted before THIS round (0 on the first
+   * round; the prior message's total on a HITL resume). `roundUsage.totalTokens −
+   * priorTokens` = this round's own main tokens — lets the host bill each HITL round
+   * exactly once instead of no-op'ing on the message-level idempotency key.
+   */
+  priorTokens: number;
+  /**
+   * THIS round's own main-turn usage, aggregated per model (for cost-based billing).
+   * From the current invocation's step usages (already per-round, so no delta needed).
+   */
+  mainUsage: ModelUsageSlice[];
   subagentExecs: SubagentRecord[];
 }
 
@@ -228,11 +241,11 @@ async function buildAgentSetup(
   modelProvider: string | undefined,
   planningMode: Parameters<AgentConfigService["buildAgentRuntime"]>[4],
   hasKnowledge: boolean,
-  scenarioKind: Parameters<AgentConfigService["buildAgentRuntime"]>[5],
+  scenario: Parameters<AgentConfigService["buildAgentRuntime"]>[5],
 ) {
   const tier = await deps.policy.resolveTier(userId);
   const [agentRuntime, subagentDefs] = await Promise.all([
-    deps.agentConfigService.buildAgentRuntime(userId, tier, modelSlug, modelProvider, planningMode, scenarioKind),
+    deps.agentConfigService.buildAgentRuntime(userId, tier, modelSlug, modelProvider, planningMode, scenario),
     deps.options?.withSubagents
       ? deps.agentConfigService.buildSubagentDefs(userId, tier, { hasKnowledge })
       : Promise.resolve([]),
@@ -335,7 +348,20 @@ async function finalizeTurnTail(
   });
 
   // Host-owned background side effects (server: credit consume + search-resource index).
-  deps.lifecycle?.onFinalized?.({ taskId, userId, assistantMessage: aiMessage, roundUsage, subagentExecs });
+  // `priorTokens` = the message's cumulative main tokens BEFORE this round (0 unless this
+  // is a HITL resume of an existing assistant message) — the host bills the delta.
+  const priorTokens =
+    (oldAssistantMessage?.metadata as { totalUsage?: { totalTokens?: number } } | undefined)?.totalUsage?.totalTokens ??
+    0;
+  deps.lifecycle?.onFinalized?.({
+    taskId,
+    userId,
+    assistantMessage: aiMessage,
+    roundUsage,
+    priorTokens,
+    mainUsage: aggregateUsageByModel(stepUsages),
+    subagentExecs,
+  });
 
   log?.info("assistant.persisted", {
     taskId,
@@ -437,7 +463,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           modelProvider,
           planningMode,
           knowledgeIds.length > 0,
-          scenario?.kind,
+          scenario,
         );
 
         // Memory service (persistent, cross-session; per-user fs-backed store owned internally).
@@ -445,7 +471,14 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
         const memoryIndex = await memoryService.loadIndex();
 
         // Build the context ONCE, now the full per-request tool loadout is known.
-        const context = createRuntimeContext({ taskId, userId, sandbox, writer: toStreamWriter(writer), scenario });
+        const context = createRuntimeContext({
+          taskId,
+          userId,
+          sandbox,
+          writer: toStreamWriter(writer),
+          scenario,
+          usageSource: "task",
+        });
         session.context = context;
         session.memoryService = memoryService;
 

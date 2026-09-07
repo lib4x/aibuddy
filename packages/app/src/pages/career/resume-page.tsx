@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { GraduationCap, ListChecks, Pencil, Plus, X } from "lucide-react";
+import { Award, GraduationCap, Languages as LanguagesIcon, ListChecks, Pencil, Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Candidate, ExtractCandidateInput, Gender, IntentLevel } from "@aibuddy/common";
@@ -55,6 +55,7 @@ function toDraft(c: Candidate): Draft {
       leaveReason: e.leaveReason,
       stack: e.stack ? [...e.stack] : [],
       projects: e.projects ? [...e.projects] : [],
+      achievements: e.achievements ? [...e.achievements] : [],
     })),
     education: c.education.map((e) => ({ ...e })),
     skills: c.skills.map((s) => ({ ...s })),
@@ -63,6 +64,17 @@ function toDraft(c: Candidate): Draft {
     languages: [...c.languages],
     expectedSalary: c.expectedSalary,
     intent: c.intent,
+    // Showcase blocks — carried through so a full-PUT save never drops them (no inline editor yet).
+    links: c.links.map((l) => ({ ...l })),
+    positioning: c.positioning.map((p) => ({ ...p })),
+    practices: c.practices.map((pr) => ({ ...pr, points: pr.points.map((pt) => ({ ...pt })) })),
+    projects: c.projects.map((p) => ({
+      ...p,
+      facts: p.facts.map((f) => ({ ...f })),
+      highlights: p.highlights.map((h) => ({ ...h })),
+      stack: [...p.stack],
+    })),
+    interests: [...c.interests],
   };
 }
 
@@ -73,6 +85,7 @@ function toInput(d: Draft): ExtractCandidateInput {
     experience: (d.experience ?? []).map((e) => ({
       ...e,
       projects: (e.projects ?? []).map((p) => p.trim()).filter(Boolean),
+      achievements: (e.achievements ?? []).map((a) => a.trim()).filter(Boolean),
       stack: (e.stack ?? []).map((s) => s.trim()).filter(Boolean),
     })),
     education: (d.education ?? []).filter((e) => e.school.trim() || e.degree.trim()),
@@ -84,7 +97,7 @@ function toInput(d: Draft): ExtractCandidateInput {
 }
 
 function newExp(): ExpEntry {
-  return { period: "", company: "", title: "", department: "", summary: "", stack: [], projects: [] };
+  return { period: "", company: "", title: "", department: "", summary: "", stack: [], projects: [], achievements: [] };
 }
 
 export function ResumePage() {
@@ -165,17 +178,21 @@ export function ResumePage() {
             <p className="text-muted-foreground py-16 text-center text-sm">{t("resume.empty")}</p>
           ) : (
             <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_312px]">
-              {/* ── The résumé sheet ── */}
-              <article className="bg-card border-border rounded-2xl border px-7 pt-9 pb-11 shadow-sm sm:px-12 sm:pt-11">
+              {/* ── The resume sheet ── */}
+              <article className="card rounded-2xl px-7 pt-9 pb-11 sm:px-12 sm:pt-11">
+                {/* Standard résumé order: 个人信息 → 个人优势 → 工作经历 → 项目经历 → 教育 → 证书 →
+                    专业技能 → 兴趣. 能力定位 folds into 个人优势; 研发实践 dropped (see resume-standardization). */}
                 <Hero {...(ctx as Ctx)} />
                 <SummarySection {...(ctx as Ctx)} />
                 <ExperienceSection {...(ctx as Ctx)} />
-                <SkillsSection {...(ctx as Ctx)} />
+                <ProjectsSection c={candidate} />
                 <EducationSection {...(ctx as Ctx)} />
                 <div className="grid grid-cols-1 gap-x-10 sm:grid-cols-2">
                   <ChipSection section="certs" field="certifications" {...(ctx as Ctx)} />
                   <ChipSection section="languages" field="languages" {...(ctx as Ctx)} />
                 </div>
+                <SkillsSection {...(ctx as Ctx)} />
+                <InterestsSection c={candidate} />
               </article>
               {/* ── Side rail ── */}
               <aside className="flex flex-col gap-4">
@@ -221,7 +238,7 @@ function EditLink({ onClick, className }: { onClick: () => void; className?: str
   );
 }
 
-/** Résumé-sheet section rule: label + extending hairline + optional edit link / action. */
+/** Resume-sheet section rule: label + extending hairline + optional edit link / action. */
 function Section({
   id,
   title,
@@ -245,6 +262,21 @@ function Section({
       </div>
       {children}
     </section>
+  );
+}
+
+/**
+ * Tasteful empty-state for a CORE section (summary / experience / skills / education /
+ * certs / languages) — a soft dashed placeholder that reads as "designed & pending",
+ * so a sparse résumé still looks intentional rather than broken. Optional showcase
+ * sections (positioning / projects / practices / interests) don't use this — they hide
+ * entirely when empty, since not everyone has them.
+ */
+function EmptyHint({ text }: { text: string }) {
+  return (
+    <div className="border-border/60 text-muted-foreground/50 rounded-lg border border-dashed px-4 py-5 text-center text-sm">
+      {text}
+    </div>
   );
 }
 
@@ -471,9 +503,22 @@ function SummarySection(ctx: Ctx) {
       </Section>
     );
   }
+  const isEmpty = !c.summary && c.highlights.length === 0 && c.positioning.length === 0;
   return (
     <Section id="summary" title={t("resume.sections.summary")} onEdit={() => ctx.startEdit("summary")}>
+      {isEmpty ? <EmptyHint text={t("resume.hint.emptySummary")} /> : null}
       {c.summary ? <p className="text-foreground/90 text-sm leading-loose text-pretty">{c.summary}</p> : null}
+      {/* 能力定位 folded in — label + value rows (was a standalone showcase section). */}
+      {c.positioning.length > 0 ? (
+        <div className="mt-3.5 flex flex-col gap-2.5">
+          {c.positioning.map((p, i) => (
+            <div key={i} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+              <span className="text-foreground min-w-24 shrink-0 text-sm font-medium">{p.label}</span>
+              <span className="text-muted-foreground flex-1 text-sm leading-relaxed text-pretty">{p.value}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {c.highlights.length > 0 ? (
         <div className="mt-3.5 flex flex-col gap-2">
           {c.highlights.map((h, i) => (
@@ -484,6 +529,78 @@ function SummarySection(ctx: Ctx) {
           ))}
         </div>
       ) : null}
+    </Section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// 项目经历 — standardized (name/role/period · intro · 项目业绩 · 技术栈). The showcase-only
+// facts/highlights are NOT rendered here (kept on the entity for the marketing /resume page);
+// 能力定位 folds into 个人优势 above, 研发实践 is dropped from the résumé. See resume-standardization.
+// ─────────────────────────────────────────────────────────────
+
+function ProjectsSection({ c }: { c: Candidate }) {
+  const { t } = useTranslation("career");
+  if (c.projects.length === 0) return null;
+  return (
+    <Section id="projects" title={`${t("resume.sections.projects")}(${c.projects.length})`}>
+      {/* Divided list: every sub-part is optional, so a bare {name, period} project reads as
+          cleanly as a rich one — nothing here assumes a project has facts/highlights/stack. */}
+      <div className="flex flex-col gap-6">
+        {c.projects.map((p, i) => (
+          <div key={i} className="border-border/60 border-t pt-6 first:border-t-0 first:pt-0">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <span className="text-base font-semibold">{p.name}</span>
+              {p.role ? <span className="text-muted-foreground text-sm">{p.role}</span> : null}
+              {p.period ? <span className="text-muted-foreground/70 ml-auto font-mono text-xs">{p.period}</span> : null}
+            </div>
+            {p.url ? (
+              <a href={p.url} target="_blank" rel="noreferrer" className="text-primary text-xs hover:underline">
+                {p.url}
+              </a>
+            ) : null}
+            {p.intro ? (
+              <p className="text-muted-foreground mt-2 text-sm leading-relaxed text-pretty">{p.intro}</p>
+            ) : null}
+            {p.achievements && p.achievements.length > 0 ? (
+              <div className="mt-2.5 flex flex-col gap-1.5">
+                <div className="text-muted-foreground text-xs font-semibold">{t("resume.projAchievement")}</div>
+                {p.achievements.map((a, j) => (
+                  <div key={j} className="flex items-start gap-2.5">
+                    <span className="bg-primary/60 mt-[7px] size-1 shrink-0 rounded-full" />
+                    <span className="text-muted-foreground flex-1 text-sm leading-[1.7] text-pretty">{a}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {p.stack.length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {p.stack.map((s, j) => (
+                  <span key={j} className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-xs">
+                    {s}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function InterestsSection({ c }: { c: Candidate }) {
+  const { t } = useTranslation("career");
+  if (c.interests.length === 0) return null;
+  return (
+    <Section id="interests" title={t("resume.sections.interests")}>
+      <div className="flex flex-wrap gap-2">
+        {c.interests.map((it, i) => (
+          <span key={i} className="border-border/60 bg-muted/40 text-foreground/90 rounded-md border px-3 py-1 text-sm">
+            {it}
+          </span>
+        ))}
+      </div>
     </Section>
   );
 }
@@ -521,7 +638,7 @@ function ExperienceSection(ctx: Ctx) {
         )
       }
     >
-      {list.length === 0 ? <p className="text-muted-foreground/70 text-sm">{t("resume.hint.emptyExp")}</p> : null}
+      {list.length === 0 ? <EmptyHint text={t("resume.hint.emptyExp")} /> : null}
       {list.map((e, i) =>
         i === editIdx ? (
           <ExperienceEditor key={`edit-${i}`} ctx={ctx} index={i} entry={e} />
@@ -572,6 +689,15 @@ function ExperienceEditor({ ctx, index, entry: e }: { ctx: Ctx; index: number; e
             rows={5}
             value={(e.projects ?? []).join("\n")}
             onChange={(ev) => upd((x) => (x.projects = ev.target.value.split("\n")))}
+          />
+        </Field>
+      </div>
+      <div className="mt-4">
+        <Field label={t("resume.field.achievement")} hint={t("resume.hint.content")}>
+          <Textarea
+            rows={4}
+            value={(e.achievements ?? []).join("\n")}
+            onChange={(ev) => upd((x) => (x.achievements = ev.target.value.split("\n")))}
           />
         </Field>
       </div>
@@ -643,7 +769,7 @@ function EducationSection(ctx: Ctx) {
   return (
     <Section id="education" title={t("resume.sections.education")} onEdit={() => ctx.startEdit("education")}>
       {c.education.length === 0 ? (
-        <p className="text-muted-foreground/70 text-sm">{t("resume.hint.emptyEdu")}</p>
+        <EmptyHint text={t("resume.hint.emptyEdu")} />
       ) : (
         <div className="flex flex-col gap-2">
           {c.education.map((e, i) => (
@@ -669,6 +795,10 @@ function ChipSection(ctx: Ctx & { section: "certs" | "languages"; field: "certif
   const { candidate: c, editing, draft, patch, section, field } = ctx;
   const items = c[field];
   const emptyKey = section === "certs" ? "resume.hint.emptyCerts" : "resume.hint.emptyLangs";
+  // Certs read as credentials (award icon, faint accent tint); languages stay neutral —
+  // a small identity so the two lists don't look like the same generic chip strip.
+  const isCerts = section === "certs";
+  const ChipIcon = isCerts ? Award : LanguagesIcon;
   if (editing === section && draft) {
     return (
       <Section id={section} title={t(`resume.sections.${section}`)}>
@@ -686,11 +816,18 @@ function ChipSection(ctx: Ctx & { section: "certs" | "languages"; field: "certif
   return (
     <Section id={section} title={t(`resume.sections.${section}`)} onEdit={() => ctx.startEdit(section)}>
       {items.length === 0 ? (
-        <p className="text-muted-foreground/70 text-sm">{t(emptyKey)}</p>
+        <EmptyHint text={t(emptyKey)} />
       ) : (
         <div className="flex flex-wrap gap-2">
           {items.map((it, i) => (
-            <span key={i} className="bg-muted text-foreground/90 rounded-full px-3 py-1 text-sm">
+            <span
+              key={i}
+              className={cn(
+                "text-foreground/90 inline-flex items-center gap-1.5 rounded-md border py-1 pr-3 pl-2.5 text-sm",
+                isCerts ? "border-primary/20 bg-primary/5" : "border-border/60 bg-muted/40",
+              )}
+            >
+              <ChipIcon className={cn("size-3.5 shrink-0", isCerts ? "text-primary/70" : "text-muted-foreground/70")} />
               {it}
             </span>
           ))}
@@ -701,7 +838,7 @@ function ChipSection(ctx: Ctx & { section: "certs" | "languages"; field: "certif
 }
 
 // ─────────────────────────────────────────────────────────────
-// Side rail — skills + résumé check
+// Side rail — skills + resume check
 // ─────────────────────────────────────────────────────────────
 
 // Left-column skills section — edited as plain name tags (levels are inferred, not
@@ -731,11 +868,7 @@ function SkillsSection(ctx: Ctx) {
   }
   return (
     <Section id="skills" title={t("resume.sections.skills")} onEdit={() => ctx.startEdit("skills")}>
-      {c.skills.length === 0 ? (
-        <p className="text-muted-foreground/70 text-sm">{t("resume.hint.emptySkills")}</p>
-      ) : (
-        <ResumeSkills skills={c.skills} />
-      )}
+      {c.skills.length === 0 ? <EmptyHint text={t("resume.hint.emptySkills")} /> : <ResumeSkills skills={c.skills} />}
     </Section>
   );
 }
@@ -759,7 +892,7 @@ function Diagnostics({ candidate: c }: { candidate: Candidate }) {
 
   return (
     <>
-      <div className="bg-card border-border rounded-xl border p-4">
+      <div className="card rounded-xl p-4">
         <div className="mb-3 text-sm font-semibold">{t("resume.diag.title")}</div>
         <div className="flex items-center gap-4">
           <div className="relative size-16 shrink-0">
@@ -786,7 +919,7 @@ function Diagnostics({ candidate: c }: { candidate: Candidate }) {
         </div>
       </div>
 
-      <div className="bg-card border-border rounded-xl border p-4">
+      <div className="card rounded-xl p-4">
         <div className="mb-1 flex items-center gap-2">
           <ListChecks className="text-primary size-4" />
           <span className="text-sm font-semibold">{t("resume.diag.improveTitle")}</span>

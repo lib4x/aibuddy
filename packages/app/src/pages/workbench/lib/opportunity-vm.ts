@@ -76,8 +76,12 @@ export function filterOpps(
   companiesById: Record<string, Company> = COMPANIES,
 ): ScoredOpp[] {
   const kw = typeof state.q === "string" ? state.q.trim() : "";
+  // Opps and companies load from independent queries; skip any opp whose company
+  // isn't in the map yet (loading race) or at all (orphan — company still in the
+  // review queue / rejected). The card is entirely company-derived, so there's
+  // nothing to render without it — it reappears once its company resolves.
   return selectByFilters(
-    opps.map((o) => scored(o, companiesById)),
+    opps.filter((o) => companiesById[o.co]).map((o) => scored(o, companiesById)),
     OPP_FILTERS,
     state,
   )

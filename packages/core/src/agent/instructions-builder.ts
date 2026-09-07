@@ -1,14 +1,13 @@
 import type { LanguageModel, SystemModelMessage } from "ai";
 
-import { TOOL_NAME_MEMORY } from "@aibuddy/common";
-
-import type { RuntimeContext } from "./context";
+import { renderTemplate, TOOL_NAME_MEMORY } from "@aibuddy/common";
 import { createCachedInstructions } from "@aibuddy/ai";
 import { MEMORY_PARTIAL } from "@aibuddy/memory";
-import { renderTemplate } from "@aibuddy/common";
+import type { ToolBuildDeps } from "@aibuddy/tool";
+
+import type { RuntimeContext } from "./context";
 import { TOOL_INSTRUCTIONS_PARTIAL } from "./prompts/partials";
 import { toolRegistry } from "./tools";
-import type { ToolBuildDeps } from "@aibuddy/tool";
 
 /**
  * Environment 段 —— 每次调用 date / sandbox.summary 都可能变,是 system prompt里最不稳定的部分。
@@ -87,7 +86,13 @@ export const instructionsBuilder = {
       }
     }
 
-    // 仅在 memory 工具启用时注入索引 —— 否则 agent 看得到记忆标题却无法 recall_memory 取全文,
+    // 场景过程 [2.5] —— app 组合的、本次 scoped pass 专属的指令(如 match 工作流)。
+    // 与工具段一样 task-stable(scenario spawn 时定死),排在工具段后、memory 前,吃 cache prefix;
+    // 普通 run 无 scenario ⇒ 跳过。
+    const scenarioInstructions = context.scenario?.instructions?.trim();
+    if (scenarioInstructions) sections.push(scenarioInstructions);
+
+    // 仅在 memory 工具启用时注入索引 —— 否则 agent 看得到记忆标题却无法 memory_recall 取全文,
     // 白占 prompt token 且能力不完整。gate 与工具指令段 [2] 一致,都以 toolKeys 为准。
     if (memory?.trim() && params.toolKeys.includes(TOOL_NAME_MEMORY)) {
       sections.push(

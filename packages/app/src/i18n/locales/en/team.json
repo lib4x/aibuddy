@@ -23,6 +23,7 @@
   "teamReplanNoop": "Replan: no changes",
   "teamReplanCancelled": "Cancelled {{names}}",
   "teamReplanAdded": "Added {{names}}",
+  "teamReplanRevised": "Revising {{names}}",
   "memberActivity": "Member Activity",
   "steps": "steps",
   "stepCount_one": "{{count}} step",
@@ -36,6 +37,9 @@
   "nowStepCounter_one": "Step {{count}} · streaming…",
   "nowStepCounter_other": "{{count}} steps · streaming…",
   "taskBlockedHint": "Waiting on prerequisite task",
+  "taskStale": "Upstream work changed; waiting to rerun against the new revision",
+  "taskRevision": "revision {{revision}}",
+  "deliveryHistory": "Delivery history",
   "taskFailedNoReason": "Failed — no detail recorded",
   "noTasksYet": "No tasks yet",
   "coordinatorPlanning": "Coordinator is planning the work",
@@ -63,6 +67,8 @@
     "working": "working",
     "done": "done",
     "failed": "failed",
+    "interrupted": "run interrupted",
+    "cancelled": "cancelled",
     "blocked": "blocked"
   },
   "relativeTime": {

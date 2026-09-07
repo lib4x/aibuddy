@@ -65,10 +65,10 @@ export function WorkbenchPage() {
   const strip = ROLES[s.role].strip;
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader crumbs={[{ label: t("nav.radar") }]} />
 
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="px-7 pt-6 pb-18">
           <div className="mb-4.5 flex items-end gap-4">
             <div className="flex-1">
@@ -98,7 +98,7 @@ export function WorkbenchPage() {
           {/* 角色 KPI 条 —— 四个角色各有一套指标 */}
           <div className="mb-4.5 grid grid-cols-2 gap-3 xl:grid-cols-4">
             {strip.map(([label, value, delta]) => (
-              <div key={label} className="bg-card border-border rounded-lg border px-4 py-3.5">
+              <div key={label} className="card rounded-lg px-4 py-3.5">
                 <div className="text-muted-foreground mb-1.5 text-xs">{label}</div>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-2xl font-semibold tracking-tight">{value}</span>

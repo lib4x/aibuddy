@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDroppedToolPart, type ToolPart } from "../tool-compactor";
+import type { StoredToolCompaction, ToolCompactionRepository } from "../compaction-repository";
+import { buildDroppedToolPart, createToolCompactor, type ToolPart } from "../tool-compactor";
+import type { CompactionDeps } from "../contracts";
 
 const toolPart = (): ToolPart =>
   ({
@@ -30,5 +32,38 @@ describe("buildDroppedToolPart — the drop purge shell", () => {
     expect((part as { toolCallId: string }).toolCallId).toBe("tc_1");
     expect((part as { input: unknown }).input).toEqual({});
     expect((part as { output?: unknown }).output).toBeUndefined(); // no fabricated output on a call with none
+  });
+});
+
+describe("createToolCompactor — reduction invariant", () => {
+  it("rejects and does not persist a compacted part that is not smaller than the source", async () => {
+    const stored: StoredToolCompaction[] = [];
+    const repo: ToolCompactionRepository = {
+      async put(_taskId, entry) {
+        stored.push(entry);
+      },
+      async find() {
+        return null;
+      },
+    };
+    const deps: CompactionDeps = {
+      taskId: "task-1",
+      storage: { async write() {} },
+      compactionModel: {} as never,
+      contextWindow: 200_000,
+      toolHooks: {
+        getCompactors: () => ({
+          read: () => ({ kind: "trim", output: { data: "expanded".repeat(1_000) } }),
+        }),
+        getNormalizers: () => ({}),
+      },
+    };
+
+    const compactor = createToolCompactor(deps, repo);
+    const result = await compactor.compact("tc_1", toolPart());
+
+    expect(result).toBeNull();
+    expect(stored).toHaveLength(0);
+    expect(await compactor.findCompactedPart("tc_1")).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ import { company, signal } from "./workbench";
 
 // ============================================================================
 // Talent / matching side of the recruiting domain — the dual of workbench.ts.
-// Candidate (talent pool, incl. self-owned résumés), JobPosting (the shared
+// Candidate (talent pool, incl. self-owned resumes), JobPosting (the shared
 // spine), and JobMatch (candidate × job analysis). Types live in
 // @aibuddy/common types/talent.ts.
 //
@@ -93,6 +93,16 @@ export const candidate = pgTable(
     /** string[] — 标签;检索分面(GIN) */
     tags: jsonb("tags").notNull().default([]),
 
+    // ── 简历 showcase(只整读的展示块)Résumé showcase (read-whole) ──
+    /** CandidateLink[] — 联系方式 / 社交 / 作品链接(GitHub / 主页) */
+    links: jsonb("links").notNull().default([]),
+    /** LabeledText[] — 能力定位:核心优势 / 能解决的问题 */
+    positioning: jsonb("positioning").notNull().default([]),
+    /** EngineeringPractice[] — AI-Native 研发实践 */
+    practices: jsonb("practices").notNull().default([]),
+    /** string[] — 兴趣 */
+    interests: jsonb("interests").notNull().default([]),
+
     // ── 偏好 / 市场定位 Preferences & market position ──
     /** SalaryRange | null — 当前总包 */
     currentComp: jsonb("current_comp"),
@@ -164,8 +174,10 @@ export const candidateExperience = pgTable(
     summary: text("summary"),
     /** string[] — 技术 / 方法栈(条目内整读) */
     stack: jsonb("stack").notNull().default([]),
-    /** string[] — 代表项目 / 量化成果(条目内整读) */
+    /** string[] — 工作内容 / 职责(条目内整读) */
     projects: jsonb("projects").notNull().default([]),
+    /** string[] — 工作业绩 / 量化成果(条目内整读) */
+    achievements: jsonb("achievements").notNull().default([]),
     /** { rounds, days, note } | null — 一手面试情报(条目内整读) */
     interviewIntel: jsonb("interview_intel"),
   },
@@ -263,6 +275,39 @@ export const candidateActivitySignal = pgTable(
   (t) => [index("candidate_activity_signal_candidate_id_idx").on(t.candidateId)],
 );
 
+// ── 子表:核心项目(与工作经历并列的展示实体;重、可重复、可分段维护 → 独立子表,详情才装配) ──
+export const candidateProject = pgTable(
+  "candidate_project",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** 所属候选人 */
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id, { onDelete: "cascade" }),
+    /** 展示顺序 */
+    ordinal: integer("ordinal").notNull().default(0),
+    /** 项目名称 */
+    name: varchar("name", { length: 255 }).notNull().default(""),
+    /** 项目链接 */
+    url: varchar("url", { length: 1000 }),
+    /** 承担角色,如「独立 AI Builder」 */
+    role: varchar("role", { length: 255 }),
+    /** 时间区间,如「2023.06 – 至今」 */
+    period: varchar("period", { length: 120 }).notNull().default(""),
+    /** 一段式介绍 */
+    intro: text("intro").notNull().default(""),
+    /** LabeledText[] — 事实要点(工作场景 / Agent 能力 / 运行形态,条目内整读) */
+    facts: jsonb("facts").notNull().default([]),
+    /** TitledText[] — 项目亮点(标题 + 正文,条目内整读) */
+    highlights: jsonb("highlights").notNull().default([]),
+    /** string[] — 项目业绩 / 量化成果(条目内整读) */
+    achievements: jsonb("achievements").notNull().default([]),
+    /** string[] — 技术 / 方法栈(条目内整读) */
+    stack: jsonb("stack").notNull().default([]),
+  },
+  (t) => [index("candidate_project_candidate_id_idx").on(t.candidateId)],
+);
+
 export const jobPosting = pgTable(
   "job_posting",
   {
@@ -346,8 +391,12 @@ export const jobMatch = pgTable(
     /** 一句话结论 */
     verdict: text("verdict").notNull().default(""),
     /** JobMatch minus the columns above + ids/timestamps: dimensions / requirementHits /
-     *  strengths / gaps / compensationFit / interview / careerPath / managerFit / pitch / provenance. */
+     *  strengths / gaps / compensationFit / interview / careerPath / managerFit / pitch / provenance /
+     *  coachPhase / resumeSuggestions / interviewSession / interviewSessionReport. */
     data: jsonb("data").notNull().default({}),
+    /** Career job-coach: the coaching task backing this match — reverse-looked-up to rebuild the
+     *  job_coach scenario per turn. Null = never coached. (coachPhase / suggestions / report ride `data`.) */
+    coachTaskId: uuid("coach_task_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -355,6 +404,7 @@ export const jobMatch = pgTable(
     uniqueIndex("job_match_pair_idx").on(t.candidateId, t.jobId),
     index("job_match_job_id_idx").on(t.jobId),
     index("job_match_candidate_id_idx").on(t.candidateId),
+    index("job_match_coach_task_idx").on(t.coachTaskId),
   ],
 );
 
@@ -366,6 +416,7 @@ export const candidateRelations = relations(candidate, ({ many }) => ({
   experience: many(candidateExperience),
   education: many(candidateEducation),
   skills: many(candidateSkill),
+  projects: many(candidateProject),
   touches: many(candidateTouch),
   activitySignals: many(candidateActivitySignal),
   matches: many(jobMatch),
@@ -389,6 +440,10 @@ export const candidateTouchRelations = relations(candidateTouch, ({ one }) => ({
 
 export const candidateActivitySignalRelations = relations(candidateActivitySignal, ({ one }) => ({
   candidate: one(candidate, { fields: [candidateActivitySignal.candidateId], references: [candidate.id] }),
+}));
+
+export const candidateProjectRelations = relations(candidateProject, ({ one }) => ({
+  candidate: one(candidate, { fields: [candidateProject.candidateId], references: [candidate.id] }),
 }));
 
 export const jobPostingRelations = relations(jobPosting, ({ one, many }) => ({

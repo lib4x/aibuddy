@@ -1,4 +1,4 @@
-import type { ModelTier } from "@aibuddy/common";
+import type { CreditSummary, ModelTier } from "@aibuddy/common";
 
 export interface CreditBalance {
   credits: number;
@@ -26,12 +26,15 @@ export interface Subscription {
 
 export interface CreditRepository {
   getBalance(userId: string): Promise<CreditBalance>;
-  getHistory(userId: string, limit?: number): Promise<LedgerEntry[]>;
+  /** Page of ledger entries (newest-first) + the total row count, for page-based pagination. */
+  getHistory(userId: string, page?: number, pageSize?: number): Promise<{ items: LedgerEntry[]; total: number }>;
   getSubscription(userId: string): Promise<Subscription>;
   /** Get or create user tier. Handles expiration logic. */
   getUserTier(userId: string, defaultTier: ModelTier): Promise<ModelTier>;
   /** Pre-stream quota check */
   checkQuota(userId: string): Promise<{ credits: number }>;
+  /** Period consumption summary from the ledger (consumed + current remaining). */
+  getSummary(userId: string): Promise<CreditSummary>;
   /**
    * Post-stream credit deduction.
    *
@@ -44,5 +47,19 @@ export interface CreditRepository {
     messageId: string,
     totalTokens: number,
     creditRate?: number,
+    source?: string,
+  ): Promise<{ creditsUsed: number; balanceAfter: number }>;
+  /**
+   * Deduct a PRE-COMPUTED credit amount (cost-based billing). Same idempotency
+   * contract as `consume` (referenceId = `{taskId}:{messageId}`); `description` is
+   * stored on the ledger entry. Aggregate + round the whole turn before calling.
+   */
+  consumeCredits(
+    userId: string,
+    taskId: string,
+    messageId: string,
+    credits: number,
+    description: string,
+    source?: string,
   ): Promise<{ creditsUsed: number; balanceAfter: number }>;
 }

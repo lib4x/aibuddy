@@ -1,10 +1,11 @@
 import type { User } from "@aibuddy/common";
 import type { AuthClient, UserClient } from "@aibuddy/app";
 
-// Desktop is single-user and local-first. The real access gate is the vault
-// passcode (see VaultGate + main/security) — by the time the app tree mounts,
-// the machine owner has already unlocked. So app-level auth is a no-op that
-// always reports the local user; there is no separate login screen.
+// Desktop is single-user and local-first. Access is gated by the OS account:
+// the local DB is encrypted with a key held in the OS keychain (see
+// main/security/db-key-vault), decrypted transparently at boot. So app-level
+// auth is a no-op that always reports the local user; there is no login screen.
+// (A future remote-login layer can sit above this without changing it.)
 const LOCAL_USER: User = {
   id: "local-user",
   email: "local@aibuddy.app",
@@ -52,16 +53,16 @@ export function createAuthClient(userApi: UserClient): AuthClient {
       return currentUser();
     },
     async logout() {
-      // No-op: the vault gate (restart to re-lock) is the real session boundary.
+      // No-op: desktop has no session boundary today (OS account is the gate).
     },
     async getSession() {
       return currentUser();
     },
     async forgotPassword() {
-      // Desktop: passcode is managed by the vault, not here.
+      // Desktop: no passcode concept; the OS account is the gate.
     },
     async resetPassword() {
-      // Desktop: passcode is managed by the vault, not here.
+      // Desktop: no passcode concept; the OS account is the gate.
     },
   };
 }

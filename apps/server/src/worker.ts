@@ -16,6 +16,7 @@ import "./bootstrap/worker-log";
 import { Worker, type Job } from "bullmq";
 import Redis from "ioredis";
 
+import { runWithUsageContext, setUsageSink, type UsageContext, type UsageSource } from "@aibuddy/ai";
 import type { JobName, JobPayloadMap } from "@aibuddy/core";
 import { setLogger } from "@aibuddy/logger";
 
@@ -26,6 +27,7 @@ import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { runWithTrace } from "@/lib/trace-context";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
+import { createServerUsageSink } from "@/infra/usage-sink";
 
 import { consumeCredit } from "./jobs/credit-consumer";
 import { extractMemory } from "./jobs/memory-worker";
@@ -48,6 +50,11 @@ initOtel("aibuddy-worker");
 // agents it runs have no tools/skills. (No reconcile: the DB skill mirror is the
 // API's concern.)
 initAgentRuntime();
+
+// Install the model-usage metering sink (product lane) — the worker is a separate
+// process, so it installs its own (like the logger above). Background jobs (memory,
+// task-inline title/compaction, knowledge indexing) meter through this.
+setUsageSink(createServerUsageSink());
 
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) {
@@ -75,6 +82,28 @@ const JOB_PROCESSORS: JobProcessors = {
   "memory.extraction": extractMemory,
   "resource.index": indexResource,
 };
+
+// ── Usage attribution per job ──
+//
+// The worker runs outside any HTTP request, so model calls inside a job would
+// otherwise meter as `unknown`. Establish a usage context per job so every model
+// call it makes inherits the right source + userId (see the metering seam in
+// @aibuddy/ai). `credit.consume` makes no model call, so it needs no mapping.
+const JOB_USAGE_SOURCE: Partial<Record<JobName, UsageSource>> = {
+  "task.run": "task",
+  "memory.extraction": "memory",
+  "resource.index": "knowledge",
+};
+
+function usageContextForJob(job: Job): UsageContext {
+  const data = (job.data ?? {}) as { userId?: string; taskId?: string; conversationId?: string };
+  return {
+    source: JOB_USAGE_SOURCE[job.name as JobName] ?? "unknown",
+    userId: data.userId,
+    taskId: data.taskId,
+    conversationId: data.conversationId,
+  };
+}
 
 // ── Webhook notification for failed jobs ──
 
@@ -118,9 +147,13 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
         log.error("worker.unknown_job", { queue: queueName, jobName: job.name });
         return;
       }
-      // One OTel span + ALS context per job: the job's logs and its AI SDK
-      // spans share one trace id (the worker runs outside any HTTP request).
-      await runWithTrace(`job:${job.name}`, { scope: `job:${job.name}` }, () => processor(job));
+      // One OTel span + trace ALS + usage-attribution ALS per job: the job's logs
+      // and its AI SDK spans share one trace id, and every model call it makes is
+      // metered with the job's source + userId (the worker runs outside any HTTP
+      // request, so without this its model usage would attribute as `unknown`).
+      await runWithTrace(`job:${job.name}`, { scope: `job:${job.name}` }, () =>
+        runWithUsageContext(usageContextForJob(job), () => processor(job)),
+      );
     },
     { connection, concurrency, metrics: { maxDataPoints: QUEUE_METRICS_POINTS } },
   );

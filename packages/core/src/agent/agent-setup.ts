@@ -9,7 +9,7 @@
 import type { ToolSet, UIMessageStreamWriter } from "ai";
 
 import { TOOL_KEY_TO_NAMES, type AppMessage } from "@aibuddy/common";
-import type { ProviderKey } from "@aibuddy/ai";
+import type { ProviderKey, UsageSource } from "@aibuddy/ai";
 import type { ISandbox } from "@aibuddy/sandbox";
 import type { Scenario } from "@aibuddy/tool";
 import { createToolDiscovery, pickDeferredMcpTools } from "@aibuddy/tool";
@@ -35,6 +35,8 @@ export interface RuntimeContextParams {
   timezone?: string;
   /** The run's scenario (e.g. an enrich run's companyId). Set by spawn paths; tools read its bindings as default. */
   scenario?: Scenario;
+  /** Product surface for model-usage metering (task/chat/team/subagent). Set by the entry path. */
+  usageSource?: UsageSource;
 }
 
 /**
@@ -66,6 +68,7 @@ export function createRuntimeContext(params: RuntimeContextParams): RuntimeConte
     writer: params.writer,
     ...(params.timezone !== undefined ? { timezone: params.timezone } : {}),
     ...(params.scenario !== undefined ? { scenario: params.scenario } : {}),
+    ...(params.usageSource !== undefined ? { usageSource: params.usageSource } : {}),
   });
 }
 
@@ -99,8 +102,10 @@ export function buildKickoffMessage(params: { id: string; text: string }): AppMe
 /**
  * 注入 baseline reminder + caller 提供的额外 reminders。
  *
- * Reminders 是轮内的(不持久化),会在每个 step 的 prepareStep 阶段以
- * `<task_reminder>` block 形式追加到 user message 末尾。
+ * Reminders 是轮内的(不持久化),会在每个 step 的 prepareStep 阶段以 `<task_reminder>` block 形式
+ * 作为独立 user message 追加到末尾。baseline("no emojis")**刻意**每步重申:静态规则虽已在 system
+ * prompt 声明,但长上下文里模型会淡化,末位重申显著提升遵循度。副作用是模型偶尔把该控制块原样复述
+ * 到回复开头 —— 这一层在**输出侧**清理(见 stripTaskReminders),不牺牲遵循度。
  */
 export function addSetupReminders(context: RuntimeContext, extras?: readonly string[]): void {
   context.setReminder("baseline", BASELINE_REMINDER);

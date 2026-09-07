@@ -4,13 +4,10 @@ import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { cors } from "hono/cors";
 
-import {
-  createCreditService,
-  createTaskService,
-  teamServicesRegistry,
-} from "@aibuddy/core";
-import { createGatewaySummarizer, createKnowledgeService } from "@aibuddy/knowledge";
+import { setUsageSink } from "@aibuddy/ai";
+import { createCreditService, createTaskService, teamServicesRegistry } from "@aibuddy/core";
 import { createApp } from "@aibuddy/http";
+import { createGatewaySummarizer, createKnowledgeService } from "@aibuddy/knowledge";
 import { setLogger } from "@aibuddy/logger";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
@@ -23,8 +20,10 @@ import { getQueues } from "@/lib/queues";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { getUserRoles } from "@/lib/user-roles";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
+import { ensureDefaultModelConfigured } from "@/bootstrap/app-settings";
 import { db } from "@/db";
 import { createBullMQNudgeScheduler } from "@/infra/bullmq-nudge-scheduler";
+import { createServerUsageSink } from "@/infra/usage-sink";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
@@ -34,11 +33,13 @@ import adminMonitoringRoute from "@/routes/admin-monitoring";
 import aiTextRoute from "@/routes/ai-text";
 import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
-import workbenchRoute from "@/routes/workbench";
 import careerRoute from "@/routes/career";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
+import memoriesRoute from "@/routes/memories";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
 import uploadRoute from "@/routes/upload";
+import usageRoute from "@/routes/usage";
+import workbenchRoute from "@/routes/workbench";
 import { createWsHandler } from "@/routes/ws";
 import { serverRepos, serverServices } from "@/service-registry";
 import { createChatOrchestrator } from "@/services/chat-orchestrator";
@@ -62,6 +63,15 @@ initOtel("aibuddy-server");
 // (separate process) via the same helper. This (API) process owns the R2 → DB
 // skill-mirror reconcile that feeds the admin list.
 initAgentRuntime({ reconcileSystemSkills: true });
+
+// Self-heal the global default model (what server-created scenario/coach tasks bind) — set it if
+// unset, re-pick if it points at a gone/disabled model. Admin-set valid values are preserved.
+void ensureDefaultModelConfigured({ settings: serverServices.setting, models: serverServices.model });
+
+// Install the model-usage metering sink (product lane). Every model call emitted
+// at the @aibuddy/ai boundary lands in `model_usage`; unset would make it a no-op.
+// See docs/model-interaction-observability-design.md.
+setUsageSink(createServerUsageSink());
 
 // ── Subsystems (built before the app; none need the app instance) ──
 
@@ -219,6 +229,8 @@ app.route("/api/admin", adminRoute);
 app.route("/api/admin/monitoring", adminMonitoringRoute);
 app.route("/api/workbench", workbenchRoute);
 app.route("/api/career", careerRoute);
+app.route("/api/usage", usageRoute);
+app.route("/api/memories", memoriesRoute);
 
 const server = serve({ fetch: app.fetch, port: 8001 }, () => {
   logger.info("server.started", { port: 8001 }, "Server running on http://localhost:8001");

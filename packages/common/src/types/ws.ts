@@ -7,7 +7,7 @@
  * All messages are JSON-encoded with a `type` discriminator.
  */
 
-import type { TeamChangeType } from "./team";
+import type { TeamChangeType, TeamMemberRunStatus } from "./team";
 
 // ============================================================================
 // Client → Server
@@ -349,8 +349,17 @@ export interface WsTeamStateUpdate {
   status?: string;
   /** Result summary for task_completed. */
   resultSummary?: string;
+  artifactPaths?: string[];
+  completedAt?: number;
   /** Failure reason for task_failed. */
   failureReason?: string;
+  /** Current task revision for task_* events. */
+  revision?: number;
+  /** Delta instruction for a revised task. */
+  revisionInstruction?: string;
+  /** Latest physical member run state for member_status_changed. */
+  runStatus?: TeamMemberRunStatus;
+  runId?: string;
   /** Cumulative token usage for the member, sent on `member_status_changed`
    *  (a run just finalized, so tokens are known). Lets the roster show live
    *  per-member token totals without a snapshot re-fetch. */

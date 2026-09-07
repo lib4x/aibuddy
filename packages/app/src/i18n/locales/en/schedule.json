@@ -3,6 +3,42 @@
   "description": "Trigger agents on a recurring schedule.",
   "newSchedule": "New schedule",
   "triggeredBy": "Triggered by schedule: {{name}}",
+  "intro": {
+    "subtitle": "Run tasks on a schedule or whenever you need them.",
+    "empty": "No scheduled tasks yet.",
+    "templates": {
+      "daily": {
+        "title": "Daily briefing",
+        "desc": "What needs your attention today across calendar, email, and messages.",
+        "prompt": "Give me a morning briefing: today's calendar, important unread emails, and anything that needs my attention."
+      },
+      "inbox": {
+        "title": "Inbox triage",
+        "desc": "Categorize your inbox and draft replies to anything urgent.",
+        "prompt": "Go through my inbox: categorize messages and draft replies to anything urgent."
+      },
+      "meeting": {
+        "title": "Meeting prep",
+        "desc": "A short brief before each meeting on your calendar, covering attendees, context, and agenda.",
+        "prompt": "For each meeting on my calendar today, prepare a short brief covering attendees, context, and a suggested agenda."
+      },
+      "weekly": {
+        "title": "Weekly review",
+        "desc": "A Friday summary of what happened this week.",
+        "prompt": "Summarize what happened this week — what I accomplished and what's still open — and suggest priorities for next week."
+      },
+      "content": {
+        "title": "Content ideas",
+        "desc": "Draft a few post ideas each week from the latest news in your industry.",
+        "prompt": "Draft a few post ideas based on the latest news in my industry."
+      },
+      "monitor": {
+        "title": "Monitor a topic",
+        "desc": "Watch for news or mentions of a topic, competitor, or keyword.",
+        "prompt": "Watch for news or mentions of the topics I follow and flag anything I should look at."
+      }
+    }
+  },
   "detail": {
     "title": "Schedule details",
     "history": "Run history",
@@ -10,6 +46,10 @@
     "agent": "Agent",
     "trigger": "Trigger",
     "prompt": "Instruction",
+    "settings": "Details",
+    "repeat": "Repeat",
+    "saving": "Saving…",
+    "saved": "Saved",
     "defaultModel": "Default model",
     "paused": "Paused",
     "lastRanAt": "last ran {{time}}",
@@ -28,6 +68,14 @@
   },
   "list": {
     "empty": "No schedules yet. Create your first one to run agents on a cron.",
+    "searchPlaceholder": "Search schedules",
+    "enable": "Enable",
+    "pause": "Pause",
+    "filters": {
+      "all": "All",
+      "enabled": "Enabled",
+      "paused": "Paused"
+    },
     "nextUp": "Next up",
     "groups": {
       "attention": "Needs attention",
@@ -87,13 +135,14 @@
   },
   "cron": {
     "frequency": "Frequency",
+    "apply": "Apply",
     "or": "or",
     "preset": {
-      "hourly": "Hourly",
-      "daily": "Daily",
-      "weekly": "Weekly",
-      "monthly": "Monthly",
-      "interval": "Every N min",
+      "interval": "Minute",
+      "hourly": "Hour",
+      "daily": "Day",
+      "monthly": "Month",
+      "weekly": "Week",
       "custom": "Custom"
     },
     "minute": "Minute",

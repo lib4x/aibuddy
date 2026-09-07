@@ -1,4 +1,4 @@
-/** Orchestrates replay and in-loop compaction over one turn. */
+/** 编排一个 turn 内的恢复、逐步压缩和工具预压。 */
 
 import type { LanguageModelUsage, ModelMessage, ToolExecutionEndEvent } from "ai";
 
@@ -12,70 +12,36 @@ import { createCompactionState } from "./compaction-state";
 import { createSummaryReducer, createToolReducer } from "./reducers";
 import { ANCHOR_KEY, createSnapshotStore } from "./snapshot/snapshot-store";
 import { createOnToolExecutionEnd, createToolCompactor } from "./tool-compactor";
-import type { CompactionDeps, CompactionRepos } from "./types";
+import type { CompactionDeps, CompactionRepos } from "./contracts";
 
 const log = getLogger("compaction-engine");
 
-/** Per-tool eager compaction hook. */
+/** 工具完成后的预压 hook。 */
 export type OnToolExecutionEnd = (event: ToolExecutionEndEvent) => Promise<void>;
 
-/** Result of compacting one model step. */
+/** 单个模型 step 的压缩结果。 */
 export interface StepCompactionResult {
   messages: ModelMessage[];
-  /**
-   * 本步一次**新**压缩(reduce)实际削掉的 token 估算。仅当本步真正跑了 reduce 才 > 0;仅套用既存形态
-   * (每步 replay)或未触发时为 0 —— 故可直接当"本步是否触发压缩"的信号,不会把持续的 replay 误计成新事件。
-   */
+  /** 本步新执行 reduce 所节省的 token；仅 replay 或未触发时为 0。 */
   savedTokens: number;
-  /**
-   * 本步压缩后的**原始估算尺寸**(reduce 落点 = 估的有效输入)。仅当本步真正跑了 reduce 才为数;未触发 → null
-   * (也是"本步是否压缩"的信号)。压缩**前**尺寸复用已存的 `predictedTokens`(恒等),故只存这一个 raw 值;
-   * `saved`(= predicted − compacted)与有效输入误差(= (compacted − billed) / billed)读时派生 —— 不落库派生值
-   * (见 [[feedback_store_raw_derive_on_read]])。
-   */
+  /** reduce 后的预测输入尺寸；未执行 reduce 时为 `null`。 */
   compactedTokens: number | null;
 }
 
 export interface StepCompactor {
-  /**
-   * prepareStep:压缩本步 messages,返回压缩后的 modelMessages + 本步新压缩省量。`stepIndex` = prepareStep 的
-   * `steps.length`(与 `task_step_info.stepIndex` 同源),盖进快照的 StepAddress 供 admin 逐步对齐。
-   *
-   * `onCompactStart` 在本步**真的进入 reduce**(过了防抖门槛、即将执行 part/summary reduction)时同步触发一次;仅套用既存
-   * 形态(replay)或未触发压缩时**不**调用。调用方(agent-loop)据此发 UI"正在压缩"进度 —— 压缩层保持 UI 无关,
-   * 只暴露一个"我要开始压了"的窄钩子(`() => void`,不认识 RuntimeContext / writer)。**必填**:压缩是同步阻塞的慢活,
-   * 每个 caller 都必须显式决定如何通知进度(无 UI 的路径传 `() => {}`)—— 不给"默默忽略"的余地,免得新 transport 漏掉、
-   * operator 看到卡死的 UI。
-   */
+  /** 压缩本步 messages；真正进入 reduce 时调用 `onCompactStart`，供上层发送进度。 */
   apply(messages: ModelMessage[], stepIndex: number, onCompactStart: () => void): Promise<StepCompactionResult>;
-  /**
-   * 喂本步真实 `usage`(立锚,含实测 output)+ `increment`(本步工具结果的 char 估,供下一步门控)。让下一步的
-   * 压缩决策用"真实锚 + 只估增量"而非全量估(见 `compaction-state`)。onStepEnd 调用。
-   */
+  /** 用本步真实 usage 和新增工具结果校准下一步预测。 */
   observeUsage(usage: LanguageModelUsage, increment: number): void;
-  /**
-   * 本步的"真实空间"输入 token 估 = 实测锚 + 增量(`= prevRealTokens + 新输入/工具结果的 char 估`),与压缩门槛
-   * 用的是**同一个数**。agent-loop 用它作 admin `predictedTokens`(消息落库前的预测)。只读属性(getter,实时算)——
-   * 与 `observeUsage`(写)配对:读=属性、写=方法。锚由 `buildTurnInput` 从持久 `meta:anchor` 种入,故**每轮首步**
-   * 也锚在上一轮真实用量上,恒返回数;隔离路径(无持久 repo、无种入)首步返回 `null` → caller 回落全量 char 估。
-   */
+  /** 实测锚加新增内容估算；无锚时调用方回落到全量估算。 */
   readonly predictedTokens: number | null;
 }
 
-/**
- * 压缩引擎 —— 自持完整 in-loop 生命周期(turn 末收尾见文件末尾 `saveTurnAnchor`,与本引擎无 live state 共享)。
- *
- * 生命周期:overhead 实测 + 预算在**构造期**(`createCompactionEngine` 收本轮 prompt)算好,故 `budgetPolicy` /
- * `createStepCompactor` / `onToolExecutionEnd` 构造后即可用。`buildTurnInput` 只做 turn 起手的**存储历史 → prefix**
- * 渲染(顺带从持久 `meta:anchor` 种入跨 turn 校准锚)。
- */
+/** Turn-scoped 压缩引擎；turn 末 anchor 由独立的 `saveTurnAnchor` 保存。 */
 export interface CompactionEngine {
   /** turn 起手:把存储历史渲染成本轮喂给模型的 modelMessages(顺带种入跨 turn 锚)。 */
   buildTurnInput(messages: AppMessage[]): Promise<ModelMessage[]>;
-  /**
-   * 本轮预算(构造期按窗口口径算 —— `ignoreOverhead`;`overhead` 字段仍存实测数供 admin 快照展示)。prepareStep
-   * 预测 + admin 快照读它(触发线 = 真实 gate)。
-   */
+  /** 构造时计算、整轮复用的预算。 */
   readonly budgetPolicy: BudgetPolicy;
   /** 创建本轮的 step 压缩器。 */
   createStepCompactor(): StepCompactor;
@@ -84,18 +50,8 @@ export interface CompactionEngine {
 }
 
 /**
- * 构造压缩引擎。`repos` 是全部 compaction repositories,在此注入(不在 `createCompactionDeps` 里);引擎只读
- * 它需要的两个(snapshot + tool-compaction),隔离路径(subagent / chat / benchmark / 单测)不注入 → 内存降级。
- *
- * 预算不由 caller 下发 —— 工厂收本轮 `prompt`(instructions + tools),在**构造期**实测 overhead 并按窗口口径算预算
- * (`computeBudgetPolicy(deps, prompt, true)`);overhead 仍进 `budget.overhead` 供展示。故工厂是 async。
- *
- * `assistantId`(本轮消息 id,必填)盖进快照的 StepAddress,供 admin「运行时上下文」逐步对齐。每个 caller 都有一个
- * 稳定 id:server/desktop 传落库消息 id,subagent 传 toolCallId,team 成员传 spawnToolCallId。隔离路径无 snapshotRepo
- * → 位置戳进内存 store 后丢弃,无害。
- *
- * 预算走**窗口口径**(`ignoreOverhead`)—— 锚是实测 totalTokens、已含真实 overhead(见 compaction-state),
- * 再从 window 扣 overhead 就是双扣。
+ * 构造 turn-scoped 引擎。无 repository 时退化为内存状态；预算按已含 overhead 的真实 usage 口径计算，
+ * 避免重复扣除 instructions 和 tools。
  */
 export async function createCompactionEngine(
   deps: CompactionDeps,
@@ -157,39 +113,26 @@ export async function createCompactionEngine(
   };
 }
 
-// ============================================================================
-// TURN 末收尾 —— saveTurnAnchor(独立 export,不挂 CompactionEngine 接口)
-//
-// 与 in-loop 引擎**不共享任何 live state**:输入全是 config 派生的静态值(`deps`)+ 本轮的仓(`repos`)+ caller 侧
-// 事实(`ctx`)。故由 caller 在消息**落库后**直接调(失败永不致命,caller 包 `.catch`)。唯一动作:据末步真实 usage
-// 写跨 turn 真实锚(`meta:anchor`),供下一 turn 的 preflight 种入。隔离路径(无 snapshotRepo)优雅 no-op;
-// **绝不向消息流写入压缩产物**(铁律 1 —— 无 persist 通道,由类型保证)。
-// ============================================================================
+// Turn 末只保存 usage anchor；调用方必须先持久化原始 assistant message。
 
-/** turn 末所需的原语 —— 由 caller 注入。**没有 `persist`**(压缩从结构上不可能写入 task_message)。 */
+/** Turn 末事实；无消息写入能力，避免压缩产物进入 `task_message`。 */
 export interface TurnEndContext {
   /** 刚结束这轮的 assistant 消息 id(锚 / ordering 基准)。 */
   assistantId: string;
-  /**
-   * 本轮末步的真实 usage(= stepUsages 最后一条)。在此(消息**已落库**后)据它写跨 turn 真实锚
-   * `prevRealTokens = input + output`。放这里而非 in-loop 的 terminal step —— turn 未持久化前的锚无效、还扰热路径。
-   */
+  /** 本轮末步的真实 usage，用于下一 turn 的 token 锚。 */
   finalUsage?: LanguageModelUsage;
 }
 
 export interface SaveTurnAnchorParams {
-  /** caller 侧的 turn 末事实(assistantId / 末步 usage)—— 本次收尾的主体。 */
+  /** Assistant id 与末步 usage。 */
   ctx: TurnEndContext;
-  /** config 派生的引擎无关核心(taskId / 窗口 / 压缩模型)。 */
+  /** 引擎依赖。 */
   deps: CompactionDeps;
-  /** 本轮的 compaction 仓;缺 snapshotRepo(隔离路径)→ 优雅 no-op。 */
+  /** 缺少 snapshot repository 时退化为内存写入。 */
   repos?: CompactionRepos;
 }
 
-/**
- * 写跨 turn 真实锚。在消息落库后由 caller 调,失败永不致命(caller 包 `.catch`)。下一 turn 的 preflight 从写入的
- * `meta:anchor` 种入。本函数自建 store(从 taskId + repo 重建),不依赖 in-loop 引擎实例。
- */
+/** 在原始消息落库后保存跨 turn usage anchor；不依赖本轮引擎实例。 */
 export async function saveTurnAnchor({ ctx, deps, repos = {} }: SaveTurnAnchorParams): Promise<void> {
   const u = ctx.finalUsage;
   if (u?.inputTokens == null) return;

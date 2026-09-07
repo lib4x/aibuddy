@@ -72,5 +72,15 @@ export async function findRelevantMemories(params: FindRelevantMemoriesParams): 
   }
 
   const files = await Promise.all(picked.map((f) => memoryService.readMemory(f)));
-  return files.filter((m): m is MemoryFile => m !== null);
+  const found = files.filter((m): m is MemoryFile => m !== null);
+
+  // Recall = use: bump each surfaced memory's hit count + recency (fire-and-forget) so used
+  // memories resist eviction and the management UI can show what's actually earning its keep.
+  if (found.length > 0) {
+    void memoryService.recordRecall(found.map((m) => m.filename)).catch((err) => {
+      log.warn("memory.recall.record_failed", { err });
+    });
+  }
+
+  return found;
 }

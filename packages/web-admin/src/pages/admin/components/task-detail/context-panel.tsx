@@ -139,7 +139,7 @@ function PassNav({
             </div>
             {/* This pass's own before→after: pre-compaction peak → reduce landing. Engine budget estimate
                 — a different measure from the per-part char estimates in the diff, so `title` flags it. */}
-            <div className="mt-0.5 font-mono text-sm tabular-nums" title={t("tasks.detail.context.beforeAfterHint")}>
+            <div className="mt-0.5 text-sm tabular-nums" title={t("tasks.detail.context.beforeAfterHint")}>
               {r.beforeTokens != null && r.afterTokens != null ? (
                 <>
                   <span className="text-muted-foreground">{formatTokens(r.beforeTokens)}</span>
@@ -256,7 +256,7 @@ function PartRow({ part, open }: { part: AdminContextPart; open: boolean }) {
           <span className="text-muted-foreground/70 min-w-0 flex-1 truncate text-xs">{firstLine(part.rawText)}</span>
         )}
         <span
-          className={cn("text-muted-foreground/60 shrink-0 font-mono text-xs tabular-nums", !showPreview && "ml-auto")}
+          className={cn("text-muted-foreground/60 shrink-0 text-xs tabular-nums", !showPreview && "ml-auto")}
         >
           {changed
             ? `${formatTokens(part.rawTokens)} → ${formatTokens(part.compactedTokens)}`
@@ -483,7 +483,7 @@ function PartTabs({
           {parts.length > 1 && ` · ${parts.length}`}
         </span>
         {firstNew >= 0 && <ActivePassBadge />}
-        <span className="text-muted-foreground/60 ml-auto font-mono text-xs tabular-nums">
+        <span className="text-muted-foreground/60 ml-auto text-xs tabular-nums">
           {formatTokens(sumRaw)} → {formatTokens(sumComp)}
         </span>
       </button>
@@ -527,7 +527,7 @@ function PartTabs({
                   {pt.toolName ?? pt.type}
                   {pt.activeThroughPass && <span className="bg-primary size-1.5 rounded-full" />}
                 </span>
-                <span className="text-2xs font-mono tabular-nums opacity-70">
+                <span className="text-2xs tabular-nums opacity-70">
                   {ch
                     ? `${formatTokens(pt.rawTokens)}→${formatTokens(pt.compactedTokens)}`
                     : formatTokens(pt.rawTokens)}
@@ -644,7 +644,7 @@ function MessageGroup({ group, defaultOpen }: { group: Group; defaultOpen: boole
           {t(`tasks.detail.context.role.${group.role}`)}
         </span>
         {hasNew && <ActivePassBadge />}
-        <span className="text-muted-foreground/60 ml-auto font-mono text-xs tabular-nums">{formatTokens(total)}</span>
+        <span className="text-muted-foreground/60 ml-auto text-xs tabular-nums">{formatTokens(total)}</span>
       </button>
       {/* Parts are always listed — collapsed shows each as a one-line peek, open reveals full content. */}
       <div>
@@ -665,7 +665,7 @@ function FoldedSourceRow({ part }: { part: AdminContextPart }) {
     <div className="flex items-center gap-2 py-0.5 text-xs opacity-70">
       <span className="text-muted-foreground/70 shrink-0 text-xs">{partLabel(part)}</span>
       <span className="text-muted-foreground/60 min-w-0 flex-1 truncate line-through">{firstLine(part.rawText)}</span>
-      <span className="text-muted-foreground/50 text-2xs shrink-0 font-mono tabular-nums">
+      <span className="text-muted-foreground/50 text-2xs shrink-0 tabular-nums">
         {formatTokens(part.rawTokens)}
       </span>
     </div>
@@ -827,7 +827,7 @@ function Aside({ inspection }: { inspection: AdminContextInspection }) {
                   style={{ width: `${(rawByState[state] / max) * 100}%` }}
                 />
               </span>
-              <span className="text-muted-foreground w-12 shrink-0 text-right font-mono text-xs tabular-nums">
+              <span className="text-muted-foreground w-12 shrink-0 text-right text-xs tabular-nums">
                 {formatTokens(rawByState[state])}
               </span>
             </div>
@@ -846,7 +846,7 @@ function Aside({ inspection }: { inspection: AdminContextInspection }) {
                 <span className="min-w-0 flex-1 truncate text-sky-600 dark:text-sky-400">
                   {tr.toolName ?? tr.toolCallId}
                 </span>
-                <span className="shrink-0 font-mono tabular-nums">
+                <span className="shrink-0 tabular-nums">
                   <span className="text-muted-foreground/60 line-through">{formatTokens(tr.rawTokens)}</span>
                   <span className="text-emerald-600 dark:text-emerald-400"> {formatTokens(tr.compactedTokens)}</span>
                 </span>

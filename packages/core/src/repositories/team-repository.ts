@@ -12,6 +12,7 @@ import type {
   SpawnMemberInput,
   Team,
   TeamMember,
+  TeamMemberActivationMode,
   TeamMemberMessage,
   TeamMemberMessageFinishReason,
   TeamMemberMessageTrigger,
@@ -19,6 +20,7 @@ import type {
   TeamMessage,
   TeamStatus,
   TeamTask,
+  TeamTaskDelivery,
   TeamTaskFailureCause,
   TeamTaskResult,
   TeamTaskStatus,
@@ -32,9 +34,12 @@ import type {
  * streaming (future) without rewriting the API.
  */
 export interface StartMemberMessageInput {
+  runId: string;
   teamId: string;
   memberId: string;
   trigger: TeamMemberMessageTrigger;
+  activationMode: TeamMemberActivationMode;
+  taskId?: string;
   wakeReason?: string;
   startedAt?: number;
 }
@@ -123,6 +128,8 @@ export interface TeamRepository {
    * stream already won, no work to do).
    */
   releaseMemberStream(memberId: string, runId: string): Promise<void>;
+  /** Atomically release only when both run id and stale heartbeat still match. */
+  reapMemberStream(memberId: string, runId: string, staleBefore: Date): Promise<boolean>;
 
   /**
    * Reaper scan — find member rows that hold a claim whose last heartbeat
@@ -139,7 +146,7 @@ export interface TeamRepository {
    * unblocks the new process to claim fresh runIds without waiting on the
    * reaper's 90s tick.
    */
-  forceReleaseAllStreams(): Promise<number>;
+  forceReleaseAllStreams(): Promise<Array<{ memberId: string; runId: string }>>;
 
   // ── Team Tasks ──
 
@@ -148,9 +155,20 @@ export interface TeamRepository {
   /** Lookup the in_progress task currently assigned to a member (at most one — invariant). */
   getInProgressTaskByMember(teamId: string, memberId: string): Promise<TeamTask | null>;
   listTasks(teamId: string): Promise<TeamTask[]>;
-  /** Update task status + optional timing fields. Uses row-level locking for claim atomicity. */
-  updateTaskStatus(taskId: string, status: TeamTaskStatus, assignedTo?: string): Promise<TeamTask>;
+  /** Atomic compare-and-set status transition. */
+  transitionTaskStatus(
+    taskId: string,
+    expectedStatuses: TeamTaskStatus[],
+    status: TeamTaskStatus,
+    assignedTo?: string,
+  ): Promise<TeamTask>;
   completeTask(taskId: string, result: TeamTaskResult): Promise<TeamTask>;
+  /** Reopen a completed logical task as its next revision while preserving the previous result projection. */
+  reviseTask(taskId: string, instruction: string, status?: "in_progress" | "stale"): Promise<TeamTask>;
+  /** Snapshot the exact upstream revisions this task is about to consume. */
+  updateTaskDependencyRevisions(taskId: string, revisions: Record<string, number>): Promise<TeamTask>;
+  /** Append-only delivery history, oldest revision first. */
+  listTaskDeliveries(taskId: string): Promise<TeamTaskDelivery[]>;
   /** Mark a task failed (stream-exit / abort path). Sets failureCause + failureReason + failedAt. */
   failTask(taskId: string, cause: TeamTaskFailureCause, reason: string): Promise<TeamTask>;
   /** Mark a task cancelled (Lead-initiated via replan). Reason logged for audit; no cause field. */
@@ -179,6 +197,8 @@ export interface TeamRepository {
   startMemberMessage(input: StartMemberMessageInput): Promise<TeamMemberMessage>;
   /** Finalize a member_message row at stream end with usage + parts + finish reason. */
   finalizeMemberMessage(input: FinalizeMemberMessageInput): Promise<TeamMemberMessage>;
+  /** Terminalize orphaned physical runs without changing the durable member identity. */
+  interruptMemberRun(memberId: string, runId: string, reason: string): Promise<boolean>;
   /** Mark a member_message row as charged (idempotent billing). */
   markMemberMessageCreditConsumed(messageId: string): Promise<void>;
   /** List a member's execution history (most-recent first). */

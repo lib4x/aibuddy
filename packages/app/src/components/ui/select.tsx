@@ -47,8 +47,12 @@ function SelectTrigger({
 function SelectContent({
   className,
   children,
-  position: positionProp = "item-aligned",
-  align = "center",
+  // Default to `popper` so the menu drops BELOW the trigger (side=bottom). The old
+  // Radix default `item-aligned` overlaps the selected item onto the trigger, which
+  // reads as "not dropping down" — the recurring complaint. `matchTriggerWidth` also
+  // implies popper. Explicit `side="top"` (e.g. a bottom pagination bar) still wins.
+  position: positionProp = "popper",
+  align = "start",
   matchTriggerWidth = false,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content> & {

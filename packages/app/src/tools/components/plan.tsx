@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { AppMessagePart, ToolComponentProps } from "@aibuddy/common";
 
-import { cn } from "@/lib/utils";
+import { cn, decodeModelText } from "@/lib/utils";
 import {
   QueueItemContent,
   QueueSection,
@@ -35,6 +35,14 @@ export interface StagePartInput {
   /** This stage's deliverable needs a human decision at close — declared in the plan, visible before execution. */
   gate?: boolean;
   status: StageRenderStatus;
+  /**
+   * This is the execution frontier — the stage the agent is (or was last) working on: raw
+   * `in_progress`, i.e. `stages[pointer]`. Stays true even after a clean turn-end converts its
+   * rendered `status` to `done` (models often skip the final `advance`). Distinct from
+   * `status === "in_progress"`: a genuinely completed plan (final advance ticked → pointer past
+   * the end) has NO frontier, so every stage collapses. Used to keep the frontier expanded.
+   */
+  isCurrent?: boolean;
   /** Completion receipt supplied at `advance` time (done stages only). */
   evidence?: string;
   subparts: AppMessagePart[];
@@ -79,7 +87,9 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
   const hasEvidence = isDone && Boolean(input.evidence);
   const expandable = hasSubparts || hasEvidence;
 
-  const open = expandOverride ?? isActive;
+  // Expand the execution frontier, not just the live-active stage: when the turn ends without a
+  // final `advance` the frontier renders `done` (isActive=false) but should still show its work.
+  const open = expandOverride ?? (isActive || input.isCurrent === true);
 
   const icon = isError ? (
     <XCircle className="text-destructive size-3.5" />
@@ -114,7 +124,7 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
             <QueueItemContent className={isMuted && !expandable ? "text-muted-foreground" : "text-foreground"}>
               {input.content ? (
                 <span className="inline-flex items-center gap-1.5">
-                  {input.content}
+                  {decodeModelText(input.content)}
                   {/* Only unfinished gated stages are badged — once done, the human has already
                       signed off, so the badge becomes noise. */}
                   {input.gate && !isDone && (
@@ -144,7 +154,9 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
           </div>
         )}
         {/* … then the advance receipt (evidence) that CLOSED the stage — always last. */}
-        {hasEvidence && <p className="text-muted-foreground mt-1 text-xs">{input.evidence}</p>}
+        {hasEvidence && input.evidence && (
+          <p className="text-muted-foreground mt-1 text-xs">{decodeModelText(input.evidence)}</p>
+        )}
       </QueueSectionContent>
     </QueueSection>
   );

@@ -17,7 +17,7 @@ interface FilterBarProps<T> {
 /** Horizontal filter bar — a labeled row per def. Compact (no counts); pairs with a top-of-list layout. */
 export function FilterBar<T>({ defs, items = [], state, onChange, onReset, t, className }: FilterBarProps<T>) {
   return (
-    <div className={cn("bg-card border-border flex flex-col gap-3 rounded-lg border px-4 py-3.5", className)}>
+    <div className={cn("card flex flex-col gap-3 rounded-lg px-4 py-3.5", className)}>
       {defs.map((def) => (
         <div key={def.id} className="flex flex-wrap items-center gap-2.5">
           <span className="text-muted-foreground w-16 shrink-0 text-xs">{t(def.labelKey)}</span>

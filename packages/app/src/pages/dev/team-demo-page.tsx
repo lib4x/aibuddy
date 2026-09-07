@@ -106,11 +106,11 @@ function SimControls() {
         break;
       case 1:
         // Add tasks
-        addTask(TEAM_ID, { id: "t-001", title: "Review auth module", status: "claimable" });
-        addTask(TEAM_ID, { id: "t-002", title: "Review payment flow", status: "claimable" });
-        addTask(TEAM_ID, { id: "t-003", title: "Review API layer", status: "claimable" });
-        addTask(TEAM_ID, { id: "t-004", title: "Integration security check", status: "blocked" });
-        addTask(TEAM_ID, { id: "t-005", title: "Final consolidated report", status: "blocked" });
+        addTask(TEAM_ID, { id: "t-001", title: "Review auth module", status: "claimable", revision: 1 });
+        addTask(TEAM_ID, { id: "t-002", title: "Review payment flow", status: "claimable", revision: 1 });
+        addTask(TEAM_ID, { id: "t-003", title: "Review API layer", status: "claimable", revision: 1 });
+        addTask(TEAM_ID, { id: "t-004", title: "Integration security check", status: "blocked", revision: 1 });
+        addTask(TEAM_ID, { id: "t-005", title: "Final consolidated report", status: "blocked", revision: 1 });
         break;
       case 2:
         // Claim + progress

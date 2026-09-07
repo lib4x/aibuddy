@@ -7,7 +7,10 @@ export {
   type NewOpportunityData,
 } from "./workbench-repository";
 export { workbenchServerConfig } from "./workbench.tool";
-export { matchingServerConfig } from "./matching.tool";
+export { COMPANY_INTEL_INSTRUCTIONS } from "./company-intel";
+export { matchingServerConfig, MATCHING_WORKFLOW } from "./matching.tool";
+export { careerCoachServerConfig } from "./career-coach.tool";
+export { JOB_COACH_INSTRUCTIONS } from "./job-coach";
 export { createMatchingService, type MatchingService, type MatchingDeps } from "./matching-service";
 export {
   type CandidateRepository,

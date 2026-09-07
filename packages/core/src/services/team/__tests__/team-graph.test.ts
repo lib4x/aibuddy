@@ -13,7 +13,18 @@ function member(id: string, name: string, role: TeamRole = TEAM_ROLE_MEMBER): Te
   return { id, teamId: "t", name, agentType: "x", role, status: "idle", modelId: "m", createdAt: 0 };
 }
 function task(id: string, assignedTo: string, status: TeamTask["status"], dependencies: string[] = []): TeamTask {
-  return { id, teamId: "t", title: id, prompt: "", status, assignedTo, dependencies, createdAt: 0 };
+  return {
+    id,
+    teamId: "t",
+    title: id,
+    prompt: "",
+    revision: 1,
+    status,
+    assignedTo,
+    dependencies,
+    dependencyRevisions: {},
+    createdAt: 0,
+  };
 }
 
 const CO = member("co", "Coordinator", TEAM_ROLE_COORDINATOR);
@@ -84,8 +95,8 @@ describe("computeWakePlan — task_completed", () => {
     expect(plan).toEqual({ coordinator: true, members: [] });
   });
 
-  it("wakes the closer itself for a self-downstream task its own completion just unblocked", () => {
-    // A owns a second task (ta2) that was blocked on ta1; completing ta1 makes ta2
+  it("wakes the closer itself for a legacy self-downstream task", () => {
+    // New writes prohibit this shape, but legacy A may own a second task (ta2); completing ta1 makes ta2
     // ready. The closer must be woken for it — excluding the closer would strand
     // ta2 if A's stream had already idle-exited. B still working → Coordinator asleep.
     const snapshot: TeamGraphSnapshot = {

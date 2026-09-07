@@ -28,6 +28,7 @@ import {
   candidateActivitySignal,
   candidateEducation,
   candidateExperience,
+  candidateProject,
   candidateSkill,
   candidateTouch,
   company,
@@ -110,8 +111,8 @@ async function seedTierConfigs() {
       tier: "lite",
       displayName: "Lite",
       description: "Basic tasks with economy models",
-      defaultModelSlug: "gpt-5.4-mini",
-      compactionModelSlug: "claude-haiku-4.5",
+      defaultModelSlug: "gpt-5.6-luna",
+      compactionModelSlug: "gemini-3.5-flash-lite",
       allowedTools: CAPABILITY_TOOLS,
       maxSteps: MAX_STEPS,
       monthlyCredits: 500,
@@ -125,8 +126,8 @@ async function seedTierConfigs() {
       tier: "pro",
       displayName: "Pro",
       description: "Complex programming and multi-step tasks",
-      defaultModelSlug: "claude-sonnet-4.6",
-      compactionModelSlug: "claude-haiku-4.5",
+      defaultModelSlug: "claude-sonnet-5",
+      compactionModelSlug: "gemini-3.5-flash-lite",
       allowedTools: CAPABILITY_TOOLS,
       maxSteps: MAX_STEPS,
       monthlyCredits: 2000,
@@ -140,8 +141,8 @@ async function seedTierConfigs() {
       tier: "ultra",
       displayName: "Ultra",
       description: "Advanced reasoning with top-tier models and sub-agent orchestration",
-      defaultModelSlug: "claude-opus-4.6",
-      compactionModelSlug: "grok-4.1-fast-non-reasoning",
+      defaultModelSlug: "claude-sonnet-5",
+      compactionModelSlug: "gemini-3.5-flash-lite",
       allowedTools: CAPABILITY_TOOLS,
       maxSteps: MAX_STEPS,
       monthlyCredits: 10000,
@@ -516,16 +517,17 @@ async function seedRbac() {
 // workbench-seed-data.ts fixture is kept dormant in the repo in case the BD demo needs reviving.
 
 async function seedCareer() {
-  console.log("\n--- Career (demo résumé) ---");
-  // The self-owned résumé (Jonathan) attaches to the admin user (its id is generated per seed).
+  console.log("\n--- Career (demo resume) ---");
+  // The self-owned resume (Jonathan) attaches to the admin user (its id is generated per seed).
   const admin = await db.query.user.findFirst({ where: eq(user.email, "admin@aibuddy.day") });
   if (!admin) return;
   await upsert(
     "demo candidate (Jonathan)",
     () => db.query.candidate.findFirst({ where: eq(candidate.id, CAREER_CANDIDATE.id) }),
     async () => {
-      // Candidate is normalized: main row here, the résumé collections into child tables.
-      const { experience, education, skills, ...main } = CAREER_CANDIDATE;
+      // Candidate is normalized: main row here (incl. the read-whole showcase jsonb columns
+      // links/positioning/practices/interests via ...main), the resume collections into child tables.
+      const { experience, education, skills, projects, ...main } = CAREER_CANDIDATE;
       await db.insert(candidate).values({ ...main, ownerUserId: admin.id });
       await db
         .insert(candidateExperience)
@@ -536,10 +538,13 @@ async function seedCareer() {
       await db
         .insert(candidateSkill)
         .values(skills.map((s, i) => ({ ...s, candidateId: CAREER_CANDIDATE.id, ordinal: i })));
+      await db
+        .insert(candidateProject)
+        .values(projects.map((p, i) => ({ ...p, candidateId: CAREER_CANDIDATE.id, ordinal: i })));
     },
   );
 
-  // Pooled candidates (not self-owned) — populate the 人才库 list with résumé-timeline cards.
+  // Pooled candidates (not self-owned) — populate the 人才库 list with resume-timeline cards.
   await upsert(
     "demo pool candidates",
     () => db.query.candidate.findFirst({ where: eq(candidate.id, POOL_CANDIDATE_IDS[0]) }),
@@ -621,7 +626,7 @@ async function seedImportedJobs() {
   );
 }
 
-// 简历反推插旗 —— link résumé experience rows to tracked companies by name/alias
+// 简历反推插旗 —— link resume experience rows to tracked companies by name/alias
 // containment. This is the edge 人才流动 (OrgTab inflow/outflow) is derived from.
 // Idempotent: only fills rows whose companyId is still null. In production this is
 // the candidate-enrichment step's job; here it's a one-shot so the demo has data.

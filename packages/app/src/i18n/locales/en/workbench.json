@@ -477,6 +477,15 @@
       "enriching": "Enriching…",
       "enriched": "Enriched"
     },
+    "intel": {
+      "action": "Complete intel",
+      "resume": "Resume intel",
+      "section": "Complete this section",
+      "sectionHint": "Let the intel coach gather public info for this section — sourced facts are saved with provenance; anything unavailable is marked pending.",
+      "sectionManual": "Reputation & risk have no public source (login-walled sites like Maimai/Kanzhun are out of scope) — fill each block manually below.",
+      "panelTitle": "Company intel",
+      "composer": "Tap a suggestion, or just say what to fill…"
+    },
     "section": {
       "enriching": "Filling this section…",
       "exhausted": "Nothing more on the public web — use “Deep dig (private)” above to fill this from the company’s careers site.",
@@ -491,13 +500,23 @@
       "module": "Modules first"
     },
     "tab": {
+      "insight": "Insight",
       "overview": "Overview & insight",
       "relations": "Relationships",
       "signals": "Signal timeline",
       "org": "Org & talent",
       "hiring": "Hiring & pay",
       "insider": "Resume-sourced",
-      "risk": "Risk & reputation"
+      "risk": "Risk & reputation",
+      "reg": "Registration"
+    },
+    "rail": {
+      "prioNow": "Act now",
+      "prioSoon": "Follow up soon",
+      "prioWatch": "Watch",
+      "copy": "Copy",
+      "copied": "Opener copied",
+      "contact": "Who to call"
     },
     "relations": {
       "structure": "Group structure",
@@ -527,6 +546,7 @@
     "orgChain": "Org & decision chain",
     "history": "Our collaboration history",
     "allSignals": "All signals",
+    "sourceLink": "Source",
     "sigMix": "Signal mix",
     "similar": "Similar companies",
     "culture": {
@@ -539,7 +559,8 @@
       "action": "Suggested action",
       "opener": "BD opener (generated from culture & signals)",
       "attract": "Draws",
-      "warn": "Cautions"
+      "warn": "Cautions",
+      "feeBase": "Fee basis (salary bands)"
     },
     "org": {
       "headcount": "Headcount trend",
@@ -547,6 +568,7 @@
       "deptsSub": "Inferred from JD departments and public org info",
       "chain": "Decision chain & touch status",
       "chainSub": "Who decides, who we've talked to",
+      "flow": "Talent flow",
       "inflow": "Talent inflow (last 12 months)",
       "inflowSub": "Which companies they poach from — also our search direction",
       "outflow": "Talent outflow (last 12 months)",

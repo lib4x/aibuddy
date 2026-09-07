@@ -2,7 +2,7 @@ import type { SkillRating } from "@aibuddy/common";
 
 /**
  * Skill chips — the SINGLE shared renderer for the talent-pool detail and the career
- * résumé (display). Refined outline pills with a primary accent dot that echoes the
+ * resume (display). Refined outline pills with a primary accent dot that echoes the
  * experience-timeline dots; no proficiency bars/numbers (skills are inferred, so a
  * precise-looking scale would be false precision). Change the skill look here once.
  */

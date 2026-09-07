@@ -51,3 +51,51 @@ export interface SubagentRecord {
   startedAt: number;
   completedAt: number;
 }
+
+/** Inputs needed to resolve a built-in subagent for one tier/task. */
+export interface BuiltInSubagentDeps {
+  allowedTools: readonly string[];
+  defaultModelId: string;
+  /** Context window of `defaultModelId` — agentLoop needs it for compaction thresholds. */
+  defaultContextWindow: number;
+  /** Tier-level compaction (cheap) model + window — shared across all subagents on this tier. */
+  compactionModel: ModelRef;
+  maxSteps?: number;
+  /** Whether the current task has knowledge documents attached (gates the knowledge subagent). Default false. */
+  hasKnowledge?: boolean;
+}
+
+/**
+ * The capability-specific half of a built-in subagent — everything only the owning
+ * capability knows (identity, tool surface, role prompt, step budget). The ENGINE
+ * adds the run-neutral half (model/compaction from the tier, the canonical stop stack)
+ * to turn this into a full `SubagentDefinition` — so a capability package never imports
+ * engine internals (stop conditions, model resolution) and stays a clean leaf.
+ */
+export interface BuiltInSubagentBlueprint {
+  /** Slug — matches the registration's `type`. */
+  type: string;
+  /** Human-readable description — the LLM picks a subagent by this. */
+  description: string;
+  /** Config keys this subagent may use. The engine collapses planning + derives stop conditions. */
+  toolKeys: readonly string[];
+  /** Step cap (the capability resolves its own default from `deps`). */
+  maxSteps: number;
+  /** Role-specific instructions. */
+  instructions?: string;
+}
+
+/**
+ * A built-in (code-defined) subagent a capability package contributes to the engine.
+ * The capability OWNS its subagent (like it owns its tool) and registers this at boot;
+ * core stays generic — it never names a specific capability. Mirrors `ServerToolConfig`:
+ * a declarative registration the engine resolves per run.
+ */
+export interface BuiltInSubagentRegistration {
+  /** Slug — the `task`-tool enum value, and used to skip DB agents that would shadow this built-in. */
+  type: string;
+  /** Config keys that live ONLY inside this subagent's loadout — stripped from the main agent's direct toolkit. */
+  internalOnlyTools?: readonly string[];
+  /** Resolve the capability-specific blueprint for a tier/task; null when the gate (tier tool / attached docs) is unmet. */
+  create(deps: BuiltInSubagentDeps): BuiltInSubagentBlueprint | null;
+}

@@ -477,6 +477,15 @@
       "enriching": "富化中…",
       "enriched": "已富化"
     },
+    "intel": {
+      "action": "情报补全",
+      "resume": "继续情报",
+      "section": "补齐这块",
+      "sectionHint": "让情报官采集公开信息补齐这一段 —— 有据可查的落库并标注来源，拿不到的如实标注待补。",
+      "sectionManual": "口碑与风险无公开源（脉脉 / 看准网等登录墙站点不在范围），请用下方各块手动补齐。",
+      "panelTitle": "商机情报官",
+      "composer": "顺着建议点，或直接说要补什么…"
+    },
     "section": {
       "enriching": "正在填充本模块…",
       "exhausted": "公开渠道已无更多，用上方「私域深挖」从企业招聘站补齐",
@@ -491,13 +500,23 @@
       "module": "模块优先"
     },
     "tab": {
+      "insight": "洞察",
       "overview": "概览与洞察",
       "relations": "企业关系",
       "signals": "信号时间轴",
       "org": "组织与人才",
       "hiring": "招聘与薪酬",
       "insider": "简历反推",
-      "risk": "风险与口碑"
+      "risk": "风险与口碑",
+      "reg": "工商信息"
+    },
+    "rail": {
+      "prioNow": "立即跟进",
+      "prioSoon": "尽快跟进",
+      "prioWatch": "待观察",
+      "copy": "复制",
+      "copied": "开场白已复制",
+      "contact": "该打的人"
     },
     "relations": {
       "structure": "集团结构",
@@ -527,6 +546,7 @@
     "orgChain": "组织与决策链",
     "history": "我们的合作历史",
     "allSignals": "全部信号",
+    "sourceLink": "原文",
     "sigMix": "信号构成",
     "similar": "相似企业",
     "culture": {
@@ -539,7 +559,8 @@
       "action": "建议动作",
       "opener": "BD 开场白（基于文化与信号生成）",
       "attract": "吸引点",
-      "warn": "预防针"
+      "warn": "预防针",
+      "feeBase": "费率基数（薪酬带宽）"
     },
     "org": {
       "headcount": "人员规模趋势",
@@ -547,6 +568,7 @@
       "deptsSub": "由 JD 归属部门与公开组织信息推算",
       "chain": "决策链与触达状态",
       "chainSub": "谁能拍板、谁我们已经聊过",
+      "flow": "人才流动",
       "inflow": "人才流入（近 12 个月）",
       "inflowSub": "从哪些公司挖人 — 也是我们的搜寻方向",
       "outflow": "人才流出（近 12 个月）",

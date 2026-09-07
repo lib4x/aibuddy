@@ -56,10 +56,10 @@ export function DashboardPage() {
   const industryMax = Math.max(...INDUSTRY_BARS.map((b) => b[1]));
 
   return (
-    <div className="bg-background relative flex min-w-0 flex-1 flex-col">
+    <div className="bg-background relative flex h-full min-w-0 flex-1 flex-col">
       <WorkbenchHeader crumbs={[{ label: t("nav.dash") }]} />
 
-      <ScrollArea className="h-full w-full">
+      <ScrollArea className="min-h-0 w-full flex-1">
         <div className="px-7 pt-6 pb-18">
           <div className="mb-4.5 flex items-end gap-3">
             <div className="flex-1">
@@ -106,7 +106,7 @@ export function DashboardPage() {
             </div>
 
             {d.kpis.map(([label, value, delta, note]) => (
-              <div key={label} className="bg-card border-border flex flex-col rounded-[12px] border px-5 py-5.5">
+              <div key={label} className="card flex flex-col rounded-[12px] px-5 py-5.5">
                 <div className="text-muted-foreground mb-3 text-xs">{label}</div>
                 <div className="mb-2 flex items-baseline gap-2">
                   <span className="text-3xl leading-none font-semibold tracking-tight">{value}</span>
@@ -455,7 +455,7 @@ function Card({ children, span }: { children: React.ReactNode; span?: "wide" | "
   return (
     <div
       className={cn(
-        "bg-card border-border rounded-[12px] border p-[22px]",
+        "card rounded-[12px] p-[22px]",
         span === "full" && "col-span-full",
         span === "wide" && "lg:col-span-2",
       )}
