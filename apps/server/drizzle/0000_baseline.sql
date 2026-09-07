@@ -27,6 +27,7 @@ CREATE TABLE "role" (
 	"display_name" varchar(100),
 	"description" text,
 	"level" integer DEFAULT 0 NOT NULL,
+	"is_builtin" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "role_name_unique" UNIQUE("name")
@@ -97,8 +98,8 @@ CREATE TABLE "task" (
 	"is_pinned" boolean DEFAULT false NOT NULL,
 	"model_slug" varchar(255),
 	"model_provider" varchar(64),
-	"approval_mode" varchar(16),
 	"planning_mode" varchar(16),
+	"knowledge_ids" jsonb,
 	"metadata" jsonb,
 	"schedule_id" uuid,
 	"awaiting_user_input_at" timestamp with time zone,
@@ -191,6 +192,8 @@ CREATE TABLE "model" (
 	"max_output" integer DEFAULT 4096 NOT NULL,
 	"input_price" real DEFAULT 0 NOT NULL,
 	"output_price" real DEFAULT 0 NOT NULL,
+	"cache_write_price" real DEFAULT 0 NOT NULL,
+	"cache_read_price" real DEFAULT 0 NOT NULL,
 	"threshold" real DEFAULT 0.8 NOT NULL,
 	"min_tier" varchar(20) DEFAULT 'pro' NOT NULL,
 	"capabilities" jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -241,6 +244,8 @@ CREATE TABLE "user_model" (
 	"max_output" integer DEFAULT 4096 NOT NULL,
 	"input_price" real DEFAULT 0 NOT NULL,
 	"output_price" real DEFAULT 0 NOT NULL,
+	"cache_write_price" real DEFAULT 0 NOT NULL,
+	"cache_read_price" real DEFAULT 0 NOT NULL,
 	"reasoning_effort" varchar(20) DEFAULT 'none' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
@@ -277,6 +282,7 @@ CREATE TABLE "credit_ledger" (
 	"balance_after" integer NOT NULL,
 	"description" text,
 	"reference_id" text,
+	"source" varchar(20),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -352,11 +358,13 @@ CREATE TABLE "agent" (
 	"name" varchar(100) NOT NULL,
 	"description" text,
 	"avatar" text,
+	"category" varchar(30),
 	"model_id" varchar(100),
 	"instructions" text,
 	"tools" jsonb,
 	"config" jsonb,
 	"active_prompt_id" uuid,
+	"owner_id" text,
 	"is_builtin" boolean DEFAULT false NOT NULL,
 	"is_active" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -581,7 +589,7 @@ CREATE TABLE "team_member" (
 	"team_id" uuid NOT NULL,
 	"name" varchar(60) NOT NULL,
 	"agent_type" varchar(60) NOT NULL,
-	"role" varchar(20) DEFAULT 'worker' NOT NULL,
+	"role" varchar(20) DEFAULT 'member' NOT NULL,
 	"status" varchar(20) DEFAULT 'spawning' NOT NULL,
 	"model_id" varchar(100) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -591,9 +599,13 @@ CREATE TABLE "team_member" (
 --> statement-breakpoint
 CREATE TABLE "team_member_message" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"stream_run_id" uuid,
 	"team_id" uuid NOT NULL,
 	"member_id" uuid NOT NULL,
 	"trigger" varchar(16) NOT NULL,
+	"activation_mode" varchar(16),
+	"task_id" uuid,
+	"run_status" varchar(16) DEFAULT 'running' NOT NULL,
 	"wake_reason" text,
 	"finish_reason" varchar(16) NOT NULL,
 	"parts" jsonb DEFAULT '[]'::jsonb NOT NULL,
@@ -622,9 +634,12 @@ CREATE TABLE "team_task" (
 	"team_id" uuid NOT NULL,
 	"title" varchar(120) NOT NULL,
 	"prompt" text NOT NULL,
+	"revision" integer DEFAULT 1 NOT NULL,
+	"revision_instruction" text,
 	"status" varchar(20) DEFAULT 'pending' NOT NULL,
 	"assigned_to" uuid,
 	"dependencies" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"dependency_revisions" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"result" jsonb,
 	"failure_cause" varchar(20),
 	"failure_reason" text,
@@ -634,15 +649,26 @@ CREATE TABLE "team_task" (
 	"completed_at" timestamp with time zone
 );
 --> statement-breakpoint
+CREATE TABLE "team_task_delivery" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"task_id" uuid NOT NULL,
+	"revision" integer NOT NULL,
+	"instruction" text,
+	"dependency_revisions" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"result" jsonb NOT NULL,
+	"completed_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "schedule" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" text NOT NULL,
 	"project_id" uuid,
 	"name" varchar(100) NOT NULL,
 	"kind" varchar(32) DEFAULT 'new_task' NOT NULL,
-	"agent_id" uuid NOT NULL,
 	"prompt" text NOT NULL,
-	"model_id" varchar(100),
+	"model_slug" varchar(255),
+	"model_provider" varchar(64),
+	"planning_mode" varchar(16),
 	"parent_task_id" uuid,
 	"runs_remaining" integer,
 	"cron_expr" varchar(120) NOT NULL,
@@ -668,28 +694,6 @@ CREATE TABLE "schedule_run" (
 	"status" varchar(32) NOT NULL,
 	"task_id" uuid,
 	"error_message" text
-);
---> statement-breakpoint
-CREATE TABLE "kanban_board" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"owner_id" text NOT NULL,
-	"name" varchar(120) NOT NULL,
-	"template_key" varchar(64),
-	"fields" jsonb NOT NULL,
-	"column_field_key" varchar(60) NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "kanban_card" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"board_id" uuid NOT NULL,
-	"title" varchar(255) NOT NULL,
-	"description" text,
-	"field_values" jsonb NOT NULL,
-	"position" integer DEFAULT 0 NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "task_compaction_snapshot" (
@@ -747,6 +751,345 @@ CREATE TABLE "delivery_artifact" (
 	"last_delivered_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "knowledge_document" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"scope" varchar(16) DEFAULT 'personal' NOT NULL,
+	"owner_id" text,
+	"title" text NOT NULL,
+	"source" text,
+	"summary" text,
+	"markdown" text DEFAULT '' NOT NULL,
+	"outline" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"status" varchar(16) DEFAULT 'pending' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "rbac_permission" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"group_id" varchar(64) NOT NULL,
+	"key" varchar(128) NOT NULL,
+	"name" varchar(120) NOT NULL,
+	"description" text,
+	"sort" integer DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "rbac_permission_key_unique" UNIQUE("key")
+);
+--> statement-breakpoint
+CREATE TABLE "rbac_permission_group" (
+	"id" varchar(64) PRIMARY KEY NOT NULL,
+	"name" varchar(120) NOT NULL,
+	"route" varchar(200) NOT NULL,
+	"category" varchar(16) NOT NULL,
+	"description" text,
+	"warn" text,
+	"sort" integer DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "rbac_role_permission" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"role_id" uuid NOT NULL,
+	"permission_key" varchar(128) NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "company" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"name" varchar(255) NOT NULL,
+	"unified_social_credit_code" varchar(32),
+	"aliases" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"domain" varchar(255),
+	"external_ids" jsonb,
+	"industry" varchar(120) DEFAULT '' NOT NULL,
+	"stage" varchar(60) DEFAULT '' NOT NULL,
+	"city" varchar(120) DEFAULT '' NOT NULL,
+	"district" varchar(120),
+	"headcount" integer,
+	"founded_year" integer,
+	"investors" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"description" text DEFAULT '' NOT NULL,
+	"highlights" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"score" integer,
+	"culture" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"key_people" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"engagements" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"parent" jsonb,
+	"relation_to_parent" varchar(32),
+	"scope" varchar(16),
+	"status" varchar(16) DEFAULT 'pending' NOT NULL,
+	"intel_task_id" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "company_benefit" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"company_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"name" varchar(120) NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "company_dossier" (
+	"company_id" uuid PRIMARY KEY NOT NULL,
+	"data" jsonb NOT NULL,
+	"status" varchar(16) DEFAULT 'pending' NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "company_registration" (
+	"company_id" uuid PRIMARY KEY NOT NULL,
+	"legal_representative" varchar(255),
+	"entity_type" varchar(255),
+	"status" varchar(60),
+	"registered_capital" varchar(120),
+	"registered_address" varchar(500),
+	"business_term" varchar(120),
+	"region" varchar(120),
+	"founded_date" varchar(32),
+	"approval_date" varchar(32),
+	"registration_authority" varchar(255),
+	"business_scope" text,
+	"stock_code" varchar(32),
+	"work_schedule" varchar(255),
+	"headcount_label" varchar(60),
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "company_value" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"company_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"text" varchar(255) NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "opportunity" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"company_id" uuid NOT NULL,
+	"signal_id" uuid,
+	"signal_type" varchar(16) NOT NULL,
+	"title" varchar(500) NOT NULL,
+	"summary" text DEFAULT '' NOT NULL,
+	"discovered_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"source" varchar(255) DEFAULT '' NOT NULL,
+	"signal_strength" integer DEFAULT 0 NOT NULL,
+	"freshness" integer DEFAULT 0 NOT NULL,
+	"fit" integer DEFAULT 0 NOT NULL,
+	"fit_pending" boolean DEFAULT false NOT NULL,
+	"related_roles" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"estimated_fee" jsonb,
+	"stage" varchar(16) DEFAULT 'radar' NOT NULL,
+	"owner_id" text,
+	"claimed_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "signal" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"company_id" uuid NOT NULL,
+	"type" varchar(16) NOT NULL,
+	"impact" varchar(16) NOT NULL,
+	"occurred_at" varchar(32) NOT NULL,
+	"discovered_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"title" varchar(500) NOT NULL,
+	"detail" text DEFAULT '' NOT NULL,
+	"implied_roles" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"dedupe_key" varchar(255) NOT NULL,
+	"provenance" jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "signal_dedupe_key_unique" UNIQUE("dedupe_key")
+);
+--> statement-breakpoint
+CREATE TABLE "candidate" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"owner_user_id" text,
+	"name" varchar(255) NOT NULL,
+	"headline" varchar(255) DEFAULT '' NOT NULL,
+	"current_company" varchar(255) DEFAULT '' NOT NULL,
+	"current_company_id" uuid,
+	"gender" varchar(16),
+	"age" integer,
+	"city" varchar(120) DEFAULT '' NOT NULL,
+	"years" integer DEFAULT 0 NOT NULL,
+	"func" varchar(120) DEFAULT '' NOT NULL,
+	"industry" varchar(120) DEFAULT '' NOT NULL,
+	"phone" varchar(64),
+	"email" varchar(255),
+	"wechat" varchar(128),
+	"summary" text DEFAULT '' NOT NULL,
+	"ai_portrait" text,
+	"skills_inferred" boolean DEFAULT false NOT NULL,
+	"highlights" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"certifications" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"languages" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"attachments" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"culture_preferences" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"risks" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"similar" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"tags" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"links" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"positioning" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"practices" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"interests" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"current_comp" jsonb,
+	"expected_salary" jsonb,
+	"expectation_pct" integer,
+	"market_pct" integer,
+	"intent" varchar(16) DEFAULT 'medium' NOT NULL,
+	"intent_note" text,
+	"job_search_status" varchar(120),
+	"source" varchar(16) DEFAULT 'pool' NOT NULL,
+	"source_note" text,
+	"status" varchar(16) DEFAULT 'shallow' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "candidate_activity_signal" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"candidate_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"occurred_at" varchar(32) DEFAULT '' NOT NULL,
+	"detail" text DEFAULT '' NOT NULL,
+	"strength" varchar(32) DEFAULT '' NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "candidate_education" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"candidate_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"school" varchar(255) DEFAULT '' NOT NULL,
+	"degree" varchar(120) DEFAULT '' NOT NULL,
+	"year" varchar(32) DEFAULT '' NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "candidate_experience" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"candidate_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"period" varchar(120) DEFAULT '' NOT NULL,
+	"company" varchar(255) DEFAULT '' NOT NULL,
+	"company_id" uuid,
+	"title" varchar(255) DEFAULT '' NOT NULL,
+	"department" varchar(120),
+	"team_size" varchar(120),
+	"reports_to" varchar(255),
+	"compensation" varchar(255),
+	"leave_reason" text,
+	"summary" text,
+	"stack" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"projects" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"achievements" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"interview_intel" jsonb
+);
+--> statement-breakpoint
+CREATE TABLE "candidate_project" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"candidate_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"name" varchar(255) DEFAULT '' NOT NULL,
+	"url" varchar(1000),
+	"role" varchar(255),
+	"period" varchar(120) DEFAULT '' NOT NULL,
+	"intro" text DEFAULT '' NOT NULL,
+	"facts" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"highlights" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"achievements" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"stack" jsonb DEFAULT '[]'::jsonb NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "candidate_skill" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"candidate_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"name" varchar(120) DEFAULT '' NOT NULL,
+	"level" integer DEFAULT 0 NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "candidate_touch" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"candidate_id" uuid NOT NULL,
+	"ordinal" integer DEFAULT 0 NOT NULL,
+	"date" varchar(32) DEFAULT '' NOT NULL,
+	"consultant" varchar(255) DEFAULT '' NOT NULL,
+	"summary" text DEFAULT '' NOT NULL,
+	"outcome" varchar(120) DEFAULT '' NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "job_match" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"candidate_id" uuid NOT NULL,
+	"job_id" uuid NOT NULL,
+	"status" varchar(16) DEFAULT 'pending' NOT NULL,
+	"score" integer DEFAULT 0 NOT NULL,
+	"confidence" varchar(16) DEFAULT 'low' NOT NULL,
+	"verdict" text DEFAULT '' NOT NULL,
+	"data" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"coach_task_id" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "job_posting" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"company_id" uuid NOT NULL,
+	"title" varchar(500) NOT NULL,
+	"department" varchar(120) DEFAULT '' NOT NULL,
+	"city" varchar(120) DEFAULT '' NOT NULL,
+	"district" varchar(120),
+	"salary" jsonb,
+	"employment_type" varchar(16),
+	"seniority" varchar(60),
+	"experience" varchar(60),
+	"openings" integer DEFAULT 1 NOT NULL,
+	"description" text DEFAULT '' NOT NULL,
+	"responsibilities" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"requirements" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"benefits" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"signal_id" uuid,
+	"signal_type" varchar(16),
+	"trace" text,
+	"source" varchar(255) DEFAULT '' NOT NULL,
+	"source_url" varchar(1000),
+	"discovered_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"status" varchar(16) DEFAULT 'pending' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "model_usage" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"request_id" varchar(128),
+	"user_id" text,
+	"source" varchar(32) NOT NULL,
+	"task_id" text,
+	"conversation_id" text,
+	"provider" varchar(64) NOT NULL,
+	"model_id" varchar(128) NOT NULL,
+	"byok" boolean DEFAULT false NOT NULL,
+	"input_tokens" integer DEFAULT 0 NOT NULL,
+	"output_tokens" integer DEFAULT 0 NOT NULL,
+	"total_tokens" integer DEFAULT 0 NOT NULL,
+	"cache_read_tokens" integer,
+	"cache_write_tokens" integer,
+	"reasoning_tokens" integer,
+	"outcome" varchar(16) NOT NULL,
+	"error_kind" varchar(64),
+	"duration_ms" integer,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "app_setting" (
+	"id" varchar(20) PRIMARY KEY DEFAULT 'singleton' NOT NULL,
+	"default_model_slug" varchar(100),
+	"default_model_provider" varchar(50),
+	"default_planning_mode" varchar(20) DEFAULT 'metronome' NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 ALTER TABLE "account" ADD CONSTRAINT "account_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "session" ADD CONSTRAINT "session_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_role" ADD CONSTRAINT "user_role_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -798,19 +1141,37 @@ ALTER TABLE "resource_person" ADD CONSTRAINT "resource_person_task_id_task_id_fk
 ALTER TABLE "team_member" ADD CONSTRAINT "team_member_team_id_team_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."team"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "team_member_message" ADD CONSTRAINT "team_member_message_team_id_team_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."team"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "team_member_message" ADD CONSTRAINT "team_member_message_member_id_team_member_id_fk" FOREIGN KEY ("member_id") REFERENCES "public"."team_member"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "team_member_message" ADD CONSTRAINT "team_member_message_task_id_team_task_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."team_task"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "team_message" ADD CONSTRAINT "team_message_team_id_team_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."team"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "team_task" ADD CONSTRAINT "team_task_team_id_team_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."team"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "team_task" ADD CONSTRAINT "team_task_assigned_to_team_member_id_fk" FOREIGN KEY ("assigned_to") REFERENCES "public"."team_member"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "team_task_delivery" ADD CONSTRAINT "team_task_delivery_task_id_team_task_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."team_task"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "schedule" ADD CONSTRAINT "schedule_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "schedule" ADD CONSTRAINT "schedule_project_id_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."project"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "schedule" ADD CONSTRAINT "schedule_agent_id_agent_id_fk" FOREIGN KEY ("agent_id") REFERENCES "public"."agent"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "schedule" ADD CONSTRAINT "schedule_last_task_id_task_id_fk" FOREIGN KEY ("last_task_id") REFERENCES "public"."task"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "schedule_run" ADD CONSTRAINT "schedule_run_schedule_id_schedule_id_fk" FOREIGN KEY ("schedule_id") REFERENCES "public"."schedule"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "schedule_run" ADD CONSTRAINT "schedule_run_task_id_task_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."task"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "kanban_board" ADD CONSTRAINT "kanban_board_owner_id_user_id_fk" FOREIGN KEY ("owner_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "kanban_card" ADD CONSTRAINT "kanban_card_board_id_kanban_board_id_fk" FOREIGN KEY ("board_id") REFERENCES "public"."kanban_board"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "delivery" ADD CONSTRAINT "delivery_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "delivery_artifact" ADD CONSTRAINT "delivery_artifact_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "company_benefit" ADD CONSTRAINT "company_benefit_company_id_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."company"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "company_dossier" ADD CONSTRAINT "company_dossier_company_id_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."company"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "company_registration" ADD CONSTRAINT "company_registration_company_id_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."company"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "company_value" ADD CONSTRAINT "company_value_company_id_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."company"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "opportunity" ADD CONSTRAINT "opportunity_company_id_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."company"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "opportunity" ADD CONSTRAINT "opportunity_signal_id_signal_id_fk" FOREIGN KEY ("signal_id") REFERENCES "public"."signal"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "opportunity" ADD CONSTRAINT "opportunity_owner_id_user_id_fk" FOREIGN KEY ("owner_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "signal" ADD CONSTRAINT "signal_company_id_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."company"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "candidate" ADD CONSTRAINT "candidate_owner_user_id_user_id_fk" FOREIGN KEY ("owner_user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "candidate_activity_signal" ADD CONSTRAINT "candidate_activity_signal_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "candidate_education" ADD CONSTRAINT "candidate_education_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "candidate_experience" ADD CONSTRAINT "candidate_experience_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "candidate_project" ADD CONSTRAINT "candidate_project_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "candidate_skill" ADD CONSTRAINT "candidate_skill_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "candidate_touch" ADD CONSTRAINT "candidate_touch_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "job_match" ADD CONSTRAINT "job_match_candidate_id_candidate_id_fk" FOREIGN KEY ("candidate_id") REFERENCES "public"."candidate"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "job_match" ADD CONSTRAINT "job_match_job_id_job_posting_id_fk" FOREIGN KEY ("job_id") REFERENCES "public"."job_posting"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "job_posting" ADD CONSTRAINT "job_posting_company_id_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."company"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "job_posting" ADD CONSTRAINT "job_posting_signal_id_signal_id_fk" FOREIGN KEY ("signal_id") REFERENCES "public"."signal"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "account_user_id_idx" ON "account" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "role_name_idx" ON "role" USING btree ("name");--> statement-breakpoint
 CREATE INDEX "session_user_id_idx" ON "session" USING btree ("user_id");--> statement-breakpoint
@@ -876,6 +1237,7 @@ CREATE INDEX "chat_nudge_run_fired_at_idx" ON "chat_nudge_run" USING btree ("fir
 CREATE INDEX "agent_slug_idx" ON "agent" USING btree ("slug");--> statement-breakpoint
 CREATE INDEX "agent_is_active_idx" ON "agent" USING btree ("is_active");--> statement-breakpoint
 CREATE INDEX "agent_is_builtin_idx" ON "agent" USING btree ("is_builtin");--> statement-breakpoint
+CREATE INDEX "agent_owner_id_idx" ON "agent" USING btree ("owner_id");--> statement-breakpoint
 CREATE INDEX "agent_execution_task_id_idx" ON "agent_execution" USING btree ("task_id");--> statement-breakpoint
 CREATE INDEX "agent_execution_user_id_idx" ON "agent_execution" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "agent_execution_agent_type_idx" ON "agent_execution" USING btree ("agent_type");--> statement-breakpoint
@@ -931,21 +1293,65 @@ CREATE INDEX "team_member_team_id_idx" ON "team_member" USING btree ("team_id");
 CREATE INDEX "team_member_heartbeat_idx" ON "team_member" USING btree ("heartbeat_at") WHERE "team_member"."stream_run_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "team_member_message_team_started_idx" ON "team_member_message" USING btree ("team_id","started_at");--> statement-breakpoint
 CREATE INDEX "team_member_message_member_started_idx" ON "team_member_message" USING btree ("member_id","started_at");--> statement-breakpoint
+CREATE INDEX "team_member_message_task_started_idx" ON "team_member_message" USING btree ("task_id","started_at");--> statement-breakpoint
+CREATE INDEX "team_member_message_run_status_idx" ON "team_member_message" USING btree ("run_status");--> statement-breakpoint
+CREATE UNIQUE INDEX "team_member_message_stream_run_unique_idx" ON "team_member_message" USING btree ("stream_run_id") WHERE "team_member_message"."stream_run_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "team_member_message_credit_pending_idx" ON "team_member_message" USING btree ("credit_consumed");--> statement-breakpoint
 CREATE INDEX "team_message_team_unread_idx" ON "team_message" USING btree ("team_id","read_at");--> statement-breakpoint
 CREATE INDEX "team_message_to_unread_idx" ON "team_message" USING btree ("to_member_id","read_at");--> statement-breakpoint
 CREATE INDEX "team_task_team_id_idx" ON "team_task" USING btree ("team_id");--> statement-breakpoint
 CREATE INDEX "team_task_team_status_idx" ON "team_task" USING btree ("team_id","status");--> statement-breakpoint
+CREATE UNIQUE INDEX "team_task_assigned_member_unique_idx" ON "team_task" USING btree ("assigned_to") WHERE "team_task"."assigned_to" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "team_task_delivery_task_revision_unique_idx" ON "team_task_delivery" USING btree ("task_id","revision");--> statement-breakpoint
+CREATE INDEX "team_task_delivery_task_completed_idx" ON "team_task_delivery" USING btree ("task_id","completed_at");--> statement-breakpoint
 CREATE INDEX "schedule_user_id_idx" ON "schedule" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "schedule_enabled_next_run_at_idx" ON "schedule" USING btree ("enabled","next_run_at");--> statement-breakpoint
 CREATE INDEX "schedule_run_schedule_id_ran_at_idx" ON "schedule_run" USING btree ("schedule_id","ran_at");--> statement-breakpoint
-CREATE INDEX "kanban_board_owner_id_idx" ON "kanban_board" USING btree ("owner_id");--> statement-breakpoint
-CREATE INDEX "kanban_card_board_id_idx" ON "kanban_card" USING btree ("board_id");--> statement-breakpoint
-CREATE INDEX "kanban_card_board_position_idx" ON "kanban_card" USING btree ("board_id","position");--> statement-breakpoint
 CREATE UNIQUE INDEX "task_compaction_snapshot_key_idx" ON "task_compaction_snapshot" USING btree ("source_type","source_id","key");--> statement-breakpoint
 CREATE UNIQUE INDEX "task_tool_compaction_key_idx" ON "task_tool_compaction" USING btree ("source_type","source_id","tool_call_id");--> statement-breakpoint
 CREATE INDEX "preference_source_idx" ON "preference" USING btree ("source_type","source_id","created_at");--> statement-breakpoint
 CREATE INDEX "preference_user_idx" ON "preference" USING btree ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "delivery_user_id_idx" ON "delivery" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "delivery_artifact_host_path_idx" ON "delivery_artifact" USING btree ("host_id","path");--> statement-breakpoint
-CREATE INDEX "delivery_artifact_user_delivered_idx" ON "delivery_artifact" USING btree ("user_id","last_delivered_at");
+CREATE INDEX "delivery_artifact_user_delivered_idx" ON "delivery_artifact" USING btree ("user_id","last_delivered_at");--> statement-breakpoint
+CREATE INDEX "knowledge_document_scope_idx" ON "knowledge_document" USING btree ("scope","status","created_at");--> statement-breakpoint
+CREATE INDEX "knowledge_document_owner_idx" ON "knowledge_document" USING btree ("owner_id","created_at");--> statement-breakpoint
+CREATE INDEX "rbac_permission_group_idx" ON "rbac_permission" USING btree ("group_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "rbac_role_permission_unique_idx" ON "rbac_role_permission" USING btree ("role_id","permission_key");--> statement-breakpoint
+CREATE INDEX "rbac_role_permission_role_idx" ON "rbac_role_permission" USING btree ("role_id");--> statement-breakpoint
+CREATE INDEX "rbac_role_permission_key_idx" ON "rbac_role_permission" USING btree ("permission_key");--> statement-breakpoint
+CREATE INDEX "company_credit_code_idx" ON "company" USING btree ("unified_social_credit_code");--> statement-breakpoint
+CREATE INDEX "company_score_idx" ON "company" USING btree ("score");--> statement-breakpoint
+CREATE INDEX "company_industry_idx" ON "company" USING btree ("industry");--> statement-breakpoint
+CREATE INDEX "company_intel_task_idx" ON "company" USING btree ("intel_task_id");--> statement-breakpoint
+CREATE INDEX "company_benefit_company_id_idx" ON "company_benefit" USING btree ("company_id");--> statement-breakpoint
+CREATE INDEX "company_value_company_id_idx" ON "company_value" USING btree ("company_id");--> statement-breakpoint
+CREATE INDEX "opportunity_company_id_idx" ON "opportunity" USING btree ("company_id");--> statement-breakpoint
+CREATE INDEX "opportunity_stage_idx" ON "opportunity" USING btree ("stage");--> statement-breakpoint
+CREATE INDEX "opportunity_owner_id_idx" ON "opportunity" USING btree ("owner_id");--> statement-breakpoint
+CREATE INDEX "signal_company_id_idx" ON "signal" USING btree ("company_id");--> statement-breakpoint
+CREATE INDEX "signal_discovered_at_idx" ON "signal" USING btree ("discovered_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "candidate_owner_user_id_idx" ON "candidate" USING btree ("owner_user_id");--> statement-breakpoint
+CREATE INDEX "candidate_func_idx" ON "candidate" USING btree ("func");--> statement-breakpoint
+CREATE INDEX "candidate_city_idx" ON "candidate" USING btree ("city");--> statement-breakpoint
+CREATE INDEX "candidate_tags_gin" ON "candidate" USING gin ("tags");--> statement-breakpoint
+CREATE INDEX "candidate_certifications_gin" ON "candidate" USING gin ("certifications");--> statement-breakpoint
+CREATE INDEX "candidate_languages_gin" ON "candidate" USING gin ("languages");--> statement-breakpoint
+CREATE INDEX "candidate_activity_signal_candidate_id_idx" ON "candidate_activity_signal" USING btree ("candidate_id");--> statement-breakpoint
+CREATE INDEX "candidate_education_candidate_id_idx" ON "candidate_education" USING btree ("candidate_id");--> statement-breakpoint
+CREATE INDEX "candidate_education_school_idx" ON "candidate_education" USING btree ("school");--> statement-breakpoint
+CREATE INDEX "candidate_experience_candidate_id_idx" ON "candidate_experience" USING btree ("candidate_id");--> statement-breakpoint
+CREATE INDEX "candidate_experience_company_id_idx" ON "candidate_experience" USING btree ("company_id");--> statement-breakpoint
+CREATE INDEX "candidate_project_candidate_id_idx" ON "candidate_project" USING btree ("candidate_id");--> statement-breakpoint
+CREATE INDEX "candidate_skill_candidate_id_idx" ON "candidate_skill" USING btree ("candidate_id");--> statement-breakpoint
+CREATE INDEX "candidate_skill_name_idx" ON "candidate_skill" USING btree ("name");--> statement-breakpoint
+CREATE INDEX "candidate_touch_candidate_id_idx" ON "candidate_touch" USING btree ("candidate_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "job_match_pair_idx" ON "job_match" USING btree ("candidate_id","job_id");--> statement-breakpoint
+CREATE INDEX "job_match_job_id_idx" ON "job_match" USING btree ("job_id");--> statement-breakpoint
+CREATE INDEX "job_match_candidate_id_idx" ON "job_match" USING btree ("candidate_id");--> statement-breakpoint
+CREATE INDEX "job_match_coach_task_idx" ON "job_match" USING btree ("coach_task_id");--> statement-breakpoint
+CREATE INDEX "job_posting_company_id_idx" ON "job_posting" USING btree ("company_id");--> statement-breakpoint
+CREATE INDEX "job_posting_discovered_at_idx" ON "job_posting" USING btree ("discovered_at");--> statement-breakpoint
+CREATE INDEX "model_usage_user_created_idx" ON "model_usage" USING btree ("user_id","created_at");--> statement-breakpoint
+CREATE INDEX "model_usage_source_created_idx" ON "model_usage" USING btree ("source","created_at");--> statement-breakpoint
+CREATE INDEX "model_usage_task_idx" ON "model_usage" USING btree ("task_id");
