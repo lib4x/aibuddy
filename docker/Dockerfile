@@ -25,27 +25,50 @@ RUN corepack enable && corepack prepare pnpm@11.14.0 --activate
 WORKDIR /app
 
 # ── Stage 2: Install dependencies ──
+# Copy the package.json of EVERY workspace package @aibuddy/server depends on
+# (its full transitive @aibuddy/* graph), so `--filter=@aibuddy/server...` can
+# resolve the workspace. Missing any one fails `pnpm install` with an unresolved
+# @aibuddy/* dependency. Keep this list in sync with apps/server dependencies.
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY packages/common/package.json packages/common/
+COPY packages/logger/package.json packages/logger/
+COPY packages/errors/package.json packages/errors/
+COPY packages/ai/package.json packages/ai/
+COPY packages/sandbox/package.json packages/sandbox/
+COPY packages/tool/package.json packages/tool/
+COPY packages/compaction/package.json packages/compaction/
+COPY packages/memory/package.json packages/memory/
+COPY packages/skill/package.json packages/skill/
+COPY packages/knowledge/package.json packages/knowledge/
+COPY packages/workbench/package.json packages/workbench/
 COPY packages/core/package.json packages/core/
 COPY packages/http/package.json packages/http/
 COPY apps/server/package.json apps/server/
 RUN pnpm install --frozen-lockfile --filter=@aibuddy/server...
 
 # ── Stage 3: Build ──
+# Copy the source of the same graph, then build server + all its deps in one
+# topological pass (`...`). Everything ends up inlined in the server bundle
+# (tsup noExternal), so the intermediate dists exist only for esbuild to resolve
+# each workspace package's entry point while bundling — nothing ships them.
 FROM deps AS build
 COPY packages/common/ packages/common/
+COPY packages/logger/ packages/logger/
+COPY packages/errors/ packages/errors/
+COPY packages/ai/ packages/ai/
+COPY packages/sandbox/ packages/sandbox/
+COPY packages/tool/ packages/tool/
+COPY packages/compaction/ packages/compaction/
+COPY packages/memory/ packages/memory/
+COPY packages/skill/ packages/skill/
+COPY packages/knowledge/ packages/knowledge/
+COPY packages/workbench/ packages/workbench/
 COPY packages/core/ packages/core/
 COPY packages/http/ packages/http/
 COPY apps/server/ apps/server/
 COPY tsconfig.json ./
-# Everything ends up inlined in the server bundle (tsup noExternal), so these
-# dists exist only for esbuild to resolve the workspace packages' entry points
-# while bundling — nothing ships them. http needs no build, only to be present.
-RUN pnpm --filter=@aibuddy/common build && \
-    pnpm --filter=@aibuddy/core build && \
-    pnpm --filter=@aibuddy/server build
+RUN pnpm --filter=@aibuddy/server... build
 
 # ── Stage 4: Production image ──
 # Same node major AND same distro as `base` above — see the notes there.
