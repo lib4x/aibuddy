@@ -12,6 +12,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/db-seed.ts",
+    "db:bootstrap:prod": "tsx scripts/db-bootstrap-prod.ts",
     "db:migrate:universal-capability": "tsx scripts/migrate-universal-capability.ts",
     "db:reset": "tsx scripts/db-reset.ts",
     "db:setup": "pnpm db:push && pnpm db:seed",
