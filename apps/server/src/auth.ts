@@ -3,6 +3,8 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
 
+import { webOrigins } from "@/lib/web-origins";
+
 import { db } from "./db";
 import * as schema from "./db/schemas";
 import { user } from "./db/schemas";
@@ -10,7 +12,7 @@ import { user } from "./db/schemas";
 export const auth = betterAuth({
   baseURL: process.env.BASE_URL || "http://localhost:8001",
   secret: process.env.BETTER_AUTH_SECRET || "dev-secret-change-in-production",
-  trustedOrigins: ["http://localhost:8000", "http://localhost:8002"],
+  trustedOrigins: webOrigins,
 
   database: drizzleAdapter(db, {
     provider: "pg",

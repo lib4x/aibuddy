@@ -19,6 +19,7 @@ import { initOtel, shutdownOtel } from "@/lib/otel";
 import { getQueues } from "@/lib/queues";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { getUserRoles } from "@/lib/user-roles";
+import { webOrigins } from "@/lib/web-origins";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { ensureDefaultModelConfigured } from "@/bootstrap/app-settings";
 import { db } from "@/db";
@@ -167,7 +168,7 @@ const app = createApp({
   middleware: [
     pinoLogger(),
     cors({
-      origin: ["http://localhost:8000", "http://localhost:8002"],
+      origin: webOrigins,
       credentials: true,
       // /api/auth/get-session 响应会写 set-auth-jwt;不暴露浏览器 JS 读不到
       exposeHeaders: ["set-auth-jwt"],
@@ -232,8 +233,9 @@ app.route("/api/career", careerRoute);
 app.route("/api/usage", usageRoute);
 app.route("/api/memories", memoriesRoute);
 
-const server = serve({ fetch: app.fetch, port: 8001 }, () => {
-  logger.info("server.started", { port: 8001 }, "Server running on http://localhost:8001");
+const port = Number(process.env.PORT ?? 8001);
+const server = serve({ fetch: app.fetch, port }, () => {
+  logger.info("server.started", { port }, `Server running on http://localhost:${port}`);
 });
 
 injectWebSocket(server);
