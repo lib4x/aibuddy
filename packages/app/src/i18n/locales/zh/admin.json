@@ -5,7 +5,7 @@
     "access": "权限",
     "agents": "智能体",
     "models": "模型",
-    "mcp": "MCP",
+    "mcp": "连接器",
     "skills": "技能",
     "knowledge": "知识库",
     "tiers": "套餐",
@@ -905,9 +905,9 @@
     "tierUltra": "Ultra"
   },
   "mcp": {
-    "description": "管理对所有用户可用的系统 MCP 服务器。",
-    "addServer": "添加服务器",
-    "noSystemServers": "暂无系统 MCP 服务器"
+    "description": "管理对所有用户可用的系统连接器。",
+    "addServer": "添加连接器",
+    "noSystemServers": "暂无系统连接器"
   },
   "tiers": {
     "title": "套餐配置",

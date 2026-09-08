@@ -5,7 +5,7 @@
     "access": "Access",
     "agents": "Agents",
     "models": "Models",
-    "mcp": "MCP",
+    "mcp": "Connectors",
     "skills": "Skills",
     "knowledge": "Knowledge",
     "tiers": "Tiers",
@@ -905,9 +905,9 @@
     "tierUltra": "Ultra"
   },
   "mcp": {
-    "description": "Manage system MCP servers available to all users.",
-    "addServer": "Add Server",
-    "noSystemServers": "No system MCP servers configured"
+    "description": "Manage system connectors available to all users.",
+    "addServer": "Add Connector",
+    "noSystemServers": "No system connectors configured"
   },
   "tiers": {
     "title": "Tier Configurations",

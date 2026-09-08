@@ -36,7 +36,7 @@ const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideI
   { labelKey: "sidebar.models", defaultLabel: "Models", icon: BrainCircuit, href: "/admin/models" },
   { labelKey: "sidebar.skills", defaultLabel: "Skills", icon: Box, href: "/admin/skills" },
   { labelKey: "sidebar.knowledge", defaultLabel: "Knowledge", icon: Library, href: "/admin/knowledge" },
-  { labelKey: "sidebar.mcp", defaultLabel: "MCP", icon: Cable, href: "/admin/mcp" },
+  { labelKey: "sidebar.mcp", defaultLabel: "Connectors", icon: Cable, href: "/admin/mcp" },
   { labelKey: "sidebar.tiers", defaultLabel: "Tiers", icon: Layers, href: "/admin/tiers" },
   { labelKey: "sidebar.settings", defaultLabel: "Settings", icon: Settings, href: "/admin/settings" },
   { labelKey: "sidebar.schedules", defaultLabel: "Schedules", icon: CalendarClock, href: "/admin/schedules" },
