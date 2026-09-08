@@ -124,7 +124,7 @@ export function ExpertEditorPage({
     setCategory(agent.category ?? "general");
     setModelId(agent.modelId ?? "");
     setInstructions(agent.instructions ?? "");
-    const assigned = agent.tools ?? [];
+    const assigned = Array.isArray(agent.tools) ? agent.tools : [];
     setAllTools(assigned.includes("*"));
     setTools(assigned.includes("*") ? [] : assigned);
     setEnabledSkills(agent.config?.skills ?? []);

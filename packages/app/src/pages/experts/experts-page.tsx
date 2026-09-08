@@ -195,9 +195,10 @@ function ExpertCard({
 }) {
   const { t } = useTranslation("chat");
   const toolMap = useToolMetaMap();
-  const allTools = Array.isArray(agent.tools) && agent.tools.includes("*");
-  const shownTools = (agent.tools ?? []).filter((k) => k !== "*").slice(0, 3);
-  const toolTotal = allTools ? t("agentCategory.all", { ns: "common" }) : String(agent.tools?.length ?? 0);
+  const toolKeys = Array.isArray(agent.tools) ? agent.tools : [];
+  const allTools = toolKeys.includes("*");
+  const shownTools = toolKeys.filter((k) => k !== "*").slice(0, 3);
+  const toolTotal = allTools ? t("agentCategory.all", { ns: "common" }) : String(toolKeys.length);
 
   return (
     <div

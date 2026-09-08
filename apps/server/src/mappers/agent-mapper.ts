@@ -4,6 +4,19 @@ import type { agent } from "@/db/schemas";
 
 type AgentRow = typeof agent.$inferSelect;
 
+/**
+ * `agent.tools` is jsonb with three stored shapes (see agent-config-service):
+ * `null` (inherit all), `"*"` (wildcard string, db-seed convention), or `string[]`
+ * (explicit subset). Normalize to the API contract `string[] | null` so clients
+ * never receive a bare string — the wildcard becomes `["*"]`, which the catalogue
+ * already understands.
+ */
+export function toToolKeys(raw: unknown): string[] | null {
+  if (Array.isArray(raw)) return raw as string[];
+  if (raw === "*") return ["*"];
+  return null;
+}
+
 export function toAgent(row: AgentRow, teamCount = 0): Agent {
   const config = row.config as AgentConfig | null;
   return {
@@ -13,7 +26,7 @@ export function toAgent(row: AgentRow, teamCount = 0): Agent {
     description: row.description,
     avatar: row.avatar,
     category: row.category,
-    tools: row.tools as string[] | null,
+    tools: toToolKeys(row.tools),
     skillCount: config?.skills?.length ?? 0,
     mcpCount: config?.mcpServerIds?.length ?? 0,
     teamCount,

@@ -15,6 +15,7 @@ import {
   team,
   teamMember,
 } from "@/db/schemas";
+import { toToolKeys } from "@/mappers/agent-mapper";
 import {
   toChatMessage,
   toConversation,
@@ -256,16 +257,20 @@ export function createChatRepository(db: Database): ChatRepository {
         with: { agent: true },
       });
 
-      return members
-        .filter((m) => m.agent)
-        .map((m) => ({
-          id: m.agent!.id,
-          slug: m.agent!.slug,
-          name: m.agent!.name,
-          modelId: m.agent!.modelId,
-          instructions: m.agent!.instructions,
-          tools: m.agent!.tools as string[] | null,
-        }));
+      return members.flatMap((m) => {
+        const a = m.agent;
+        if (!a) return [];
+        return [
+          {
+            id: a.id,
+            slug: a.slug,
+            name: a.name,
+            modelId: a.modelId,
+            instructions: a.instructions,
+            tools: toToolKeys(a.tools),
+          },
+        ];
+      });
     },
 
     async createAgentMessage(conversationId, agentId) {
