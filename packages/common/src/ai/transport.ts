@@ -15,6 +15,8 @@ export interface SendMessagesRequestParams {
 
 export interface ReconnectToStreamRequestParams {
   id: string;
+  /** Absolute API origin in prod (e.g. https://api.aibuddy.day); empty → relative path. */
+  apiBase?: string;
 }
 
 /**
@@ -58,7 +60,7 @@ export function buildSendMessagesRequest(params: SendMessagesRequestParams) {
  */
 export function buildReconnectToStreamRequest(params: ReconnectToStreamRequestParams) {
   return {
-    api: `/api/tasks/${params.id}/stream`,
+    api: `${params.apiBase ?? ""}/api/tasks/${params.id}/stream`,
   };
 }
 

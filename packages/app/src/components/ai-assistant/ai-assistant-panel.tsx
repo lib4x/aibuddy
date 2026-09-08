@@ -200,7 +200,10 @@ export function AIAssistantPanel() {
 
   if (!isOpen || !target) return null;
 
-  const api = target.api || DEFAULT_API;
+  // Prod (web): prefix the API origin so the stream hits the API domain, not the Pages
+  // origin. Empty in dev → relative + Vite proxy. target.api values are relative paths.
+  const apiBase = import.meta.env.AIBUDDY_API_URL ?? "";
+  const api = `${apiBase}${target.api || DEFAULT_API}`;
 
   return <AIAssistantPanelInner key={api} api={api} />;
 }

@@ -4,7 +4,7 @@ import type { DeliverablesClient } from "../../contracts/deliverables.contract";
 import { getAuthToken } from "../auth-token";
 import type { RequestFn } from "../request";
 
-export function createDeliverablesModule(request: RequestFn): DeliverablesClient {
+export function createDeliverablesModule(request: RequestFn, baseURL: string): DeliverablesClient {
   return {
     list: (hostId?: string) =>
       request<DeliveryArtifactListItem[]>(`/api/deliverables${hostId ? `?hostId=${encodeURIComponent(hostId)}` : ""}`),
@@ -17,7 +17,9 @@ export function createDeliverablesModule(request: RequestFn): DeliverablesClient
     // Raw byte stream (not a Result envelope) — bypass `request` and fetch directly with auth.
     rawObjectUrl: async (id: string) => {
       const token = getAuthToken();
-      const res = await fetch(`/api/deliverables/${id}/raw`, {
+      // Raw byte stream bypasses `request`, so prefix the same base the api client uses
+      // (prod web → API domain; desktop → loopback; dev → "" + Vite proxy).
+      const res = await fetch(`${baseURL}/api/deliverables/${id}/raw`, {
         credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });

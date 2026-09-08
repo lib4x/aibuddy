@@ -30,7 +30,7 @@ export function createApiClient(baseURL = "") {
     apiKey: createApiKeyModule(request),
     chat: createChatModule(request),
     credit: createCreditModule(request),
-    deliverables: createDeliverablesModule(request),
+    deliverables: createDeliverablesModule(request, baseURL),
     knowledge: createKnowledgeModule(request),
     mcp: createMcpModule(request),
     memory: createMemoryModule(request),

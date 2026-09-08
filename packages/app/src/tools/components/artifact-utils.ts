@@ -35,7 +35,10 @@ export function stripSandboxRoot(path: string): string {
  * download / 图片预览共用这一处 fetch,不各自重复。
  */
 async function fetchArtifactBlob(taskId: string, path: string): Promise<Blob> {
-  const url = `/api/tasks/${taskId}/artifact?path=${encodeURIComponent(path)}`;
+  // Prod (web): absolute API origin so the artifact blob is fetched from the API domain,
+  // not the Pages origin. Empty in dev → relative + Vite proxy.
+  const apiBase = import.meta.env.AIBUDDY_API_URL ?? "";
+  const url = `${apiBase}/api/tasks/${taskId}/artifact?path=${encodeURIComponent(path)}`;
   const token = getAuthToken();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;

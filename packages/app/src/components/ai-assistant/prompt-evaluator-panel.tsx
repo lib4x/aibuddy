@@ -28,7 +28,9 @@ import { getAuthToken } from "@/api/auth-token";
 import { useAIAssistantStore } from "@/stores/ai-assistant-store";
 import { usePromptEvaluatorStore } from "@/stores/prompt-evaluator-store";
 
-const EVALUATE_API = "/api/ai/text/evaluate";
+// Prod (web): absolute API origin so evaluation hits the API domain, not the Pages
+// origin. Empty in dev → relative + Vite proxy.
+const EVALUATE_API = `${import.meta.env.AIBUDDY_API_URL ?? ""}/api/ai/text/evaluate`;
 
 // ---------------------------------------------------------------------------
 // Score bar

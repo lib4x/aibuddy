@@ -96,8 +96,12 @@ export function useTaskChat({ taskId, historicMessages, streamStatus, autoStart 
   // shared WebSocket singleton; SSE path stays the default unless explicitly enabled.
   const transport = useMemo(() => {
     const useWs = !customFetch && import.meta.env.VITE_TASK_WS_TRANSPORT === "1";
+    // Prod (web): absolute API origin so task streaming hits the API domain, not the
+    // Pages origin. Empty in dev → relative + Vite proxy. Desktop routes via customFetch
+    // (IPC), which ignores the URL host, so an empty base is fine there too.
+    const apiBase = import.meta.env.AIBUDDY_API_URL ?? "";
     return new DefaultChatTransport({
-      api: `/api/tasks/${taskId}/messages`,
+      api: `${apiBase}/api/tasks/${taskId}/messages`,
       credentials: "include",
       headers: (): Record<string, string> => {
         const token = getAuthToken();
@@ -105,7 +109,7 @@ export function useTaskChat({ taskId, historicMessages, streamStatus, autoStart 
       },
       fetch: useWs ? createWsFetch() : customFetch,
       prepareSendMessagesRequest: (options) => buildSendMessagesRequest(options),
-      prepareReconnectToStreamRequest: (options) => buildReconnectToStreamRequest(options),
+      prepareReconnectToStreamRequest: () => buildReconnectToStreamRequest({ id: taskId, apiBase }),
     });
   }, [taskId, customFetch]);
 
