@@ -213,9 +213,7 @@ function toRunTaskTurnDeps(deps: TaskRunDeps): RunTaskTurnDeps {
     },
     policy: {
       resolveTier: (userId) => deps.creditService.getUserTier(userId),
-      checkQuota: async (userId) => {
-        await deps.creditService.checkQuota(userId);
-      },
+      checkQuota: (userId) => deps.creditService.assertQuota(userId),
     },
     context: {
       compactionRepos: {
@@ -365,7 +363,7 @@ export async function preflightTask(
 ): Promise<void> {
   const taskData = await deps.taskRepo.getTaskForExecution(userId, taskId);
   if (!taskData) throw AppError.notFound("Task not found");
-  await deps.creditService.checkQuota(userId);
+  await deps.creditService.assertQuota(userId);
   await deps.taskService.saveReceivedMessage(taskId, body, taskData.messageCount);
 }
 

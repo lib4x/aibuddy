@@ -52,7 +52,8 @@ export function WorkbenchSidebar({ onBack }: { onBack: () => void }) {
     <ModuleSidebar title={tMenu("workbench")} onBack={onBack}>
       <ScrollArea className="flex-1">
         <div className="px-2 pt-1">
-          {/* 返回行已显示「工作台」标题，无需再重复分组标题，直接展示模块入口 */}
+          {/* 返回行改为「返回应用」后不再承载模块标题，BD 入口需要自己的分组标题（与下方「职途」组对称） */}
+          <div className="text-muted-foreground px-2.5 pt-1 pb-2 text-xs font-medium">{t("group.workbench")}</div>
           <SidebarMenu className="gap-0.5">
             {ITEMS.map((item) => {
               const active = isActive(item.id, item.href);

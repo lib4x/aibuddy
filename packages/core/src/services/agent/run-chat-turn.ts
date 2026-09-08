@@ -32,7 +32,7 @@ import {
   type AppMessage,
   type AppUIMessage,
   type ChatConversation,
-  type ModelTier,
+  type UserTier,
 } from "@aibuddy/common";
 import { createModel } from "@aibuddy/ai";
 import type { Logger } from "@aibuddy/logger";
@@ -122,7 +122,7 @@ export interface RunChatTurnDeps {
   /** Chat-scoped compaction repos (source_type="chat"); no budget repo (task-only telemetry). */
   compactionRepos: AgentCompactionRepos;
   /** Resolve the user's model tier (server: credit tier; desktop: pro/lite by API-key presence). */
-  resolveTier(userId: string): Promise<ModelTier>;
+  resolveTier(userId: string): Promise<UserTier>;
   /** Per-conversation / global preference instructions. Absent ⇒ none (desktop). */
   preferenceService?: PreferenceService;
   /** Seed this turn's uploaded files into the sandbox. Absent ⇒ no upload staging (desktop). */

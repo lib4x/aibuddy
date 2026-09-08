@@ -86,5 +86,13 @@ export function createSkillRepository(db: DesktopDatabase): SkillRepository {
     async deleteSystemSkillRecord(_name) {
       // no-op
     },
+
+    async setSystemSkillCover(_name, _cover) {
+      // no-op — no admin surface / system mirror on desktop.
+    },
+
+    async listSystemSkillCovers() {
+      return [];
+    },
   };
 }

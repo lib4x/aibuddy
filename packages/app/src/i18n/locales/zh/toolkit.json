@@ -214,7 +214,21 @@
     "sourceSystem": "系统",
     "noCustomSkills": "暂无自定义技能",
     "uploadCta": "上传你的第一个技能",
-    "search": "搜索...",
+    "search": "搜索技能...",
+    "noResults": "没有匹配的技能",
+    "notFound": "技能不存在或已被移除",
+    "usageCount": "已使用 {{count}} 次",
+    "startTask": "用这个技能开始一个任务",
+    "categories": {
+      "all": "全部",
+      "programming": "编程",
+      "data": "数据",
+      "automation": "自动化",
+      "business": "商业",
+      "design": "设计",
+      "media": "媒体",
+      "content": "内容"
+    },
     "firstUpload": {
       "title": "还没有自定义技能",
       "description": "上传包含 SKILL.md 的 .zip,把新的领域知识教给 agent。"

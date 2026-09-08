@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { DESKTOP_LOOPBACK_PORT } from "@aibuddy/common";
 import type { WsClientMessage, WsServerMessage } from "@aibuddy/common";
 
 import { getAuthToken } from "../api/auth-token";
@@ -71,12 +72,13 @@ function setStatus(status: WsStatus): void {
 }
 
 function getWsUrl(): string {
-  // Desktop: the loopback WS server runs in the Electron main process on 8003.
-  // No token — the loopback authenticates every connection as the fixed LOCAL_USER.
-  // The preload contextBridge (`window.electron`) is present only on desktop; cast
-  // to an optional shape so the runtime presence check isn't seen as always-true.
+  // Desktop: the loopback WS server runs in the Electron main process on
+  // DESKTOP_LOOPBACK_PORT. No token — the loopback authenticates every connection as
+  // the fixed LOCAL_USER. The preload contextBridge (`window.electron`) is present
+  // only on desktop; cast to an optional shape so the runtime presence check isn't
+  // seen as always-true.
   if ((window as { electron?: unknown }).electron) {
-    return "ws://localhost:8003/ws";
+    return `ws://localhost:${DESKTOP_LOOPBACK_PORT}/ws`;
   }
   const token = getAuthToken();
   const query = token ? `?token=${encodeURIComponent(token)}` : "";

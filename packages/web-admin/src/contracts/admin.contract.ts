@@ -4,6 +4,9 @@ import type {
   CompactionEval,
   MonitoringSnapshot,
   SkillDetail,
+  SkillMetaPatch,
+  SkillSyncResult,
+  SkillSyncStatus,
   TaskBudgetSnapshot,
   TaskLoadout,
   UpdateAppSettingsInput,
@@ -463,6 +466,16 @@ export interface AdminClient {
   toggleSystemSkillEnabled(name: string, enabled: boolean): Promise<{ name: string; enabled: boolean }>;
   /** Manual cache bust (for out-of-band R2 mutations). */
   refreshSystemSkillCache(): Promise<{ ok: true }>;
+  /** DB mirror ↔ storage drift diff, grouped by resolution direction. */
+  getSkillSyncStatus(): Promise<SkillSyncStatus>;
+  /** One-click align: reconcile the mirror to storage; returns outcome counts. */
+  alignSkillSync(): Promise<SkillSyncResult>;
+  /** Upload a cover image for a system skill; returns its URL. */
+  setSkillCover(name: string, file: File): Promise<{ coverImageUrl: string }>;
+  /** Remove a system skill's uploaded cover (frontmatter/procedural takes over). */
+  removeSkillCover(name: string): Promise<void>;
+  /** Edit a system skill's category / example prompts (writes SKILL.md). */
+  updateSkillMeta(name: string, patch: SkillMetaPatch): Promise<SkillDetail>;
 
   // Runtime monitoring
   /**

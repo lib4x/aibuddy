@@ -79,7 +79,27 @@ async function seedTierConfigs() {
   const CAPABILITY_TOOLS = TOOL_CONFIG_METAS.map((m) => m.key);
   const MAX_STEPS = 200;
 
+  // Tiers differ ONLY in quota (allotment + refill cadence). At launch every tier hard-stops
+  // when its pool is exhausted ("block") — no overage until payment infra exists. `free` is the
+  // default for new signups: a small DAILY allotment (resets every day → drives return visits);
+  // paid tiers refill MONTHLY.
   const tiers = [
+    {
+      tier: "free",
+      displayName: "Free",
+      description: "Daily allowance to try the full product",
+      defaultModelSlug: "gpt-5.6-luna",
+      compactionModelSlug: "gemini-3.5-flash-lite",
+      allowedTools: CAPABILITY_TOOLS,
+      maxSteps: MAX_STEPS,
+      monthlyCredits: 80,
+      refillPeriod: "daily",
+      creditRate: 1000,
+      overageStrategy: "block",
+      overageLimit: 0,
+      isDefault: true,
+      sortOrder: 0,
+    },
     {
       tier: "lite",
       displayName: "Lite",
@@ -88,12 +108,13 @@ async function seedTierConfigs() {
       compactionModelSlug: "gemini-3.5-flash-lite",
       allowedTools: CAPABILITY_TOOLS,
       maxSteps: MAX_STEPS,
-      monthlyCredits: 500,
+      monthlyCredits: 800,
+      refillPeriod: "monthly",
       creditRate: 1000,
       overageStrategy: "block",
       overageLimit: 0,
       isDefault: false,
-      sortOrder: 0,
+      sortOrder: 1,
     },
     {
       tier: "pro",
@@ -103,12 +124,13 @@ async function seedTierConfigs() {
       compactionModelSlug: "gemini-3.5-flash-lite",
       allowedTools: CAPABILITY_TOOLS,
       maxSteps: MAX_STEPS,
-      monthlyCredits: 2000,
+      monthlyCredits: 3000,
+      refillPeriod: "monthly",
       creditRate: 1000,
-      overageStrategy: "overage_limit",
-      overageLimit: 500,
-      isDefault: true,
-      sortOrder: 1,
+      overageStrategy: "block",
+      overageLimit: 0,
+      isDefault: false,
+      sortOrder: 2,
     },
     {
       tier: "ultra",
@@ -119,11 +141,12 @@ async function seedTierConfigs() {
       allowedTools: CAPABILITY_TOOLS,
       maxSteps: MAX_STEPS,
       monthlyCredits: 10000,
+      refillPeriod: "monthly",
       creditRate: 1000,
-      overageStrategy: "allow",
+      overageStrategy: "block",
       overageLimit: 0,
       isDefault: false,
-      sortOrder: 2,
+      sortOrder: 3,
     },
   ];
 

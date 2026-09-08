@@ -1,7 +1,9 @@
+import { DESKTOP_LOOPBACK_PORT } from "@aibuddy/common";
+
 import type { AgentTransport } from "@aibuddy/app";
 
 /** Desktop loopback HTTP base — the in-process createApp server (see main/local-api-server.ts). */
-const LOOPBACK = "http://localhost:8003";
+const LOOPBACK = `http://localhost:${DESKTOP_LOOPBACK_PORT}`;
 
 /**
  * Rewrite an app API request (relative `/api/*`, or one bound to the renderer

@@ -3,7 +3,7 @@ import { Icon } from "@iconify/react";
 import { SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ModelTier } from "@aibuddy/common";
+import type { UserTier } from "@aibuddy/common";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
@@ -35,7 +35,7 @@ interface AdminModel {
 }
 
 interface AdminTierConfig {
-  tier: ModelTier;
+  tier: UserTier;
   displayName: string;
   description: string | null;
   defaultModelId: string;

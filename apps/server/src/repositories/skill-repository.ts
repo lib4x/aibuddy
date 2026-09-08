@@ -1,6 +1,6 @@
-import { and, desc, eq, notInArray } from "drizzle-orm";
+import { and, desc, eq, isNotNull, notInArray } from "drizzle-orm";
 
-import type { ModelTier, SkillSource } from "@aibuddy/common";
+import type { UserTier, SkillSource } from "@aibuddy/common";
 import type { SkillEnabledRecord, SkillRepository, SystemSkillRecord, SystemSkillRecordInput } from "@aibuddy/core";
 
 import type { Database } from "@/db";
@@ -85,6 +85,7 @@ export function createSkillRepository(db: Database): SkillRepository {
           uploadedBy: systemSkillSetting.uploadedBy,
           uploaderName: user.name,
           uploadedAt: systemSkillSetting.uploadedAt,
+          coverImageUrl: systemSkillSetting.coverImageUrl,
         })
         .from(systemSkillSetting)
         .leftJoin(user, eq(systemSkillSetting.uploadedBy, user.id))
@@ -95,10 +96,11 @@ export function createSkillRepository(db: Database): SkillRepository {
         enabled: r.enabled,
         description: r.description,
         descriptionZh: r.descriptionZh,
-        minTier: (r.minTier as ModelTier | null) ?? null,
+        minTier: (r.minTier as UserTier | null) ?? null,
         uploadedBy: r.uploadedBy,
         uploaderName: r.uploaderName,
         uploadedAt: r.uploadedAt,
+        coverImageUrl: r.coverImageUrl,
       }));
     },
 
@@ -166,6 +168,26 @@ export function createSkillRepository(db: Database): SkillRepository {
 
     async deleteSystemSkillRecord(name) {
       await db.delete(systemSkillSetting).where(eq(systemSkillSetting.name, name));
+    },
+
+    async setSystemSkillCover(name, cover) {
+      // Upsert so a cover can be set even before a reconcile has created the
+      // row (defensive — normally the row exists from upload/reconcile).
+      await db
+        .insert(systemSkillSetting)
+        .values({ name, enabled: true, coverImageUrl: cover?.url ?? null, coverImagePath: cover?.path ?? null })
+        .onConflictDoUpdate({
+          target: systemSkillSetting.name,
+          set: { coverImageUrl: cover?.url ?? null, coverImagePath: cover?.path ?? null, updatedAt: new Date() },
+        });
+    },
+
+    async listSystemSkillCovers() {
+      const rows = await db
+        .select({ name: systemSkillSetting.name, coverImageUrl: systemSkillSetting.coverImageUrl })
+        .from(systemSkillSetting)
+        .where(isNotNull(systemSkillSetting.coverImageUrl));
+      return rows.flatMap((r) => (r.coverImageUrl ? [{ name: r.name, coverImageUrl: r.coverImageUrl }] : []));
     },
   };
 }

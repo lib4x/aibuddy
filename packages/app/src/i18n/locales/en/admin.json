@@ -40,6 +40,35 @@
     "description": "Manage the system-wide skill library available to all users.",
     "empty": "No system skills yet",
     "selectSkill": "Select a skill to view details",
+    "search": "Search skills…",
+    "countN": "{{shown}} / {{total}}",
+    "noResults": "No matching skills",
+    "filter": {
+      "all": "All",
+      "published": "Published",
+      "unpublished": "Unpublished"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "files": "Files"
+    },
+    "import": {
+      "action": "Import",
+      "crumb": "Import",
+      "newVersionCrumb": "New version",
+      "title": "Import a system skill",
+      "titleReplace": "Upload new version",
+      "subtitle": "Upload a .zip with SKILL.md at its root. A skill with the same name is replaced.",
+      "replacing": "This import overwrites “{{name}}” (same-name replace).",
+      "choose": "Click to choose, or drag a .zip here",
+      "choose_other": "Choose a different file",
+      "hint": "Must contain SKILL.md at the archive root",
+      "clear": "Remove file",
+      "cancel": "Cancel",
+      "importing": "Importing…",
+      "submit": "Import skill",
+      "submitReplace": "Upload new version"
+    },
     "refresh": {
       "action": "Refresh",
       "tooltip": "Force-refresh metadata cache (for out-of-band R2 updates)"
@@ -76,6 +105,57 @@
       "minutes": "{{n}}m ago",
       "hours": "{{n}}h ago",
       "days": "{{n}}d ago"
+    },
+    "unpublished": "Unpublished",
+    "published": "Published",
+    "notFound": "Skill not found or removed",
+    "back": "Back",
+    "newVersion": "New version",
+    "coverPanel": "Cover",
+    "infoPanel": "Details",
+    "filesPanel": "Files",
+    "cover": {
+      "upload": "Upload image",
+      "remove": "Remove",
+      "hint": "PNG / JPEG / WebP, max 2 MB. Leave empty for a category-themed cover."
+    },
+    "meta": {
+      "category": "Categories",
+      "prompts": "Example prompts",
+      "addPrompt": "Add prompt",
+      "description": "Description",
+      "save": "Save",
+      "reset": "Reset"
+    },
+    "drift": {
+      "summary": "{{count}} skill record(s) missing from storage — database and storage are out of sync.",
+      "cleanup": "Clean up",
+      "cleaning": "Cleaning…"
+    },
+    "sync": {
+      "title": "Sync",
+      "goto": "Sync",
+      "healthDrift": "{{count}} difference(s) between storage and database",
+      "inSync": "The database mirror is fully in sync with storage",
+      "inSyncTitle": "In sync",
+      "driftTitle": "{{count}} changes to apply",
+      "summary": "The database mirror has drifted from storage — storage is the source of truth.",
+      "syncedCount": "{{count}} in sync",
+      "sources": "Storage {{storage}} · Database {{db}}",
+      "alignAll": "Align all",
+      "aligning": "Aligning…",
+      "recheck": "Re-check",
+      "nodeStorage": "Storage · R2/FS",
+      "nodeDatabase": "Database mirror",
+      "unitSkills": "skills",
+      "unitMirrored": "mirrored",
+      "changesTitle": "Pending changes",
+      "changesN": "{{count}}",
+      "descImport": "Import to the database mirror",
+      "descUpdate": "Refresh cached metadata",
+      "descRemove": "Remove from database — no longer in storage",
+      "flowIn": "Storage → Database",
+      "flowDbOnly": "Database only"
     }
   },
   "schedules": {
@@ -519,6 +599,7 @@
     "roleAll": "All",
     "roleAdmin": "Admin",
     "roleUser": "User",
+    "tierFree": "Free",
     "tierLite": "Lite",
     "tierPro": "Pro",
     "tierUltra": "Ultra",
@@ -818,6 +899,7 @@
     "statusEnabled": "Enabled",
     "statusDisabled": "Disabled",
     "resetFilters": "Reset",
+    "tierFree": "Free",
     "tierLite": "Lite",
     "tierPro": "Pro",
     "tierUltra": "Ultra"

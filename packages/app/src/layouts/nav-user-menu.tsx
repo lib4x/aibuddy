@@ -65,7 +65,14 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
 
   if (!user) return null;
 
-  const nextTierLabel = subscription?.tier === "lite" ? "Pro" : subscription?.tier === "pro" ? "Ultra" : null;
+  const nextTierLabel =
+    subscription?.tier === "free"
+      ? "Lite"
+      : subscription?.tier === "lite"
+        ? "Pro"
+        : subscription?.tier === "pro"
+          ? "Ultra"
+          : null;
   const name = user.name || user.username || "User";
   const email = user.email ?? "";
 

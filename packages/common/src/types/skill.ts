@@ -2,9 +2,27 @@
  * Skill 类型定义
  */
 
-import type { ModelTier } from "./ai";
+import type { UserTier } from "./ai";
 
 export type SkillSource = "system" | "user" | "marketplace";
+
+/**
+ * Coarse skill category — the gallery's tab bar, cover theming, and
+ * frontmatter validation all key off this fixed set. A skill may declare
+ * several; the first is treated as primary (drives the cover hue).
+ */
+export type SkillCategory = "programming" | "data" | "automation" | "business" | "design" | "media" | "content";
+
+/** Canonical, ordered category list — order IS the tab display order. */
+export const SKILL_CATEGORIES: readonly SkillCategory[] = [
+  "programming",
+  "data",
+  "automation",
+  "business",
+  "design",
+  "media",
+  "content",
+];
 
 export interface Skill {
   name: string;
@@ -13,7 +31,24 @@ export interface Skill {
   source: SkillSource;
   enabled: boolean;
   accessible: boolean;
-  minTier?: ModelTier;
+  minTier?: UserTier;
+  /**
+   * Categories declared in frontmatter (`category:`), filtered to the known
+   * {@link SKILL_CATEGORIES} set. Drives gallery filtering + cover theming;
+   * the first entry is primary. Absent for skills that declare none.
+   */
+  category?: SkillCategory[];
+  /**
+   * Optional cover image URL. When absent the client renders a procedural
+   * typographic cover themed by the primary category — so this is pure
+   * progressive enhancement, never required.
+   */
+  coverImage?: string;
+  /**
+   * Lifetime invocation count, when a usage source is available. Absent ⇒ the
+   * gallery card omits the usage line (we never fabricate a zero).
+   */
+  usageCount?: number;
 }
 
 export interface SkillDetail {
@@ -23,7 +58,15 @@ export interface SkillDetail {
   source: SkillSource;
   enabled: boolean;
   accessible: boolean;
-  minTier?: ModelTier;
+  minTier?: UserTier;
+  category?: SkillCategory[];
+  coverImage?: string;
+  usageCount?: number;
+  /**
+   * Author-declared example prompts (`example_prompts:` in frontmatter) — shown
+   * as one-click task starters in the detail dialog. Capped at parse time.
+   */
+  examplePrompts?: string[];
   content: string;
   tree: SkillTreeNode[];
   metadata?: Record<string, string>;
@@ -66,6 +109,37 @@ export interface AdminSystemSkill extends Skill {
   uploadedBy: string | null;
   uploaderName: string | null;
   uploadedAt: string;
+  /** Version tag from storage metas (`.version` sidecar / frontmatter), when present. */
+  version?: string;
+  /**
+   * True when this DB mirror row has no backing skill in storage (R2/FS) — an
+   * orphan left behind by drift (e.g. a skill removed from R2, or a row created
+   * by a prior FS-backed run). Surfaced so admin can detect + clean up
+   * DB↔storage inconsistency instead of the skill 404-ing on open.
+   */
+  storageMissing: boolean;
+}
+
+/**
+ * DB mirror ↔ storage drift, computed by the admin sync check. Names only —
+ * the UI groups them by direction of resolution.
+ */
+export interface SkillSyncStatus {
+  /** In the DB mirror but absent from storage → an orphan; should be removed. */
+  orphans: string[];
+  /** In storage but with no DB mirror row → should be imported. */
+  unmirrored: string[];
+  /** In both, but the mirror's description / tier is stale → should be updated. */
+  mismatched: string[];
+  /** Count of skills present + consistent on both sides (nothing to do). */
+  synced: number;
+}
+
+/** Outcome counts from a one-click align (reconcile DB mirror ← storage). */
+export interface SkillSyncResult {
+  imported: number;
+  removed: number;
+  updated: number;
 }
 
 // ============================================================================

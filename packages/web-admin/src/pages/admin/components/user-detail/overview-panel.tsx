@@ -130,6 +130,7 @@ export function OverviewPanel({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent matchTriggerWidth>
+                  <SelectItem value="free">{t("users.tierFree")}</SelectItem>
                   <SelectItem value="lite">{t("users.tierLite")}</SelectItem>
                   <SelectItem value="pro">{t("users.tierPro")}</SelectItem>
                   <SelectItem value="ultra">{t("users.tierUltra")}</SelectItem>

@@ -29,9 +29,11 @@ export {
 export {
   parseSkillFromRaw,
   stripFrontmatter,
+  updateSkillFrontmatter,
   isValidSkillName,
   type SkillMetadata,
   type ParseSkillResult,
+  type SkillFrontmatterPatch,
 } from "./skill-parser";
 
 // Upload — zip → SkillFile[] conversion

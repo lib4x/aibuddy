@@ -52,17 +52,15 @@ export function LoginPage() {
   return (
     <div className="flex min-h-svh items-center justify-center p-6">
       <div className="w-full max-w-sm space-y-6">
-        {/* Brand lockup — logo + wordmark + tagline. */}
-        <div className="space-y-1.5 text-center">
+        {/* Brand lockup */}
+        <div className="text-center">
           <div className="flex items-center justify-center gap-2">
             <AibuddyLogo className="h-7 w-auto" />
             <AibuddyWordmark className="text-3xl" />
           </div>
-          <p className="text-muted-foreground text-sm">{t("brand.tagline")}</p>
         </div>
-        <div className="space-y-2 text-center">
+        <div className="text-center">
           <h1 className="text-2xl font-semibold tracking-tight">{t("loginHeadline", "Welcome back")}</h1>
-          <p className="text-muted-foreground text-sm">{t("loginDescription", "Enter your credentials to sign in")}</p>
         </div>
 
         {/* OAuth */}

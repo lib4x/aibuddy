@@ -1,15 +1,31 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 
-import { MODEL_TIERS, type ModelTier } from "@aibuddy/common";
+import { USER_TIERS, type UserTier } from "@aibuddy/common";
 import type { CreditRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
-import { creditBalance, creditLedger, userSubscription } from "@/db/schemas";
+import { creditBalance, creditLedger, tierConfig, userSubscription } from "@/db/schemas";
 import { toBalance, toLedgerEntry, toSubscription } from "@/mappers/credit-mapper";
 
-function asValidTier(value: string): ModelTier {
-  if (MODEL_TIERS.includes(value as ModelTier)) return value as ModelTier;
-  return "pro";
+function asValidTier(value: string): UserTier {
+  if (USER_TIERS.includes(value as UserTier)) return value as UserTier;
+  return "free";
+}
+
+/**
+ * The current refill window for a cadence, in UTC. `daily` → the calendar day; anything else
+ * (`monthly`) → the calendar month. A balance whose `periodStart` predates this window is due
+ * for a reset to the tier's allotment.
+ */
+function currentPeriod(refillPeriod: string, now: Date): { start: Date; end: Date } {
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth();
+  if (refillPeriod === "daily") {
+    const start = new Date(Date.UTC(y, m, now.getUTCDate()));
+    const end = new Date(Date.UTC(y, m, now.getUTCDate() + 1));
+    return { start, end };
+  }
+  return { start: new Date(Date.UTC(y, m, 1)), end: new Date(Date.UTC(y, m + 1, 1)) };
 }
 
 export function createCreditRepository(db: Database): CreditRepository {
@@ -47,8 +63,48 @@ export function createCreditRepository(db: Database): CreditRepository {
     return { creditsUsed: credits, balanceAfter };
   }
 
+  /** The user's current tier's credit allotment + refill cadence (missing subscription ⇒ free). */
+  async function tierAllotment(userId: string): Promise<{ allotment: number; refillPeriod: string }> {
+    const sub = await db.query.userSubscription.findFirst({ where: eq(userSubscription.userId, userId) });
+    const active = sub && !(sub.expiresAt && sub.expiresAt < new Date());
+    const tier = active ? asValidTier(sub.tier) : "free";
+    const cfg = await db.query.tierConfig.findFirst({ where: eq(tierConfig.tier, tier) });
+    return { allotment: cfg?.monthlyCredits ?? 0, refillPeriod: cfg?.refillPeriod ?? "monthly" };
+  }
+
+  /**
+   * Lazy period refill — the single grant path (no cron, no signup hook). On any quota read:
+   * a brand-new user (no balance row) is granted their tier allotment; an existing balance whose
+   * period has rolled (day for free, month for paid) is reset to the allotment. Returns the
+   * up-to-date credit count. Idempotent + race-safe: the reset is guarded on `periodStart`.
+   */
+  async function refillIfDue(userId: string): Promise<number> {
+    const { allotment, refillPeriod } = await tierAllotment(userId);
+    const { start, end } = currentPeriod(refillPeriod, new Date());
+    const row = await db.query.creditBalance.findFirst({ where: eq(creditBalance.userId, userId) });
+
+    if (!row) {
+      await db
+        .insert(creditBalance)
+        .values({ userId, credits: allotment, periodStart: start, periodEnd: end })
+        .onConflictDoNothing({ target: creditBalance.userId });
+      return allotment;
+    }
+
+    if (row.periodStart < start) {
+      await db
+        .update(creditBalance)
+        .set({ credits: allotment, periodStart: start, periodEnd: end, updatedAt: new Date() })
+        .where(and(eq(creditBalance.userId, userId), lt(creditBalance.periodStart, start)));
+      return allotment;
+    }
+
+    return row.credits;
+  }
+
   return {
     async getBalance(userId) {
+      await refillIfDue(userId);
       const row = await db.query.creditBalance.findFirst({
         where: eq(creditBalance.userId, userId),
       });
@@ -83,13 +139,13 @@ export function createCreditRepository(db: Database): CreditRepository {
       });
 
       if (!row) {
-        return { id: "", tier: "pro", source: "default", startedAt: new Date().toISOString(), expiresAt: null };
+        return { id: "", tier: "free", source: "default", startedAt: new Date().toISOString(), expiresAt: null };
       }
 
       return toSubscription(row);
     },
 
-    async getUserTier(userId, defaultTier = "pro" as ModelTier) {
+    async getUserTier(userId, defaultTier = "free" as UserTier) {
       const row = await db.query.userSubscription.findFirst({
         where: eq(userSubscription.userId, userId),
       });
@@ -114,11 +170,9 @@ export function createCreditRepository(db: Database): CreditRepository {
     },
 
     async checkQuota(userId) {
-      const row = await db.query.creditBalance.findFirst({
-        where: eq(creditBalance.userId, userId),
-      });
-
-      return { credits: row?.credits ?? 0 };
+      // Refill-on-read: grants new users + resets rolled periods before reporting the balance.
+      const credits = await refillIfDue(userId);
+      return { credits };
     },
 
     async getSummary(userId) {

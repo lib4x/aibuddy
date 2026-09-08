@@ -1,4 +1,4 @@
-import type { ModelTier, SkillSource } from "@aibuddy/common";
+import type { UserTier, SkillSource } from "@aibuddy/common";
 
 /**
  * SkillRepository — DB persistence for the skill subsystem.
@@ -33,10 +33,20 @@ export interface SystemSkillRecord {
   enabled: boolean;
   description: string | null;
   descriptionZh: string | null;
-  minTier: ModelTier | null;
+  minTier: UserTier | null;
   uploadedBy: string | null;
   uploaderName: string | null;
   uploadedAt: Date;
+  /** Uploaded cover image URL (admin-set), or null → fall back to frontmatter
+   *  `cover` / a procedural cover. */
+  coverImageUrl: string | null;
+}
+
+/** A system skill's uploaded cover reference. `path` is the FileStorage handle
+ *  (for future deletion); `url` is what clients render. */
+export interface SystemSkillCover {
+  url: string;
+  path: string;
 }
 
 /** Upsert payload — write-side mirror of `SystemSkillRecord` minus the join. */
@@ -44,7 +54,7 @@ export interface SystemSkillRecordInput {
   name: string;
   description: string | null;
   descriptionZh: string | null;
-  minTier: ModelTier | null;
+  minTier: UserTier | null;
   /** Null when the row comes from boot/reconcile (no human uploader). */
   uploadedBy: string | null;
 }
@@ -113,4 +123,17 @@ export interface SkillRepository {
 
   /** Delete one mirror row (paired with `SkillStorage.deleteSkill`). */
   deleteSystemSkillRecord(name: string): Promise<void>;
+
+  /**
+   * Set (or, with `null`, clear) the uploaded cover for a system skill. Cover
+   * bytes live in FileStorage; this persists the URL + storage path on the
+   * mirror row so both the admin and end-user galleries can render it.
+   */
+  setSystemSkillCover(name: string, cover: SystemSkillCover | null): Promise<void>;
+
+  /**
+   * Name → cover URL for every system skill that has an uploaded cover. Lets
+   * the end-user skill list overlay uploaded covers without a per-skill lookup.
+   */
+  listSystemSkillCovers(): Promise<Array<{ name: string; coverImageUrl: string }>>;
 }

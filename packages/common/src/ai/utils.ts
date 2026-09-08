@@ -6,7 +6,7 @@
 import { isToolUIPart } from "ai";
 import type { UIMessage } from "ai";
 
-import type { AppMessagePart, AssistantMetadata, DataPartEventType, ModelTier } from "../types/ai";
+import type { AppMessagePart, AssistantMetadata, DataPartEventType, UserTier } from "../types/ai";
 import { getToolTurnPolicy } from "./constants";
 
 // ============================================================================
@@ -26,12 +26,16 @@ export function extractDataPartEvent(part: { type: string }): DataPartEventType 
 // Tier utilities
 // ============================================================================
 
-const TIER_ORDER: Record<string, number> = { lite: 0, pro: 1, ultra: 2 };
+const TIER_ORDER: Record<string, number> = { free: 0, lite: 1, pro: 2, ultra: 3 };
 
 /**
  * Check if a user's tier meets the required tier threshold.
+ *
+ * NOTE: tier does not gate capability in this product (capability is universal). This helper
+ * remains only as an escape hatch for a rare, explicitly-floored resource. Platform models /
+ * skills default to `minTier: "free"`, so this returns true for every tier in the normal path.
  */
-export function isTierAccessible(userTier: ModelTier, requiredTier: string): boolean {
+export function isTierAccessible(userTier: UserTier, requiredTier: string): boolean {
   return (TIER_ORDER[userTier] ?? 0) >= (TIER_ORDER[requiredTier] ?? 0);
 }
 

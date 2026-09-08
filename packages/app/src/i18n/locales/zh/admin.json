@@ -40,6 +40,35 @@
     "description": "管理系统级技能库,所有用户可见。",
     "empty": "暂无系统技能",
     "selectSkill": "请在左侧选择一个技能",
+    "search": "搜索技能…",
+    "countN": "{{shown}} / {{total}}",
+    "noResults": "没有匹配的技能",
+    "filter": {
+      "all": "全部",
+      "published": "已发布",
+      "unpublished": "未发布"
+    },
+    "tabs": {
+      "overview": "概览",
+      "files": "文件"
+    },
+    "import": {
+      "action": "导入",
+      "crumb": "导入",
+      "newVersionCrumb": "上传新版本",
+      "title": "导入系统技能",
+      "titleReplace": "上传新版本",
+      "subtitle": "上传根目录含 SKILL.md 的 .zip 包，同名技能将被替换。",
+      "replacing": "此次导入将覆盖「{{name}}」（同名替换）。",
+      "choose": "点击选择，或将 .zip 拖到此处",
+      "choose_other": "重新选择文件",
+      "hint": "压缩包根目录必须包含 SKILL.md",
+      "clear": "移除文件",
+      "cancel": "取消",
+      "importing": "导入中…",
+      "submit": "导入技能",
+      "submitReplace": "上传新版本"
+    },
     "refresh": {
       "action": "刷新",
       "tooltip": "强制刷新元数据缓存(用于带外的 R2 更新)"
@@ -76,6 +105,57 @@
       "minutes": "{{n}} 分钟前",
       "hours": "{{n}} 小时前",
       "days": "{{n}} 天前"
+    },
+    "unpublished": "未发布",
+    "published": "已发布",
+    "notFound": "技能不存在或已被移除",
+    "back": "返回",
+    "newVersion": "上传新版本",
+    "coverPanel": "封面",
+    "infoPanel": "详情",
+    "filesPanel": "文件",
+    "cover": {
+      "upload": "上传图片",
+      "remove": "移除",
+      "hint": "PNG / JPEG / WebP，最大 2 MB。留空则用分类主题的封面。"
+    },
+    "meta": {
+      "category": "分类",
+      "prompts": "示例 prompt",
+      "addPrompt": "添加一条",
+      "description": "描述",
+      "save": "保存",
+      "reset": "重置"
+    },
+    "drift": {
+      "summary": "{{count}} 条技能记录在存储中缺失——数据库与存储不一致。",
+      "cleanup": "清理",
+      "cleaning": "清理中…"
+    },
+    "sync": {
+      "title": "同步",
+      "goto": "同步",
+      "healthDrift": "存储与数据库有 {{count}} 处不一致",
+      "inSync": "数据库镜像与存储完全同步",
+      "inSyncTitle": "已一致",
+      "driftTitle": "{{count}} 处待对齐",
+      "summary": "数据库镜像与存储不一致 · 以存储为准",
+      "syncedCount": "{{count}} 项已一致",
+      "sources": "存储 {{storage}} · 数据库 {{db}}",
+      "alignAll": "一键对齐",
+      "aligning": "对齐中…",
+      "recheck": "重新检查",
+      "nodeStorage": "存储 · R2/FS",
+      "nodeDatabase": "数据库镜像",
+      "unitSkills": "个技能",
+      "unitMirrored": "已镜像",
+      "changesTitle": "待应用的变更",
+      "changesN": "{{count}} 项",
+      "descImport": "导入到数据库镜像",
+      "descUpdate": "刷新缓存的元数据",
+      "descRemove": "从数据库移除 · 存储中已不存在",
+      "flowIn": "存储 → 数据库",
+      "flowDbOnly": "仅数据库"
     }
   },
   "schedules": {
@@ -519,6 +599,7 @@
     "roleAll": "全部",
     "roleAdmin": "管理员",
     "roleUser": "用户",
+    "tierFree": "Free",
     "tierLite": "Lite",
     "tierPro": "Pro",
     "tierUltra": "Ultra",
@@ -818,6 +899,7 @@
     "statusEnabled": "已启用",
     "statusDisabled": "已禁用",
     "resetFilters": "重置",
+    "tierFree": "Free",
     "tierLite": "Lite",
     "tierPro": "Pro",
     "tierUltra": "Ultra"

@@ -88,12 +88,15 @@ importers:
       ai:
         specifier: ^7.0.0
         version: 7.0.8(zod@4.4.3)
+      better-sqlite3:
+        specifier: npm:better-sqlite3-multiple-ciphers@^12.8.0
+        version: better-sqlite3-multiple-ciphers@12.11.1
       better-sqlite3-multiple-ciphers:
         specifier: ^12.8.0
         version: 12.11.1
       drizzle-orm:
         specifier: ^0.45.2
-        version: 0.45.2(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.13)(better-sqlite3@12.10.0)(kysely@0.28.17)(postgres@3.4.9)(sql.js@1.14.1)
+        version: 0.45.2(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.13)(better-sqlite3-multiple-ciphers@12.11.1)(kysely@0.28.17)(postgres@3.4.9)(sql.js@1.14.1)
       electron-updater:
         specifier: ^6.3.9
         version: 6.8.9
@@ -12988,6 +12991,15 @@ snapshots:
       '@esbuild-kit/esm-loader': 2.6.5
       esbuild: 0.25.12
       tsx: 4.22.1
+
+  drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.13)(better-sqlite3-multiple-ciphers@12.11.1)(kysely@0.28.17)(postgres@3.4.9)(sql.js@1.14.1):
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.1
+      '@types/better-sqlite3': 7.6.13
+      better-sqlite3: better-sqlite3-multiple-ciphers@12.11.1
+      kysely: 0.28.17
+      postgres: 3.4.9
+      sql.js: 1.14.1
 
   drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.13)(better-sqlite3@12.10.0)(kysely@0.28.17)(postgres@3.4.9)(sql.js@1.14.1):
     optionalDependencies:

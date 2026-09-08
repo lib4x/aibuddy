@@ -1,13 +1,13 @@
 import type {
   CreateUserModelInput,
   Model,
-  ModelTier,
+  UserTier,
   ReasoningEffort,
   UpdateUserModelInput,
 } from "@aibuddy/common";
 
 export interface TierConfigData {
-  tier: ModelTier;
+  tier: UserTier;
   defaultModelSlug: string | null;
   defaultModelGatewayId: string | null;
   defaultModelContextWindow: number | null;
@@ -35,8 +35,8 @@ export interface ModelRepository {
   list(): Promise<Model[]>;
   getSysModelBySlug(slug: string): Promise<Model | null>;
   getById(id: string): Promise<Model | null>;
-  getTierConfig(tier: ModelTier): Promise<TierConfigData | null>;
-  getDefaultTier(): Promise<ModelTier>;
+  getTierConfig(tier: UserTier): Promise<TierConfigData | null>;
+  getDefaultTier(): Promise<UserTier>;
   /** Find a user's BYOK model by provider + slug */
   getUserModelBySlug(userId: string, slug: string, provider?: string): Promise<UserModelData | null>;
   /** List a user's BYOK models (mapped as Model, source "byok"). */

@@ -249,9 +249,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     preferenceService,
     stagedUploads,
     setupTeamContext: (ctx, toolKeys, coordinatorAgentId) => setupTeamForLead(ctx, toolKeys, db, coordinatorAgentId),
-    checkQuota: async (userId) => {
-      await creditService.checkQuota(userId);
-    },
+    checkQuota: (userId) => creditService.assertQuota(userId),
     // Metering — cost-based (per-model) when BILLING_MODE=cost, else legacy flat. The host
     // wires exactly one hook; run-chat-turn prefers chargeUsage when present.
     ...(BILLING_MODE === "cost"

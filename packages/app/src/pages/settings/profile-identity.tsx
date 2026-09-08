@@ -1,4 +1,4 @@
-import type { ModelTier } from "@aibuddy/common";
+import type { UserTier } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -8,7 +8,8 @@ import { useSession } from "@/hooks/use-auth";
 
 // Per-tier tint — mirrors the billing page's TIER_META (lite green / pro blue / ultra purple).
 // Subtle: faint bg + colored text, so the tier reads as a premium accent, not a loud chip.
-const TIER_BADGE: Record<ModelTier, string> = {
+const TIER_BADGE: Record<UserTier, string> = {
+  free: "bg-muted text-muted-foreground",
   lite: "bg-green-500/10 text-green-600 dark:text-green-500",
   pro: "bg-blue-500/10 text-blue-600 dark:text-blue-500",
   ultra: "bg-purple-500/10 text-purple-600 dark:text-purple-500",

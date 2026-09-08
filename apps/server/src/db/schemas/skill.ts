@@ -60,6 +60,11 @@ export const systemSkillSetting = pgTable(
     // (no FK — code-enforced integrity per project rules). Null = legacy / vendored
     // upload predating this column.
     uploadedBy: text("uploaded_by"),
+    // Admin-uploaded cover image. `coverImageUrl` is what clients render;
+    // `coverImagePath` is the FileStorage handle (kept for future deletion).
+    // Null → fall back to the frontmatter `cover` or a procedural cover.
+    coverImageUrl: text("cover_image_url"),
+    coverImagePath: text("cover_image_path"),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

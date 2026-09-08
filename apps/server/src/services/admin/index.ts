@@ -1,9 +1,19 @@
-import type { AdminSystemSkill, SkillDetail, SkillFile, TaskLoadout } from "@aibuddy/common";
+import type {
+  AdminSystemSkill,
+  SkillDetail,
+  SkillFile,
+  SkillMetaPatch,
+  SkillSyncResult,
+  SkillSyncStatus,
+  TaskLoadout,
+} from "@aibuddy/common";
 import type { aiStreamStructured } from "@aibuddy/ai";
 import type { OpenRouterLookupResult } from "@aibuddy/core";
 
+import { createR2Client } from "@/lib/r2";
 import type { Database } from "@/db";
 import type { mcpServer } from "@/db/schemas";
+import { createR2FileStorage } from "@/infra/r2-file-storage";
 import type {
   toAdminInvitationCode,
   toAdminInvitationCodeSummary,
@@ -208,6 +218,19 @@ export interface AdminService {
   toggleSystemSkillEnabled(name: string, enabled: boolean): Promise<void>;
   /** Reconcile R2 → DB mirror and invalidate the read-side cache. */
   refreshSystemSkillCache(): Promise<void>;
+  /** Read-only DB mirror ↔ storage drift diff, grouped by resolution. */
+  getSkillSyncStatus(): Promise<SkillSyncStatus>;
+  /** One-click align: reconcile the mirror to storage; returns outcome counts. */
+  alignSkillSync(): Promise<SkillSyncResult>;
+  /** Store an uploaded cover image for a system skill; returns its public URL. */
+  setSystemSkillCover(
+    name: string,
+    image: { buffer: Buffer; filename: string; mediaType: string },
+  ): Promise<{ coverImageUrl: string }>;
+  /** Clear a system skill's uploaded cover (frontmatter/procedural takes over). */
+  removeSystemSkillCover(name: string): Promise<void>;
+  /** Edit presentational frontmatter (category / example prompts) → returns fresh detail. */
+  updateSystemSkillMeta(name: string, patch: SkillMetaPatch): Promise<SkillDetail>;
 }
 
 export function createAdminService(db: Database): AdminService {
@@ -224,7 +247,8 @@ export function createAdminService(db: Database): AdminService {
     ...createAdminSessionService(db),
     ...createAdminActivityService(db),
     // System skills — talks to skillRegistry (file IO) + SkillRepository
-    // (system_skill_setting table for publish/unpublish state).
-    ...createAdminSkillService(createSkillRepository(db)),
+    // (system_skill_setting table for publish/unpublish state) + FileStorage
+    // (cover images, same R2/local adapter as uploads).
+    ...createAdminSkillService(createSkillRepository(db), createR2FileStorage(createR2Client())),
   };
 }

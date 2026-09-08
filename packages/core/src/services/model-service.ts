@@ -1,7 +1,7 @@
 import type {
   CreateUserModelInput,
   Model,
-  ModelTier,
+  UserTier,
   ReasoningEffort,
   UpdateUserModelInput,
 } from "@aibuddy/common";
@@ -32,10 +32,10 @@ export interface ModelService {
   getSysModelBySlug(slug: string): Promise<Model>;
   getById(id: string): Promise<Model | null>;
   /** Load a tier's config. Throws NOT_FOUND. */
-  getTierConfig(tier: ModelTier): Promise<TierConfigData>;
-  getDefaultTier(): Promise<ModelTier>;
+  getTierConfig(tier: UserTier): Promise<TierConfigData>;
+  getDefaultTier(): Promise<UserTier>;
   /** Resolve model slug + provider to a concrete gateway model ID (platform catalog or BYOK). */
-  resolveModel(userId: string, tier: ModelTier, modelSlug: string, modelProvider: string): Promise<ResolvedModel>;
+  resolveModel(userId: string, tier: UserTier, modelSlug: string, modelProvider: string): Promise<ResolvedModel>;
   /** List the caller's BYOK models. */
   listUserModels(userId: string): Promise<Model[]>;
   /** Create (or upsert) a BYOK model for the caller. */
@@ -62,13 +62,13 @@ export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyS
       return repo.getById(id);
     },
 
-    async getTierConfig(tier: ModelTier) {
+    async getTierConfig(tier: UserTier) {
       const config = await repo.getTierConfig(tier);
       if (!config) throw AppError.notFound(`Tier config not found: ${tier}`);
       return config;
     },
 
-    async getDefaultTier(): Promise<ModelTier> {
+    async getDefaultTier(): Promise<UserTier> {
       return repo.getDefaultTier();
     },
 
@@ -85,7 +85,7 @@ export function createModelService(repo: ModelRepository, apiKeyService: ApiKeyS
      */
     async resolveModel(
       userId: string,
-      tier: ModelTier,
+      tier: UserTier,
       modelSlug: string,
       modelProvider: string,
     ): Promise<ResolvedModel> {

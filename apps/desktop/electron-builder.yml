@@ -9,26 +9,34 @@ directories:
   buildResources: build
   output: release
 
-# Skip electron-builder's own native-module rebuild. It walks the whole shared
-# pnpm store (node_modules/.pnpm/node_modules/**) and dies on dangling
-# cross-platform optional deps that belong to *other* workspace packages (e.g.
-# @cloudflare/workerd-darwin-64 via apps/web's wrangler — not a desktop dep at
-# all). The one native module we ship (better-sqlite3-multiple-ciphers) is
-# already rebuilt for Electron by the package's postinstall (electron-rebuild
-# -w), so this step is redundant as well as fragile.
+# Skip electron-builder's own native rebuild — with pnpm it shells out to
+# `pnpm install`, which re-triggers the app's electron-rebuild postinstall (a devDep
+# absent under --production) and dies. Instead, scripts/package.mjs copies the
+# Electron-ABI better_sqlite3.node the repo already built (its electron-rebuild
+# postinstall) into the staged pnpm store before packing. asarUnpack (below) then
+# lifts it out of the archive so it can be dlopen'd.
 npmRebuild: false
 
 files:
   - out/**
   - package.json
+  # The externalized @aibuddy/* runtime deps are pnpm symlinks into ../../packages/*.
+  # electron-builder follows them when packing the asar and chokes on turbo's build
+  # artifacts ("packages/ai/.turbo/turbo-build.log must be under apps/desktop"). These
+  # dev-only artifacts have no business in the app — exclude them from the file set.
+  - "!**/.turbo/**"
+  - "!**/*.tsbuildinfo"
 
 # Official / system skills — bundled read-only into the app's resources so a
 # PACKAGED app loads them from {resourcesPath}/skills (see skillRegistry.init
 # {kind:"system"} + systemSkillsDir in main/handlers/index.ts). In dev the repo's
 # ../../skills is read in place, so only packaging needs this copy. Raw .zip
 # artifacts are excluded — the loader reads the unpacked skill folders.
+# NB: `from: skills` (not ../../skills) — packaging runs from a `pnpm deploy` staging
+# copy of this app (see scripts/package.mjs), into which the repo-root skills/ are
+# copied first. So the source is colocated with this config, not two levels up.
 extraResources:
-  - from: ../../skills
+  - from: skills
     to: skills
     filter:
       - "**/*"
@@ -54,6 +62,11 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   artifactName: ${productName}-${version}-setup.${ext}
+  # Keep user data (SQLite DB + encrypted API keys under %APPDATA%\Aibuddy) on
+  # uninstall. This is the default, made explicit: an uninstall must not silently
+  # destroy a user's work, and it lets uninstall→reinstall resume seamlessly.
+  # (Auto-update overwrites in place and never triggers this path either way.)
+  deleteAppDataOnUninstall: false
 
 mac:
   target:
@@ -75,9 +88,16 @@ linux:
   icon: build/icon.png
   category: Utility
 
-# Auto-update source. Set GH_TOKEN in CI; releases are published to this repo's
-# GitHub Releases and electron-updater reads latest.yml/latest-mac.yml from there.
+# Auto-update source: Cloudflare R2 (generic feed) — releases are NOT on GitHub.
+# electron-builder bakes this into resources/app-update.yml; the shipped app's
+# electron-updater fetches <url>/latest.yml, then downloads the installer +
+# .blockmap from the same prefix. The release step must upload
+# release/{latest.yml, *-setup.exe, *-setup.exe.blockmap} to this bucket path
+# (see scripts/publish-r2.mjs + RELEASE.md).
+#
+# `url` is the R2 bucket's PUBLIC base (Cloudflare custom domain assets.aibuddy.day),
+# with desktop releases namespaced under /desktop (must match publish-r2.mjs R2_PREFIX).
 publish:
-  provider: github
-  owner: aibuddy-day
-  repo: aibuddy
+  provider: generic
+  url: https://assets.aibuddy.day/desktop
+  channel: latest

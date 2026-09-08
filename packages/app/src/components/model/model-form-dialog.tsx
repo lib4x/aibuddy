@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import type { ReasoningEffort } from "@aibuddy/common";
+import type { UserTier, ReasoningEffort } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -36,7 +36,7 @@ export interface ModelFormValues {
   cacheWritePrice: number;
   cacheReadPrice: number;
   threshold: number;
-  minTier: "lite" | "pro" | "ultra";
+  minTier: UserTier;
   reasoningEffort: ReasoningEffort;
 }
 
@@ -53,7 +53,7 @@ export const EMPTY_MODEL_FORM: ModelFormValues = {
   cacheWritePrice: 0,
   cacheReadPrice: 0,
   threshold: 0.8,
-  minTier: "pro",
+  minTier: "free",
   reasoningEffort: "none",
 };
 

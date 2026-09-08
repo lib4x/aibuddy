@@ -8,7 +8,7 @@
 
 import matter from "gray-matter";
 
-import type { ModelTier, SkillSource } from "@aibuddy/common";
+import { SKILL_CATEGORIES, type UserTier, type SkillCategory, type SkillSource } from "@aibuddy/common";
 
 // ============================================================================
 // Types
@@ -21,13 +21,19 @@ export interface SkillMetadata {
   compatibility?: string;
   allowedTools?: string[];
   metadata?: Record<string, string>;
-  minTier?: ModelTier;
+  minTier?: UserTier;
   dependencies?: { python?: string[]; node?: string[] };
   /**
    * Origin of the skill — set when the skill is parsed from its scope. Trust
    * is derived from this via `policy.trustLevelFor()`.
    */
   source: SkillSource;
+  /** Categories from frontmatter (`category:`), filtered to the known set. */
+  category?: SkillCategory[];
+  /** Cover image URL from frontmatter (`cover:`). Optional enhancement. */
+  cover?: string;
+  /** Example prompts from frontmatter (`example_prompts:`), trimmed + capped. */
+  examplePrompts?: string[];
   /**
    * Author-declared version tag from frontmatter (`version:` in SKILL.md).
    * Optional — opt-in. When present it is shown in the L1 listing and returned
@@ -79,6 +85,37 @@ function extractStringMetadata(raw: Record<string, unknown> | undefined): Record
     if (typeof v === "string") result[k] = v;
   }
   return Object.keys(result).length > 0 ? result : undefined;
+}
+
+const CATEGORY_SET = new Set<string>(SKILL_CATEGORIES);
+
+/** Read `category:` (YAML list or comma/space string) → known categories only,
+ *  lower-cased, de-duped, order preserved. Unknown values are dropped. */
+function parseCategories(raw: unknown): SkillCategory[] | undefined {
+  const arr = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(/[,\s]+/) : [];
+  const seen = new Set<SkillCategory>();
+  for (const item of arr) {
+    const c = item.trim().toLowerCase();
+    if (CATEGORY_SET.has(c)) seen.add(c as SkillCategory);
+  }
+  return seen.size > 0 ? [...seen] : undefined;
+}
+
+/** Read `example_prompts:` → trimmed non-empty strings, capped at 6. */
+function parseExamplePrompts(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = raw
+    .map((p) => (typeof p === "string" ? p.trim() : ""))
+    .filter(Boolean)
+    .slice(0, 6);
+  return out.length > 0 ? out : undefined;
+}
+
+/** Read `cover:` → trimmed URL string, or undefined. */
+function parseCover(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const v = raw.trim().slice(0, 2048);
+  return v || undefined;
 }
 
 function parseDependencies(
@@ -138,7 +175,7 @@ export function parseSkillFromRaw(dirName: string, raw: string, source: SkillSou
   const dependencies = parseDependencies(rawDeps);
   const metadata = extractStringMetadata(rawMetadata);
 
-  const minTier: ModelTier | undefined =
+  const minTier: UserTier | undefined =
     data.min_tier === "ultra" ? "ultra" : data.min_tier === "lite" ? "lite" : undefined;
 
   return {
@@ -152,6 +189,9 @@ export function parseSkillFromRaw(dirName: string, raw: string, source: SkillSou
       minTier,
       dependencies,
       source,
+      category: parseCategories(data.category),
+      cover: parseCover(data.cover),
+      examplePrompts: parseExamplePrompts(data.example_prompts),
       version: parseVersion(data.version),
     },
   };
@@ -169,4 +209,33 @@ export function stripFrontmatter(raw: string): string {
   if (close === -1) return raw.trim();
   const after = raw.indexOf("\n", close + 4);
   return (after === -1 ? "" : raw.slice(after + 1)).trim();
+}
+
+/** Editable-via-admin frontmatter fields. An empty array clears the field. */
+export interface SkillFrontmatterPatch {
+  category?: SkillCategory[];
+  examplePrompts?: string[];
+}
+
+/**
+ * Apply a metadata patch to a SKILL.md's frontmatter and re-serialize, leaving
+ * the body + every other frontmatter key intact. Used by admin metadata editing.
+ * gray-matter re-dumps the YAML, so frontmatter formatting (folding / key order)
+ * may change — the values do not.
+ */
+export function updateSkillFrontmatter(raw: string, patch: SkillFrontmatterPatch): string {
+  const parsed = matter(raw);
+  const data: Record<string, unknown> = { ...parsed.data };
+
+  if (patch.category !== undefined) {
+    if (patch.category.length > 0) data.category = patch.category;
+    else delete data.category;
+  }
+  if (patch.examplePrompts !== undefined) {
+    const cleaned = patch.examplePrompts.map((p) => p.trim()).filter(Boolean);
+    if (cleaned.length > 0) data.example_prompts = cleaned;
+    else delete data.example_prompts;
+  }
+
+  return matter.stringify(parsed.content, data);
 }

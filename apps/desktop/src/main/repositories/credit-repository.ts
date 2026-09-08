@@ -1,4 +1,4 @@
-import type { ModelTier } from "@aibuddy/common";
+import type { UserTier } from "@aibuddy/common";
 import type { CreditRepository } from "@aibuddy/core";
 
 /**
@@ -26,9 +26,9 @@ export function createCreditRepository(): CreditRepository {
       };
     },
 
-    async getUserTier(_userId: string, _defaultTier: ModelTier) {
+    async getUserTier(_userId: string, _defaultTier: UserTier) {
       // Desktop is BYOK + single-user — full ("ultra") access, no tiering.
-      return "ultra" as ModelTier;
+      return "ultra" as UserTier;
     },
 
     async checkQuota() {

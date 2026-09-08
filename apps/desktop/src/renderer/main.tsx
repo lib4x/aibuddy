@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 
+import { DESKTOP_LOOPBACK_PORT } from "@aibuddy/common";
+
 import {
   AppProviders,
   assertClientToolConfigsConsistent,
@@ -26,9 +28,9 @@ assertToolIconsConsistent();
 
 // In-process HTTP layer on loopback (Stage 5). The renderer cuts over from IPC
 // to `createApiClient` one domain at a time (Stage 6); each cut-over domain uses
-// the same HTTP client + contract the web renderer uses. TODO: share the port as
-// a constant with the main process; hard-coded for the pilot.
-const api = createApiClient("http://localhost:8003");
+// the same HTTP client + contract the web renderer uses. Port is shared with the
+// main process via @aibuddy/common (DESKTOP_LOOPBACK_PORT).
+const api = createApiClient(`http://localhost:${DESKTOP_LOOPBACK_PORT}`);
 
 const transport = createAgentTransport();
 const clients = {

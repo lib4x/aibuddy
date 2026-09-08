@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 
 import { TOOL_CONFIG_METAS } from "@aibuddy/common";
-import type { Model, ModelTier, ReasoningEffort } from "@aibuddy/common";
+import type { Model, UserTier, ReasoningEffort } from "@aibuddy/common";
 import type { ModelRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
@@ -60,7 +60,7 @@ export function createModelRepository(db: DesktopDatabase): ModelRepository {
       const defaultModel = db.select().from(model).where(eq(model.enabled, 1)).orderBy(asc(model.sortOrder)).get();
       if (!defaultModel) return null;
       return {
-        tier: "ultra" as ModelTier,
+        tier: "ultra" as UserTier,
         defaultModelSlug: defaultModel.slug,
         defaultModelGatewayId: defaultModel.slug,
         defaultModelContextWindow: defaultModel.contextWindow,
@@ -77,7 +77,7 @@ export function createModelRepository(db: DesktopDatabase): ModelRepository {
     },
 
     async getDefaultTier() {
-      return "ultra" as ModelTier;
+      return "ultra" as UserTier;
     },
 
     async getUserModelBySlug(_userId, slug, provider) {

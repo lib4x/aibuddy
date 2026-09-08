@@ -1,6 +1,6 @@
 import {
   isTierAccessible,
-  type ModelTier,
+  type UserTier,
   type Skill,
   type SkillDetail,
   type SkillFile,
@@ -8,10 +8,10 @@ import {
   type SkillScope,
   type SkillSource,
 } from "@aibuddy/common";
-
-import { skillRegistry, type SkillMetadata } from "@aibuddy/skill";
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
+import { skillRegistry, type SkillMetadata } from "@aibuddy/skill";
+
 import type { SkillEnabledRecord, SkillRepository } from "../repositories/skill-repository";
 
 /**
@@ -32,9 +32,9 @@ const log = getLogger("skill-service");
 
 export interface SkillService {
   /** List all skills visible to a user, grouped by source. */
-  list(userId: string, userTier?: ModelTier): Promise<SkillListData>;
+  list(userId: string, userTier?: UserTier): Promise<SkillListData>;
   /** Detail view: full metadata + SKILL.md body + file tree. Throws NOT_FOUND. */
-  getDetail(userId: string, name: string, source: SkillSource, userTier?: ModelTier): Promise<SkillDetail>;
+  getDetail(userId: string, name: string, source: SkillSource, userTier?: UserTier): Promise<SkillDetail>;
   /** Read a single file inside a skill (UI file-tree viewer). Throws NOT_FOUND. */
   readFile(userId: string, name: string, source: SkillSource, relPath: string): Promise<string>;
   /** Toggle the enabled flag in DB only — storage untouched. */
@@ -55,9 +55,9 @@ export function createSkillService(repo: SkillRepository): SkillService {
    * Tier gating: user-owned skills are always accessible to their owner;
    * system / marketplace skills respect their declared `minTier`.
    */
-  function toSkill(meta: SkillMetadata, enabled: boolean, userTier: ModelTier): Skill {
+  function toSkill(meta: SkillMetadata, enabled: boolean, userTier: UserTier, coverOverride?: string): Skill {
     const source = meta.source;
-    const accessible = source === "user" ? true : isTierAccessible(userTier, meta.minTier ?? "pro");
+    const accessible = source === "user" ? true : isTierAccessible(userTier, meta.minTier ?? "free");
     return {
       name: meta.name,
       description: meta.description,
@@ -65,7 +65,12 @@ export function createSkillService(repo: SkillRepository): SkillService {
       source,
       enabled,
       accessible,
-      ...(source !== "user" && { minTier: meta.minTier ?? "pro" }),
+      ...(source !== "user" && { minTier: meta.minTier ?? "free" }),
+      category: meta.category,
+      // Admin-uploaded cover (DB) wins over the frontmatter `cover`.
+      coverImage: coverOverride ?? meta.cover,
+      // usageCount intentionally omitted — no per-skill invocation counter yet;
+      // the gallery card degrades gracefully when absent.
     };
   }
 
@@ -78,19 +83,24 @@ export function createSkillService(repo: SkillRepository): SkillService {
   return {
     /**
      * List all skills visible to a user, grouped by source.
-     * `userTier` is currently injected by the caller (server pulls from the
-     * credit service when available; default `"pro"` for now).
+     * `userTier` only affects the dormant `minTier` display/escape-hatch — skills are
+     * universally accessible (capability is not tier-scoped); default `"free"`.
      */
-    async list(userId: string, userTier: ModelTier = "pro"): Promise<SkillListData> {
-      const [systemMetas, userMetas, records] = await Promise.all([
+    async list(userId: string, userTier: UserTier = "free"): Promise<SkillListData> {
+      const [systemMetas, userMetas, records, covers] = await Promise.all([
         // End-user view filters out globally unpublished system skills.
         skillRegistry.listMetas({ kind: "system" }, { excludeGloballyDisabled: true }),
         skillRegistry.listMetas({ kind: "user", userId }),
         repo.listEnabled(userId),
+        // Admin-uploaded covers for system skills (empty on desktop).
+        repo.listSystemSkillCovers(),
       ]);
       const enabled = enabledMap(records);
+      const coverByName = new Map(covers.map((c) => [c.name, c.coverImageUrl] as const));
       return {
-        system: systemMetas.map((m) => toSkill(m, enabled.get(`system:${m.name}`) ?? true, userTier)),
+        system: systemMetas.map((m) =>
+          toSkill(m, enabled.get(`system:${m.name}`) ?? true, userTier, coverByName.get(m.name)),
+        ),
         user: userMetas.map((m) => toSkill(m, enabled.get(`user:${m.name}`) ?? true, userTier)),
       };
     },
@@ -103,7 +113,7 @@ export function createSkillService(repo: SkillRepository): SkillService {
       userId: string,
       name: string,
       source: SkillSource,
-      userTier: ModelTier = "pro",
+      userTier: UserTier = "free",
     ): Promise<SkillDetail> {
       const scope = scopeOf(userId, source);
 
@@ -120,7 +130,7 @@ export function createSkillService(repo: SkillRepository): SkillService {
       if (!meta || !content) throw AppError.notFound("Skill not found");
 
       const enabledFlag = enabledMap(records).get(`${source}:${name}`) ?? true;
-      const accessible = source === "user" ? true : isTierAccessible(userTier, meta.minTier ?? "pro");
+      const accessible = source === "user" ? true : isTierAccessible(userTier, meta.minTier ?? "free");
 
       return {
         name: meta.name,
@@ -129,7 +139,10 @@ export function createSkillService(repo: SkillRepository): SkillService {
         source,
         enabled: enabledFlag,
         accessible,
-        minTier: source !== "user" ? (meta.minTier ?? "pro") : undefined,
+        minTier: source !== "user" ? (meta.minTier ?? "free") : undefined,
+        category: meta.category,
+        coverImage: meta.cover,
+        examplePrompts: meta.examplePrompts,
         content: content.content,
         tree,
         metadata: meta.metadata,

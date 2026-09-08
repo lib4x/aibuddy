@@ -9,6 +9,11 @@ description_zh: >-
   为 company_intel 会话绑定的单家公司研究并维护可支持业务决策的档案。使用可核验的公开来源、企业官方招聘站和 workbench
   已有数据，保留来源、明确不确定性，并将无可靠来源的字段交给用户确认或人工录入。不用于市场信号入库或候选人排序。
 allowed-tools: ask_user_question workbench execute tavily_search exa_company_search suggest_actions
+category: [business, data]
+example_prompts:
+  - 调研这家公司的融资、团队与招聘动向。
+  - 梳理目标公司的组织架构与关键决策人。
+  - 输出这家公司的商机切入点分析。
 ---
 
 # Company Intelligence

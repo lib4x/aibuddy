@@ -2,13 +2,13 @@
  * 订阅类型定义
  */
 
-import type { ModelTier } from "./ai";
+import type { UserTier } from "./ai";
 
 export type SubscriptionSource = "manual" | "payment" | "trial" | "default";
 
 export interface Subscription {
   id: string;
-  tier: ModelTier;
+  tier: UserTier;
   source: SubscriptionSource;
   startedAt: string;
   expiresAt: string | null;

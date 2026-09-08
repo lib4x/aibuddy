@@ -1,6 +1,12 @@
 packages:
   - "apps/*"
   - "packages/*"
+# Don't auto-verify/-install deps before every `pnpm run`. The desktop package flow
+# runs `pnpm deploy --prod` internally, which leaves the workspace's .modules.yaml
+# marked "production"; the next `pnpm run` then tries `install --production`, prunes
+# devDeps (or aborts on no-TTY), and breaks the build. We manage installs explicitly.
+# (pnpm 11 reads this from pnpm-workspace.yaml, not .npmrc.)
+verifyDepsBeforeRun: false
 allowBuilds:
   better-sqlite3: true
   better-sqlite3-multiple-ciphers: true

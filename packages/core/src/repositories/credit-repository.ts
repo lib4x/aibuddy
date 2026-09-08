@@ -1,4 +1,4 @@
-import type { CreditSummary, ModelTier } from "@aibuddy/common";
+import type { CreditSummary, UserTier } from "@aibuddy/common";
 
 export interface CreditBalance {
   credits: number;
@@ -30,7 +30,7 @@ export interface CreditRepository {
   getHistory(userId: string, page?: number, pageSize?: number): Promise<{ items: LedgerEntry[]; total: number }>;
   getSubscription(userId: string): Promise<Subscription>;
   /** Get or create user tier. Handles expiration logic. */
-  getUserTier(userId: string, defaultTier: ModelTier): Promise<ModelTier>;
+  getUserTier(userId: string, defaultTier: UserTier): Promise<UserTier>;
   /** Pre-stream quota check */
   checkQuota(userId: string): Promise<{ credits: number }>;
   /** Period consumption summary from the ledger (consumed + current remaining). */

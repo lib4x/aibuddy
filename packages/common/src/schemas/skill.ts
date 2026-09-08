@@ -1,5 +1,22 @@
 import { z } from "zod";
 
+import type { SkillCategory } from "../types/skill";
+import { SKILL_CATEGORIES } from "../types/skill";
+
+export const skillCategorySchema = z.enum(SKILL_CATEGORIES as unknown as [SkillCategory, ...SkillCategory[]]);
+
+/**
+ * Admin-editable skill metadata patch (writes back to SKILL.md frontmatter).
+ * Scoped to presentational fields — category + example prompts. Absent keys are
+ * left unchanged; an empty array clears the field.
+ */
+export const skillMetaPatchSchema = z.object({
+  category: z.array(skillCategorySchema).max(7).optional(),
+  examplePrompts: z.array(z.string().trim().min(1).max(300)).max(6).optional(),
+});
+
+export type SkillMetaPatch = z.infer<typeof skillMetaPatchSchema>;
+
 export const installSkillSchema = z.object({
   name: z.string().trim().min(1, "Skill name is required"),
   source: z.enum(["user", "system", "marketplace"]).optional(),

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { SkillMetaPatch } from "@aibuddy/common";
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
 
 // ---------------------------------------------------------------------------
@@ -87,6 +88,68 @@ export function useAdminRefreshSystemSkillCache() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => admin.refreshSystemSkillCache(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+    },
+  });
+}
+
+/** Read-only DB mirror ↔ storage drift diff for the admin sync view. */
+export function useAdminSkillSyncStatus() {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "skills", "sync"],
+    queryFn: () => admin.getSkillSyncStatus(),
+  });
+}
+
+/** One-click align — reconcile the DB mirror to storage. Invalidates the skill
+ *  list, sync status, and end-user list on success. */
+export function useAlignSkillSync() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => admin.alignSkillSync(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+    },
+  });
+}
+
+/** Upload a cover image for a system skill. */
+export function useSetSkillCover() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, file }: { name: string; file: File }) => admin.setSkillCover(name, file),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+    },
+  });
+}
+
+/** Remove a system skill's uploaded cover. */
+export function useRemoveSkillCover() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name }: { name: string }) => admin.removeSkillCover(name),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+    },
+  });
+}
+
+/** Edit a system skill's category / example prompts (writes SKILL.md). */
+export function useUpdateSkillMeta() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, patch }: { name: string; patch: SkillMetaPatch }) => admin.updateSkillMeta(name, patch),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
       void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });

@@ -2,7 +2,7 @@ import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { cors } from "hono/cors";
 
-import { receivedMessageSchema, type WsClientMessage } from "@aibuddy/common";
+import { DESKTOP_LOOPBACK_PORT, receivedMessageSchema, type WsClientMessage } from "@aibuddy/common";
 import {
   type AgentService,
   type ApiKeyService,
@@ -58,8 +58,8 @@ export interface LocalApiServices {
   chatOrchestrator: DesktopChatOrchestrator;
 }
 
-/** Fixed loopback port for the desktop API. Renderer will target this at cutover. */
-export const LOCAL_API_PORT = 8003;
+/** Fixed loopback port for the desktop API (single source of truth in @aibuddy/common). */
+export const LOCAL_API_PORT = DESKTOP_LOOPBACK_PORT;
 
 /** Renderer dev origin (Vite) — CORS allowance for the dev loopback path. */
 const RENDERER_DEV_ORIGIN = "http://localhost:8002";
@@ -124,7 +124,7 @@ export function startLocalApiServer(services: LocalApiServices) {
   });
 
   // Chat streaming over WebSocket — the renderer's use-websocket connects to
-  // ws://localhost:8003/ws. Frames flow over the socket (no IPC). Single-user, so
+  // ws://localhost:<LOCAL_API_PORT>/ws. Frames flow over the socket (no IPC). Single-user, so
   // the connection is the fixed LOCAL_USER (no token). Mirrors the server's /ws
   // minus Redis / cross-process rooms. Tasks stream over SSE, not here.
   const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });

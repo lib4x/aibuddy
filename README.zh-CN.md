@@ -15,16 +15,7 @@
 
 ## 30 秒看懂：一个任务如何流转
 
-```text
-用户
-  │
-  ├─ Web ───── HTTP / WebSocket ──┐
-  │                               ├─ Agent runtime ── tools / skills / MCP
-  └─ Desktop ─ 本地 Hono + IPC ───┘         │
-                                            ├─ memory / knowledge / compaction
-                                            ├─ Node / Daytona / E2B sandbox
-                                            └─ 流式结果 + deliverables
-```
+![任务从 Web 或 Desktop 进入共享 Agent runtime，产生工具执行、持久上下文与交付物](images/readme-task-journey_zh.svg)
 
 Web 和 Desktop 复用同一套 React 应用与 Agent
 runtime。平台适配层不同：托管路径使用 Hono、PostgreSQL、Redis 和 worker；Desktop 通过 Electron 与加密 SQLite 在本地运行同一套产品能力。
@@ -58,24 +49,7 @@ packages；Web 和 Desktop 共享 UI 与 contracts；存储、传输和部署留
 
 ## 架构
 
-```text
-apps/web ───────────────┐
-                       ├─ @aibuddy/app ───── 共享 React UI、hooks、contracts、i18n
-apps/desktop ───────────┘          │
-        │                          │
-        ├─ 本地 HTTP + SQLite      └─ HTTP client ── apps/server
-        │                                             │
-        └──────────────── @aibuddy/http ──────────────┤
-                                                      │
-                         @aibuddy/core ── 编排与领域服务
-                              │
-          ┌───────────────────┼─────────────────────────────────────┐
-          │                   │                                     │
-      ai · tool        memory · knowledge                    skill · sandbox
-      compaction       workbench                             common · errors · logger
-
-apps/web 额外组合 @aibuddy/web-admin；Desktop 不导入该包。
-```
+![Aibuddy Monorepo 组合架构：Web 与 Desktop 共享应用层和运行时包，同时保留各自的平台适配层](images/readme-architecture_zh.svg)
 
 15 个工作区包比 3 个可运行应用更细，按职责分为：
 
@@ -138,13 +112,13 @@ Pages。将仓库内部署文件用于生产前，请先阅读运维文档并完
 
 ## 延伸阅读
 
-产品与架构长文档位于相邻的 [`aibuddy-web`](../aibuddy-web) 仓库：
+产品与架构长文档已发布在 [aibuddy.day/docs](https://www.aibuddy.day/docs/zh-cn/)：
 
-- [Agent runtime](../aibuddy-web/src/content/docs/zh-cn/agent/)
-- [Memory](../aibuddy-web/src/content/docs/zh-cn/memory/)
-- [Multi-agent systems](../aibuddy-web/src/content/docs/zh-cn/multi-agent/)
-- [Operations](../aibuddy-web/src/content/docs/zh-cn/operations/)
-- [Platform](../aibuddy-web/src/content/docs/zh-cn/platform/)
+- [Agent 运行时](https://www.aibuddy.day/docs/zh-cn/agent/agent-engine/)
+- [记忆系统](https://www.aibuddy.day/docs/zh-cn/memory/memory-system/)
+- [多 Agent 系统](https://www.aibuddy.day/docs/zh-cn/multi-agent/multi-agent/)
+- [生产运维](https://www.aibuddy.day/docs/zh-cn/operations/overview/)
+- [平台鉴权与身份](https://www.aibuddy.day/docs/zh-cn/platform/auth/)
 
 各应用已有的补充说明位于 `apps/` 下对应的 README。
 

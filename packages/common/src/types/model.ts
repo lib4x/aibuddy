@@ -2,7 +2,7 @@
  * 模型类型定义
  */
 
-import type { ModelTier, ReasoningEffort } from "./ai";
+import type { UserTier, ReasoningEffort } from "./ai";
 import type { OverageStrategy } from "./credit";
 
 export type ModelSource = "platform" | "byok";
@@ -43,7 +43,7 @@ export interface Model {
   /** Price per 1M cache-read (hit) tokens. 0 = unset → cost falls back to a multiple of inputPrice. */
   cacheReadPrice: number;
   threshold: number;
-  minTier: ModelTier;
+  minTier: UserTier;
   capabilities: Record<string, boolean>;
   /**
    * 思考档位 —— 模型的属性,由 admin(平台模型)/ 用户(BYOK)在模型行上配置,而非前端逐轮开关。
@@ -83,7 +83,7 @@ export interface UpdateUserModelInput {
 }
 
 export interface TierConfig {
-  tier: ModelTier;
+  tier: UserTier;
   displayName: string;
   description: string | null;
   defaultModelId: string;

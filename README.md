@@ -15,16 +15,7 @@
 
 ## 30 seconds: one task's journey
 
-```text
-User
-  │
-  ├─ Web ───── HTTP / WebSocket ──┐
-  │                               ├─ Agent runtime ── tools / skills / MCP
-  └─ Desktop ─ local Hono + IPC ──┘         │
-                                            ├─ memory / knowledge / compaction
-                                            ├─ Node / Daytona / E2B sandbox
-                                            └─ streamed result + deliverables
-```
+![A task enters through Web or Desktop, runs through the shared Agent runtime, and produces actions, durable context, and deliverables](images/readme-task-journey.svg)
 
 Web and Desktop share the React application and agent runtime. Their platform adapters differ: the hosted path uses
 Hono, PostgreSQL, Redis, and a worker; Desktop runs the same product locally with Electron and encrypted SQLite.
@@ -60,24 +51,7 @@ Web and Desktop reuse the same UI and contracts; storage, transport, and deploym
 
 ## Architecture
 
-```text
-apps/web ───────────────┐
-                       ├─ @aibuddy/app ───── shared React UI, hooks, contracts, i18n
-apps/desktop ───────────┘          │
-        │                          │
-        ├─ local HTTP + SQLite     └─ HTTP client ── apps/server
-        │                                             │
-        └──────────────── @aibuddy/http ──────────────┤
-                                                      │
-                         @aibuddy/core ── orchestration and domain services
-                              │
-          ┌───────────────────┼─────────────────────────────────────┐
-          │                   │                                     │
-      ai · tool        memory · knowledge                    skill · sandbox
-      compaction       workbench                             common · errors · logger
-
-apps/web additionally composes @aibuddy/web-admin; Desktop does not import it.
-```
+![Aibuddy monorepo composition: Web and Desktop share the application and runtime packages while keeping platform adapters separate](images/readme-architecture.svg)
 
 The 15 workspace packages are intentionally narrower than the three deployable apps:
 
@@ -141,13 +115,13 @@ before treating the included deployment files as a production configuration.
 
 ## Further reading
 
-Long-form documentation lives in the adjacent [`aibuddy-web`](../aibuddy-web) repository:
+Long-form documentation is published at [aibuddy.day/docs](https://www.aibuddy.day/docs/en/):
 
-- [Agent runtime](../aibuddy-web/src/content/docs/en/agent/)
-- [Memory](../aibuddy-web/src/content/docs/en/memory/)
-- [Multi-agent systems](../aibuddy-web/src/content/docs/en/multi-agent/)
-- [Operations](../aibuddy-web/src/content/docs/en/operations/)
-- [Platform](../aibuddy-web/src/content/docs/en/platform/)
+- [Agent runtime](https://www.aibuddy.day/docs/en/agent/agent-engine/)
+- [Memory](https://www.aibuddy.day/docs/en/memory/memory-system/)
+- [Multi-agent systems](https://www.aibuddy.day/docs/en/multi-agent/multi-agent/)
+- [Operations](https://www.aibuddy.day/docs/en/operations/overview/)
+- [Platform and identity](https://www.aibuddy.day/docs/en/platform/auth/)
 
 Surface-specific notes live in the README files under `apps/` where available.
 

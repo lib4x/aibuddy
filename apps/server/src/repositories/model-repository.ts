@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import type { ModelTier, ReasoningEffort } from "@aibuddy/common";
+import type { UserTier, ReasoningEffort } from "@aibuddy/common";
 import type { ModelRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
@@ -29,14 +29,14 @@ export function createModelRepository(db: Database): ModelRepository {
       return toModel(row);
     },
 
-    async getTierConfig(tier: ModelTier) {
+    async getTierConfig(tier: UserTier) {
       const row = await db.query.tierConfig.findFirst({
         where: eq(tierConfig.tier, tier),
         with: { defaultModel: true, compactionModel: true },
       });
       if (!row) return null;
       return {
-        tier: row.tier as ModelTier,
+        tier: row.tier as UserTier,
         defaultModelSlug: row.defaultModel?.slug ?? null,
         defaultModelGatewayId: row.defaultModel?.gatewayModelId ?? null,
         defaultModelContextWindow: row.defaultModel?.contextWindow ?? null,
@@ -54,7 +54,7 @@ export function createModelRepository(db: Database): ModelRepository {
 
     async getDefaultTier() {
       const row = await db.query.tierConfig.findFirst({ where: eq(tierConfig.isDefault, true) });
-      return (row?.tier ?? "pro") as ModelTier;
+      return (row?.tier ?? "free") as UserTier;
     },
 
     async getUserModelBySlug(userId, slug, provider) {

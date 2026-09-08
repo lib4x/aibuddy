@@ -47,8 +47,11 @@ export function createBillingService(deps: {
       pricing = {
         inputPrice: m.inputPrice,
         outputPrice: m.outputPrice,
-        cacheReadPrice: m.cacheReadPrice,
-        cacheWritePrice: m.cacheWritePrice,
+        // The `model` table stores cache prices as `0` when unset (NOT NULL, default 0).
+        // Map that to `undefined` so `computeCost` applies its 0.1×/1.25× fallback multipliers
+        // instead of billing cache tokens at 0 — otherwise cache-heavy agent runs under-bill.
+        cacheReadPrice: m.cacheReadPrice || undefined,
+        cacheWritePrice: m.cacheWritePrice || undefined,
       };
     } catch {
       // Unknown model (e.g. BYOK not in the platform catalog) — skip its cost, loudly.

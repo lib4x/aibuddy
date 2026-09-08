@@ -33,6 +33,7 @@ import {
   permissionGroupUpdateSchema,
   permissionUpdateSchema,
   roleUpdateSchema,
+  skillMetaPatchSchema,
   updateAppSettingsSchema,
 } from "@aibuddy/common";
 import { UnzipError, unzipToSkillFiles } from "@aibuddy/skill";
@@ -49,6 +50,10 @@ import { serverServices } from "@/service-registry";
 // Multipart upload cap for system skill zips. Matches the user-upload cap on
 // /api/skills/upload — admin doesn't get a larger budget by virtue of role.
 const MAX_SKILL_ZIP_BYTES = 1024 * 1024;
+
+// Cover image upload limits (system skill covers).
+const MAX_COVER_BYTES = 2 * 1024 * 1024;
+const COVER_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 
 const app = new Hono<AppEnv>();
 const adminService = serverServices.admin;
@@ -301,6 +306,23 @@ app.get(
   }),
 );
 
+// GET /api/admin/skills/sync — DB mirror ↔ storage drift diff. Registered
+// before `/skills/:name` so the static segment wins the match.
+app.get(
+  "/skills/sync",
+  h({ auth: ["admin"] }, async () => {
+    return adminService.getSkillSyncStatus();
+  }),
+);
+
+// POST /api/admin/skills/sync/align — reconcile the mirror to storage.
+app.post(
+  "/skills/sync/align",
+  h({ auth: ["admin"], status: 200 }, async () => {
+    return adminService.alignSkillSync();
+  }),
+);
+
 // GET /api/admin/skills/:name — full detail (SKILL.md body + tree)
 app.get(
   "/skills/:name",
@@ -373,6 +395,44 @@ app.patch(
     const name = decodeURIComponent(params.name);
     await adminService.toggleSystemSkillEnabled(name, body.enabled);
     return { name, enabled: body.enabled };
+  }),
+);
+
+// PATCH /api/admin/skills/:name/cover — upload a cover image (multipart).
+// h() can't read formData, so requireAuth + requireRoles + raw c (same pattern
+// as the zip upload above).
+app.patch("/skills/:name/cover", requireAuth, requireRoles(["admin"]), async (c) => {
+  const name = decodeURIComponent(c.req.param("name"));
+  const formData = await c.req.formData();
+  const file = formData.get("file");
+  if (!file || !(file instanceof File)) {
+    return c.json(err("VALIDATION", "No file provided"), 422);
+  }
+  if (!COVER_MIME.has(file.type)) {
+    return c.json(err("VALIDATION", "Cover must be a PNG, JPEG, WebP, or GIF image"), 422);
+  }
+  if (file.size > MAX_COVER_BYTES) {
+    return c.json(err("VALIDATION", `Cover exceeds ${MAX_COVER_BYTES} bytes`), 422);
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const result = await adminService.setSystemSkillCover(name, { buffer, filename: file.name, mediaType: file.type });
+  return c.json(ok(result), 200);
+});
+
+// DELETE /api/admin/skills/:name/cover — clear the uploaded cover.
+app.delete(
+  "/skills/:name/cover",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    await adminService.removeSystemSkillCover(decodeURIComponent(params.name));
+  }),
+);
+
+// PATCH /api/admin/skills/:name/meta — edit presentational frontmatter
+// (category / example prompts) and rewrite SKILL.md.
+app.patch(
+  "/skills/:name/meta",
+  h({ auth: ["admin"], body: skillMetaPatchSchema }, async ({ params, body }) => {
+    return adminService.updateSystemSkillMeta(decodeURIComponent(params.name), body);
   }),
 );
 

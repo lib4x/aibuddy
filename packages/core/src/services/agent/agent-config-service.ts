@@ -5,7 +5,7 @@ import {
   selectPlanningTool,
   SUBAGENT_EXCLUDED_TOOLS,
   type ModelRef,
-  type ModelTier,
+  type UserTier,
   type PlanningMode,
 } from "@aibuddy/common";
 import { parseModelId, usesAnthropicProtocol } from "@aibuddy/ai";
@@ -80,14 +80,14 @@ const log = getLogger("agent-config-service");
 export interface AgentConfigService {
   buildAgentRuntime(
     userId: string,
-    tier: ModelTier,
+    tier: UserTier,
     modelSlug?: string,
     modelProvider?: string,
     planningMode?: PlanningMode | null,
     /** The run's scenario — carries the app-composed `toolKeys`. Absent ⇒ the broad `task` base. */
     scenario?: Scenario,
   ): Promise<ResolvedAgentRuntime>;
-  buildSubagentDefs(userId: string, tier: ModelTier, opts?: { hasKnowledge?: boolean }): Promise<SubagentDefinition[]>;
+  buildSubagentDefs(userId: string, tier: UserTier, opts?: { hasKnowledge?: boolean }): Promise<SubagentDefinition[]>;
   connectMcpTools(userId: string, taskId: string): Promise<ToolSet | undefined>;
   /** Connected MCP server names for a task — for tool-discovery's per-server grouping. */
   getMcpServerNames(taskId: string): Promise<string[]>;
@@ -102,7 +102,7 @@ export function createAgentConfigService(
   return {
     async buildAgentRuntime(
       userId: string,
-      tier: ModelTier,
+      tier: UserTier,
       modelSlug?: string,
       modelProvider?: string,
       planningMode?: PlanningMode | null,
@@ -183,7 +183,7 @@ export function createAgentConfigService(
 
     async buildSubagentDefs(
       userId: string,
-      tier: ModelTier,
+      tier: UserTier,
       opts?: { hasKnowledge?: boolean },
     ): Promise<SubagentDefinition[]> {
       const [agents, tierCfg] = await Promise.all([agentService.listDetails(), modelService.getTierConfig(tier)]);

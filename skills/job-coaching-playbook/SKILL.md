@@ -9,6 +9,11 @@ description_zh: >-
   针对登录候选人与一个目标岗位，提供有证据的匹配分析、简历优化和定制面试准备。仅用于已绑定候选人和岗位的 job_coach
   场景；按用户当前阶段加载对应细则，不用于招聘方人才排序或无目标岗位的泛职业咨询。
 allowed-tools: ask_user_question matching career_coach suggest_actions
+category: [content, business]
+example_prompts:
+  - 帮我制定四周求职冲刺计划。
+  - 复盘上一次面试并给出改进建议。
+  - 分析这个岗位我该如何针对性准备。
 ---
 
 # 求职教练 Playbook

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { CalendarClock, CircleDollarSign, Diamond, Star, Zap } from "lucide-react";
+import { CalendarClock, CircleDollarSign, Diamond, Sparkles, Star, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { CreditTransaction, ModelTier } from "@aibuddy/common";
+import type { CreditTransaction, UserTier } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
@@ -20,7 +20,8 @@ import { SettingsSection } from "./settings-ui";
 
 // Icon is tinted per tier on a neutral chip — matches the admin TierConfigPanel
 // convention (green / blue / purple). The tint lives on the icon only, never the card.
-const TIER_META: Record<ModelTier, { label: string; icon: LucideIcon; color: string }> = {
+const TIER_META: Record<UserTier, { label: string; icon: LucideIcon; color: string }> = {
+  free: { label: "Free", icon: Sparkles, color: "text-muted-foreground" },
   lite: { label: "Lite", icon: Zap, color: "text-green-600 dark:text-green-500" },
   pro: { label: "Pro", icon: Star, color: "text-blue-600 dark:text-blue-500" },
   ultra: { label: "Ultra", icon: Diamond, color: "text-purple-600 dark:text-purple-500" },

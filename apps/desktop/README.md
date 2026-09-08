@@ -4,7 +4,7 @@
 
 |    静态加密    |    密钥托管    |       Sandbox       | Loopback | 发布标签  |       目标平台        |
 | :------------: | :------------: | :-----------------: | :------: | :-------: | :-------------------: |
-| SQLCipher 全库 | OS keychain | node（本机 FS+shell）| **:8003**| `desktop-v*` | Win · mac · Linux |
+| SQLCipher 全库 | OS keychain | node（本机 FS+shell）| **:38273**| `desktop-v*` | Win · mac · Linux |
 
 - **技术栈**:Electron 41 + electron-vite 5 + React 19 + Tailwind 4 + TypeScript strict
 - **存储**:SQLite（better-sqlite3-multiple-ciphers）位于 `{userData}/aibuddy.db`,WAL,**全库加密**
@@ -22,7 +22,7 @@ main process（app.whenReady）
   → loadOrCreateDbKey()          ── OS keychain(safeStorage)透明解出 32B DB 密钥,首启则生成
   → initDatabase(key)            ── PRAGMA key 打开加密 SQLite（WAL）
   → registerAllHandlers(db)      ── task / chat / agent / mcp … 全部 IPC 就此注册
-  → startLocalApiServer()        ── loopback :8003(与 server 同一 createApp,over SQLite)
+  → startLocalApiServer()        ── loopback :38273(与 server 同一 createApp,over SQLite)
   → createWindow()               ── 渲染层直接进入 App（无解锁屏,所有通道已就绪）
   ▼
 用户发 task
@@ -77,7 +77,7 @@ db/                加密 SQLite:init(PRAGMA key + 明文→加密一次性迁�
 repositories/      @aibuddy/core 各接口的 SQLite 实现(task / chat / agent / workbench / …)
 handlers/          IPC glue:ipcMain.handle → @aibuddy/core service(类比 server 的 routes)
 infra/             safe-storage 加密 · 本地文件存储 · interval 调度
-local-api-server   loopback :8003,与 server 同一 createApp,over SQLite services
+local-api-server   loopback :38273,与 server 同一 createApp,over SQLite services
 updater.ts         electron-updater:打包版启动时检查 GitHub Releases
 ```
 

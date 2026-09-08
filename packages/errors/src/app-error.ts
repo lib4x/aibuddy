@@ -28,4 +28,9 @@ export class AppError extends Error {
   static conflict(message: string) {
     return new AppError("CONFLICT", message, 409);
   }
+
+  /** Credit / quota exhausted — the client should surface an upgrade / "come back tomorrow" prompt. */
+  static insufficientCredits(message: string) {
+    return new AppError("INSUFFICIENT_CREDITS", message, 402);
+  }
 }

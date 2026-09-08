@@ -13,6 +13,10 @@ dist/
 .env
 .env.local
 .env.*.local
+# Server env holds real secrets (auth secret, DB/Redis URLs, API keys, OAuth secrets).
+# NOT matched by the ".env" rule above. The WEB .env.production is public and stays tracked.
+apps/server/.env.production
+apps/server/.env.*.local
 
 # IDE
 .idea/
@@ -24,6 +28,10 @@ dist/
 apps/desktop/out/
 apps/desktop/release/
 apps/*/release/
+# PACKAGE_OUTPUT_DIR override target (used when release/ is AV-locked on Windows)
+apps/desktop/release2/
+# pnpm-deploy staging dir used by apps/desktop/scripts/package.mjs
+.desktop-package-stage/
 #
 apps/server/.devtools/
 

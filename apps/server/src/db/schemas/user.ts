@@ -121,7 +121,7 @@ export const userSubscription = pgTable(
       .notNull()
       .unique()
       .references(() => user.id, { onDelete: "cascade" }),
-    tier: varchar("tier", { length: 20 }).default("pro").notNull(),
+    tier: varchar("tier", { length: 20 }).default("free").notNull(),
     source: varchar("source", { length: 20 }).default("default").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),

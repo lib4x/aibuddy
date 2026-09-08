@@ -1,4 +1,4 @@
-import type { ModelTier, ReasoningEffort } from "../types/ai";
+import type { UserTier, ReasoningEffort } from "../types/ai";
 
 /**
  * Platform model catalog — the SINGLE source of truth for the built-in models,
@@ -22,7 +22,7 @@ export interface CatalogModel {
   inputPrice: number;
   outputPrice: number;
   threshold: number;
-  minTier: ModelTier;
+  minTier: UserTier;
   capabilities: Record<string, boolean>;
   reasoningEffort?: ReasoningEffort;
   enabled: boolean;

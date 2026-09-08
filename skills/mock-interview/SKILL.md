@@ -9,6 +9,11 @@ description_zh: >-
   为已绑定的候选人与目标岗位启动或恢复可持久化、按岗位自适应的模拟面试。用于真实模拟、教练式练习或继续进行中的面试；
   仅生成面试题但不进行现场回答时不要使用。
 allowed-tools: career_coach suggest_actions
+category: [content, business]
+example_prompts:
+  - 按后端工程师岗位给我出一轮模拟面试。
+  - 模拟一次行为面试并点评我的回答。
+  - 针对我的薄弱环节做专项追问训练。
 ---
 
 # 模拟面试

@@ -12,8 +12,12 @@ import { z } from "zod";
 // Tier 类型定义
 // ============================================================================
 
-export const MODEL_TIERS = ["lite", "pro", "ultra"] as const;
-export type ModelTier = (typeof MODEL_TIERS)[number];
+// Tier is PURELY a quota bucket (credit allotment + refill cadence). It gates NOTHING
+// about capability — models, skills, tools, and agent behavior are identical across all
+// tiers (see the capability-universal decision). `free` is the lowest quota bucket and the
+// default for new self-signups (small daily allotment); lite/pro/ultra are monthly.
+export const USER_TIERS = ["free", "lite", "pro", "ultra"] as const;
+export type UserTier = (typeof USER_TIERS)[number];
 
 // ============================================================================
 // Metadata Schema 定义

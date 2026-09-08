@@ -26,7 +26,7 @@ import {
   TOOL_NAME_TEAM,
   type AppMessage,
   type AppUIMessage,
-  type ModelTier,
+  type UserTier,
   type ReceivedMessageInput,
 } from "@aibuddy/common";
 import { createModel } from "@aibuddy/ai";
@@ -137,7 +137,7 @@ export interface TaskTurnControl {
 
 /** Host policy governing whether and at what tier a user can run a turn. */
 export interface TaskTurnPolicy {
-  resolveTier(userId: string): Promise<ModelTier>;
+  resolveTier(userId: string): Promise<UserTier>;
   /** Pre-run quota gate. Absent means the host does not enforce a quota. */
   checkQuota?(userId: string): Promise<void>;
 }

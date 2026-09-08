@@ -97,7 +97,13 @@ export function createAuthClient(): AuthClient {
     },
 
     async loginWithOAuth(provider) {
-      await betterAuthClient.signIn.social({ provider, callbackURL: "/tasks" });
+      // callbackURL 必须是 App 域名下的绝对地址:OAuth 回调在 API 域名(api.aibuddy.day)上完成,
+      // better-auth 的 302 会相对当前请求域名解析,相对 "/tasks" 会错跳到 api 域名。
+      // window.location.origin 即用户当前所在的 App 域名(已在 WEB_ORIGINS/trustedOrigins 内)。
+      await betterAuthClient.signIn.social({
+        provider,
+        callbackURL: `${window.location.origin}/tasks`,
+      });
     },
   };
 }

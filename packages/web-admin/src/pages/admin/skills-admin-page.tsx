@@ -1,72 +1,61 @@
 import { useState } from "react";
-import { AlertCircle, CloudUpload, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeftRight, CloudUpload, EllipsisVertical, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 
-import type { AdminSystemSkill, SkillDetail } from "@aibuddy/common";
+import type { AdminSystemSkill } from "@aibuddy/common";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
-import {
-  DetailSkeleton,
-  FileContentView,
-  FileTree,
-  SkillUploadDialog as SharedSkillUploadDialog,
-  SkillMdView,
-  ViewModeToggle,
-  type SkillViewMode,
-} from "@aibuddy/app/components/skill-viewer";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@aibuddy/app/components/ui/dialog";
-import { ScrollArea } from "@aibuddy/app/components/ui/scroll-area";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@aibuddy/app/components/ui/dropdown-menu";
+import { SegmentedControl, type SegmentedControlOption } from "@aibuddy/app/components/ui/segmented-control";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Switch } from "@aibuddy/app/components/ui/switch";
+import { humanizeSkillName, SKILL_CATEGORY_META, skillCoverMeta } from "@aibuddy/app/lib/skill-category";
 import { cn } from "@aibuddy/app/lib/utils";
+import { FilterBar, FilterBarLabel, FilterBarSearch } from "@aibuddy/web-admin/components/filter-bar";
 import {
-  useAdminDeleteSystemSkill,
   useAdminRefreshSystemSkillCache,
-  useAdminSystemSkillDetail,
-  useAdminSystemSkillFile,
+  useAdminSkillSyncStatus,
   useAdminSystemSkills,
   useAdminToggleSystemSkill,
-  useAdminUploadSystemSkill,
 } from "@aibuddy/web-admin/hooks/use-admin";
 
+import { driftCount, SkillDeleteDialog } from "./skill-admin-shared";
+
 // ============================================================================
-// Page
+// Page — governance console (list). Detail / import / sync are sibling routes.
 // ============================================================================
 
 /**
- * Admin skill library — mirrors `/toolkit/skills`'s split layout (list left,
- * detail right) but in the admin context: actions are publish/unpublish,
- * delete, upload, and "refresh cache" (admin's lever for out-of-band R2
- * mutations).
- *
- * State is local — admin's selections shouldn't bleed into the end-user
- * toolkit's Zustand store, and a single page doesn't need a global store.
+ * Admin system-skill console — the list route (`/admin/skills`). A stat strip
+ * surfaces library health, a toolbar filters, and each row is a governance line.
+ * Opening a skill, importing, and reconciling are all separate routes
+ * (`/admin/skills/:name`, `/admin/skills/import`, `/admin/skills/sync`) so every
+ * maintenance surface is full-screen and deep-linkable — not a modal or swap.
  */
 export function SkillsAdminPage() {
   const { t } = useTranslation("admin");
+  const navigate = useNavigate();
   const { data, isLoading, error } = useAdminSystemSkills();
   const refresh = useAdminRefreshSystemSkillCache();
+  const sync = useAdminSkillSyncStatus();
 
-  const [selectedName, setSelectedName] = useState<string | null>(null);
-  const [selectedFile, setSelectedFile] = useState<string>("SKILL.md");
-  const [viewMode, setViewMode] = useState<SkillViewMode>("preview");
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [confirmDeleteName, setConfirmDeleteName] = useState<string | null>(null);
 
   const skills = (data ?? []) as AdminSystemSkill[];
+  const errorMessage =
+    error instanceof Error ? error.message : error ? t("skills.empty", "No system skills yet") : null;
 
-  const selectSkill = (name: string) => {
-    setSelectedName(name);
-    setSelectedFile("SKILL.md");
-  };
+  // Orphans (DB row, no storage) are kept out of the list — a row that only
+  // 404s on open is noise. They (and the rest of the drift) live in the sync route.
+  const present = skills.filter((s) => !s.storageMissing);
+  const driftN = sync.data ? driftCount(sync.data) : 0;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -92,143 +81,234 @@ export function SkillsAdminPage() {
               <RefreshCw className={cn("size-3.5", refresh.isPending && "animate-spin")} />
               {t("skills.refresh.action", "Refresh")}
             </Button>
-            <Button variant="outline" size="sm" className="h-8" onClick={() => setUploadOpen(true)}>
+            <Button variant="ghost" size="sm" className="h-8" onClick={() => navigate("/admin/skills/sync")}>
+              <ArrowLeftRight className="size-3.5" />
+              {t("skills.sync.title", "Sync")}
+              {driftN > 0 && (
+                <span className="text-2xs ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-amber-500/15 px-1 font-semibold text-amber-500 tabular-nums">
+                  {driftN}
+                </span>
+              )}
+            </Button>
+            <Button variant="outline" size="sm" className="h-8" onClick={() => navigate("/admin/skills/import")}>
               <CloudUpload className="size-3.5" />
-              {t("skills.upload.action", "Upload")}
+              {t("skills.import.action", "Import")}
             </Button>
           </div>
         }
       />
 
-      <div className="min-h-0 flex-1 px-4 pt-0 pb-2">
-        <div className="bg-card flex h-full overflow-hidden rounded-xl border shadow-sm">
-          {/* List */}
-          <div className="flex w-60 shrink-0 flex-col border-r">
-            <SkillList
-              skills={skills}
-              isLoading={isLoading}
-              error={error}
-              selectedName={selectedName}
-              onSelect={selectSkill}
-              onOpenUpload={() => setUploadOpen(true)}
-            />
-          </div>
+      {errorMessage ? (
+        <p className="text-destructive py-16 text-center text-sm">{errorMessage}</p>
+      ) : (
+        <SkillConsole
+          skills={present}
+          isLoading={isLoading}
+          onOpen={(name) => navigate(`/admin/skills/${name}`)}
+          onRequestDelete={setConfirmDeleteName}
+          onUploadNewVersion={(name) => navigate(`/admin/skills/import?replace=${encodeURIComponent(name)}`)}
+        />
+      )}
 
-          {/* Detail */}
-          <div className="min-w-0 flex-1">
-            {selectedName ? (
-              <SkillDetailPanel
-                name={selectedName}
-                selectedFile={selectedFile}
-                onSelectFile={setSelectedFile}
-                viewMode={viewMode}
-                onSetViewMode={setViewMode}
-                onRequestDelete={(n) => setConfirmDeleteName(n)}
-              />
-            ) : (
-              <EmptySelection skillsExist={skills.length > 0} />
-            )}
-          </div>
-        </div>
-      </div>
-
-      <SkillUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} onUploaded={selectSkill} />
       <SkillDeleteDialog
         name={confirmDeleteName}
         onOpenChange={(open) => !open && setConfirmDeleteName(null)}
-        onDeleted={(n) => {
-          if (selectedName === n) setSelectedName(null);
-          setConfirmDeleteName(null);
-        }}
+        onDeleted={() => setConfirmDeleteName(null)}
       />
     </div>
   );
 }
 
 // ============================================================================
-// List
+// Console — governance list (FilterBar + rows), matching the admin list pattern
 // ============================================================================
 
-function SkillList({
+type StatusFilter = "all" | "published" | "unpublished";
+
+function SkillConsole({
   skills,
   isLoading,
-  error,
-  selectedName,
-  onSelect,
-  onOpenUpload,
+  onOpen,
+  onRequestDelete,
+  onUploadNewVersion,
 }: {
   skills: AdminSystemSkill[];
   isLoading: boolean;
-  error: unknown;
-  selectedName: string | null;
-  onSelect: (name: string) => void;
-  onOpenUpload: () => void;
+  onOpen: (name: string) => void;
+  onRequestDelete: (name: string) => void;
+  onUploadNewVersion: (name: string) => void;
 }) {
   const { t } = useTranslation("admin");
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
 
-  if (isLoading) {
-    return (
-      <div className="space-y-1.5 p-3">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <Skeleton key={i} className="h-7 w-full" />
-        ))}
-      </div>
-    );
-  }
+  const total = skills.length;
+  const published = skills.filter((s) => s.enabled).length;
 
-  if (error) {
-    const message = error instanceof Error ? error.message : t("skills.empty", "No system skills yet");
-    return (
-      <div className="flex h-40 flex-col items-center justify-center gap-2 p-3 text-center">
-        <AlertCircle className="text-destructive size-6" />
-        <p className="text-destructive text-xs">{message}</p>
-      </div>
-    );
-  }
+  const q = query.trim().toLowerCase();
+  const filtered = skills.filter((s) => {
+    const matchStatus = status === "all" || (status === "published" ? s.enabled : !s.enabled);
+    const matchQuery =
+      !q || s.name.toLowerCase().includes(q) || (s.descriptionZh ?? s.description).toLowerCase().includes(q);
+    return matchStatus && matchQuery;
+  });
 
-  if (skills.length === 0) {
-    return (
-      <div className="flex h-40 flex-col items-center justify-center gap-2 px-3 text-center">
-        <p className="text-muted-foreground text-xs">{t("skills.empty", "No system skills yet")}</p>
-        <Button variant="outline" size="sm" onClick={onOpenUpload}>
-          <CloudUpload className="size-3.5" />
-          {t("skills.upload.action", "Upload")}
-        </Button>
-      </div>
-    );
-  }
+  const statusOptions: SegmentedControlOption<StatusFilter>[] = [
+    { value: "all", label: t("skills.filter.all", "All"), badge: total },
+    { value: "published", label: t("skills.filter.published", "Published"), badge: published },
+    { value: "unpublished", label: t("skills.filter.unpublished", "Unpublished"), badge: total - published },
+  ];
 
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="space-y-0.5 p-2">
-        {skills.map((skill) => {
-          const isActive = selectedName === skill.name;
-          const uploader = skill.uploaderName ?? t("skills.uploadedBy.system", "system");
-          const rel = relativeTimeKey(skill.uploadedAt);
-          const when = rel ? t(rel.key, rel.fallback, rel.params) : new Date(skill.uploadedAt).toLocaleDateString();
-          return (
-            <button
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FilterBar>
+        <SegmentedControl value={status} onChange={setStatus} options={statusOptions} />
+        {total > 0 && (
+          <FilterBarLabel>
+            {t("skills.countN", "{{shown}} / {{total}}", { shown: filtered.length, total })}
+          </FilterBarLabel>
+        )}
+        <FilterBarSearch
+          value={query}
+          onChange={setQuery}
+          placeholder={t("skills.search", "Search skills…")}
+          className="ml-auto"
+        />
+      </FilterBar>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {isLoading ? (
+          <ListSkeleton />
+        ) : filtered.length === 0 ? (
+          <p className="text-muted-foreground py-16 text-center text-sm">
+            {total === 0 ? t("skills.empty", "No system skills yet") : t("skills.noResults", "No matching skills")}
+          </p>
+        ) : (
+          filtered.map((skill) => (
+            <SkillRow
               key={skill.name}
-              onClick={() => onSelect(skill.name)}
-              className={cn(
-                "flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
-                isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
-              )}
-            >
-              <div className="flex w-full items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">{skill.name}</span>
-                {!skill.enabled && (
-                  <span className="text-muted-foreground text-xs tracking-wide uppercase opacity-70">off</span>
-                )}
-              </div>
-              <span className="text-muted-foreground truncate text-xs">
-                {t("skills.uploadedBy.label", "by {{name}} · {{when}}", { name: uploader, when })}
-              </span>
-            </button>
-          );
-        })}
+              skill={skill}
+              onOpen={() => onOpen(skill.name)}
+              onRequestDelete={onRequestDelete}
+              onUploadNewVersion={onUploadNewVersion}
+            />
+          ))
+        )}
       </div>
-    </ScrollArea>
+    </div>
+  );
+}
+
+/** One governance row — thumbnail, identity, provenance, inline publish toggle, quick-actions. */
+function SkillRow({
+  skill,
+  onOpen,
+  onRequestDelete,
+  onUploadNewVersion,
+}: {
+  skill: AdminSystemSkill;
+  onOpen: () => void;
+  onRequestDelete: (name: string) => void;
+  onUploadNewVersion: (name: string) => void;
+}) {
+  const { t } = useTranslation("admin");
+  const { t: tk } = useTranslation("toolkit");
+  const toggle = useAdminToggleSystemSkill();
+  const meta = skillCoverMeta(skill.category?.[0]);
+  const Icon = meta.icon;
+  const uploader = skill.uploaderName ?? t("skills.uploadedBy.system", "system");
+  const rel = relativeTimeKey(skill.uploadedAt);
+  const when = rel ? t(rel.key, rel.fallback, rel.params) : new Date(skill.uploadedAt).toLocaleDateString();
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
+      className="hover:bg-muted/40 focus-visible:bg-muted/40 flex cursor-pointer items-center gap-3 border-b px-4 py-3 transition-colors outline-none"
+    >
+      <span className={cn("grid h-9 w-14 shrink-0 place-items-center rounded-md bg-gradient-to-br", meta.cover)}>
+        <Icon className={cn("size-4", meta.tint)} />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className={cn("truncate text-sm font-semibold", !skill.enabled && "text-muted-foreground")}>
+            {humanizeSkillName(skill.name)}
+          </span>
+          <span className="text-muted-foreground text-2xs shrink-0 font-mono">{skill.name}</span>
+          {skill.version && (
+            <span className="text-muted-foreground bg-muted text-2xs shrink-0 rounded border px-1 font-mono">
+              v{skill.version}
+            </span>
+          )}
+        </div>
+        <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {skill.category?.map((c) => (
+            <span key={c} className="text-2xs inline-flex items-center gap-1">
+              <span className={cn("size-1.5 rounded-full", SKILL_CATEGORY_META[c].dot)} />
+              {tk(`skills.categories.${c}`)}
+            </span>
+          ))}
+          <span className="text-2xs truncate">
+            {t("skills.uploadedBy.label", "by {{name}} · {{when}}", { name: uploader, when })}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-3" onClick={(e) => e.stopPropagation()}>
+        <span
+          className={cn(
+            "hidden items-center gap-1.5 text-xs font-medium sm:inline-flex",
+            skill.enabled ? "text-emerald-600 dark:text-emerald-500" : "text-muted-foreground",
+          )}
+        >
+          <span className={cn("size-1.5 rounded-full", skill.enabled ? "bg-emerald-500" : "bg-muted-foreground/40")} />
+          {skill.enabled ? t("skills.published", "Published") : t("skills.unpublished", "Unpublished")}
+        </span>
+        <Switch
+          checked={skill.enabled}
+          onCheckedChange={(v) => toggle.mutate({ name: skill.name, enabled: v })}
+          disabled={toggle.isPending}
+          aria-label={t("skills.toggle.aria", "Toggle published state")}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground">
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => onUploadNewVersion(skill.name)}>
+              <CloudUpload className="size-3.5" />
+              {t("skills.newVersion", "New version")}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => onRequestDelete(skill.name)}>
+              <Trash2 className="size-3.5" />
+              {t("skills.delete.action", "Delete")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div>
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3 border-b px-4 py-3">
+          <Skeleton className="h-9 w-14 rounded-md" />
+          <div className="flex-1 space-y-1.5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3 w-56" />
+          </div>
+          <Skeleton className="h-5 w-9 rounded-full" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -248,268 +328,4 @@ function relativeTimeKey(iso: string): { key: string; fallback: string; params?:
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 30) return { key: "skills.uploadedBy.days", fallback: "{{n}}d ago", params: { n: diffDay } };
   return null;
-}
-
-// ============================================================================
-// Detail panel
-// ============================================================================
-
-function SkillDetailPanel({
-  name,
-  selectedFile,
-  onSelectFile,
-  viewMode,
-  onSetViewMode,
-  onRequestDelete,
-}: {
-  name: string;
-  selectedFile: string;
-  onSelectFile: (path: string) => void;
-  viewMode: SkillViewMode;
-  onSetViewMode: (m: SkillViewMode) => void;
-  onRequestDelete: (name: string) => void;
-}) {
-  const { data: detail, isLoading } = useAdminSystemSkillDetail(name);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  const toggleNode = (path: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-
-  if (isLoading || !detail) return <DetailSkeleton />;
-
-  const isSkillMd = selectedFile === "SKILL.md";
-  const isViewingMarkdown = isSkillMd || selectedFile.endsWith(".md");
-
-  return (
-    <div className="flex h-full flex-col">
-      <TopBar
-        detail={detail}
-        showViewToggle={isViewingMarkdown}
-        viewMode={viewMode}
-        onSetViewMode={onSetViewMode}
-        onRequestDelete={onRequestDelete}
-      />
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <FileTree
-          tree={detail.tree}
-          selectedFile={selectedFile}
-          expandedNodes={expanded}
-          onSelectFile={onSelectFile}
-          onToggleNode={toggleNode}
-        />
-        <div className="min-w-0 flex-1 overflow-hidden">
-          <ContentArea detail={detail} selectedFile={selectedFile} viewMode={viewMode} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// Top bar
-// ============================================================================
-
-function TopBar({
-  detail,
-  showViewToggle,
-  viewMode,
-  onSetViewMode,
-  onRequestDelete,
-}: {
-  detail: SkillDetail;
-  showViewToggle: boolean;
-  viewMode: SkillViewMode;
-  onSetViewMode: (m: SkillViewMode) => void;
-  onRequestDelete: (name: string) => void;
-}) {
-  const { t } = useTranslation("admin");
-  const toggle = useAdminToggleSystemSkill();
-
-  return (
-    <div className="flex h-11 shrink-0 items-center px-4">
-      <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{detail.name}</h2>
-      <div className="flex items-center gap-2.5">
-        {detail.version && (
-          <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5">v{detail.version}</span>
-        )}
-        {detail.minTier && (
-          <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5 capitalize">
-            {detail.minTier}
-          </span>
-        )}
-        {showViewToggle && <ViewModeToggle value={viewMode} onChange={onSetViewMode} />}
-        <Switch
-          checked={detail.enabled}
-          onCheckedChange={(enabled) => toggle.mutate({ name: detail.name, enabled })}
-          disabled={toggle.isPending}
-          aria-label={t("skills.toggle.aria", "Toggle published state")}
-        />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-destructive"
-          onClick={() => onRequestDelete(detail.name)}
-          aria-label={t("skills.delete.action", "Delete skill")}
-        >
-          <Trash2 className="size-3.5" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// Content area
-// ============================================================================
-
-function ContentArea({
-  detail,
-  selectedFile,
-  viewMode,
-}: {
-  detail: SkillDetail;
-  selectedFile: string;
-  viewMode: SkillViewMode;
-}) {
-  const { t } = useTranslation("admin");
-  const fileFetch = useAdminSystemSkillFile(detail.name, selectedFile);
-
-  if (!selectedFile || selectedFile === "SKILL.md") {
-    return <SkillMdView detail={detail} viewMode={viewMode} />;
-  }
-
-  return (
-    <FileContentView
-      filePath={selectedFile}
-      data={fileFetch.data}
-      isLoading={fileFetch.isLoading}
-      viewMode={viewMode}
-      emptyLabel={t("skills.preview.unavailable", "Unable to load")}
-    />
-  );
-}
-
-// ============================================================================
-// Empty selection
-// ============================================================================
-
-function EmptySelection({ skillsExist }: { skillsExist: boolean }) {
-  const { t } = useTranslation("admin");
-  return (
-    <div className="flex h-full items-center justify-center">
-      <p className="text-muted-foreground text-sm">
-        {skillsExist
-          ? t("skills.selectSkill", "Select a skill to view details")
-          : t("skills.empty", "No system skills yet")}
-      </p>
-    </div>
-  );
-}
-
-// ============================================================================
-// Upload dialog
-// ============================================================================
-
-/**
- * Official-skill upload — wraps the shared {@link SharedSkillUploadDialog} with
- * the admin upload mutation and admin copy. The admin `description` already
- * mentions same-name replacement, so no separate `hint` is passed.
- */
-function SkillUploadDialog({
-  open,
-  onOpenChange,
-  onUploaded,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onUploaded: (name: string) => void;
-}) {
-  const { t } = useTranslation("admin");
-  const upload = useAdminUploadSystemSkill();
-
-  return (
-    <SharedSkillUploadDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      upload={upload}
-      onUploaded={onUploaded}
-      labels={{
-        title: t("skills.upload.title", "Upload system skill"),
-        description: t(
-          "skills.upload.description",
-          "Upload a .zip with SKILL.md. A skill with the same name will be replaced.",
-        ),
-        choose: t("skills.upload.choose", "Click or drag a .zip file here"),
-        cancel: t("skills.upload.cancel", "Cancel"),
-        submit: t("skills.upload.submit", "Upload"),
-        uploading: t("skills.upload.uploading", "Uploading…"),
-      }}
-    />
-  );
-}
-
-// ============================================================================
-// Delete dialog
-// ============================================================================
-
-function SkillDeleteDialog({
-  name,
-  onOpenChange,
-  onDeleted,
-}: {
-  name: string | null;
-  onOpenChange: (open: boolean) => void;
-  onDeleted: (name: string) => void;
-}) {
-  const { t } = useTranslation("admin");
-  const remove = useAdminDeleteSystemSkill();
-
-  const onConfirm = () => {
-    if (!name) return;
-    remove.mutate(name, {
-      onSuccess: () => onDeleted(name),
-    });
-  };
-
-  const errorMessage = remove.error instanceof Error ? remove.error.message : null;
-
-  return (
-    <Dialog
-      open={Boolean(name)}
-      onOpenChange={(next) => {
-        if (!next) remove.reset();
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("skills.delete.title", "Delete system skill")}</DialogTitle>
-          <DialogDescription>
-            {t(
-              "skills.delete.description",
-              'This will permanently remove "{{name}}" from the system library for all users. This cannot be undone.',
-              { name },
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {errorMessage && (
-          <p className="text-destructive bg-destructive/10 rounded-md px-3 py-2 text-xs">{errorMessage}</p>
-        )}
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={remove.isPending}>
-            {t("skills.delete.cancel", "Cancel")}
-          </Button>
-          <Button variant="destructive" size="sm" onClick={onConfirm} disabled={remove.isPending}>
-            {remove.isPending && <Loader2 className="size-3.5 animate-spin" />}
-            {remove.isPending ? t("skills.delete.deleting", "Deleting…") : t("skills.delete.confirm", "Delete")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }

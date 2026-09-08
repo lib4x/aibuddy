@@ -9,17 +9,17 @@
 
 import { useMemo } from "react";
 
-import { providerMetaMap, type Model, type ModelTier } from "@aibuddy/common";
+import { providerMetaMap, type Model, type UserTier } from "@aibuddy/common";
 
 import { useApiKeyList } from "@/hooks/queries/use-api-key";
 import { useSubscription } from "@/hooks/queries/use-credit";
 import { useModelList, useUserModelList } from "@/hooks/queries/use-model";
 
-export const MODEL_TIER_ORDER: Record<ModelTier, number> = { lite: 0, pro: 1, ultra: 2 };
+export const USER_TIER_ORDER: Record<UserTier, number> = { free: 0, lite: 1, pro: 2, ultra: 3 };
 
 /** Whether the operator's tier can run this model. */
-export function isModelAccessible(model: Model, userTier: ModelTier): boolean {
-  return MODEL_TIER_ORDER[userTier] >= MODEL_TIER_ORDER[model.minTier];
+export function isModelAccessible(model: Model, userTier: UserTier): boolean {
+  return USER_TIER_ORDER[userTier] >= USER_TIER_ORDER[model.minTier];
 }
 
 /**
@@ -46,7 +46,7 @@ export interface SelectableModels {
   availableModels: Model[];
   /** `availableModels` grouped by provider (BYOK last, then tier, then name). */
   modelGroups: { provider: string; models: Model[] }[];
-  userTier: ModelTier;
+  userTier: UserTier;
   /** Both catalog queries settled. */
   loaded: boolean;
 }
@@ -57,7 +57,7 @@ export function useSelectableModels(): SelectableModels {
   const { data: apiKeys = [] } = useApiKeyList();
   const { data: subscription } = useSubscription();
 
-  const userTier: ModelTier = subscription?.tier ?? "pro";
+  const userTier: UserTier = subscription?.tier ?? "free";
   const loaded = !systemPending && !userPending;
 
   const models = useMemo(() => {
@@ -79,7 +79,7 @@ export function useSelectableModels(): SelectableModels {
       if (providerDiff !== 0) return providerDiff;
       const sourceDiff = (a.source === "byok" ? 1 : 0) - (b.source === "byok" ? 1 : 0);
       if (sourceDiff !== 0) return sourceDiff;
-      const tierDiff = MODEL_TIER_ORDER[a.minTier] - MODEL_TIER_ORDER[b.minTier];
+      const tierDiff = USER_TIER_ORDER[a.minTier] - USER_TIER_ORDER[b.minTier];
       if (tierDiff !== 0) return tierDiff;
       return a.name.localeCompare(b.name);
     };

@@ -33,7 +33,7 @@ export const mcpServer = pgTable(
     scope: varchar("scope", { length: 16 }).default("user").notNull(),
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     projectId: uuid("project_id").references(() => project.id, { onDelete: "cascade" }),
-    minTier: varchar("min_tier", { length: 20 }).default("pro").notNull(),
+    minTier: varchar("min_tier", { length: 20 }).default("free").notNull(),
     authType: varchar("auth_type", { length: 16 }).default("none").notNull(),
     authSchema: jsonb("auth_schema"),
     enabled: boolean("enabled").default(true).notNull(),

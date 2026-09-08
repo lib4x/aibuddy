@@ -215,7 +215,21 @@
     "sourceSystem": "System",
     "noCustomSkills": "No custom skills yet",
     "uploadCta": "Upload your first skill",
-    "search": "Search...",
+    "search": "Search skills...",
+    "noResults": "No matching skills",
+    "notFound": "Skill not found or removed",
+    "usageCount": "Used {{count}} times",
+    "startTask": "Start a task with this skill",
+    "categories": {
+      "all": "All",
+      "programming": "Programming",
+      "data": "Data",
+      "automation": "Automation",
+      "business": "Business",
+      "design": "Design",
+      "media": "Media",
+      "content": "Content"
+    },
     "firstUpload": {
       "title": "No skills yet",
       "description": "Upload a .zip with SKILL.md to teach the agent a new domain."

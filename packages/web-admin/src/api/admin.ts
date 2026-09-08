@@ -3,6 +3,9 @@ import type {
   AppSettings,
   MonitoringSnapshot,
   SkillDetail,
+  SkillMetaPatch,
+  SkillSyncResult,
+  SkillSyncStatus,
   TaskLoadout,
   UpdateAppSettingsInput,
 } from "@aibuddy/common";
@@ -194,6 +197,23 @@ export function createAdminModule(request: RequestFn) {
         body: JSON.stringify({ enabled }),
       }),
     refreshSystemSkillCache: () => request<{ ok: true }>("/api/admin/skills/refresh-cache", { method: "POST" }),
+    getSkillSyncStatus: () => request<SkillSyncStatus>("/api/admin/skills/sync"),
+    alignSkillSync: () => request<SkillSyncResult>("/api/admin/skills/sync/align", { method: "POST" }),
+    setSkillCover: (name: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<{ coverImageUrl: string }>(`/api/admin/skills/${encodeURIComponent(name)}/cover`, {
+        method: "PATCH",
+        body: form,
+      });
+    },
+    removeSkillCover: (name: string) =>
+      request<void>(`/api/admin/skills/${encodeURIComponent(name)}/cover`, { method: "DELETE" }),
+    updateSkillMeta: (name: string, patch: SkillMetaPatch) =>
+      request<SkillDetail>(`/api/admin/skills/${encodeURIComponent(name)}/meta`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      }),
 
     getMonitoringSnapshot: () => request<MonitoringSnapshot>("/api/admin/monitoring"),
   };
