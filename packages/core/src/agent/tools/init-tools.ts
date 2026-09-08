@@ -111,10 +111,14 @@ export const ALL_TOOL_KEYS = [
   "inherit_context",
   "workbench",
   "matching",
+  "wait_and_resume",
+  "draft_schedule",
+  "task",
 ] as const;
 
 /**
  * Tool keys pending independent testing — not included in ALL_TOOL_KEYS yet.
- * Import individually when testing: task (subagent spawning).
+ * `team` requires an explicit TeamContext (opt-in per conversation) and self-gates to
+ * `{}` without one, so it stays out of the general-assistant base loadout.
  */
-export const EXPERIMENTAL_TOOL_KEYS = ["task", "team", "wait_and_resume", "draft_schedule"] as const;
+export const EXPERIMENTAL_TOOL_KEYS = ["team"] as const;

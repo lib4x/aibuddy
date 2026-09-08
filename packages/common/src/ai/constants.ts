@@ -346,12 +346,16 @@ export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];
  * - task: 防止递归 subagent 嵌套
  * - ask_user_question: subagent 不做澄清
  * - confirm: subagent 不需要确认
+ * - draft_schedule: HITL，需要用户在聊天里点确认；subagent 没有用户通道，调用会永久挂起
+ * - wait_and_resume: 调度的是顶层 task 的续跑；ephemeral 的 subagent run 没有这个生命周期
  */
 export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME_TASK,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
   TOOL_NAME_GATE,
+  TOOL_NAME_DRAFT_SCHEDULE,
+  TOOL_NAME_WAIT_AND_RESUME,
 ]);
 
 /**
@@ -362,12 +366,16 @@ export const SUBAGENT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
  * 保证 tool block 缓存稳定)。这里只排除"member 用了会出问题"的能力:
  * - task: 防止 member 嵌套 spawn subagent
  * - ask_user_question / confirm: member 没有用户对话通道
+ * - draft_schedule: HITL，member 没有用户通道去确认，调用会永久挂起
+ * - wait_and_resume: 调度的是顶层 task 的续跑，不适用于 team member
  */
 export const TEAM_MEMBER_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME_TASK,
   TOOL_NAME_ASK_USER_QUESTION,
   TOOL_NAME_CONFIRM,
   TOOL_NAME_GATE,
+  TOOL_NAME_DRAFT_SCHEDULE,
+  TOOL_NAME_WAIT_AND_RESUME,
 ]);
 
 // ============================================================
