@@ -191,6 +191,14 @@ export class NodeSandbox implements ISandbox {
 
   async writeFile(options: WriteFileOptions & { signal?: AbortSignal }): Promise<WriteFileResult> {
     const resolved = this.resolvePath(options.path);
+    // An empty / "." / "/" path resolves to the workspace root, and any path that
+    // is an existing directory would make fsp.writeFile raise a raw EISDIR. Surface
+    // a clear, actionable error instead so the model retries with a real filename.
+    if (resolved === this.workspacePath || (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory())) {
+      throw new Error(
+        `write_file needs a file path — "${options.path}" resolves to a directory (${resolved}). Include a filename.`,
+      );
+    }
     if (options.createDirs !== false) {
       await fsp.mkdir(path.dirname(resolved), { recursive: true });
     }
