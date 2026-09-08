@@ -415,6 +415,32 @@ used in diff/git visualizations, not for action buttons.
   feat(server): add task streaming endpoint
   ```
 
+## Database Migrations (STRICT — prevents prod schema drift)
+
+Dev and prod use **different** paths, and that gap is the trap:
+
+- **Dev** — `db:push` syncs the schema straight into your local DB. It writes **no migration file**.
+- **Prod** — the container entrypoint runs `db:migrate`, which applies **only committed migration FILES** (drizzle
+  tracks them in `drizzle.__drizzle_migrations`). A schema change shipped without a generated migration leaves prod's
+  schema **stale** → the app breaks on missing columns/tables. This is exactly what corrupted the migration chain
+  before it was squashed to a single baseline.
+
+**The rule — every schema change that ships carries its migration:**
+
+1. Edit `apps/server/src/db/schemas/*.ts`.
+2. `pnpm --filter=@aibuddy/server db:generate` — generates `NNNN_name.sql` + updates the journal + snapshot.
+3. **Review the generated SQL** — drizzle can't detect a column *rename* and emits `drop + add` (data loss); catch it here.
+4. Commit the migration file **together with** the schema change (never one without the other).
+5. Deploy — the entrypoint's `db:migrate` applies it. Idempotent, forward-only.
+
+`db:push` is for **throwaway local iteration only** — never a ship path. drizzle is forward-only (no `down`): roll back
+with a restore + a new corrective migration, and always back up before migrating prod. Data backfills are **not** DDL —
+write them as separate one-off scripts, not inside a generated migration.
+
+CI enforces what drizzle can't (`.github/workflows/db-migrations.yml`): a **drift guard** (fails if `db:generate`
+would produce anything → schema changed without a committed migration), `drizzle-kit check` (collision detection), and
+an **empty-DB `db:migrate` + `db:bootstrap:prod`** apply test. Don't bypass a red migrations check — fix the gap.
+
 ## Commands
 
 ```bash

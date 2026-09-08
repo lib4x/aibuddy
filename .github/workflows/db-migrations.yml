@@ -1,0 +1,136 @@
+# ============================================================================
+# Database migrations CI — the guardrail against the "db:push trap".
+#
+# Dev uses `db:push` (direct schema→DB sync, NO migration file). Production only
+# applies migration FILES via `db:migrate`. So a schema change shipped WITHOUT a
+# generated migration silently leaves prod's schema stale → the app breaks. This
+# is exactly what corrupted the migration chain before the baseline squash.
+#
+# drizzle gives us `generate` / `migrate` / `check`; it CANNOT enforce that you
+# actually ran `generate`. These two jobs are that missing enforcement:
+#   1. drift  — fail if the committed migrations don't match the schema, and
+#               detect migration collisions (`drizzle-kit check`).
+#   2. apply  — prove every migration applies cleanly to an EMPTY Postgres, then
+#               that the production bootstrap runs on the fresh schema.
+#
+# Rule of thumb for contributors: change schema → `pnpm --filter=@aibuddy/server
+# db:generate` → review the SQL → commit the migration WITH the schema change.
+# `db:push` is for throwaway local iteration only, never a ship path.
+# ============================================================================
+
+name: DB Migrations
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/server/src/db/schemas/**"
+      - "apps/server/drizzle/**"
+      - "apps/server/drizzle.config.ts"
+      - "apps/server/scripts/**"
+      - ".github/workflows/db-migrations.yml"
+  pull_request:
+    paths:
+      - "apps/server/src/db/schemas/**"
+      - "apps/server/drizzle/**"
+      - "apps/server/drizzle.config.ts"
+      - "apps/server/scripts/**"
+      - ".github/workflows/db-migrations.yml"
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # Job 1: Drift guard + collision check (no database needed).
+  # `generate` and `check` diff the schema against the committed snapshot only.
+  # ──────────────────────────────────────────────────────────────────────────
+  drift:
+    name: Schema ↔ migrations drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Filtered to the server dep graph: pulls drizzle-kit + tsx + @aibuddy/common
+      # (resolved from source via its export map), and — crucially — SKIPS the
+      # desktop package whose postinstall runs electron-rebuild (needs Electron +
+      # native toolchain, pointless here). Mirrors the production Dockerfile.
+      - run: pnpm install --frozen-lockfile --filter=@aibuddy/server...
+
+      # Detect duplicate / out-of-order migrations in the journal.
+      - name: drizzle-kit check
+        run: pnpm --filter=@aibuddy/server db:check
+
+      # Regenerate from the current schema. If this produces ANY change under
+      # drizzle/ (a new SQL file, or a modified journal/snapshot), the committed
+      # migrations don't match the schema → someone changed schema without
+      # running db:generate. `git status` catches untracked files too (git diff
+      # alone would miss a brand-new migration file).
+      - name: Drift guard — migrations must match schema
+        run: |
+          pnpm --filter=@aibuddy/server db:generate --name ci_drift_probe
+          if [ -n "$(git status --porcelain apps/server/drizzle)" ]; then
+            echo "::error::Schema changed but no migration was committed. Run 'pnpm --filter=@aibuddy/server db:generate', review the SQL, and commit it."
+            git status --porcelain apps/server/drizzle
+            git --no-pager diff -- apps/server/drizzle
+            exit 1
+          fi
+          echo "OK: committed migrations match the schema."
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Job 2: Apply every migration to an empty Postgres, then bootstrap.
+  # This is the empty-DB verification we could not run locally (dev role lacked
+  # CREATEDB) — the definitive proof the migration chain builds a fresh DB.
+  # ──────────────────────────────────────────────────────────────────────────
+  apply:
+    name: Empty-DB migrate + bootstrap
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aibuddy
+          POSTGRES_PASSWORD: aibuddy
+          POSTGRES_DB: aibuddy_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aibuddy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://aibuddy:aibuddy@localhost:5432/aibuddy_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Filtered to the server dep graph: pulls drizzle-kit + tsx + @aibuddy/common
+      # (resolved from source via its export map), and — crucially — SKIPS the
+      # desktop package whose postinstall runs electron-rebuild (needs Electron +
+      # native toolchain, pointless here). Mirrors the production Dockerfile.
+      - run: pnpm install --frozen-lockfile --filter=@aibuddy/server...
+
+      # Apply the whole migration chain to the empty DB. Fails loudly if any
+      # migration is malformed or out of order.
+      - name: Apply migrations
+        run: pnpm --filter=@aibuddy/server db:migrate
+
+      # Re-apply — must be a no-op (idempotency of the migrator).
+      - name: Re-apply is idempotent
+        run: pnpm --filter=@aibuddy/server db:migrate
+
+      # The production bootstrap must run against the freshly migrated schema
+      # (catches a schema/bootstrap mismatch before it reaches prod).
+      - name: Production bootstrap runs on fresh schema
+        run: pnpm --filter=@aibuddy/server db:bootstrap:prod
