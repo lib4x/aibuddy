@@ -22,8 +22,6 @@ import { SkillDetailAdminPage } from "./pages/admin/skill-detail-admin-page";
 import { SkillImportAdminPage } from "./pages/admin/skill-import-admin-page";
 import { SkillSyncAdminPage } from "./pages/admin/skill-sync-admin-page";
 import { SkillsAdminPage } from "./pages/admin/skills-admin-page";
-import { TableCoursesPage } from "./pages/admin/table-courses-page";
-import { TableUsersPage } from "./pages/admin/table-users-page";
 import { AdminTaskDetailPage } from "./pages/admin/task-detail-page";
 import { AdminTasksPage } from "./pages/admin/tasks-page";
 import { TiersPage } from "./pages/admin/tiers-page";
@@ -114,8 +112,6 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/analytics", element: <AnalyticsPage /> },
     { path: "/admin/evaluations", element: <EvaluationPage /> },
     { path: "/admin/monitoring", element: <MonitoringPage /> },
-    { path: "/admin/table-users", element: <TableUsersPage /> },
-    { path: "/admin/table-courses", element: <TableCoursesPage /> },
     { path: "/admin/team-demo", element: <TeamDemoPage /> },
   ],
 };

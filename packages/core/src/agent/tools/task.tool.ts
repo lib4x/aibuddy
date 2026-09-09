@@ -26,7 +26,7 @@ import { compacted, defineTool } from "@aibuddy/tool";
 import type { KnowledgeAccess, ServerToolConfig, SubagentDefinition } from "@aibuddy/tool";
 
 import { runAgentLoop } from "../agent-loop";
-import { buildKickoffMessage } from "../agent-setup";
+import { buildDelegationBrief, buildKickoffMessage } from "../agent-setup";
 import { runtimeContextSchema } from "../context";
 import { buildAgentInstructions } from "../prompts/agent-instructions";
 import { TASK_INSTRUCTIONS } from "../prompts/task-instructions";
@@ -84,6 +84,9 @@ the same subject all point at concurrent \`task\` calls (not at multiple \`write
 - \`subagent_type\`: which specialized subagent to spawn (see "Available agent types")
 - \`description\`: a short 3-7 word label for UI/logs (e.g. "Pricing comparison report")
 - \`prompt\`: the full self-contained delegation. Quality of the prompt determines quality of the result.
+- \`output_language\` (optional): the language the deliverables and summary must be in — set it to the language you are
+  serving the user in. The subagent has no conversation history and cannot otherwise know it, so a technical brief in
+  English still delivers in the user's language. Omit only when the brief is already unambiguously in that language.
 
 ## How to Write a Good Prompt
 
@@ -184,13 +187,19 @@ export const taskServerConfig: ServerToolConfig<
         .describe(
           "Self-contained task delegation. Must include goal, all required context (subagent has no conversation history), expected output / file deliverables, and scope boundaries.",
         ),
+      output_language: z
+        .string()
+        .optional()
+        .describe(
+          "Language for all user-facing deliverables and the final summary (e.g. 'Chinese', 'English'). Set this to the language you are conversing with the user in — the subagent has no conversation history and cannot infer it. Omit only when the brief above is already unambiguously in that language.",
+        ),
     });
 
     const taskTool = defineTool({
       description: TASK_TOOL_DESCRIPTION,
       inputSchema: zodSchema(dynamicTaskInputSchema),
       execute: async function* (
-        { subagent_type, description, prompt },
+        { subagent_type, description, prompt, output_language },
         { abortSignal, toolCallId, context },
       ): AsyncGenerator<TaskOutput> {
         const def = definitions.find((d) => d.type === subagent_type);
@@ -232,7 +241,11 @@ export const taskServerConfig: ServerToolConfig<
             },
             input: {
               kind: "subagent",
-              messages: [buildKickoffMessage({ id: toolCallId, text: prompt })],
+              // The subagent boundary severs conversation history — the only language signal
+              // it has is this brief. When the parent pins `output_language`, append it as an
+              // explicit brief directive so the subagent's "switch only if the brief asks" rule
+              // (base-instructions) fires, decoupling deliverable language from brief language.
+              messages: [buildKickoffMessage({ id: toolCallId, text: buildDelegationBrief(prompt, output_language) })],
               instructions: buildAgentInstructions(TASK_INSTRUCTIONS, def.instructions),
             },
             // subagent 的稳定 turn id = toolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。

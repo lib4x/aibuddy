@@ -85,6 +85,15 @@ export const teamCreateInputSchema = z.object({
         "task (its title + prompt). Use `dependsOn` to express ordering — the framework topologically sorts and " +
         "rejects cycles. Members without dependsOn run in parallel.",
     ),
+  output_language: z
+    .string()
+    .optional()
+    .describe(
+      "Language for all members' user-facing deliverables and summaries (e.g. 'Chinese', 'English'). Set to the " +
+        "language you are serving the user in — members have no conversation history and the framework wraps their " +
+        "briefs in English scaffolding, so without this they may deliver in the wrong language. Applies team-wide. " +
+        "Omit only when every member brief is already unambiguously in that language.",
+    ),
 });
 
 export type TeamCreateInput = z.infer<typeof teamCreateInputSchema>;
@@ -183,6 +192,14 @@ export const teamReplanInputSchema = z
         "Reopen an existing member's completed logical task as its next revision. The same member is woken with " +
           "its previous delivery plus this instruction. Completed downstream tasks are marked stale and revised in " +
           "DAG order after their updated dependencies arrive. Use a new member for unrelated work.",
+      ),
+    output_language: z
+      .string()
+      .optional()
+      .describe(
+        "Language for the added members' deliverables (e.g. 'Chinese', 'English') — same meaning as in team_create. " +
+          "Set to the language you are serving the user in. Applies to `add` members' briefs. Omit only when their " +
+          "briefs are already unambiguously in that language.",
       ),
   })
   .describe(

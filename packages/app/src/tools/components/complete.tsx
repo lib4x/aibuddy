@@ -16,15 +16,17 @@ import { getPartErrorText } from "@/components/ai-elements/tool-view";
 import { useToolActions } from "@/stores/tool-store";
 import { artifactBasename, downloadArtifact, fetchArtifactObjectUrl } from "@/tools/components/artifact-utils";
 
-/** 直出的文件数;2 列布局下取 4(2×2 铺满,不留奇数尾),超出折进「展开」。 */
+/** 直出的文件数;自适应栅格下取 4,超出折进「展开」。 */
 const INLINE_DEFAULT = 4;
 /** 就地展开上限;再多则一屏铺不下,导去成果面板而非在流里堆一长列。 */
 const INLINE_EXPAND_MAX = 8;
+/** 自适应列:列数随容器宽度走(auto-fit / minmax),窄→1 列、对话列→2、成果面板→3。填满宽度、不截断。 */
+const GRID_COLS = "grid-cols-[repeat(auto-fit,minmax(232px,1fr))]";
 
 /**
  * 类型色 → 图标字形 / 类型标签的文字色(全字面量,JIT 可静态收集)。color 族由 lib/file-format 的
  * fileTypeColor 给出;色板见 tailwind-theme.css 的 file-* 分类色。**颜色只落在字形与类型标签**,
- * 图标底统一走中性(bg-muted)——避免一排彩色块的噪声,靠 office 惯例色区分类型(lucide 单线字形分不出)。
+ * 图标底统一中性——避免一排彩色块的噪声,靠 office 惯例色区分类型(lucide 单线字形分不出)。
  */
 const FILE_GLYPH: Record<FileTypeColor, string> = {
   word: "text-file-word",
@@ -78,11 +80,64 @@ const ArtifactThumb = ({ taskId, path, fallback }: { taskId: string; path: strin
   return <img src={url} alt="" className="size-full object-cover" />;
 };
 
+/** 名 + 「类型 · 大小」副行 —— 富格与特征行共用的中段。 */
+const NameMeta = ({ artifact, bold }: { artifact: Artifact; bold?: boolean }) => {
+  const { t } = useTranslation("task");
+  const color = fileTypeColor(artifact.path);
+  const { stem, ext } = splitName(artifact.path);
+  return (
+    <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+      <span className={cn("text-foreground flex min-w-0 items-baseline text-sm", bold ? "font-semibold" : "font-medium")}>
+        <span className="truncate">{stem}</span>
+        {ext && <span className="text-foreground/60 shrink-0">{ext}</span>}
+      </span>
+      <span className="text-2xs text-muted-foreground flex items-center gap-1.5">
+        <span className={cn("font-medium", FILE_GLYPH[color])}>{t(`complete.kind.${color}`)}</span>
+        <span className="bg-muted-foreground/40 size-0.5 rounded-full" />
+        <span className="tabular-nums">{formatFileSize(artifact.size)}</span>
+      </span>
+    </span>
+  );
+};
+
+/** 行内下载(次级动作,stopPropagation 不触发整行的打开预览)。 */
+const DownloadButton = ({
+  path,
+  downloading,
+  onDownload,
+  className,
+}: {
+  path: string;
+  downloading: boolean;
+  onDownload: (path: string) => void;
+  className?: string;
+}) => {
+  const { t } = useTranslation("task");
+  return (
+    <button
+      type="button"
+      aria-label={t("workspace.artifact.download")}
+      disabled={downloading}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!downloading) onDownload(path);
+      }}
+      className={cn(
+        "text-muted-foreground/70 hover:text-foreground grid size-7 shrink-0 cursor-pointer place-items-center rounded-md transition-colors",
+        className,
+      )}
+    >
+      <Download className="size-4" />
+    </button>
+  );
+};
+
 /**
- * 交付物富行 —— 二段式:名(拓展名常驻) + 「类型 · 大小」副行;左侧中性底 + 类型色字形图标
- * (图片出缩略图),右侧 hover 出下载。整行点击打开成果面板预览;下载是次级动作(stopPropagation)。
+ * 交付物富格 —— 二段式:名(拓展名常驻) + 「类型 · 大小」副行;左侧裸类型色字形(图片出缩略瓷砖),
+ * 右侧**常驻**「下载 ↓ / 预览 ›」——触屏可见,不再靠 hover。整格点击打开成果面板预览。
+ * 无外框:格直接坐在消息背景上,hover 才出圆角填充,与 summary 读成同一次输出。
  */
-const DeliveryRow = ({
+const DeliveryCell = ({
   artifact,
   taskId,
   downloading,
@@ -95,12 +150,9 @@ const DeliveryRow = ({
   onOpen?: () => void;
   onDownload?: (path: string) => void;
 }) => {
-  const { t } = useTranslation("task");
   const color = fileTypeColor(artifact.path);
   const Icon = fileTypeIcon(artifact.path);
-  const { stem, ext } = splitName(artifact.path);
   const isImage = previewKind(artifact.path) === "image";
-  const glyph = <Icon className="size-4.5" />;
 
   return (
     <div
@@ -119,47 +171,83 @@ const DeliveryRow = ({
         downloading && "opacity-70",
       )}
     >
-      <span
-        className={cn(
-          "border-border/50 bg-muted/50 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border",
-          FILE_GLYPH[color],
-        )}
-      >
-        {isImage && taskId ? <ArtifactThumb taskId={taskId} path={artifact.path} fallback={glyph} /> : glyph}
-      </span>
-
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-foreground flex min-w-0 items-baseline text-sm font-medium">
-          <span className="truncate">{stem}</span>
-          {ext && <span className="text-foreground/70 shrink-0">{ext}</span>}
+      {isImage && taskId ? (
+        <span className="border-border/40 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border">
+          <ArtifactThumb taskId={taskId} path={artifact.path} fallback={<Icon className={cn("size-5", FILE_GLYPH[color])} />} />
         </span>
-        <span className="text-2xs text-muted-foreground flex items-center gap-1.5">
-          <span className={cn("font-medium", FILE_GLYPH[color])}>{t(`complete.kind.${color}`)}</span>
-          <span className="bg-muted-foreground/40 size-0.5 rounded-full" />
-          <span className="tabular-nums">{formatFileSize(artifact.size)}</span>
+      ) : (
+        <span className={cn("flex size-9 shrink-0 items-center justify-center", FILE_GLYPH[color])}>
+          <Icon className="size-5" />
         </span>
-      </span>
-
-      {onDownload && (
-        <button
-          type="button"
-          aria-label={t("workspace.artifact.download")}
-          disabled={downloading}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (!downloading) onDownload(artifact.path);
-          }}
-          className="text-muted-foreground hover:text-foreground grid size-7 shrink-0 cursor-pointer place-items-center rounded-md opacity-0 transition group-hover/row:opacity-100"
-        >
-          <Download className="size-4" />
-        </button>
       )}
+
+      <NameMeta artifact={artifact} />
+
+      <span className="flex shrink-0 items-center">
+        {onDownload && <DownloadButton path={artifact.path} downloading={downloading} onDownload={onDownload} />}
+        <ChevronRight className="text-muted-foreground/60 size-4 shrink-0" aria-hidden />
+      </span>
     </div>
   );
 };
 
-/** 骨架行 —— input 流式阶段占位,二段形态与真实行一致。 */
-const RowSkeleton = () => (
+/**
+ * 单文件特征行 —— 只有一个交付物时,多列没意义且独占一格会留白 → 抬成一张紧凑的特征卡
+ * (中性底大字形 / 图片大缩略图 + 「打开预览 ›」CTA),给主交付分量,同时避免右侧空置。
+ */
+const FeaturedRow = ({
+  artifact,
+  taskId,
+  downloading,
+  onOpen,
+  onDownload,
+}: {
+  artifact: Artifact;
+  taskId?: string;
+  downloading: boolean;
+  onOpen?: () => void;
+  onDownload?: (path: string) => void;
+}) => {
+  const color = fileTypeColor(artifact.path);
+  const Icon = fileTypeIcon(artifact.path);
+  const isImage = previewKind(artifact.path) === "image";
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      title={artifact.path}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen?.();
+        }
+      }}
+      className={cn(
+        "group/row border-border/50 bg-muted/30 hover:bg-muted/50 flex max-w-md cursor-pointer items-center gap-3.5 rounded-xl border p-2 transition-colors outline-none",
+        downloading && "opacity-70",
+      )}
+    >
+      {isImage && taskId ? (
+        <span className="border-border/40 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
+          <ArtifactThumb taskId={taskId} path={artifact.path} fallback={<Icon className={cn("size-5.5", FILE_GLYPH[color])} />} />
+        </span>
+      ) : (
+        <span className={cn("bg-muted/60 flex size-12 shrink-0 items-center justify-center rounded-lg", FILE_GLYPH[color])}>
+          <Icon className="size-5.5" />
+        </span>
+      )}
+
+      <NameMeta artifact={artifact} bold />
+
+      {onDownload && <DownloadButton path={artifact.path} downloading={downloading} onDownload={onDownload} />}
+    </div>
+  );
+};
+
+/** 骨架格 —— input 流式阶段占位,二段形态与真实格一致。 */
+const CellSkeleton = () => (
   <div className="flex items-center gap-3 px-2 py-2">
     <div className="bg-muted-foreground/15 size-9 shrink-0 animate-pulse rounded-md" />
     <div className="flex flex-1 flex-col gap-1.5">
@@ -301,22 +389,25 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
         )}
       </div>
 
-      {/* 成果物:成框的交付物面板(有头有尾) */}
+      {/* 成果物:无外框,一道分隔线 + 轻标签接续 summary,读成同一次输出的下半段 */}
       {count > 0 && (
-        <div className="border-border/50 bg-foreground/[0.025] mt-2.5 overflow-hidden rounded-xl border">
-          {/* 头部:交付物 · 数量/大小 · 下载全部 */}
-          <div className="flex items-center gap-2 px-3 py-2">
-            <span className="text-2xs text-muted-foreground font-semibold tracking-wide uppercase">
-              {t("complete.deliverables")}
-            </span>
-            {meta && <span className="text-2xs text-muted-foreground/80 tabular-nums">{meta}</span>}
+        <div className="border-border/60 mt-2.5 border-t pt-3">
+          {/* 头部:交付物 · 数量/大小 · 下载全部(句式化,无 wash / 无大写印章) */}
+          <div className="flex items-center gap-2 px-0.5 pb-1.5 text-xs">
+            <span className="text-foreground font-semibold">{t("complete.deliverables")}</span>
+            {meta && (
+              <>
+                <span className="bg-muted-foreground/40 size-0.5 rounded-full" />
+                <span className="text-muted-foreground tabular-nums">{meta}</span>
+              </>
+            )}
             <span className="flex-1" />
             {taskId && count > 1 && (
               <button
                 type="button"
                 onClick={handleDownloadAll}
                 disabled={downloadingAll}
-                className="text-2xs text-muted-foreground hover:text-foreground hover:bg-accent/60 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 transition disabled:opacity-50"
+                className="text-muted-foreground hover:text-foreground hover:bg-accent/60 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 transition disabled:opacity-50"
               >
                 <Download className="size-3.5" />
                 {t("complete.downloadAll")}
@@ -324,59 +415,68 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
             )}
           </div>
 
-          <div className="bg-border/50 h-px" />
-
-          {/* 富行列表 —— 一行 2 个 */}
-          <div className="grid grid-cols-2 gap-1 p-1">
-            {streaming
-              ? Array.from({ length: skeletonCount }, (_, i) => <RowSkeleton key={i} />)
-              : shown.map((artifact) => (
-                  <DeliveryRow
-                    key={artifact.path}
-                    artifact={artifact}
-                    taskId={taskId}
-                    downloading={downloadingPath === artifact.path}
-                    onOpen={() => openPreview(artifact.path)}
-                    onDownload={handleDownload}
-                  />
-                ))}
-          </div>
+          {/* 主体:单文件 → 特征行;多文件 → 自适应多列栅格 */}
+          {streaming ? (
+            <div className={cn("grid gap-0.5", GRID_COLS)}>
+              {Array.from({ length: skeletonCount }, (_, i) => (
+                <CellSkeleton key={i} />
+              ))}
+            </div>
+          ) : count === 1 ? (
+            <FeaturedRow
+              artifact={artifacts[0]}
+              taskId={taskId}
+              downloading={downloadingPath === artifacts[0].path}
+              onOpen={() => openPreview(artifacts[0].path)}
+              onDownload={handleDownload}
+            />
+          ) : (
+            <div className={cn("grid gap-0.5", GRID_COLS)}>
+              {shown.map((artifact) => (
+                <DeliveryCell
+                  key={artifact.path}
+                  artifact={artifact}
+                  taskId={taskId}
+                  downloading={downloadingPath === artifact.path}
+                  onOpen={() => openPreview(artifact.path)}
+                  onDownload={handleDownload}
+                />
+              ))}
+            </div>
+          )}
 
           {/* 尾部:展开 / 收起 / 导面板 */}
           {hasFooter && (
-            <>
-              <div className="bg-border/50 h-px" />
-              <div className="px-3 py-2">
-                {!canInlineExpand ? (
-                  <button
-                    type="button"
-                    onClick={() => taskId && openDeliverables({ taskId, previewPath: null })}
-                    className="text-primary inline-flex cursor-pointer items-center gap-1 text-xs transition hover:underline"
-                  >
-                    {t("complete.viewAllInPanel", { count })}
-                    <ChevronRight className="size-3.5" />
-                  </button>
-                ) : expanded ? (
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(false)}
-                    className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-xs transition"
-                  >
-                    {t("complete.collapse")}
-                    <ChevronUp className="size-3.5" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(true)}
-                    className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-xs transition"
-                  >
-                    {t("complete.expandRest", { count: count - INLINE_DEFAULT })}
-                    <ChevronDown className="size-3.5" />
-                  </button>
-                )}
-              </div>
-            </>
+            <div className="px-0.5 pt-2">
+              {!canInlineExpand ? (
+                <button
+                  type="button"
+                  onClick={() => taskId && openDeliverables({ taskId, previewPath: null })}
+                  className="text-primary inline-flex cursor-pointer items-center gap-1 text-xs transition hover:underline"
+                >
+                  {t("complete.viewAllInPanel", { count })}
+                  <ChevronRight className="size-3.5" />
+                </button>
+              ) : expanded ? (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-xs transition"
+                >
+                  {t("complete.collapse")}
+                  <ChevronUp className="size-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-xs transition"
+                >
+                  {t("complete.expandRest", { count: count - INLINE_DEFAULT })}
+                  <ChevronDown className="size-3.5" />
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

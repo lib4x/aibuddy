@@ -32,7 +32,7 @@ import usaFlag from "@/assets/flags/usa.svg";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useSubscription } from "@/hooks/queries/use-credit";
-import { useLogout, useSession } from "@/hooks/use-auth";
+import { useIsAdmin, useLogout, useSession } from "@/hooks/use-auth";
 import { supportedLanguages, type Language } from "@/i18n/i18n";
 import { useTheme } from "@/theme/theme-provider";
 
@@ -58,10 +58,12 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
   const platform = usePlatform();
   const { themeMode, setThemeMode } = useTheme();
 
-  // NOTE: prototype gates the admin entry by platform (matches the previous
-  // admin-module visibility). Replace with a real role check once an admin-role
-  // identifier convention is confirmed.
-  const showAdmin = platform === "web";
+  // Admin entry is web-only (the admin surface ships only in the web bundle) AND
+  // gated by the actual `admin` role — roles now ride on the session (server
+  // customSession plugin). Without the role check every web user saw it and only
+  // hit a 403 after clicking through.
+  const isAdmin = useIsAdmin();
+  const showAdmin = platform === "web" && isAdmin;
 
   if (!user) return null;
 

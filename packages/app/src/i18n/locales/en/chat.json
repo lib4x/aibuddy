@@ -600,7 +600,8 @@
     "elapsed": "Elapsed {{duration}}",
     "unitHour": "h",
     "unitMin": "m",
-    "unitSec": "s"
+    "unitSec": "s",
+    "numSep": ""
   },
   "input": {
     "writeMessage": "Write a message...",

@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 
 import type { AppMessagePart, AppToolPart, ToolComponentProps } from "@aibuddy/common";
 import { isHiddenPart } from "@aibuddy/common";
-import { TOOL_NAME_COMPLETE, TOOL_NAME_SUGGEST_ACTIONS } from "@aibuddy/common/ai/constants";
+import { TOOL_NAME_COMPLETE, TOOL_NAME_SUGGEST_ACTIONS, TOOL_NAME_TASK } from "@aibuddy/common/ai/constants";
 
 import { ChainBridge } from "@/components/ai-elements/queue";
 import { clientToolConfigs } from "@/tools/client-tool-configs";
+import { TaskBatchGroup } from "@/tools/components/task";
 import { isViewSkillPart, ViewSkillGroup, viewSkillNameOf } from "@/tools/components/view-skill";
 
 import { FilePartGroup, MessagePart } from "./message-part";
@@ -29,6 +30,12 @@ function isDeliveryPart(part: AppMessagePart): boolean {
   if (!isToolUIPart(part)) return false;
   const name = getToolName(part);
   return name === TOOL_NAME_COMPLETE || name === TOOL_NAME_SUGGEST_ACTIONS;
+}
+
+/** A `task` (subagent) tool part — the unit grouped into a TaskBatchGroup when ≥2 are
+ *  emitted back-to-back (a same-step parallel fan-out). */
+function isTaskPart(part: AppMessagePart): part is AppToolPart {
+  return isToolUIPart(part) && getToolName(part) === TOOL_NAME_TASK;
 }
 
 /**
@@ -112,14 +119,18 @@ const S_IN_HOUR = 3600;
 
 /** 本地化耗时格式：`3分钟 3秒` / `1小时 3分钟` / `45秒`（en: `3m 3s` / `1h 3m` / `45s`）。
  *  单位后缀由调用方按当前语言传入，避免为「h/m/s」引入 i18next 复数机制（英文单位不变复数）。 */
-function formatDuration(ms: number, units: { h: string; m: string; s: string }): string {
+// `sep` sits between numeral and unit and is locale-dependent: a space in zh
+// ("6 分钟 57 秒", per the app's numeral-CJK spacing convention) but empty in en
+// where units are abbreviations ("6m 57s"). Groups are always space-separated.
+function formatDuration(ms: number, units: { h: string; m: string; s: string; sep: string }): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const h = Math.floor(total / S_IN_HOUR);
   const m = Math.floor((total % S_IN_HOUR) / S_IN_MIN);
   const s = total % S_IN_MIN;
-  if (h > 0) return `${h}${units.h} ${m}${units.m}`;
-  if (m > 0) return `${m}${units.m} ${s}${units.s}`;
-  return `${s}${units.s}`;
+  const { sep } = units;
+  if (h > 0) return `${h}${sep}${units.h} ${m}${sep}${units.m}`;
+  if (m > 0) return `${m}${sep}${units.m} ${s}${sep}${units.s}`;
+  return `${s}${sep}${units.s}`;
 }
 
 export interface MessageBodyProps {
@@ -262,6 +273,25 @@ export function MessageBody({
       }
     }
 
+    // Group a same-step parallel fan-out of `task` calls into ONE batch card. Grouping is
+    // STRICT adjacency (no gap-skip): only tasks emitted back-to-back in one step — a genuine
+    // parallel dispatch — collapse together. A lone task, or tasks separated by any narrative /
+    // step boundary (= separate sequential dispatches), fall through to standalone cards. This
+    // keeps the batch header's "N running" honest: it only appears for truly concurrent tasks.
+    if (isTaskPart(part)) {
+      const run: AppToolPart[] = [part];
+      let j = i + 1;
+      while (j < parts.length && isTaskPart(parts[j])) {
+        run.push(parts[j] as AppToolPart);
+        j++;
+      }
+      if (run.length >= 2) {
+        nodes.push({ gi, node: <TaskBatchGroup key={i} parts={run} /> });
+        i = j - 1;
+        continue;
+      }
+    }
+
     const isNarrative = isTextUIPart(part) || isReasoningUIPart(part);
     // chainEnd === -1: chain still open (streaming or last stage not all-done)
     // → 旧行为，idx > chainStart 都进 chain，避免视觉跳。
@@ -309,6 +339,7 @@ export function MessageBody({
           h: t("process.unitHour"),
           m: t("process.unitMin"),
           s: t("process.unitSec"),
+          sep: t("process.numSep"),
         })
       : null;
   const label = (

@@ -268,6 +268,15 @@
       "completed": "Completed",
       "failed": "Failed",
       "aborted": "Cancelled",
+      "badgeRunning": "Running",
+      "badgeDone": "Done",
+      "labelBrief": "Task",
+      "labelDelivery": "Delivered",
+      "batchTitle": "Delegated {{count}} subtask",
+      "batchTitle_other": "Delegated {{count}} subtasks",
+      "batchRunning": "{{count}} running",
+      "batchDone": "{{count}} done",
+      "batchFailed": "{{count}} failed",
       "viewProcess": "View execution",
       "kind": {
         "knowledge": "Knowledge base"
@@ -323,8 +332,13 @@
     },
     "inherit": {
       "title": "Context inheritance",
-      "summary": "{{carried}} carried · {{dropped}} invalidated · {{persisted}} saved",
-      "scope": { "own": "this task", "client": "this client", "generic": "general" }
+      "drift": "Drift",
+      "expand": "Show {{count}} more (with reasons)",
+      "collapse": "Collapse",
+      "summary": "{{carried}} carried · {{retained}} set aside · {{dropped}} dropped · {{persisted}} saved",
+      "supersededMeta": "{{count}} superseded",
+      "scope": { "own": "this task", "client": "this client", "generic": "general" },
+      "savedTo": { "project": "memory · project", "reference": "memory · reference" }
     },
     "browser": {
       "navigate": "Navigate",

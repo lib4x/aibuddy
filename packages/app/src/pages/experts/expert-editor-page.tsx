@@ -32,6 +32,7 @@ import { useAgent, useAgentList, useCreateAgent, useUpdateAgent } from "@/hooks/
 import { useMcpServerList } from "@/hooks/queries/use-mcp";
 import { useModelList } from "@/hooks/queries/use-model";
 import { useSkillList } from "@/hooks/queries/use-skill";
+import { modelPickerValue } from "@/hooks/use-selectable-models";
 import { useToolMetas } from "@/hooks/use-tool-meta";
 
 import { AvatarUploader } from "./components/avatar-uploader";
@@ -546,7 +547,12 @@ function IdentityStep({
                     <ChevronsUpDown className="text-muted-foreground size-3.5 shrink-0" />
                   </Button>
                 </ModelSelectorTrigger>
-                <ModelSelectorContent side="bottom">
+                <ModelSelectorContent
+                  side="bottom"
+                  activeValue={
+                    selectedModel ? modelPickerValue(selectedModel) : t("experts.editor.field.modelDefault")
+                  }
+                >
                   <ModelSelectorInput placeholder={t("experts.editor.field.modelSearch")} />
                   <ModelSelectorList>
                     <ModelSelectorEmpty>{t("experts.editor.field.modelEmpty")}</ModelSelectorEmpty>
@@ -578,7 +584,7 @@ function IdentityStep({
                           return (
                             <ModelSelectorItem
                               key={model.slug}
-                              value={`${model.name} ${model.provider} ${model.slug}`}
+                              value={modelPickerValue(model)}
                               onSelect={() => {
                                 onModel(model.slug);
                                 setModelOpen(false);

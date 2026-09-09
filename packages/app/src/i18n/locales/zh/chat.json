@@ -599,7 +599,8 @@
     "elapsed": "已用时 {{duration}}",
     "unitHour": "小时",
     "unitMin": "分钟",
-    "unitSec": "秒"
+    "unitSec": "秒",
+    "numSep": " "
   },
   "input": {
     "writeMessage": "输入消息...",

@@ -250,6 +250,14 @@
       "completed": "已完成",
       "failed": "失败",
       "aborted": "已取消",
+      "badgeRunning": "运行中",
+      "badgeDone": "完成",
+      "labelBrief": "任务",
+      "labelDelivery": "交付",
+      "batchTitle": "委派了 {{count}} 个子任务",
+      "batchRunning": "{{count}} 运行中",
+      "batchDone": "{{count}} 完成",
+      "batchFailed": "{{count}} 失败",
       "viewProcess": "查看执行过程",
       "kind": {
         "knowledge": "知识库检索"
@@ -300,8 +308,13 @@
     },
     "inherit": {
       "title": "上下文继承",
-      "summary": "延续 {{carried}} · 失效 {{dropped}} · 沉淀 {{persisted}}",
-      "scope": { "own": "自有", "client": "该客户", "generic": "通用" }
+      "drift": "漂移",
+      "expand": "展开其余 {{count}} 条（含理由）",
+      "collapse": "收起",
+      "summary": "延续 {{carried}} · 暂存 {{retained}} · 失效 {{dropped}} · 沉淀 {{persisted}}",
+      "supersededMeta": "取代 {{count}}",
+      "scope": { "own": "自有", "client": "该客户", "generic": "通用" },
+      "savedTo": { "project": "记忆·项目", "reference": "记忆·参考" }
     },
     "browser": {
       "navigate": "导航",

@@ -113,9 +113,10 @@ export interface RuntimeControl {
   abortSignal?: AbortSignal;
   /**
    * 流超时;不传用模块级默认(120s chunk / 300s step / 120s tool)。`toolMs` 是单工具执行的兜底,
-   * 给无自管超时的工具用;execute(shell)与 task(subagent)在 agent-loop 内固定豁免到 stepMs。
+   * 给无自管超时的工具用。execute(shell,单条命令)豁免到 stepMs;task(subagent,整段 agent 运行)
+   * 走独立的 `taskMs`(默认 SUBAGENT_BUDGET_MS / env `SUBAGENT_BUDGET_MS` 可配)——不再被单步预算卡死。
    */
-  timeout?: { chunkMs?: number; stepMs?: number; toolMs?: number };
+  timeout?: { chunkMs?: number; stepMs?: number; toolMs?: number; taskMs?: number };
   /**
    * 可选的每步前副作用 hook —— 在 compaction 的 prepareStep 之前调用,无参无返回。
    * 用途:每步前改 `context.reminders` 或写 per-step 指标(team-member 注入身份 / 邮件 / 任务清单)。

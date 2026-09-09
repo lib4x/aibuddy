@@ -38,7 +38,7 @@ import {
   usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
-import { modelDisplayName, useSelectableModels } from "@/hooks/use-selectable-models";
+import { modelDisplayName, modelPickerValue, useSelectableModels } from "@/hooks/use-selectable-models";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
 import { CapabilityBar } from "./capability-bar";
@@ -593,7 +593,10 @@ export function AgentInput({
                           <ChevronDown className="size-3 shrink-0 opacity-60" />
                         </PromptInputButton>
                       </ModelSelectorTrigger>
-                      <ModelSelectorContent align="end">
+                      <ModelSelectorContent
+                        align="end"
+                        activeValue={selectedModelData ? modelPickerValue(selectedModelData) : undefined}
+                      >
                         <ModelSelectorInput placeholder={t("model.search")} />
                         <ModelSelectorList>
                           <ModelSelectorEmpty>{t("model.empty")}</ModelSelectorEmpty>
@@ -621,7 +624,7 @@ export function AgentInput({
                                       setSelectedModelId(m.id, taskId ?? null);
                                       setModelSelectorOpen(false);
                                     }}
-                                    value={`${m.name} ${m.provider} ${m.slug}`}
+                                    value={modelPickerValue(m)}
                                     className={cn(isSelected && "bg-muted")}
                                   >
                                     <ModelSelectorName className={cn(isSelected && "font-medium")}>

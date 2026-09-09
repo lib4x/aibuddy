@@ -19,6 +19,12 @@ export const taskInputSchema = z.object({
     .describe(
       "Self-contained task delegation. Must include goal, all required context (subagent has no conversation history), expected output / file deliverables, and scope boundaries. Treat as if writing for a contractor who knows nothing about the project.",
     ),
+  output_language: z
+    .string()
+    .optional()
+    .describe(
+      "Language for all user-facing deliverables and the final summary (e.g. 'Chinese', 'English'). Set to the language you are serving the user in — the subagent has no conversation history and cannot infer it. Omit only when the brief is already unambiguously in that language.",
+    ),
 });
 
 export type TaskInput = z.infer<typeof taskInputSchema>;

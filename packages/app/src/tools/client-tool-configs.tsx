@@ -569,8 +569,8 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     component: MemoryRecallComponent,
   },
   // inherit_context — the "inheritance receipt" (T2 card): on question drift, an
-  // explicit per-conclusion carries/invalidated + scope judgment. No buttons — the
-  // continue / fork / merge decision is a following `gate`, kept off this card so
+  // explicit per-conclusion verdict (carry / retain / drop) + scope judgment. No buttons —
+  // the continue / fork / merge decision is a following `gate`, kept off this card so
   // one surface doesn't host two decision semantics.
   inherit_context: {
     name: "inherit_context",

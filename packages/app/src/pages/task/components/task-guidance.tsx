@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { PenLine, Telescope, TrendingUp } from "lucide-react";
+import { FileSpreadsheet, Telescope, TrendingUp } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 
@@ -18,7 +18,7 @@ interface StarterItem {
 const STARTERS: StarterItem[] = [
   { titleKey: "guidance.research", promptKey: "guidance.researchPrompt", icon: Telescope },
   { titleKey: "guidance.market", promptKey: "guidance.marketPrompt", icon: TrendingUp },
-  { titleKey: "guidance.draft", promptKey: "guidance.draftPrompt", icon: PenLine },
+  { titleKey: "guidance.analyze", promptKey: "guidance.analyzePrompt", icon: FileSpreadsheet },
 ];
 
 export interface TaskGuidanceProps {
@@ -63,7 +63,7 @@ function RotatingHeadline() {
             grid column grows to the widest, pinning the box to a constant width
             regardless of which word is showing. */}
         {phrases.map((p) => (
-          <span key={p} aria-hidden className="col-start-1 row-start-1 invisible whitespace-nowrap">
+          <span key={p} aria-hidden className="invisible col-start-1 row-start-1 whitespace-nowrap">
             {p}
           </span>
         ))}

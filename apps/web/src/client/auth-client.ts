@@ -36,7 +36,17 @@ const betterAuthClient = createBetterAuthClient({
 
 // ── Project AuthClient adapter ──────────────────────────────────────
 
-function mapUser(u: { id: string; email: string; name: string | null; image?: string | null }): User {
+// Roles ride on the get-session response via the server's `customSession` plugin
+// (see apps/server/src/auth.ts). signIn/signUp responses don't carry them, so
+// `roles` is optional here — after login the session query refetches and fills
+// them. Empty/absent roles → non-admin, which is what the admin gate should see.
+function mapUser(u: {
+  id: string;
+  email: string;
+  name: string | null;
+  image?: string | null;
+  roles?: { id: string; name: string; displayName?: string | null; level: number }[];
+}): User {
   return {
     id: u.id,
     email: u.email,
@@ -45,7 +55,12 @@ function mapUser(u: { id: string; email: string; name: string | null; image?: st
     avatar: u.image ?? null,
     isInvited: false,
     isVerified: false,
-    roles: [],
+    roles: (u.roles ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      displayName: r.displayName ?? r.name,
+      level: r.level,
+    })),
     primaryAuthMethod: "credentials",
   };
 }

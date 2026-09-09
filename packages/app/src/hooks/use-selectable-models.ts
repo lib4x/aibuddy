@@ -36,6 +36,15 @@ export function modelProviderOf(model: Model): string {
   return model.source === "byok" ? model.provider : "platform";
 }
 
+/**
+ * cmdk row value for a model — the searchable string AND the identity cmdk uses to
+ * highlight/scroll the active row on open. Single source so a picker's item `value=`
+ * and its content `activeValue` (open-to-selection) can never drift.
+ */
+export function modelPickerValue(model: Pick<Model, "name" | "provider" | "slug">): string {
+  return `${model.name} ${model.provider} ${model.slug}`;
+}
+
 export interface SelectableModels {
   /** System catalog + deduped user (BYOK) models. Full catalog — use for lookups
    *  (a bound/locked model still resolves even if its key was later removed). */

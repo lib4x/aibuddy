@@ -55,6 +55,7 @@ import { getLogger } from "@aibuddy/logger";
 import type { ServerToolConfig, SubagentDefinition, TeamContext, ToolContext } from "@aibuddy/tool";
 import { compacted, defineTool, skipCompaction } from "@aibuddy/tool";
 
+import { buildDelegationBrief } from "../agent-setup";
 import { teamServicesRegistry } from "../../services/team/team-registry";
 
 const log = getLogger("team-tool");
@@ -333,12 +334,16 @@ export const teamServerConfig: ServerToolConfig<
 
             for (const decl of order) {
               const def = subagentDefs.find((d) => d.type === decl.agentType)!;
+              // Stamp the team-wide delivery language into the brief once, at its source.
+              // Baked into the persisted task prompt (below), it survives wakes and overrides
+              // the English scaffolding team-execution wraps around member kickoffs.
+              const brief = buildDelegationBrief(decl.prompt, input.output_language);
               const member = await coordinator.spawnMember(
                 team.id,
                 {
                   name: decl.name,
                   agentType: decl.agentType,
-                  initialPrompt: decl.prompt,
+                  initialPrompt: brief,
                 },
                 def.model.id,
               );
@@ -356,7 +361,7 @@ export const teamServerConfig: ServerToolConfig<
 
               const task = await coordinator.createTask(team.id, {
                 title: decl.title,
-                prompt: decl.prompt,
+                prompt: brief,
                 assignedTo: member.id,
                 dependencies: depTaskIds,
               });
@@ -390,7 +395,7 @@ export const teamServerConfig: ServerToolConfig<
                 // Coordinator has finished its turn. Per-iteration `member`/`def`/
                 // `decl` are block-scoped, so each thunk captures its own member.
                 (teamCtx.deferredActions ??= []).push(() => {
-                  execution.launchMember(team.id, member, def, decl.prompt, innerCtx).catch((err) => {
+                  execution.launchMember(team.id, member, def, brief, innerCtx).catch((err) => {
                     log.error(
                       "team.member.launch_failed",
                       { teamId: team.id, memberId: member.id, err },
@@ -606,12 +611,13 @@ export const teamServerConfig: ServerToolConfig<
 
           for (const decl of order) {
             const def = subagentDefs.find((d) => d.type === decl.agentType)!;
+            const brief = buildDelegationBrief(decl.prompt, input.output_language);
             const member = await coordinator.spawnMember(
               teamId,
               {
                 name: decl.name,
                 agentType: decl.agentType,
-                initialPrompt: decl.prompt,
+                initialPrompt: brief,
               },
               def.model.id,
             );
@@ -633,7 +639,7 @@ export const teamServerConfig: ServerToolConfig<
 
             const task = await coordinator.createTask(teamId, {
               title: decl.title,
-              prompt: decl.prompt,
+              prompt: brief,
               assignedTo: member.id,
               dependencies: depTaskIds,
             });
@@ -655,7 +661,7 @@ export const teamServerConfig: ServerToolConfig<
               // Same turn-commit deferral as team_create — replacements start only
               // after the Coordinator's replan turn finishes (see deferredActions).
               (teamCtx.deferredActions ??= []).push(() => {
-                execution.launchMember(teamId, member, def, decl.prompt, innerCtx).catch((err) => {
+                execution.launchMember(teamId, member, def, brief, innerCtx).catch((err) => {
                   log.error(
                     "team.member.launch_failed",
                     { teamId, memberId: member.id, err },

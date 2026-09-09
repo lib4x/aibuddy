@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   getToolName,
   isReasoningUIPart,
@@ -9,37 +9,32 @@ import {
   readUIMessageStream,
   type UIMessageChunk,
 } from "ai";
-import { LibraryBig, Network } from "lucide-react";
+import { CheckCircle, CircleOff, Network, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type {
   AgentStreamChunk,
   AppMessage,
   AppMessagePart,
+  AppToolPart,
   ToolComponentProps,
   ToolStreamChunk,
 } from "@aibuddy/common";
 import { TOOL_NAME_TO_KEY } from "@aibuddy/common";
 import type { TaskInput, TaskOutput } from "@aibuddy/common/tools/task.tool";
 
-import { getToolStatus, truncate } from "@/lib/utils";
+import { cn, getToolStatus, truncate } from "@/lib/utils";
 import { Message } from "@/components/ai-elements/message";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { buildVerbWithTarget, ToolCompactRow } from "@/components/ai-elements/tool-compact-row";
 import { ToolBarHeader, ToolHeaderAgent } from "@/components/ai-elements/tool-view";
 import { MessageBody } from "@/components/message/message-body";
 import { MaskScrollArea } from "@/components/ui/mask-scroll-area";
 import { findStageChainEnd, findStageChainStart, useAgentMessage } from "@/hooks/use-agent-message";
 import { useToolMetaMap, type LocalizedToolMeta } from "@/hooks/use-tool-meta";
-import { useSubagentTrace, useToolStreamChunks } from "@/stores/tool-store";
+import { useSubagentTrace, useToolActions, useToolStreamChunks } from "@/stores/tool-store";
+import { iconForAgentType, memberTint } from "@/tools/member-identity";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-// The subagent icon for the result-block header: a per-type identity glyph. Knowledge
-// gets the library icon; everything else the generic task/network glyph.
-function iconForSubagentType(type?: string) {
-  return type === "knowledge" ? LibraryBig : Network;
-}
 
 // The subagent's display kind — its per-type i18n label ("知识库检索" …), falling back to
 // the raw type slug, or the generic task title when untyped. Shared by the result block
@@ -51,12 +46,9 @@ function subagentKindLabel(input: TaskInput | undefined, t: TFn): string {
     : t("tools.task.title");
 }
 
-// The subagent's live "current step" — a one-line ticker for the main view while it runs.
-// Scans the assembled parts from the end for the most recent meaningful activity:
-//   text      → the agent's own narration (already localized) — the richest signal
-//   tool call → the tool's capability label ("Search" / "Filesystem" …), via TOOL_NAME_TO_KEY
-//   reasoning → a generic "Thinking…" (raw chain-of-thought isn't surfaced)
-// Returns undefined before any activity lands, so the caller falls back to "Running…".
+// The subagent's live "current step" — scans assembled parts from the end for the most recent
+// meaningful activity: text (narration) > tool label > reasoning ("thinking"). Returns undefined
+// before any activity lands, so the caller falls back to a static line.
 function latestStepLabel(
   parts: readonly AppMessagePart[],
   metaMap: Record<string, LocalizedToolMeta>,
@@ -66,7 +58,7 @@ function latestStepLabel(
     const p = parts[i];
     if (isTextUIPart(p)) {
       const text = p.text?.trim();
-      if (text) return truncate(text, 60);
+      if (text) return truncate(text, 52);
     } else if (isToolUIPart(p)) {
       const name = getToolName(p);
       return metaMap[TOOL_NAME_TO_KEY[name]]?.label ?? name;
@@ -76,6 +68,58 @@ function latestStepLabel(
     }
   }
   return undefined;
+}
+
+/** Terminal render status for a subagent card — derived purely from the tool part
+ *  (state + the complete tool's reported status). No stream subscription needed. */
+type TaskStatus = "running" | "done" | "failed" | "aborted";
+
+function taskStatusOf(part: AppToolPart): TaskStatus {
+  const { isPending, isError, isCancelled } = getToolStatus(part);
+  if (isPending) return "running";
+  const out = part.output as TaskOutput | undefined;
+  if (out?.status === "error" || isError) return "failed";
+  if (out?.status === "aborted" || isCancelled) return "aborted";
+  return "done";
+}
+
+// Liveness dot for the running badge — a small pulsing dot (motion-safe). Local to avoid
+// a task→team-panel import; visually equivalent to the roster's HeartbeatDot.
+function HeartbeatDot() {
+  return <span className="inline-block size-1.5 rounded-full bg-current motion-safe:animate-pulse" />;
+}
+
+// Status badge — word + glyph, aligned to the team roster's MemberStatusBadge register:
+// color reserved for the states that need attention (running heartbeat / failed destructive);
+// done + aborted recede into muted.
+function TaskStatusBadge({ status, t }: { status: TaskStatus; t: TFn }) {
+  if (status === "running")
+    return (
+      <span className="text-foreground/80 text-2xs inline-flex items-center gap-1 font-medium">
+        <HeartbeatDot />
+        {t("tools.task.badgeRunning")}
+      </span>
+    );
+  if (status === "failed")
+    return (
+      <span className="text-destructive text-2xs inline-flex items-center gap-1 font-medium">
+        <ShieldAlert className="size-3" />
+        {t("tools.task.failed")}
+      </span>
+    );
+  if (status === "aborted")
+    return (
+      <span className="text-muted-foreground text-2xs inline-flex items-center gap-1">
+        <CircleOff className="size-3" />
+        {t("tools.task.aborted")}
+      </span>
+    );
+  return (
+    <span className="text-muted-foreground text-2xs inline-flex items-center gap-1">
+      <CheckCircle className="size-3" />
+      {t("tools.task.badgeDone")}
+    </span>
+  );
 }
 
 // ─── Live message assembly ─────────────────────────────────────────────────────
@@ -121,61 +165,166 @@ function useAssembledParts(chunks: ToolStreamChunk[]): AppMessagePart[] {
   return parts;
 }
 
-// ─── TaskResultBlock — main-view (one-line, process-then-result) ───────────────
-// A single borderless narration row (same T1 language as memory / search / team_*),
-// click-to-open into TaskPanel (wiring lives in message-part via `expand: "panel"`):
-//   running  → live "current step" ticker, re-derived from the subagent's streamed
-//              parts on every chunk (latestStepLabel) — the main view is no longer dumb.
-//   done     → collapses to "已完成 · {summary first line}" with a step-count metric;
-//              the FULL summary + step-by-step trace stay one click away in the panel.
-// The live chunks are transient (gone after reload / for historical rows), so a settled
-// block assembles nothing — only the actively-running row pays the assembly cost.
+// Stable empty buffer — a fresh `[]` each render would defeat the throttle's memo / churn state.
+const EMPTY_CHUNKS: ToolStreamChunk[] = [];
 
-export const TaskResultBlock = ({ part }: ToolComponentProps<TaskOutput>) => {
+// Throttle a value to at most one update per `ms` (leading + trailing). Caps how often the
+// live step re-assembles so a chunk storm can't drive O(M) assembly work per chunk.
+function useThrottledValue<T>(value: T, ms: number): T {
+  const [throttled, setThrottled] = useState(value);
+  const lastRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    const wait = ms - (Date.now() - lastRef.current);
+    if (wait <= 0) {
+      lastRef.current = Date.now();
+      setThrottled(value);
+    } else {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        lastRef.current = Date.now();
+        setThrottled(value);
+      }, wait);
+    }
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [value, ms]);
+  return throttled;
+}
+
+// Live "current step" for a RUNNING card. Subscribes to the transient chunk buffer but caps
+// re-assembly to ~500ms; a settled card passes no chunks and skips the work entirely. This
+// restores the mid-run activity ticker without the per-chunk O(M) assembly storm.
+function useLiveStepLabel(
+  toolCallId: string,
+  enabled: boolean,
+  metaMap: Record<string, LocalizedToolMeta>,
+  t: TFn,
+): string | undefined {
+  const chunks = useToolStreamChunks(toolCallId);
+  const throttled = useThrottledValue(enabled ? chunks : EMPTY_CHUNKS, 500);
+  const parts = useAssembledParts(throttled);
+  return enabled ? latestStepLabel(parts, metaMap, t) : undefined;
+}
+
+// ─── TaskResultBlock — main-view card (identity + status, not a live ticker) ───
+// One soft-filled block, aligned to the team roster's MemberCard register: left identity
+// glyph (tinted), middle kind + subagent_type + brief/delivery line, right status badge +
+// step metric. Deliberately does NOT subscribe to the live stream — the running state is
+// carried by the pulsing badge, and the full real-time trace lives one click away in
+// TaskPanel. This keeps N concurrent cards at zero per-chunk cost. `index` tints the glyph
+// (roster-style); defaults to 0 for a standalone card.
+
+export const TaskResultBlock = ({ part, index = 0 }: ToolComponentProps<TaskOutput> & { index?: number }) => {
   const { t } = useTranslation("common");
   const metaMap = useToolMetaMap();
   const input = part.input as TaskInput | undefined;
   const output = part.output;
-  const { isPending } = getToolStatus(part);
+  const status = taskStatusOf(part);
 
-  const liveChunks = useToolStreamChunks(part.toolCallId);
-  const liveParts = useAssembledParts(liveChunks);
+  // Live activity ticker while running — the last meaningful step, re-derived from the
+  // throttled chunk buffer (settled cards skip it). The static description stays above it
+  // as the identity/differentiator; this line shows what it's doing right now.
+  const liveStep = useLiveStepLabel(part.toolCallId, status === "running", metaMap, t);
 
-  const HeaderIcon = iconForSubagentType(input?.subagent_type);
-  // The subagent finished but reported a non-clean semantic status — the tool part is
-  // still `output-available` (getToolStatus sees no error), so surface it ourselves via
-  // a truthful verb + warning-tinted identity icon instead of a misleading "Completed".
-  const warn = output?.status === "error" || output?.status === "aborted";
-  const doneVerb =
-    output?.status === "error"
-      ? t("tools.task.failed")
-      : output?.status === "aborted"
-        ? t("tools.task.aborted")
-        : t("tools.task.completed");
+  const Icon = iconForAgentType(input?.subagent_type);
+  const tint = memberTint(index);
+  const kind = subagentKindLabel(input, t);
 
-  // Running → the live step ticker (falls back to "Running…" before the first part
-  // lands). Done → "{verb} · {summary first line}", the deliverable kept readable inline
-  // while the full text lives in the panel.
+  // Running → show the delegated brief (what it's for); settled → the delivery summary.
   const summaryLine = output?.summary
     ?.split("\n")
     .find((l) => l.trim())
     ?.trim();
-  const primary = isPending
-    ? (latestStepLabel(liveParts, metaMap, t) ?? t("tools.task.running"))
-    : summaryLine
-      ? buildVerbWithTarget(doneVerb, truncate(summaryLine, 60))
-      : doneVerb;
-  const secondary = !isPending && output?.steps ? t("tools.task.steps", { count: output.steps }) : undefined;
+  const descText = status === "running" ? input?.description : summaryLine;
+  const descLabel =
+    status === "running" ? t("tools.task.labelBrief") : status === "done" ? t("tools.task.labelDelivery") : undefined;
 
   return (
-    <ToolCompactRow
-      part={part}
-      borderless
-      icon={<HeaderIcon className="size-3.5" />}
-      iconColor={warn ? "text-warning" : undefined}
-      primary={primary}
-      secondary={secondary}
-    />
+    <div className="bg-muted hover:bg-accent flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors">
+      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-md", tint.bg)}>
+        <Icon className={cn("size-3.5", tint.icon)} />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className="text-foreground shrink-0 text-xs font-semibold">{kind}</span>
+          {input?.subagent_type && (
+            <span className="text-muted-foreground/70 text-2xs truncate font-mono">{input.subagent_type}</span>
+          )}
+        </div>
+        {descText && (
+          <div className="text-muted-foreground text-2xs mt-0.5 truncate">
+            {descLabel && <span className="text-muted-foreground/50">{descLabel} </span>}
+            {descText}
+          </div>
+        )}
+        {status === "running" && liveStep && (
+          <div className="mt-0.5 min-w-0 truncate">
+            <Shimmer as="span" className="text-muted-foreground/70 text-2xs">
+              {liveStep}
+            </Shimmer>
+          </div>
+        )}
+      </div>
+
+      <div className="flex shrink-0 flex-col items-end gap-1 pt-px">
+        <TaskStatusBadge status={status} t={t} />
+        {status !== "running" && output?.steps ? (
+          <span className="text-muted-foreground/70 text-2xs tabular-nums">
+            {t("tools.task.steps", { count: output.steps })}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+};
+
+// ─── TaskBatchGroup — same-step parallel fan-out ───────────────────────────────
+// Wraps ≥2 task calls emitted in ONE step (a genuine parallel dispatch) into one card:
+// a header with collective progress over stacked member cards. Grouping is decided by the
+// message-body iterator (STRICT adjacency — a lone task, or tasks separated by any content,
+// never reach here). Each card opens its own TaskPanel; grouping is purely presentational
+// and adds no stream cost.
+
+export const TaskBatchGroup = ({ parts }: { parts: AppToolPart[] }) => {
+  const { t } = useTranslation("common");
+  const { setActiveToolCallId } = useToolActions();
+
+  let running = 0;
+  let done = 0;
+  let failed = 0;
+  for (const p of parts) {
+    const s = taskStatusOf(p);
+    if (s === "running") running++;
+    else if (s === "failed" || s === "aborted") failed++;
+    else done++;
+  }
+
+  return (
+    <div className="border-border/60 bg-muted/30 mb-2 rounded-lg border px-3 pt-2.5 pb-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-foreground flex items-center gap-2 text-xs font-semibold">
+          <Network className="text-muted-foreground size-3.5" />
+          {t("tools.task.batchTitle", { count: parts.length })}
+        </span>
+        <span className="text-muted-foreground text-2xs flex items-center gap-2.5 tabular-nums">
+          {running > 0 && (
+            <span className="text-foreground/80">{t("tools.task.batchRunning", { count: running })}</span>
+          )}
+          {done > 0 && <span>{t("tools.task.batchDone", { count: done })}</span>}
+          {failed > 0 && <span className="text-destructive">{t("tools.task.batchFailed", { count: failed })}</span>}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {parts.map((p, i) => (
+          <div key={p.toolCallId} className="cursor-pointer" onClick={() => setActiveToolCallId(p.toolCallId)}>
+            <TaskResultBlock part={p as ToolComponentProps<TaskOutput>["part"]} index={i} />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -214,7 +363,7 @@ export const TaskPanel = ({ part }: ToolComponentProps<TaskOutput>) => {
 
   const kind = subagentKindLabel(input, t);
   const headerTitle = input?.description ? `${kind} · ${truncate(input.description, 80)}` : kind;
-  const HeaderIcon = iconForSubagentType(input?.subagent_type);
+  const HeaderIcon = iconForAgentType(input?.subagent_type);
 
   return (
     <>

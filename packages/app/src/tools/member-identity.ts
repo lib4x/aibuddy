@@ -18,6 +18,7 @@ import {
   FileText,
   FlaskConical,
   Globe,
+  LibraryBig,
   PenTool,
   Scale,
   Search,
@@ -47,6 +48,7 @@ const AGENT_TYPE_ICONS: Record<string, LucideIcon> = {
   qa: FlaskConical,
   analyst: TrendingUp,
   legal: Scale,
+  knowledge: LibraryBig,
   general: Bot,
 };
 

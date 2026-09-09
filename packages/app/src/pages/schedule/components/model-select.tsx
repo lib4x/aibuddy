@@ -31,6 +31,7 @@ import {
 import {
   isModelAccessible,
   modelDisplayName,
+  modelPickerValue,
   modelProviderOf,
   useSelectableModels,
 } from "@/hooks/use-selectable-models";
@@ -95,7 +96,7 @@ export function ScheduleModelSelect({
           <ChevronDown className="ml-auto size-4 shrink-0 opacity-60" />
         </button>
       </ModelSelectorTrigger>
-      <ModelSelectorContent align="start">
+      <ModelSelectorContent align="start" activeValue={selected ? modelPickerValue(selected) : undefined}>
         <ModelSelectorInput placeholder={t("form.modelSearch")} />
         <ModelSelectorList>
           <ModelSelectorEmpty>{t("form.modelEmpty")}</ModelSelectorEmpty>
@@ -121,7 +122,7 @@ export function ScheduleModelSelect({
                       onChange({ slug: m.slug, provider: modelProviderOf(m) });
                       setOpen(false);
                     }}
-                    value={`${m.name} ${m.provider} ${m.slug}`}
+                    value={modelPickerValue(m)}
                     className={cn(!accessible && "opacity-50", isSelected && "bg-primary/5")}
                   >
                     <ModelSelectorName className={cn(isSelected && "text-primary font-medium")}>

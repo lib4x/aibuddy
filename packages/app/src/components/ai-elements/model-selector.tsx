@@ -24,9 +24,18 @@ export type ModelSelectorTriggerProps = ComponentProps<typeof PopoverTrigger>;
 
 export const ModelSelectorTrigger = (props: ModelSelectorTriggerProps) => <PopoverTrigger {...props} />;
 
-export type ModelSelectorContentProps = ComponentProps<typeof PopoverContent>;
+export type ModelSelectorContentProps = ComponentProps<typeof PopoverContent> & {
+  /**
+   * cmdk item value to highlight + scroll into view when the picker opens (the
+   * current selection). Without it cmdk force-selects the FIRST item on mount and
+   * scrolls to the top — so a mid-list selection is never revealed. Radix Popover
+   * remounts its content on each open, so this uncontrolled default re-applies
+   * every time; after open, cmdk manages the highlight (keyboard / hover) itself.
+   */
+  activeValue?: string;
+};
 
-export const ModelSelectorContent = ({ className, children, ...props }: ModelSelectorContentProps) => (
+export const ModelSelectorContent = ({ className, children, activeValue, ...props }: ModelSelectorContentProps) => (
   // 「精致浮层」质感与 ResourcePicker 对齐：large-panel 圆角（xl）+ 抬升阴影（lg）+ overflow-hidden
   // 裁角；collisionPadding 让浮层离边缘留白（不贴边），sideOffset 离触发器留空隙。
   <PopoverContent
@@ -38,7 +47,7 @@ export const ModelSelectorContent = ({ className, children, ...props }: ModelSel
     onOpenAutoFocus={(e) => e.preventDefault()}
     {...props}
   >
-    <Command>{children}</Command>
+    <Command defaultValue={activeValue}>{children}</Command>
   </PopoverContent>
 );
 

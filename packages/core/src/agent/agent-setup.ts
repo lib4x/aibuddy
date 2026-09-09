@@ -100,6 +100,23 @@ export function buildKickoffMessage(params: { id: string; text: string }): AppMe
 }
 
 /**
+ * Assemble a delegation brief for a spawned agent (subagent via `task`, or team member
+ * via `team_create` / `team_replan`).
+ *
+ * The spawn boundary severs conversation history, so the brief is the ONLY language signal
+ * the child has — and team-execution further wraps the brief in English scaffolding
+ * (`[Run Activation] …`, wake nudges), muddying the "sentence language of your brief" rule.
+ * When the delegator pins `outputLanguage`, append an explicit delivery-language directive so
+ * the child's "switch only if the brief asks" clause (base-instructions) fires. This decouples
+ * the brief's own language (may be precise English) from the deliverable language (the user's).
+ * No pin → the brief is verbatim and the child falls back to the brief's sentence language.
+ */
+export function buildDelegationBrief(prompt: string, outputLanguage: string | undefined): string {
+  if (!outputLanguage) return prompt;
+  return `${prompt}\n\n---\nDeliverable language: write all user-facing deliverables (files) and your final \`complete\` summary in ${outputLanguage}. This overrides the brief's own language.`;
+}
+
+/**
  * 注入 baseline reminder + caller 提供的额外 reminders。
  *
  * Reminders 是轮内的(不持久化),会在每个 step 的 prepareStep 阶段以 `<task_reminder>` block 形式

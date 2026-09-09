@@ -10,14 +10,16 @@ import type {
   TaskStreamStatus,
 } from "@aibuddy/common";
 
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChatActionsProvider } from "@/context/chat-actions-context";
 import { useTask, useTaskMessages, useUpdateTask } from "@/hooks/queries/use-task";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
 import { useTaskUIActions } from "@/stores/task-ui-store";
-import { useActiveToolCallId, useDeliverablesPanel } from "@/stores/tool-store";
+import { useActiveToolCallId, useDeliverablesPanel, useToolActions } from "@/stores/tool-store";
 import { DeliverablesPanel } from "@/tools/components/deliverables-panel";
 
 import { TaskConversation } from "./components/task-conversation";
@@ -231,6 +233,23 @@ function TaskDetailContent({
   const hasWorkspace = showDeliverables || (activeToolCallId !== null && panelIndexById.has(activeToolCallId));
   const { defaultLayout, onLayoutChanged } = usePersistedLayout("task-workspace-layout");
 
+  // Mobile: a 45% side panel is unusable at phone width, so the workspace becomes a
+  // full-height bottom Drawer overlaid on the (full-width) conversation instead of a
+  // resizable split. Same content component, different shell — the split ratio, the
+  // openDeliverables store contract, and the panel's own header/close all stay identical.
+  const isMobile = useIsMobile();
+  const { closeDeliverables, setActiveToolCallId } = useToolActions();
+  const closeWorkspace = useCallback(() => {
+    if (showDeliverables) closeDeliverables();
+    else setActiveToolCallId(null);
+  }, [showDeliverables, closeDeliverables, setActiveToolCallId]);
+
+  const workspaceContent = showDeliverables ? (
+    <DeliverablesPanel />
+  ) : (
+    <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
+  );
+
   // Conversation column extracted once so both branches share the same JSX
   // (avoids two-way drift between resizable and single-column layouts).
   // ChatActionsProvider exposes sendMessage so inline `suggest_actions` chips work in the
@@ -276,6 +295,25 @@ function TaskDetailContent({
     </ChatActionsProvider>
   );
 
+  // Mobile: conversation is full-width; the workspace rides in as a bottom sheet.
+  if (isMobile) {
+    return (
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {conversation}
+        <Drawer open={hasWorkspace} onOpenChange={(open) => !open && closeWorkspace()}>
+          {/* ~94vh so it reads as "covers the screen" but still shows the conversation
+              peeking behind + leaves a tap-to-dismiss margin; grab handle is built-in.
+              Override the primitive's default bottom max-h-[80vh] (same variant key so
+              twMerge replaces it) or it would clamp the height back to 80vh. */}
+          <DrawerContent className="h-[94vh] data-[vaul-drawer-direction=bottom]:max-h-[94vh]">
+            <DrawerTitle className="sr-only">{t("workspace.deliverables.title")}</DrawerTitle>
+            <div className="min-h-0 flex-1 overflow-hidden">{hasWorkspace ? workspaceContent : null}</div>
+          </DrawerContent>
+        </Drawer>
+      </div>
+    );
+  }
+
   return (
     // ResizablePanelGroup is rendered UNCONDITIONALLY so the conversation
     // panel stays at the same tree position whether the workspace is open
@@ -299,11 +337,7 @@ function TaskDetailContent({
           <>
             <ResizableHandle withHandle />
             <ResizablePanel id="workspace" defaultSize="45%" minSize="25%" maxSize="70%">
-              {showDeliverables ? (
-                <DeliverablesPanel />
-              ) : (
-                <TaskToolWorkspace toolParts={panelToolParts} toolIndexById={panelIndexById} messages={messages} />
-              )}
+              {workspaceContent}
             </ResizablePanel>
           </>
         )}

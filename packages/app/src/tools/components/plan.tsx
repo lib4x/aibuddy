@@ -67,7 +67,7 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
   if (!input || input.subparts === undefined) {
     return (
       <div className="py-0.5">
-        <Shimmer as="span" className="text-muted-foreground text-sm">
+        <Shimmer as="span" className="text-muted-foreground text-xs">
           {t("tools.plan.planning")}
         </Shimmer>
       </div>
@@ -135,7 +135,7 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
                   )}
                 </span>
               ) : (
-                <Shimmer as="span" className="text-muted-foreground">
+                <Shimmer as="span" className="text-muted-foreground text-xs">
                   {t("tools.plan.planning")}
                 </Shimmer>
               )}

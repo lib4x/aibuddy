@@ -84,18 +84,27 @@ export function DeliverablePreviewSheet({ files, activeId, onNavigate, onClose }
               </SheetIconBtn>
             </div>
 
-            <div className="relative min-h-0 flex-1 overflow-hidden">
-              {/* No summary here — it lives on the list card; the top bar already carries file + task. */}
-              <ArtifactPreview key={selected.id} artifact={selected} kind={kind} sourceSummary={null} />
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              {/* Prev/next live in fixed side gutters (not overlaid) so they never cover the
+                  content — the doc renderer spans full width, so an overlaid button would sit
+                  on top of the text. Gutters only exist when there's more than one file. */}
               {files.length > 1 && (
-                <>
-                  <PreviewNavButton side="left" label={t("sheet.prev")} onClick={() => goRelative(-1)}>
+                <div className="flex w-14 shrink-0 items-center justify-center">
+                  <PreviewNavButton label={t("sheet.prev")} onClick={() => goRelative(-1)}>
                     <ChevronLeft className="size-5" />
                   </PreviewNavButton>
-                  <PreviewNavButton side="right" label={t("sheet.next")} onClick={() => goRelative(1)}>
+                </div>
+              )}
+              <div className="min-h-0 flex-1 overflow-hidden">
+                {/* No summary here — it lives on the list card; the top bar already carries file + task. */}
+                <ArtifactPreview key={selected.id} artifact={selected} kind={kind} sourceSummary={null} />
+              </div>
+              {files.length > 1 && (
+                <div className="flex w-14 shrink-0 items-center justify-center">
+                  <PreviewNavButton label={t("sheet.next")} onClick={() => goRelative(1)}>
                     <ChevronRight className="size-5" />
                   </PreviewNavButton>
-                </>
+                </div>
               )}
             </div>
 
@@ -143,12 +152,10 @@ function SheetIconBtn({
 }
 
 function PreviewNavButton({
-  side,
   label,
   onClick,
   children,
 }: {
-  side: "left" | "right";
   label: string;
   onClick: () => void;
   children: React.ReactNode;
@@ -159,10 +166,7 @@ function PreviewNavButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={cn(
-        "bg-background/90 text-muted-foreground hover:text-foreground hover:bg-background border-border/70 absolute top-1/2 z-10 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm border shadow-sm backdrop-blur transition-colors",
-        side === "left" ? "left-4" : "right-4",
-      )}
+      className="bg-background text-muted-foreground hover:text-foreground hover:bg-accent/50 border-border/70 flex size-10 cursor-pointer items-center justify-center rounded-sm border shadow-sm transition-colors"
     >
       {children}
     </button>

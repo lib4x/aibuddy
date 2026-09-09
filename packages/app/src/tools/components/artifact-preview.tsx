@@ -195,27 +195,27 @@ function PreviewSkeleton({ kind }: { kind: "document" | "image" }) {
   }
 
   return (
-    <div className="flex h-full w-full flex-col gap-5 p-6">
-      <div className="border-border/60 bg-card min-h-0 flex-1 rounded-lg border p-5">
-        <Skeleton className="h-6 w-2/5 rounded-sm" />
-        <div className="mt-5 space-y-3">
-          <Skeleton className="h-3.5 w-full rounded-sm" />
-          <Skeleton className="h-3.5 w-11/12 rounded-sm" />
-          <Skeleton className="h-3.5 w-4/5 rounded-sm" />
-        </div>
-        <div className="mt-7 grid gap-3 sm:grid-cols-2">
-          <Skeleton className="h-24 rounded-md" />
-          <Skeleton className="h-24 rounded-md" />
-        </div>
-        <div className="mt-6 space-y-3">
-          <Skeleton className="h-3.5 w-full rounded-sm" />
-          <Skeleton className="h-3.5 w-10/12 rounded-sm" />
-          <Skeleton className="h-3.5 w-7/12 rounded-sm" />
-        </div>
-        <div className="mt-7 space-y-3">
-          <Skeleton className="h-3.5 w-11/12 rounded-sm" />
-          <Skeleton className="h-3.5 w-9/12 rounded-sm" />
-        </div>
+    // Flat, borderless — mirrors the real doc renderer (px-6 py-4 text, no card frame),
+    // so the loading state doesn't flash a framed card that then disappears.
+    <div className="flex h-full w-full flex-col gap-7 px-6 py-5">
+      <Skeleton className="h-6 w-2/5 rounded-sm" />
+      <div className="space-y-3">
+        <Skeleton className="h-3.5 w-full rounded-sm" />
+        <Skeleton className="h-3.5 w-11/12 rounded-sm" />
+        <Skeleton className="h-3.5 w-4/5 rounded-sm" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Skeleton className="h-24 rounded-md" />
+        <Skeleton className="h-24 rounded-md" />
+      </div>
+      <div className="space-y-3">
+        <Skeleton className="h-3.5 w-full rounded-sm" />
+        <Skeleton className="h-3.5 w-10/12 rounded-sm" />
+        <Skeleton className="h-3.5 w-7/12 rounded-sm" />
+      </div>
+      <div className="space-y-3">
+        <Skeleton className="h-3.5 w-11/12 rounded-sm" />
+        <Skeleton className="h-3.5 w-9/12 rounded-sm" />
       </div>
     </div>
   );

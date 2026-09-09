@@ -8,12 +8,10 @@ import {
   Cable,
   CalendarClock,
   FlaskConical,
-  GraduationCap,
   Layers,
   Library,
   ListChecks,
   Settings,
-  Table2,
   Users,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -44,13 +42,6 @@ const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideI
   { labelKey: "sidebar.analytics", defaultLabel: "Analytics", icon: BarChart3, href: "/admin/analytics" },
   { labelKey: "sidebar.evaluations", defaultLabel: "Evaluations", icon: FlaskConical, href: "/admin/evaluations" },
   { labelKey: "sidebar.monitoring", defaultLabel: "Monitoring", icon: Activity, href: "/admin/monitoring" },
-  { labelKey: "sidebar.tableUsers", defaultLabel: "Table Users", icon: Table2, href: "/admin/table-users" },
-  {
-    labelKey: "sidebar.tableCourses",
-    defaultLabel: "Table Courses",
-    icon: GraduationCap,
-    href: "/admin/table-courses",
-  },
 ];
 
 export function AdminSidebar({ onBack }: { onBack?: () => void }) {

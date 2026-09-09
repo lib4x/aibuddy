@@ -54,6 +54,16 @@ const DEFAULT_STEP_WORK_TIMEOUT_MS = 300_000;
 const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
 const AGENT_SETUP_TIMEOUT_MS = 30_000;
 
+/**
+ * A `task` subagent runs a WHOLE agent loop (many steps), not a single step or one shell command —
+ * so it gets its own wall-clock budget, decoupled from `stepMs`. Binding `taskMs` to the single-step
+ * budget (the old behavior) capped every subagent at ~6min and aborted long-horizon runs (deep
+ * research etc.) mid-flight as `aborted`. Env-overridable (`SUBAGENT_BUDGET_MS`) for longer horizons;
+ * for hours-long work prefer Agent Teams (persistent, wake-based) over stretching this further.
+ */
+const DEFAULT_SUBAGENT_BUDGET_MS = 20 * 60_000; // 20 min
+const SUBAGENT_BUDGET_MS = Number(process.env.SUBAGENT_BUDGET_MS) || DEFAULT_SUBAGENT_BUDGET_MS;
+
 /** `prepareStep` 与 `onStepEnd` 间的一步期遥测数据。 */
 interface StepCarry {
   predictedTokens?: number;
@@ -386,13 +396,16 @@ function buildAgentOptions(config: RuntimeConfig): {
 function buildStreamTimeouts(control: RuntimeControl | undefined) {
   const stepWorkMs = control?.timeout?.stepMs ?? DEFAULT_STEP_WORK_TIMEOUT_MS;
   const stepMs = stepWorkMs + COMPACTION_SUMMARIZE_TIMEOUT_MS;
+  // `execute` (one shell command) keeps the single-step budget; `task` (a whole subagent run) gets
+  // its own, larger budget so long-horizon delegations aren't aborted at ~6min. See SUBAGENT_BUDGET_MS.
+  const taskMs = control?.timeout?.taskMs ?? SUBAGENT_BUDGET_MS;
   return {
     chunkMs: control?.timeout?.chunkMs ?? DEFAULT_CHUNK_TIMEOUT_MS,
     stepMs,
     toolMs: control?.timeout?.toolMs ?? DEFAULT_TOOL_TIMEOUT_MS,
     tools: {
       [`${TOOL_NAME_EXECUTE}Ms`]: stepMs,
-      [`${TOOL_NAME_TASK}Ms`]: stepMs,
+      [`${TOOL_NAME_TASK}Ms`]: taskMs,
     },
   };
 }
