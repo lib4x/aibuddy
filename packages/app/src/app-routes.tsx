@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { GhostGuard } from "@/components/ghost-guard";
+import { RouteGate } from "@/components/route-gate";
 import { usePlatform } from "@/context/platform-context";
 import { MainLayout } from "@/layouts/main-layout";
 import { ForgotPasswordPage } from "@/pages/auth/forgot-password-page";
@@ -66,7 +67,16 @@ export function AppRoutes() {
           {modules.flatMap((m) =>
             m.routes
               .filter((r) => isPlatformVisible(r.platform, platform))
-              .map((r) => <Route key={r.path} path={r.path} element={r.element} />),
+              .map((r) => {
+                const rule = r.access ?? m.access;
+                return (
+                  <Route
+                    key={r.path}
+                    path={r.path}
+                    element={rule ? <RouteGate rule={rule}>{r.element}</RouteGate> : r.element}
+                  />
+                );
+              }),
           )}
 
           {/* 404 — catch-all inside MainLayout so nav stays visible */}

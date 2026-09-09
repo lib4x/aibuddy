@@ -88,6 +88,13 @@ export const ADMIN_MODULE: ModuleConfig = {
   pathPrefixes: ["/admin"],
   position: "bottom",
   platform: "web",
+  // Admin's only nav entry is the avatar menu (see NavUserMenu), never the left
+  // rail — so it stays out of the main nav.
+  hideFromNav: true,
+  // Gates the whole admin surface: the (menu) entry is hidden for non-admins and
+  // direct navigation to any /admin/* route renders 403. Mirrors the server,
+  // which guards every /api/admin/* endpoint with `h({ auth: ["admin"] })`.
+  access: { roles: ["admin"] },
   Sidebar: AdminSidebar,
   routes: [
     { path: "/admin/users", element: <UsersPage /> },

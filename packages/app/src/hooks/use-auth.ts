@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { hasAnyPermission, hasPermission, hasRole } from "@/lib/access";
+
 import { clearAuthToken } from "../api/auth-token";
 import { useAuthClient } from "../context/service-context";
 
@@ -16,7 +18,7 @@ export function useSession() {
 /** True when the signed-in user has the `admin` role. Drives admin-only UI affordances. */
 export function useIsAdmin(): boolean {
   const { data: user } = useSession();
-  return user?.roles?.some((r) => r.name === "admin") ?? false;
+  return hasRole(user, "admin");
 }
 
 /**
@@ -27,28 +29,13 @@ export function useIsAdmin(): boolean {
  */
 export function usePermission(key: string): boolean {
   const { data: user } = useSession();
-  if (!user) return false;
-  const perms = user.permissions;
-  if (perms && perms.length > 0) {
-    const group = key.split(":")[0];
-    return perms.includes(key) || perms.includes(`${group}:*`) || perms.includes("*:*");
-  }
-  return user.roles?.some((r) => r.name === "admin") ?? false;
+  return hasPermission(user, key);
 }
 
 /** True when the user holds any of the given permission keys. */
 export function useHasAnyPermission(keys: string[]): boolean {
   const { data: user } = useSession();
-  if (!user) return false;
-  const perms = user.permissions;
-  if (perms && perms.length > 0) {
-    if (perms.includes("*:*")) return true;
-    return keys.some((key) => {
-      const group = key.split(":")[0];
-      return perms.includes(key) || perms.includes(`${group}:*`);
-    });
-  }
-  return user.roles?.some((r) => r.name === "admin") ?? false;
+  return hasAnyPermission(user, keys);
 }
 
 export function useLogin() {

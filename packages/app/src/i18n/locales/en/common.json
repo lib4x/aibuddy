@@ -377,6 +377,8 @@
     "reload": "Reload Application",
     "notFound": "Not Found",
     "notFoundDesc": "The page you're looking for doesn't exist or has been moved.",
+    "forbidden": "Access Denied",
+    "forbiddenDesc": "You don't have permission to view this page.",
     "backHome": "Back to Home"
   },
   "userMenu": {

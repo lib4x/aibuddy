@@ -22,6 +22,7 @@ import { useParams } from "react-router-dom";
 
 import type { Platform } from "@aibuddy/common";
 
+import type { AccessRule } from "@/lib/access";
 import { JobPage as CareerJobPage } from "@/pages/career/job-page";
 import { JobsPage as CareerJobsPage } from "@/pages/career/jobs-page";
 import { ResumePage as CareerResumePage } from "@/pages/career/resume-page";
@@ -65,6 +66,12 @@ export interface RouteEntry {
   element: ReactNode;
   /** 支持的平台，默认 "both" */
   platform?: Platform;
+  /**
+   * Per-route access override. Falls back to the owning module's `access` when
+   * omitted. Only needed for the rare module that mixes access levels — most
+   * gating is declared once at the module level. See {@link ModuleConfig.access}.
+   */
+  access?: AccessRule;
   /** Sidebar metadata (if this route should appear in a sidebar menu) */
   sidebar?: {
     id: string;
@@ -93,6 +100,15 @@ export interface ModuleConfig {
   platform?: Platform;
   /** 路由保留但不在主导航渲染（入口由头像菜单等处提供） */
   hideFromNav?: boolean;
+  /**
+   * Access requirement for the whole module. When set, every route in the
+   * module is gated by it (nav entry hidden + `RouteGate` renders 403 on direct
+   * navigation) unless a `RouteEntry.access` overrides. Access boundaries in
+   * this product are module-shaped (e.g. the entire admin surface), so gating
+   * lives here — one declaration covers all the module's routes. Omit for
+   * open modules (authentication alone suffices).
+   */
+  access?: AccessRule;
   /**
    * Optional L2 sidebar component for this module, rendered by the nav shell when
    * the module is active. Lets a module OWN its sidebar instead of the nav shell

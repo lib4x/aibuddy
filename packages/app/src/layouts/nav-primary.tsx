@@ -1,6 +1,7 @@
 import { BadgeCheck, Bell, CreditCard, LogOut, Palette, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { canAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
 import { AibuddyLogo } from "@/components/aibuddy-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -159,8 +160,11 @@ function NavUserAvatar() {
 export function NavPrimary() {
   const { pathname } = useRouter();
   const platform = usePlatform();
+  const { data: user } = useSession();
   const activeModule = getModuleByPathname(pathname);
-  const visibleItems = getNavModules(platform);
+  // Drop modules the user can't access (e.g. admin for non-admins) so the rail
+  // matches what `RouteGate` will actually allow — same predicate, no drift.
+  const visibleItems = getNavModules(platform).filter((m) => canAccess(user, m.access));
   const topItems = visibleItems.filter((m) => m.position === "top");
   const bottomItems = visibleItems.filter((m) => m.position === "bottom");
 
