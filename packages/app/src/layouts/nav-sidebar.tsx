@@ -11,6 +11,7 @@ import { useRouter } from "@/context/router-context";
 import { getModuleById } from "@/route-config";
 
 import { ChatSidebar } from "./chat-sidebar";
+import { NavNotificationPrompt } from "./nav-notification-prompt";
 import { NavRail } from "./nav-rail";
 import { NavRoot } from "./nav-root";
 import { NavUserMenu } from "./nav-user-menu";
@@ -123,7 +124,10 @@ export function NavSidebar() {
               )}
               {panel.kind === "section" && panel.section === "settings" && <SettingSidebar onBack={goHome} />}
             </div>
-            <NavUserMenu />
+            <div className="relative">
+              <NavNotificationPrompt />
+              <NavUserMenu />
+            </div>
           </div>
         )}
       </Sidebar>

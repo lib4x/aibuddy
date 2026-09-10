@@ -35,6 +35,8 @@ interface PreferencesSchemaV1 {
   __v: 1;
   notifications: {
     desktop: DesktopNotificationPrefs;
+    /** 用户手动关掉了侧边栏"开启浏览器通知"提示卡 —— 永久不再弹这张卡。 */
+    enablePromptDismissed: boolean;
   };
 }
 
@@ -47,6 +49,7 @@ const DEFAULT_PREFERENCES: PreferencesSchemaV1 = {
       hitl: true,
       errored: true,
     },
+    enablePromptDismissed: false,
   },
 };
 
@@ -75,6 +78,8 @@ function loadPreferences(): PreferencesSchemaV1 {
           ...DEFAULT_PREFERENCES.notifications.desktop,
           ...(parsed.notifications?.desktop ?? {}),
         },
+        enablePromptDismissed:
+          parsed.notifications?.enablePromptDismissed ?? DEFAULT_PREFERENCES.notifications.enablePromptDismissed,
       },
     };
   } catch {
@@ -98,6 +103,8 @@ interface PreferencesState extends PreferencesSchemaV1 {
   setDesktopNotification: (key: keyof DesktopNotificationPrefs, value: boolean) => void;
   /** 一次性更新 desktop 通知偏好(用于批量 / 重置)。 */
   updateDesktopNotifications: (patch: Partial<DesktopNotificationPrefs>) => void;
+  /** 关掉侧边栏"开启浏览器通知"提示卡,永久不再显示。 */
+  dismissNotificationPrompt: () => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>((set) => ({
@@ -108,6 +115,7 @@ export const usePreferencesStore = create<PreferencesState>((set) => ({
       const next: PreferencesSchemaV1 = {
         __v: SCHEMA_VERSION,
         notifications: {
+          ...state.notifications,
           desktop: { ...state.notifications.desktop, [key]: value },
         },
       };
@@ -120,8 +128,19 @@ export const usePreferencesStore = create<PreferencesState>((set) => ({
       const next: PreferencesSchemaV1 = {
         __v: SCHEMA_VERSION,
         notifications: {
+          ...state.notifications,
           desktop: { ...state.notifications.desktop, ...patch },
         },
+      };
+      persistPreferences(next);
+      return next;
+    }),
+
+  dismissNotificationPrompt: () =>
+    set((state) => {
+      const next: PreferencesSchemaV1 = {
+        __v: SCHEMA_VERSION,
+        notifications: { ...state.notifications, enablePromptDismissed: true },
       };
       persistPreferences(next);
       return next;
@@ -157,11 +176,16 @@ if (typeof window !== "undefined") {
 export const useDesktopNotificationPrefs = (): DesktopNotificationPrefs =>
   usePreferencesStore(useShallow((s) => s.notifications.desktop));
 
+/** 侧边栏"开启浏览器通知"提示卡是否已被用户永久关掉。 */
+export const useNotificationPromptDismissed = (): boolean =>
+  usePreferencesStore((s) => s.notifications.enablePromptDismissed);
+
 /** 偏好的 setter actions,引用稳定。 */
 export const usePreferenceActions = () =>
   usePreferencesStore(
     useShallow((s) => ({
       setDesktopNotification: s.setDesktopNotification,
       updateDesktopNotifications: s.updateDesktopNotifications,
+      dismissNotificationPrompt: s.dismissNotificationPrompt,
     })),
   );

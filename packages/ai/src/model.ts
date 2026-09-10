@@ -1,10 +1,8 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 import { createOpenAI } from "@ai-sdk/openai";
-import type { LanguageModel, ModelMessage, SystemModelMessage } from "ai";
+import type { LanguageModel, LanguageModelMiddleware, ModelMessage, SystemModelMessage } from "ai";
 import { gateway, wrapLanguageModel } from "ai";
-
-import type { Logger } from "@aibuddy/logger";
 
 /** BYOK provider key — a single provider's credentials */
 export interface ProviderKey {
@@ -151,7 +149,7 @@ function wrapDevTools(model: LanguageModel): LanguageModel {
   return wrapLanguageModel({ model: model as any, middleware: devToolsMiddleware() });
 }
 
-/** Per-call reminder injection — see {@link wrapReminderInjection}. */
+/** Per-call reminder injection — see {@link wrapPromptDecorations}. */
 export interface ReminderInjection {
   /** Current reminder text to append at the prompt tail (empty string = inject nothing). */
   read: () => string;
@@ -164,32 +162,28 @@ export interface ReminderInjection {
 }
 
 /**
- * Wrap a model so that, right before every provider call, the current reminder text is
- * appended as a trailing `user` message — the model-boundary home for ephemeral, tail-recency
- * "anti-forgetting" reminders.
+ * Middleware: append the current reminder text as a trailing `user` message right before every provider
+ * call — the model-boundary home for ephemeral, tail-recency "anti-forgetting" reminders.
  *
- * Why here and not `prepareStep`: in AI SDK 7 a `prepareStep` `messages` override carries forward
- * as the base for later steps, so pushing a reminder there accumulates it across steps. `transformParams`
- * runs per call and the SDK rebuilds `params` each time, so the injection is ephemeral by construction —
- * present at the tail on every call, never persisted, never accumulating.
+ * Why the provider boundary and not `prepareStep`: in AI SDK 7 a `prepareStep` `messages` override
+ * carries forward as the base for later steps, so pushing a reminder there accumulates it across steps.
+ * `transformParams` runs per call on freshly-rebuilt `params`, so the injection is ephemeral by
+ * construction — present at the tail on every call, never persisted, never accumulating.
  *
- * `onInjected` fires immediately after a non-empty inject to mirror the old prepareStep "push then
- * clear `once:`" in one atomic step. Caveat: a provider-level retry re-runs `transformParams`; the
- * retried attempt won't carry a one-shot reminder already retired by the first (failed) attempt. This
- * is acceptable for one-shot nudges — the standing reminders are unaffected.
+ * `onInjected` fires immediately after a non-empty inject to mirror the old prepareStep "push then clear
+ * `once:`" in one atomic step. Caveat: a provider-level retry re-runs `transformParams`; the retried
+ * attempt won't carry a one-shot reminder already retired by the first (failed) attempt. Acceptable for
+ * one-shot nudges — standing reminders are unaffected.
  */
-export function wrapReminderInjection(model: LanguageModel, reminders: ReminderInjection): LanguageModel {
-  return wrapLanguageModel({
-    model: model as Parameters<typeof wrapLanguageModel>[0]["model"],
-    middleware: {
-      transformParams: async ({ params }) => {
-        const text = reminders.read();
-        if (!text) return params;
-        reminders.onInjected();
-        return { ...params, prompt: [...params.prompt, { role: "user", content: [{ type: "text", text }] }] };
-      },
+function reminderInjectionMiddleware(reminders: ReminderInjection): LanguageModelMiddleware {
+  return {
+    transformParams: async ({ params }) => {
+      const text = reminders.read();
+      if (!text) return params;
+      reminders.onInjected();
+      return { ...params, prompt: [...params.prompt, { role: "user", content: [{ type: "text", text }] }] };
     },
-  });
+  };
 }
 
 // ============================================================================
@@ -255,192 +249,170 @@ export function createCachedInstructions(
   };
 }
 
-export interface PrefixCacheOptions {
-  /**
-   * 可选 logger —— 提供时在 Anthropic 路径发 `cache.breakpoints_placed` debug 事件
-   * （主缓存命中率 dashboard 的数据源）。非 Anthropic 路径不 emit。
-   */
-  logger?: Logger;
-  /** 合并进 `cache.breakpoints_placed` event 的额外字段（如 `taskId`、`step`）。 */
-  logContext?: Record<string, unknown>;
-  /** 当前 step 索引（纯遥测维度）。 */
-  stepIndex?: number;
-}
+// ============================================================================
+// Cache anchors + provider-boundary breakpoints — Anthropic prompt caching
+// ============================================================================
+//
+// 两类东西,分工清晰:
+//   - **锚点(durable)**:compaction 在消息流里打的 `aibuddy.summaryBoundary`/`toolBoundary` 结构标记 ——
+//     标"② 摘要块 / ③ 最新被削 tool"的位置。它们是压缩产物、稳定到下次同类压缩,**应当**随消息流持久。
+//   - **断点(ephemeral)**:真正的 `anthropic.cacheControl`,由 `cacheBreakpointsMiddleware` 在**每次
+//     provider 调用前**(transformParams)据锚点 + tail 当场落。它**从不**写回消息流,故构造上不可能跨步
+//     累积 —— 这正是相对"在 prepareStep 打点"的根本区别(prepareStep 返回值在 v7 会成为下一步基线并带回、累积)。
+//
+// 缓存断点与 reminder 注入同属 provider 边界的一次性 prompt 装饰,由 `wrapPromptDecorations` 一次组合(见文件尾)。
 
 /**
- * 把 Anthropic ephemeral cacheControl 打在该消息**最后一个 content block** 上（block 级，非 message 级）。
- *
- * 为什么 block 级:每步会有一条瞬态 reminder 作为新的尾部 user message 追加,wire 层 anthropic adapter
- * 会把它合并进前一条同 role 消息。message 级 cacheControl 会被挪到合并后的最后一块（reminder）上 → 断点
- * 落到易变内容上、每步失效。block 级 providerOptions 随该 block 穿过合并,断点稳定停在 reminder 之前。
- *
- * `as ModelMessage`:content 是按 role 区分的判别联合,改写 content 后 TS 无法把新对象收敛回联合 ——
- * 仅补 providerOptions（每个 part / message 本就允许），运行期类型不变。
- *
- * **只对非 system 消息调用**(由 `markCache` 按 role 路由保证):system 的 content 只能是 string、
- * 不能改写成 part 数组,故 system 走 `withMessageCache`,永不到这里。
- */
-function withTrailingBlockCache(msg: ModelMessage): ModelMessage {
-  const { content } = msg;
-  const cacheControl = { type: "ephemeral" as const };
-
-  // string content → 单 text block 承载断点（user / assistant;system 不会到这里,见上）。
-  if (typeof content === "string") {
-    return {
-      ...msg,
-      content: [{ type: "text", text: content, providerOptions: { anthropic: { cacheControl } } }],
-    } as ModelMessage;
-  }
-
-  if (Array.isArray(content) && content.length > 0) {
-    const parts = content.slice();
-    const last = parts[parts.length - 1];
-    // 部分 part 类型(ToolApprovalRequest/Response)无 `providerOptions` 字段,故结构化取/写。
-    const prevOpts = (last as { providerOptions?: Record<string, Record<string, unknown>> }).providerOptions;
-    parts[parts.length - 1] = {
-      ...last,
-      providerOptions: { ...prevOpts, anthropic: { ...(prevOpts?.anthropic ?? {}), cacheControl } },
-    } as typeof last;
-    return { ...msg, content: parts } as ModelMessage;
-  }
-
-  return msg;
-}
-
-/**
- * 在某条消息上打 **message 级** Anthropic cacheControl。
- *
- * **仅用于 system 锚点**（②,以及退化情形下的 system tail）—— `SystemModelMessage.content` 只允许
- * string,不能像 block 级那样改写成 part 数组;且 adapter 会把 system 消息提升进顶层 system 字段、
- * 按 message-级 providerOptions 读 cacheControl,所以 message 级对 system 是正确且必要的。
- * 非 system 锚点一律走 block 级 `withTrailingBlockCache`(见 `markCache`)。
- */
-function withMessageCache(msg: ModelMessage): ModelMessage {
-  const prev = (msg.providerOptions as Record<string, unknown> | undefined)?.anthropic as
-    | Record<string, unknown>
-    | undefined;
-  return {
-    ...msg,
-    providerOptions: { ...msg.providerOptions, anthropic: { ...(prev ?? {}), cacheControl: { type: "ephemeral" } } },
-  };
-}
-
-/**
- * 内部 provider 命名空间 —— 不被任何 provider adapter 读取(anthropic adapter 只看 `.anthropic`),
- * 仅供本进程在 `prepareStep` 里识别缓存锚点。`standardizePrompt` 保留 `providerOptions`,故标记
- * 能穿过 `agent.stream({messages})` → SDK → `prepareStep({messages})` 的往返活到这里。
+ * 内部 provider 命名空间 —— 不被任何 provider adapter 读取(anthropic adapter 只看 `.anthropic`),仅作
+ * 缓存锚点信号。锚点打在**某个 content block 的 providerOptions 上**(part 级),因此能穿过
+ * `convertToLanguageModelPrompt`(含 adapter 对相邻 tool 消息的合并 —— 那一步会丢弃 message 级
+ * providerOptions,但 part 级随 block 进合并后的消息、活得下来)活到 provider 边界。
  */
 const AIBUDDY_PROVIDER_NS = "aibuddy";
 
 /**
- * 给 Task Context(② turn 压缩点)那条消息打锚点标记。compaction 的 `buildTurnInput` 渲染完
- * Task Context **user** 消息后调用;`computeInnerAnchors` 据此(而非 role)定位摘要块 —— Task
- * Context 不再是 system 消息,无法再靠"开头连续 system"识别。标记不影响 wire(provider 忽略
- * `aibuddy` 命名空间),仅作进程内的缓存锚点信号。
+ * 把一个 `aibuddy` 缓存锚标记打在某消息的**最后一个 content block** 上(part 级)。string content 提升为
+ * 单 text block 承载标记。part 级是关键:唯有如此标记才能挺过 adapter 的"相邻 tool 消息合并"活到
+ * provider 边界(见 `AIBUDDY_PROVIDER_NS`)。`cacheBreakpointsMiddleware` 在那里读回、据此落 `cacheControl`。
+ */
+function markLastBlockAnchor<T extends ModelMessage>(msg: T, key: "summaryBoundary" | "toolBoundary"): T {
+  const tag = { [AIBUDDY_PROVIDER_NS]: { [key]: true } };
+  const { content } = msg;
+
+  if (typeof content === "string") {
+    return { ...msg, content: [{ type: "text", text: content, providerOptions: tag }] } as unknown as T;
+  }
+  if (Array.isArray(content) && content.length > 0) {
+    const parts = content.slice();
+    const last = parts[parts.length - 1];
+    // 部分 part 类型(ToolApproval*)无 `providerOptions` 字段,故结构化取/写。
+    const prev = (last as { providerOptions?: Record<string, unknown> }).providerOptions;
+    parts[parts.length - 1] = { ...last, providerOptions: { ...prev, ...tag } } as typeof last;
+    return { ...msg, content: parts } as unknown as T;
+  }
+  return msg;
+}
+
+/**
+ * 给 ② fold boundary(Task Context 摘要块)打 part 级缓存锚。compaction 渲染出摘要 user 消息后调用。
+ * summary 是 fold 输出、两次 fold 之间字节稳定,是理想的中途缓存锚。
  */
 export function markSummaryBoundary<T extends ModelMessage>(msg: T): T {
-  const prev = msg.providerOptions as Record<string, unknown> | undefined;
-  return { ...msg, providerOptions: { ...prev, [AIBUDDY_PROVIDER_NS]: { summaryBoundary: true } } };
-}
-
-function isSummaryBoundary(msg: ModelMessage): boolean {
-  const ns = (msg.providerOptions as Record<string, Record<string, unknown>> | undefined)?.[AIBUDDY_PROVIDER_NS];
-  return ns?.summaryBoundary === true;
+  return markLastBlockAnchor(msg, "summaryBoundary");
 }
 
 /**
- * 给 ③ tool-reduce boundary(最新一个被削减的 tool 的消息)打锚点标记。compaction 在压缩产出后调用
- * (`markToolBoundary`);`computeInnerAnchors` 据此定位。boundary 之前的削减态在两次工具压缩之间字节稳定
- * (下一次工具压缩只向前延伸它),故是 ②(summary)与 ④(tail)之间的稳定中途锚。标记不影响 wire
- * (`aibuddy` 命名空间被 provider 忽略),仅作进程内缓存锚点信号。
+ * 给 ③ tool-reduce boundary(最新一个被削减 tool 的消息)打 part 级缓存锚。compaction 压缩产出后调用。
+ * 工具削减 oldest-first 单调向前,故 boundary 之前在两次工具压缩之间字节稳定,是 ②(summary)与
+ * ④(tail)之间的稳定中途锚。
  */
 export function markToolBoundary<T extends ModelMessage>(msg: T): T {
-  const prev = msg.providerOptions as Record<string, unknown> | undefined;
-  return { ...msg, providerOptions: { ...prev, [AIBUDDY_PROVIDER_NS]: { toolBoundary: true } } };
+  return markLastBlockAnchor(msg, "toolBoundary");
 }
 
-function isToolBoundary(msg: ModelMessage): boolean {
-  const ns = (msg.providerOptions as Record<string, Record<string, unknown>> | undefined)?.[AIBUDDY_PROVIDER_NS];
-  return ns?.toolBoundary === true;
+/** wire-prompt 类型(= LanguageModelV2Prompt),从 `ai` 的中间件类型派生,免直接依赖 @ai-sdk/provider。 */
+type WirePrompt = Parameters<NonNullable<LanguageModelMiddleware["transformParams"]>>[0]["params"]["prompt"];
+type WireMessage = WirePrompt[number];
+
+/** 给一个 wire content block 补 ephemeral `anthropic.cacheControl`,保留其余全部 providerOptions。 */
+function withBlockCacheControl<P extends { providerOptions?: unknown }>(part: P): P {
+  const prev = part.providerOptions as Record<string, Record<string, unknown>> | undefined;
+  return {
+    ...part,
+    providerOptions: { ...prev, anthropic: { ...(prev?.anthropic ?? {}), cacheControl: { type: "ephemeral" } } },
+  } as P;
+}
+
+/** 给某消息**最后一个 block** 落 cacheControl(锚点与 ④ tail 共用 —— 锚由 `markLastBlockAnchor` 恒打在最后
+ *  一个 block)。string content(system)跳过、返回 null。 */
+function markLastBlock(msg: WireMessage): WireMessage | null {
+  const { content } = msg;
+  if (typeof content === "string" || content.length === 0) return null;
+  const parts = content.slice();
+  parts[parts.length - 1] = withBlockCacheControl(parts[parts.length - 1]);
+  return { ...msg, content: parts } as WireMessage;
+}
+
+/** 读某消息**最后一个 block** 上的 `aibuddy` 锚种类(锚恒在最后一个 block,见 `markLastBlockAnchor`)。 */
+function lastBlockAnchor(msg: WireMessage): { summary: boolean; tool: boolean } {
+  const { content } = msg;
+  if (typeof content === "string" || content.length === 0) return { summary: false, tool: false };
+  const ns = (content[content.length - 1].providerOptions as Record<string, Record<string, unknown>> | undefined)?.[
+    AIBUDDY_PROVIDER_NS
+  ];
+  return { summary: ns?.summaryBoundary === true, tool: ns?.toolBoundary === true };
 }
 
 /**
- * 算出两个**可选**的内部锚点下标（升序、各 < tailIdx）—— 都由 compaction 标记、无需上游喂边界。两者都是
- * **压缩产物,稳定到下次同类压缩**(turn-agnostic —— 不依赖"轮"的概念):
+ * 在 wire prompt 上落 Anthropic 缓存断点 —— 纯函数、幂等,最多 4 个(含 `createCachedInstructions` 独立放的
+ * ① system):
  *
- *   ② fold boundary —— 带 `aibuddy.summaryBoundary` 标记的 Task Context 摘要块（user role）。summary 是 fold
- *      输出,两次 **fold** 之间字节稳定。
- *   ③ tool-reduce boundary —— 带 `aibuddy.toolBoundary` 标记的、最新一个被削减 tool 的消息。工具削减
- *      oldest-first 单调向前,故 boundary 之前在两次**工具压缩**之间稳定;一次工具压缩只延伸 boundary、
- *      不改其前字节,缓存因此能命中到上一个 boundary(而不必回落到 ②)。
+ *   ① system   —— 顶层 instructions,`createCachedInstructions` 放,不在此(此函数跳过 string content)。
+ *   ② summary  —— 第一条带 `aibuddy.summaryBoundary` 的消息(leading fold)。
+ *   ③ tool     —— tail 之前最后一条带 `aibuddy.toolBoundary` 的消息(latest reduced tool)。
+ *   ④ tail     —— 最后一条消息的最后一个 block,每次调用**当场**算(移动的 tail 不写回消息流、不累积)。
  *
- * 二者按需出现(没摘要 / 没削过 tool 就不放),自然退化:冷启动只剩 ④(+①)。嵌套兜底 ②⊂③⊂④。
+ * **为何显式取"首个 summary + 末个 tool"而非"标所有带锚 block":** ① 已占 1 个,余量恰好 3(②③④),**零冗余**。
+ * compaction 每次重建都把旧锚随 UIMessage 往返剥掉、只重打各 1 个(user-text / tool-result 的 providerOptions
+ * 在往返中丢弃,仅 reasoning 签名保留),故正常只有 1 个 summary + 1 个 tool。此处仍显式限内部锚 ≤2 —— 即便将来
+ * 往返改动导致锚重复,也**构造上**顶不破 4-断点硬限(否则一个杂散锚 = 线上 400)。②⊂③⊂④ 嵌套兜底:压缩重写前缀
+ * 或单步跨度 >20 block 致 loopback 断链时,中途锚仍能命中长前缀。
+ *
+ * cacheControl 只在此(provider 边界)瞬态生成,从不进消息流。**在 reminder 注入之前**运行(见 agent-loop
+ * 组合顺序),故 ④ 落在真实内容尾块、而非易变 reminder;block 级 cacheControl 随该 block 穿过 adapter 同 role 合并。
  */
-function computeInnerAnchors(messages: ModelMessage[], tailIdx: number): number[] {
-  const out: number[] = [];
+export function placeCacheBreakpoints(prompt: WirePrompt): WirePrompt {
+  const out = prompt.slice();
+  const tailIdx = out.length - 1;
+  if (tailIdx < 0) return out;
 
-  // ② Task Context 摘要块(compaction 打 aibuddy.summaryBoundary 标记;user role,块级缓存)
-  const summaryIdx = messages.findIndex(isSummaryBoundary);
-  if (summaryIdx >= 0 && summaryIdx < tailIdx) out.push(summaryIdx);
+  // ②③ 内部锚:首个 summary + tail 之前末个 tool(各恒 ≤1;显式取首/末,对锚重复免疫)。
+  let summaryIdx = -1;
+  let toolIdx = -1;
+  for (let i = 0; i < tailIdx; i++) {
+    const { summary, tool } = lastBlockAnchor(out[i]);
+    if (summary && summaryIdx < 0) summaryIdx = i;
+    if (tool) toolIdx = i;
+  }
+  for (const i of [summaryIdx, toolIdx]) {
+    if (i >= 0) out[i] = markLastBlock(out[i]) ?? out[i];
+  }
 
-  // ③ tool-reduce boundary(compaction 打 aibuddy.toolBoundary 标记;须在 ② 之后、tail 之前)
-  const boundaryIdx = messages.findIndex(isToolBoundary);
-  if (boundaryIdx > summaryIdx && boundaryIdx < tailIdx) out.push(boundaryIdx);
+  // ④ tail(恒放)。
+  out[tailIdx] = markLastBlock(out[tailIdx]) ?? out[tailIdx];
 
   return out;
 }
 
 /**
- * 按 role 选 cache 打法:**system → message 级**(`withMessageCache`),**其余(user/assistant/tool)
- * → block 级**(`withTrailingBlockCache`)。
- *
- * compaction 路径下 messages 数组里**已无 system**(constitution 走顶层 `instructions`、① 由
- * `createCachedInstructions` 单独放;Task Context ② 现为 user)。故 system 分支是**防御性兜底**,当前
- * 所有锚(② user、③ tool/assistant、④ tail)都走 block 级:
- *   - 非 system 锚一律 block 级 —— block 级 providerOptions 随该 part 穿过 adapter 的"同 role 合并"
- *     (尾部 reminder 合并、或 tool 消息折进相邻 user 块),断点不丢。③ 若是 tool 消息,message 级会被
- *     合并挪走/丢弃,故必须 block 级;
- *   - system(若将来出现)content 必须是 string、不能改写成 part 数组,且 adapter 把它提升进顶层、按
- *     message 级读 cacheControl,故唯独 system 走 message 级。
+ * Middleware: 在**每次 provider 调用前**(transformParams)于 wire prompt 上落 Anthropic 缓存断点。纯、
+ * ephemeral —— 见 `placeCacheBreakpoints`。仅对 Anthropic 模型挂载(由 `wrapPromptDecorations` 在组合时
+ * 按模型 gate),故本身不再判模型。
  */
-function markCache(msg: ModelMessage): ModelMessage {
-  return msg.role === "system" ? withMessageCache(msg) : withTrailingBlockCache(msg);
+function cacheBreakpointsMiddleware(): LanguageModelMiddleware {
+  return {
+    transformParams: async ({ params }) => ({ ...params, prompt: placeCacheBreakpoints(params.prompt) }),
+  };
+}
+
+/** Agent 模型在 provider 边界叠加的一次性 prompt 装饰。 */
+export interface PromptDecorations {
+  /** 尾部 tail-recency reminder 注入(见 {@link ReminderInjection})。 */
+  reminders: ReminderInjection;
 }
 
 /**
- * 放 Anthropic cache 断点 —— 最多 4 个（含 `createCachedInstructions` 独立放的 ① system）:
+ * 给 agent 模型叠加 provider 边界(transformParams)的一次性 prompt 装饰 —— **一条中间件链、一次
+ * `wrapLanguageModel`**。两者都放在这里(而非 `prepareStep`):v7 里 `prepareStep` 的 `messages` 覆盖会
+ * carry-forward、累积;中间件每次在**新 build 的 `params`** 上跑,从不写回消息流,故 ephemeral by construction。
  *
- *   ① system          —— tools + system,`createCachedInstructions` 放,恒在(不在此函数)。
- *   ② fold boundary    —— Task Context 摘要块(可选;user → block 级,靠 `aibuddy.summaryBoundary` 标记定位)。
- *   ③ tool-reduce boundary —— 最新被削 tool 的消息(可选;非 system → block 级,靠 `aibuddy.toolBoundary` 标记)。
- *   ④ tail            —— 最后一块(恒放;非 system → block 级,挺过 adapter 的同 role 合并)。
- *
- * 打法由 `markCache` 按 role 统一裁决(system→message 级,其余→block 级),不在此特判。②③ 都是 compaction
- * 打的标记 —— **压缩产物,稳定到下次同类压缩**(turn-agnostic,不依赖"轮")。
- *
- * ②③ 是稳定的中途锚:tail(④)随 step 前移、靠 Anthropic 20-block loopback 链式命中,但一旦压缩重写
- * 前缀或单步跨度 >20 block,loopback 断链 —— 中途锚让读仍能命中一长段前缀(②⊂③⊂④ 嵌套,逐层兜底)。
- * 无稳定标记(冷启动/无摘要/未削过 tool)就不放,退化回 ①④。
- *
- * **关于 reminder**:每步瞬态 reminder 由 `wrapReminderInjection` 在 **provider 边界(transformParams)** 注入
- * —— 在本函数**之后**、且不在消息构建路径里。故此函数恒见**无 reminder** 的 messages,④ 天然落在真实尾块;
- * ④ 走 block 级正是为挺过 adapter 把追加的 reminder 合并进 ④ 那条同 role 消息(合并后 message 级会失效)。
+ * **顺序即正确性,收在此处、调用方无从写错**:缓存断点**先**跑(标真实内容尾块),reminder **后**追加易变
+ * 尾部 nudge —— 故 ④ tail 绝不落在 reminder 上。`wrapLanguageModel` 对 `transformParams` 按数组**从左到右**
+ * 施加;缓存打点是 Anthropic-only,在此按模型 gate。
  */
-export function markPrefixCacheBoundary(messages: ModelMessage[], model: LanguageModel): ModelMessage[] {
-  if (!isAnthropicModel(model) || messages.length === 0) {
-    return messages;
-  }
-
-  const result = messages.slice();
-  const tailIdx = result.length - 1;
-
-  // 内部锚点 ②③。最多 2 个 → 加上 ④ 是 3,再加独立的 ① system 恰好 ≤ 4 上限。
-  // 打法按 role 裁决(见 `markCache`):compaction 路径无 system,② user / ③ tool/assistant 均走 block 级。
-  const inner = computeInnerAnchors(result, tailIdx);
-  for (const i of inner) result[i] = markCache(result[i]);
-
-  // ④ 尾块。非 system → block 级(挺过 adapter 合并 transformParams 追加的 reminder);system tail(退化)→ message 级。
-  result[tailIdx] = markCache(result[tailIdx]);
-
-  return result;
+export function wrapPromptDecorations(model: LanguageModel, { reminders }: PromptDecorations): LanguageModel {
+  const middleware: LanguageModelMiddleware[] = [];
+  if (isAnthropicModel(model)) middleware.push(cacheBreakpointsMiddleware()); // 先(index 0)→ transformParams 先跑
+  middleware.push(reminderInjectionMiddleware(reminders)); // 后 → reminder 追加在缓存打点之后
+  return wrapLanguageModel({ model: model as Parameters<typeof wrapLanguageModel>[0]["model"], middleware });
 }

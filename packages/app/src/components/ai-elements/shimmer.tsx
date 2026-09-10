@@ -22,9 +22,15 @@ const ShimmerComponent = ({ children, as: Component = "p", className, duration =
     <MotionComponent
       animate={{ backgroundPosition: "0% center" }}
       className={cn(
-        "relative inline-block bg-size-[250%_100%,auto] bg-clip-text text-transparent",
+        "relative inline-block bg-size-[250%_100%,auto]",
         "[background-repeat:no-repeat,padding-box] [--bg:linear-gradient(90deg,#0000_calc(50%-var(--spread)),var(--color-background),#0000_calc(50%+var(--spread)))]",
         className,
+        // MUST come after `className`: the shimmer needs transparent text so
+        // bg-clip-text reveals the gradient. If a caller passes `text-<color>`
+        // (e.g. plan's `text-muted-foreground`), tailwind-merge keeps the LAST
+        // text-color — so these have to win, else the text renders opaque/solid
+        // and the shimmer is invisible (static text, the "规划中…" bug).
+        "bg-clip-text text-transparent",
       )}
       initial={{ backgroundPosition: "100% center" }}
       style={

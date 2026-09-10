@@ -375,5 +375,13 @@
     "more": "更多",
     "logout": "退出登录",
     "loggingOut": "正在退出..."
+  },
+  "notifyPrompt": {
+    "title": "浏览器通知",
+    "subtitle": "在任务需要你确认或完成时提醒你",
+    "enable": "开启",
+    "later": "暂时不用",
+    "blockedTitle": "通知已被拦截",
+    "blockedSubtitle": "在浏览器站点设置里重新开启即可"
   }
 }

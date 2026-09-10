@@ -391,5 +391,13 @@
     "more": "More",
     "logout": "Log out",
     "loggingOut": "Logging out..."
+  },
+  "notifyPrompt": {
+    "title": "Browser notifications",
+    "subtitle": "Get notified when a task needs your input or finishes",
+    "enable": "Enable",
+    "later": "Not now",
+    "blockedTitle": "Notifications blocked",
+    "blockedSubtitle": "Re-enable them in your browser's site settings"
   }
 }

@@ -1,11 +1,14 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import type { AppMessage, AppMessagePart } from "@aibuddy/common";
 
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { usePersistedLayout } from "@/hooks/use-persisted-layout";
 import { useToolPanelEntries } from "@/hooks/use-tool-panel-entries";
-import { useActiveToolCallId, useDeliverablesPanel } from "@/stores/tool-store";
+import { useActiveToolCallId, useDeliverablesPanel, useToolActions } from "@/stores/tool-store";
 import { DeliverablesPanel } from "@/tools/components/deliverables-panel";
 
 import { useChatContext } from "./chat-context";
@@ -17,6 +20,7 @@ import { MessageInput } from "./components/message-input";
 import { MessageList } from "./components/message-list";
 
 export function ChatView() {
+  const { t } = useTranslation("task");
   const { conversation, conversationId, messages } = useChatContext();
   const isChannel = conversation?.type === "channel";
   // Right-side resizable slot is owned solely by ChatToolPanel (active tool in
@@ -53,6 +57,19 @@ export function ChatView() {
   const showDeliverables = deliverablesPanel?.taskId != null && deliverablesPanel.taskId === conversationId;
   const showWorkspace = showDeliverables || isOwnedHere;
 
+  // Mobile: a ~45% side panel is unusable at phone width AND its height chain isn't
+  // reliably bounded (the sticky panel header — the close "x" — gets pushed off the top
+  // by long content). The workspace becomes a full-height bottom Drawer overlaid on the
+  // full-width conversation instead — same content component + store contract as task-detail.
+  const isMobile = useIsMobile();
+  const { closeDeliverables, setActiveToolCallId } = useToolActions();
+  const closeWorkspace = useCallback(() => {
+    if (showDeliverables) closeDeliverables();
+    else setActiveToolCallId(null);
+  }, [showDeliverables, closeDeliverables, setActiveToolCallId]);
+
+  const workspaceContent = showDeliverables ? <DeliverablesPanel /> : <ChatToolPanel />;
+
   // Conversation column extracted so both layout branches share the same JSX.
   const chatLeft = (
     <div className="flex h-full min-w-0 flex-1 flex-col">
@@ -60,6 +77,26 @@ export function ChatView() {
       <MessageList footer={<MessageInput />} />
     </div>
   );
+
+  // Mobile: conversation is full-width; the workspace rides in as a bottom sheet.
+  if (isMobile) {
+    return (
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {chatLeft}
+        <Drawer open={showWorkspace} onOpenChange={(open) => !open && closeWorkspace()}>
+          {/* ~94vh so it reads as "covers the screen" but still shows the conversation
+              peeking behind + leaves a tap-to-dismiss margin; grab handle is built-in.
+              Override the primitive's default bottom max-h-[80vh] (same variant key so
+              twMerge replaces it) or it would clamp the height back to 80vh. */}
+          <DrawerContent className="h-[94vh] data-[vaul-drawer-direction=bottom]:max-h-[94vh]">
+            <DrawerTitle className="sr-only">{t("workspace.deliverables.title")}</DrawerTitle>
+            <div className="min-h-0 flex-1 overflow-hidden">{showWorkspace ? workspaceContent : null}</div>
+          </DrawerContent>
+        </Drawer>
+        {isChannel ? <ChannelDetailPanel /> : <ChatDetailPanel />}
+      </div>
+    );
+  }
 
   return (
     // ResizablePanelGroup is rendered UNCONDITIONALLY so the conversation
@@ -83,7 +120,7 @@ export function ChatView() {
           <>
             <ResizableHandle withHandle />
             <ResizablePanel id="workspace" defaultSize="45%" minSize="25%" maxSize="70%">
-              {showDeliverables ? <DeliverablesPanel /> : <ChatToolPanel />}
+              {workspaceContent}
             </ResizablePanel>
           </>
         )}

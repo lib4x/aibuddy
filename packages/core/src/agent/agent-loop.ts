@@ -18,7 +18,7 @@ import {
   type LoadoutTool,
   type ModelRef,
 } from "@aibuddy/common";
-import { aiTelemetry, emitModelUsage, markPrefixCacheBoundary, wrapReminderInjection, type UsageSource } from "@aibuddy/ai";
+import { aiTelemetry, emitModelUsage, wrapPromptDecorations, type UsageSource } from "@aibuddy/ai";
 import {
   COMPACTION_SUMMARIZE_TIMEOUT_MS,
   createCompactionDeps,
@@ -110,7 +110,7 @@ function createPrepareStep(
   policy: BudgetPolicy,
   carry: StepCarry,
 ): PrepareStepFunction<ToolSet, RuntimeContext> {
-  return async ({ messages: stepMessages, steps, model, runtimeContext: ctx }) => {
+  return async ({ messages: stepMessages, steps, runtimeContext: ctx }) => {
     carry.stepStartedAt = Date.now();
 
     if (beforeStep) await beforeStep();
@@ -127,31 +127,32 @@ function createPrepareStep(
       log.info("compaction.step_fired", { taskId, step: steps.length, savedTokens });
     }
 
-    const preparedMessages = markPrefixCacheBoundary(compactedMessages, model as LanguageModel);
-
+    // 缓存断点(anthropic.cacheControl)不在此打 —— 由 `wrapPromptDecorations` 在 provider 边界据消息流里的
+    // `aibuddy` 锚 + tail 当场落(见 model.ts)。prepareStep 只产出**持久**的压缩结果(含锚),不掺一次性装饰:
+    // v7 里本函数返回值会成为下一步基线并带回,把 ephemeral cacheControl 放这里会跨步累积、爆 Anthropic 4 断点上限。
     // 无实测锚时才回落到全量估算。
     carry.predictedTokens =
       stepCompactor.predictedTokens ??
-      policy.overhead.instructionsTokens + policy.overhead.toolsTokens + estimateTokens(preparedMessages);
+      policy.overhead.instructionsTokens + policy.overhead.toolsTokens + estimateTokens(compactedMessages);
 
     log.debug("stream.step_messages_prepared", {
       taskId,
       step: steps.length,
-      messageCount: preparedMessages.length,
+      messageCount: compactedMessages.length,
       predictedTokens: carry.predictedTokens,
       compactedTokens: carry.compactedTokens,
       reminderFired: carry.reminderFired,
-      messages: preparedMessages.map(summarizeMessageForLog),
+      messages: compactedMessages.map(summarizeMessageForLog),
     });
 
     const pool = ctx.toolDiscovery;
     // 历史消息引用的延迟工具仍需保持激活。
-    if (pool?.active) pool.discover(referencedDeferredToolNames(preparedMessages, pool));
+    if (pool?.active) pool.discover(referencedDeferredToolNames(compactedMessages, pool));
     const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
     carry.activeToolCount = activeTools?.length;
 
     return {
-      messages: preparedMessages,
+      messages: compactedMessages,
       ...(activeTools && { activeTools }),
     };
   };
@@ -461,17 +462,19 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
 
   const agent = new ToolLoopAgent<never, ToolSet, RuntimeContext>({
     id: context.taskId,
-    // Wrap for per-call reminder injection (tail-recency anti-forgetting). Ephemeral by construction:
-    // appended fresh before each provider call, never persisted, never accumulating. `consumeOnce`
-    // mirrors the old prepareStep "inject then clear once:" atomically.
-    model: wrapReminderInjection(inputs.model, {
-      read: () => context.getRemindersText(),
-      // Retire one-shot reminders now that they've been delivered — the domain meaning of the
-      // generic `onInjected` hook lives here in core, not in the @aibuddy/ai port.
-      onInjected: () => {
-        for (const key of [...context.reminders.keys()]) {
-          if (key.startsWith("once:")) context.clearReminder(key);
-        }
+    // Ephemeral, per-call prompt decorations applied at the provider boundary (cache breakpoints +
+    // reminder injection) — never persisted to the message stream, so nothing accumulates across v7's
+    // prepareStep carry-forward. Ordering (cache before reminder) is encapsulated in wrapPromptDecorations.
+    model: wrapPromptDecorations(inputs.model, {
+      reminders: {
+        read: () => context.getRemindersText(),
+        // Retire one-shot reminders now that they've been delivered — the domain meaning of the
+        // generic `onInjected` hook lives here in core, not in the @aibuddy/ai port.
+        onInjected: () => {
+          for (const key of [...context.reminders.keys()]) {
+            if (key.startsWith("once:")) context.clearReminder(key);
+          }
+        },
       },
     }),
     instructions: inputs.instructions,

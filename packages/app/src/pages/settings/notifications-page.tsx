@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { CheckCircle2, Circle, Info, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, Info, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
 import { Switch } from "@/components/ui/switch";
 import { useBrowserNotification, type BrowserNotificationPermission } from "@/hooks/use-browser-notification";
@@ -178,15 +179,41 @@ function PermissionStatusBar({
   }
 
   return (
-    <div className={cn("flex items-center gap-3 rounded-md border px-3 py-2 text-xs", containerClass)}>
-      <span className="shrink-0">{icon}</span>
-      <span className="flex-1">{t(textKey)}</span>
-      {actionable && (
-        <Button size="sm" variant="default" className="h-7 px-2.5 text-xs" onClick={onRequest}>
-          {t("notifications.permissionEnable")}
-        </Button>
-      )}
+    <div className="space-y-2">
+      <div className={cn("flex items-center gap-3 rounded-md border px-3 py-2 text-xs", containerClass)}>
+        <span className="shrink-0">{icon}</span>
+        <span className="flex-1">{t(textKey)}</span>
+        {actionable && (
+          <Button size="sm" variant="default" className="h-7 px-2.5 text-xs" onClick={onRequest}>
+            {t("notifications.permissionEnable")}
+          </Button>
+        )}
+      </div>
+      {/* denied 时浏览器禁止 JS 再弹授权,只能引导用户去站点设置手动改回 */}
+      {permission === "denied" && <PermissionDeniedHelp />}
     </div>
+  );
+}
+
+// 浏览器权限被拒后的分步引导 —— 折叠,默认收起,不喧宾夺主。
+const DENIED_STEP_KEYS = ["permissionDeniedStep1", "permissionDeniedStep2", "permissionDeniedStep3"] as const;
+
+function PermissionDeniedHelp() {
+  const { t } = useTranslation("settings");
+  return (
+    <Collapsible>
+      <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex items-center gap-1 px-1 text-xs outline-none">
+        <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />
+        {t("notifications.permissionDeniedHelp")}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ol className="text-muted-foreground mt-1.5 list-decimal space-y-1 pl-6 text-xs">
+          {DENIED_STEP_KEYS.map((key) => (
+            <li key={key}>{t(`notifications.${key}`)}</li>
+          ))}
+        </ol>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

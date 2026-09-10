@@ -15,10 +15,10 @@ export {
   createCachedInstructions,
   markSummaryBoundary,
   markToolBoundary,
-  markPrefixCacheBoundary,
-  wrapReminderInjection,
+  placeCacheBreakpoints,
+  wrapPromptDecorations,
 } from "./model";
-export type { ProviderKey, PrefixCacheOptions, ReminderInjection } from "./model";
+export type { ProviderKey, ReminderInjection, PromptDecorations } from "./model";
 
 // Telemetry
 export { aiTelemetry } from "./telemetry";

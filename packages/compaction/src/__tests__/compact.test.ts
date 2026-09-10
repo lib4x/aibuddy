@@ -182,9 +182,15 @@ describe("compactStep — gate-first (v7): pass through below threshold, compact
     state.seedAnchor(5000, 0); // over trigger → gate fires → tool reduced
     const out = await compactStep(convo(20_000), mkCtx(store, state, reduceTool), 0, () => {});
     const hasBoundary = out.messages.some(
-      (m) => (m.providerOptions as { aibuddy?: { toolBoundary?: unknown } } | undefined)?.aibuddy?.toolBoundary === true,
+      (m) =>
+        Array.isArray(m.content) &&
+        m.content.some(
+          (p) =>
+            (p as { providerOptions?: { aibuddy?: { toolBoundary?: unknown } } }).providerOptions?.aibuddy
+              ?.toolBoundary === true,
+        ),
     );
-    expect(hasBoundary).toBe(true); // ③ tool-boundary marker on the reduced tool's message
+    expect(hasBoundary).toBe(true); // ③ tool-boundary marker on a block of the reduced tool's message (part-level)
   });
 });
 
@@ -392,11 +398,15 @@ describe("runPreflight — long-horizon: replays the persisted checkpoint → bo
     expect(serialized).toContain("compacted older history");
     expect(serialized).not.toContain("x".repeat(1000)); // the 40k-char old tool output folded away → bounded
 
-    // ② cache anchor: the leading Task Context block must carry the `aibuddy.summaryBoundary` marker so
-    // markPrefixCacheBoundary can anchor the summary breakpoint. Regression guard — this wiring was
-    // dropped in the single-engine consolidation (git 5dae7db9) and restored via markSummaryBoundary.
-    const anchorNs = (m0[0].providerOptions as { aibuddy?: { summaryBoundary?: unknown } } | undefined)?.aibuddy;
-    expect(anchorNs?.summaryBoundary).toBe(true);
+    // ② cache anchor: the leading Task Context block must carry the `aibuddy.summaryBoundary` marker at
+    // PART level (on its content block — so it survives convertToLanguageModelPrompt) so the provider-
+    // boundary cache pass can anchor the summary breakpoint. Regression guard — this wiring was dropped in
+    // the single-engine consolidation (git 5dae7db9) and restored via markSummaryBoundary.
+    const headParts = Array.isArray(m0[0].content) ? m0[0].content : [];
+    const summaryBlock = headParts[headParts.length - 1] as {
+      providerOptions?: { aibuddy?: { summaryBoundary?: unknown } };
+    };
+    expect(summaryBlock?.providerOptions?.aibuddy?.summaryBoundary).toBe(true);
   });
 });
 

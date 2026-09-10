@@ -5,8 +5,8 @@
 
 import type { ModelMessage } from "ai";
 
-import { markSummaryBoundary, markToolBoundary } from "@aibuddy/ai";
 import { asUIMessages, type AppMessage } from "@aibuddy/common";
+import { markSummaryBoundary, markToolBoundary } from "@aibuddy/ai";
 import { ContextLengthError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
 
@@ -14,6 +14,7 @@ import type { BudgetPolicy } from "./budget";
 import type { SnapshotWrite } from "./compaction-repository";
 import type { CompactionState } from "./compaction-state";
 import { RAW_WINDOW_STEPS, TOOL_PRECOMPACT_THRESHOLD } from "./config";
+import type { ToolNormalizeFn } from "./contracts";
 import { normalizeParts } from "./normalize-parts";
 import { addressKey, toModelMessages, toPartMessages, type PartMessage } from "./part-message";
 import {
@@ -33,7 +34,6 @@ import {
   type SnapshotStore,
   type StepAddress,
 } from "./snapshot/snapshot-store";
-import type { ToolNormalizeFn } from "./contracts";
 import { toModelMessages as uiMessagesToModelMessages } from "./utils/messages";
 
 const log = getLogger("compaction");
@@ -101,9 +101,9 @@ function firstText(msg: ModelMessage): string | undefined {
 
 /**
  * 恢复 **② 缓存锚**:fold 产出的 Task Context 摘要块恒在消息头部(user role,`## Task Context` 开头)。给它打
- * `aibuddy.summaryBoundary` 标记 —— 缓存层 `markPrefixCacheBoundary` 据此把 ② 断点锚上。summary 是 fold 输出、
- * 两次 fold 之间字节稳定,是理想的中途缓存锚。single-engine 合并(git 5dae7db9)丢了这条接线,此处补回。
- * 标记是 cache-anchor 语义、provider 忽略(`aibuddy` 命名空间);无摘要头则原样返回(不复制数组)。
+ * `aibuddy.summaryBoundary` 标记(part 级)—— provider 边界的 `wrapPromptDecorations` 据此把 ② 断点锚上。summary
+ * 是 fold 输出、两次 fold 之间字节稳定,是理想的中途缓存锚。single-engine 合并(git 5dae7db9)丢了这条接线,此处
+ * 补回。标记是 cache-anchor 语义、provider 忽略(`aibuddy` 命名空间);无摘要头则原样返回(不复制数组)。
  */
 function markLeadingSummary(messages: ModelMessage[]): ModelMessage[] {
   const head = messages[0];

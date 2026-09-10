@@ -66,8 +66,14 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
   // stages parse and the timeline replaces this with real stage rows.
   if (!input || input.subparts === undefined) {
     return (
-      <div className="py-0.5">
-        <Shimmer as="span" className="text-muted-foreground text-xs">
+      // Mirror a pending stage row (heartbeat dot + gap-2 + text-sm) so this
+      // placeholder is a seamless precursor to the real stages — no font-size
+      // jump or vertical shift when the plan parses and stage rows replace it.
+      <div className="flex items-start gap-2 py-0.5">
+        <span className="flex size-4 items-center justify-center">
+          <span className="bg-muted-foreground size-2 animate-[var(--animate-heartbeat)] rounded-full" />
+        </span>
+        <Shimmer as="span" className="text-muted-foreground text-sm">
           {t("tools.plan.planning")}
         </Shimmer>
       </div>
@@ -135,7 +141,9 @@ export const PlanStageComponent = (props: ToolComponentProps & { renderMessagePa
                   )}
                 </span>
               ) : (
-                <Shimmer as="span" className="text-muted-foreground text-xs">
+                // text-sm to match the resolved stage content (QueueItemContent),
+                // so an empty in-progress stage doesn't shrink then grow.
+                <Shimmer as="span" className="text-muted-foreground text-sm">
                   {t("tools.plan.planning")}
                 </Shimmer>
               )}
