@@ -18,8 +18,10 @@ function toAgent(row: AgentRow): Agent {
     id: row.id,
     slug: row.slug,
     name: row.name,
+    persona: row.persona,
     description: row.description,
     avatar: row.avatar,
+    highlights: parseJson<string[]>(row.highlights) ?? [],
     category: row.category,
     tools: parseJson<string[]>(row.tools),
     skillCount: config?.skills?.length ?? 0,
@@ -91,8 +93,10 @@ export function createAgentRepository(db: DesktopDatabase): AgentRepository {
           id,
           slug: data.slug,
           name: data.name,
+          persona: data.persona ?? null,
           description: data.description ?? null,
           avatar: data.avatar ?? null,
+          highlights: data.highlights ? JSON.stringify(data.highlights) : null,
           category: data.category ?? null,
           modelId: data.modelId ?? null,
           instructions: data.instructions ?? null,
@@ -114,7 +118,7 @@ export function createAgentRepository(db: DesktopDatabase): AgentRepository {
       const updates: Record<string, unknown> = { updatedAt: now };
 
       for (const [key, value] of Object.entries(data)) {
-        if (key === "tools" || key === "config") {
+        if (key === "tools" || key === "config" || key === "highlights") {
           updates[key] = value ? JSON.stringify(value) : null;
         } else if (key === "isActive" || key === "isBuiltin") {
           updates[key] = value ? 1 : 0;

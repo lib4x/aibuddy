@@ -143,6 +143,7 @@ export function SettingsPage() {
                         <SelectContent>
                           <SelectItem value="metronome">{t("settings.planning.metronome", "Metronome")}</SelectItem>
                           <SelectItem value="classic">{t("settings.planning.classic", "Classic")}</SelectItem>
+                          <SelectItem value="none">{t("settings.planning.none", "Direct")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>

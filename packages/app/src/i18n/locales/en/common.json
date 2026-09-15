@@ -282,7 +282,8 @@
         "knowledge": "Knowledge base"
       },
       "delivered": "Delivered {{count}} file",
-      "delivered_other": "Delivered {{count}} files"
+      "delivered_other": "Delivered {{count}} files",
+      "moreFiles": "+{{count}} more"
     },
     "toolSearch": {
       "title": "Tool search",

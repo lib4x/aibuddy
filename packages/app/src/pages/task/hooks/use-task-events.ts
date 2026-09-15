@@ -1,8 +1,8 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { DataPartEvent, extractDataPartEvent, type DataParts } from "@aibuddy/common";
+import { DataPartEvent, extractDataPartEvent, type DataParts, type ToolStreamChunk } from "@aibuddy/common";
 
 import { useTaskUIActions } from "@/stores/task-ui-store";
 import { useToolActions } from "@/stores/tool-store";
@@ -15,8 +15,32 @@ import { useToolActions } from "@/stores/tool-store";
  */
 export function useTaskEvents(taskId: string) {
   const { setTaskAgentStatus } = useTaskUIActions();
-  const { appendStreamChunk } = useToolActions();
+  const { appendStreamChunks } = useToolActions();
   const queryClient = useQueryClient();
+
+  // Coalesce TOOL_STREAM chunks into one store write per animation frame. A busy fan-out of
+  // subagents emits chunks far faster than a frame; flushing each one individually made the
+  // per-chunk `[...existing, chunk]` copy the main-thread bottleneck (O(M²), ×N concurrent).
+  // Buffering keeps the SSE handler O(1) and batches the copy + React notification per frame.
+  const bufferRef = useRef<Map<string, ToolStreamChunk[]>>(new Map());
+  const rafRef = useRef<number | null>(null);
+
+  const flush = useCallback(() => {
+    rafRef.current = null;
+    const buffered = bufferRef.current;
+    if (buffered.size === 0) return;
+    bufferRef.current = new Map();
+    for (const [id, chunks] of buffered) appendStreamChunks(id, chunks);
+  }, [appendStreamChunks]);
+
+  // Drain any pending chunks on unmount so the last frame isn't dropped.
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      flush();
+    },
+    [flush],
+  );
 
   /**
    * Process custom data-part events received via the AI SDK stream.
@@ -57,13 +81,16 @@ export function useTaskEvents(taskId: string) {
         case DataPartEvent.TOOL_STREAM: {
           const payload = part.data as DataParts[typeof DataPartEvent.TOOL_STREAM] | undefined;
           if (payload?.toolCallId && payload?.chunk) {
-            appendStreamChunk(payload.toolCallId, payload.chunk);
+            const existing = bufferRef.current.get(payload.toolCallId);
+            if (existing) existing.push(payload.chunk);
+            else bufferRef.current.set(payload.toolCallId, [payload.chunk]);
+            if (rafRef.current === null) rafRef.current = requestAnimationFrame(flush);
           }
           break;
         }
       }
     },
-    [taskId, setTaskAgentStatus, appendStreamChunk, queryClient],
+    [taskId, setTaskAgentStatus, flush, queryClient],
   );
 
   return { handleDataEvent };

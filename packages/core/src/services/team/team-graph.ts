@@ -17,6 +17,7 @@
 
 import { TEAM_MESSAGE_BROADCAST, TEAM_ROLE_COORDINATOR } from "@aibuddy/common";
 import type { TeamMember, TeamTask } from "@aibuddy/common";
+import { AppError } from "@aibuddy/errors";
 
 import type { TeamChangeEvent } from "./team-event-bus";
 
@@ -128,4 +129,32 @@ export function computeWakePlan(snapshot: TeamGraphSnapshot, event: TeamChangeEv
     default:
       return { coordinator: false, members: [] };
   }
+}
+
+/** Validate against a supplied snapshot so callers can preflight a batch before mutations. */
+export function validateTaskRevision(task: TeamTask, tasks: TeamTask[]): TeamTask[] {
+  if (task.status !== "completed") {
+    throw AppError.conflict(`Task "${task.title}" is ${task.status}, not completed`);
+  }
+  const downstream: TeamTask[] = [];
+  const frontier = [task.id];
+  const seen = new Set(frontier);
+  while (frontier.length > 0) {
+    const upstreamId = frontier.shift()!;
+    for (const candidate of tasks) {
+      if (seen.has(candidate.id) || !candidate.dependencies.includes(upstreamId)) continue;
+      seen.add(candidate.id);
+      frontier.push(candidate.id);
+      downstream.push(candidate);
+    }
+  }
+  const nonDelivered = downstream.filter(
+    (candidate) => candidate.status !== "completed" && candidate.status !== "cancelled",
+  );
+  if (nonDelivered.length > 0) {
+    throw AppError.conflict(
+      `Cannot revise "${task.title}" while downstream work is active: ${nonDelivered.map((candidate) => candidate.title).join(", ")}`,
+    );
+  }
+  return downstream;
 }

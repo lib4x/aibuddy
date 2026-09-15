@@ -50,9 +50,10 @@ async function recordDelivery(
 
 const COMPLETE_TOOL_INSTRUCTIONS = `### Delivery: \`complete\`
 
-Direct text responses do not need this tool — only use it when files are the primary deliverable.`;
+Main-agent text responses do not need this tool. Delegated agents use it to deliver their assigned task,
+including summary-only results with paths: []. Never use it to pause unfinished work.`;
 
-const COMPLETE_TOOL_DESCRIPTION = `Deliver file-based artifacts to the user with structured tracking.
+const COMPLETE_TOOL_DESCRIPTION = `Deliver completed work with structured tracking. Delegated agents may return a concise summary with paths: []; main agents use this for file delivery.
 
 ## When to Use
 
@@ -62,7 +63,7 @@ const COMPLETE_TOOL_DESCRIPTION = `Deliver file-based artifacts to the user with
 
 ## Rules
 
-- Create files with \`write_file\` before calling this tool — the tool validates file paths, so non-existent files will be rejected
+- Create files with \`write_file\` before calling this tool — the tool validates file paths; team task delivery is blocked when any supplied path is invalid
 - If you declared a plan, advance through all stages before delivery — this ensures the deliverable is complete and verified
 - \`summary\` is a brief conclusion (1-2 sentences): what you delivered and the single key takeaway. It is shown inline in the channel, so keep it scannable — the full write-up, findings lists, and detail belong in the delivered file, NOT in the summary
 
@@ -155,6 +156,13 @@ export const completeServerConfig: ServerToolConfig<
               }
             }),
           );
+
+          if (skipped.length > 0) {
+            return { taskId, skipped, blocked: "Delivery not recorded: fix the invalid paths and retry complete." };
+          }
+          if (context.team?.waitingForReply) {
+            return { taskId, blocked: "This run is waiting for a reply; the task remains unfinished." };
+          }
 
           // Record completion in coordinator — emits task_completed, refreshes
           // downstream task statuses, wakes downstream members via wake-bridge.

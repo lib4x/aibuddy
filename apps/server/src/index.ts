@@ -182,6 +182,8 @@ const app = createApp({
     creditService: serverServices.credit,
     deliveryService: serverServices.delivery,
     agentService: serverServices.agent,
+    agentTeamService: serverServices.agentTeam,
+    featuredScenarioService: serverServices.featuredScenario,
     agentPromptService: serverServices.agentPrompt,
     modelService: serverServices.model,
     skillService: serverServices.skill,

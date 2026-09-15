@@ -34,6 +34,8 @@ const transport = createAgentTransport();
 const clients = {
   auth: createAuthClient(),
   agent: api.agent,
+  agentTeam: api.agentTeam,
+  featuredScenario: api.featuredScenario,
   agentPrompt: api.agentPrompt,
   aiText: api.aiText,
   chat: api.chat,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TeamTask } from "@aibuddy/common";
 
-import { pickMemberActivation } from "../team-execution";
+import { pickMemberActivation, shouldWakeMemberAfterRun } from "../team-execution";
 
 function task(id: string, status: TeamTask["status"]): TeamTask {
   return {
@@ -51,5 +51,38 @@ describe("pickMemberActivation", () => {
 
   it("uses message mode when no executable task exists", () => {
     expect(pickMemberActivation({})).toEqual({ mode: "message" });
+  });
+});
+
+describe("post-run reply reconciliation", () => {
+  it("does not self-wake an unfinished task waiting for an answer", () => {
+    expect(
+      shouldWakeMemberAfterRun({
+        hasInProgressTask: true,
+        hasClaimableTask: false,
+        pendingMessages: 0,
+        waitingForReply: true,
+      }),
+    ).toBe(false);
+  });
+  it("preserves replies that arrived before the waiting stream released its lock", () => {
+    expect(
+      shouldWakeMemberAfterRun({
+        hasInProgressTask: true,
+        hasClaimableTask: false,
+        pendingMessages: 1,
+        waitingForReply: true,
+      }),
+    ).toBe(true);
+  });
+  it("still wakes a revision reopened during stream cleanup", () => {
+    expect(
+      shouldWakeMemberAfterRun({
+        hasInProgressTask: true,
+        hasClaimableTask: false,
+        pendingMessages: 0,
+        waitingForReply: false,
+      }),
+    ).toBe(true);
   });
 });

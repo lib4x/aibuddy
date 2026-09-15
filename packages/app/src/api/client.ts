@@ -1,5 +1,7 @@
 import { createAgentModule } from "./modules/agent";
 import { createAgentPromptModule } from "./modules/agent-prompt";
+import { createAgentTeamModule } from "./modules/agent-team";
+import { createFeaturedScenarioModule } from "./modules/featured-scenario";
 import { createAITextModule } from "./modules/ai-text";
 import { createApiKeyModule } from "./modules/api-key";
 import { createChatModule } from "./modules/chat";
@@ -25,6 +27,8 @@ export function createApiClient(baseURL = "") {
 
   return {
     agent: createAgentModule(request),
+    agentTeam: createAgentTeamModule(request),
+    featuredScenario: createFeaturedScenarioModule(request),
     aiText: createAITextModule(request),
     agentPrompt: createAgentPromptModule(request),
     apiKey: createApiKeyModule(request),

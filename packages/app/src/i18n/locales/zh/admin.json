@@ -27,7 +27,8 @@
     "planningHint": "Agent 如何拆解任务并把控推进节奏。",
     "planning": {
       "metronome": "节拍模式",
-      "classic": "经典模式"
+      "classic": "经典模式",
+      "none": "直接执行"
     },
     "save": "保存",
     "saved": "设置已保存",

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ChatStatus } from "ai";
 import { useTranslation } from "react-i18next";
 
@@ -7,6 +7,7 @@ import { extractToolName, type ChannelMember } from "@aibuddy/common";
 import { ToolViewProvider } from "@/components/ai-elements/tool-view";
 import { AgentInput, type MentionItem } from "@/components/message/agent-input";
 import { useChannelMembers } from "@/hooks/queries/use-chat";
+import { usePendingComposeStore } from "@/stores/pending-compose-store";
 import { clientToolConfigs } from "@/tools/client-tool-configs";
 
 import { useChatContext } from "../chat-context";
@@ -30,6 +31,18 @@ export function MessageInput() {
     useChatContext();
   const isChannel = conversation?.type === "channel";
   const { data: members = [] } = useChannelMembers(isChannel ? conversationId : "");
+
+  // Summon seed: consume the one-shot compose text stashed for THIS conversation
+  // (set by useSummonExpert / useSummonTeam) and hand it to the composer once.
+  const pendingCompose = usePendingComposeStore((s) => s.pending);
+  const clearPendingCompose = usePendingComposeStore((s) => s.clearPendingCompose);
+  const [seed, setSeed] = useState<{ text: string; mention?: { id: string; label: string; avatar?: string | null } }>();
+  useEffect(() => {
+    if (pendingCompose && pendingCompose.conversationId === conversationId) {
+      setSeed({ text: pendingCompose.text, mention: pendingCompose.mention });
+      clearPendingCompose();
+    }
+  }, [pendingCompose, conversationId, clearPendingCompose]);
   const agentMembers = useMemo(() => members.filter((m): m is ChannelMember => m.type === "agent"), [members]);
 
   // Mentionables enabled only for channels (direct chats have one agent —
@@ -41,6 +54,7 @@ export function MessageInput() {
       slug: m.slug ?? "",
       name: m.name ?? "Agent",
       avatar: m.avatar ?? null,
+      subtitle: m.description ?? null,
     }));
   }, [isChannel, agentMembers]);
 
@@ -85,6 +99,8 @@ export function MessageInput() {
         </div>
       )}
       <AgentInput
+        initialText={seed?.text || undefined}
+        initialMention={seed?.mention}
         allowSendWhileStreaming={isChannel}
         onSend={({ text, files }) => {
           const trimmed = text.trim();

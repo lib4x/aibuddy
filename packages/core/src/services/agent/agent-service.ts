@@ -21,8 +21,10 @@ export interface AgentService {
     data: {
       slug: string;
       name: string;
+      persona?: string;
       description?: string;
       avatar?: string;
+      highlights?: string[];
       category?: string;
       modelId?: string;
       instructions?: string;
@@ -37,8 +39,10 @@ export interface AgentService {
     idOrSlug: string,
     data: {
       name?: string;
+      persona?: string | null;
       description?: string | null;
       avatar?: string | null;
+      highlights?: string[] | null;
       category?: string | null;
       modelId?: string | null;
       instructions?: string | null;
@@ -89,8 +93,10 @@ export function createAgentService(repo: AgentRepository): AgentService {
       data: {
         slug: string;
         name: string;
+        persona?: string;
         description?: string;
         avatar?: string;
+        highlights?: string[];
         category?: string;
         modelId?: string;
         instructions?: string;
@@ -106,8 +112,10 @@ export function createAgentService(repo: AgentRepository): AgentService {
       const result = await repo.create({
         slug: data.slug,
         name: data.name,
+        persona: data.persona ?? null,
         description: data.description ?? null,
         avatar: data.avatar ?? null,
+        highlights: data.highlights ?? null,
         category: data.category ?? null,
         modelId: data.modelId ?? null,
         instructions: data.instructions ?? null,
@@ -125,8 +133,10 @@ export function createAgentService(repo: AgentRepository): AgentService {
       idOrSlug: string,
       data: {
         name?: string;
+        persona?: string | null;
         description?: string | null;
         avatar?: string | null;
+        highlights?: string[] | null;
         category?: string | null;
         modelId?: string | null;
         instructions?: string | null;

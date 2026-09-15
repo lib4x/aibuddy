@@ -247,7 +247,7 @@ async function buildAgentSetup(
   const [agentRuntime, subagentDefs] = await Promise.all([
     deps.agentConfigService.buildAgentRuntime(userId, tier, modelSlug, modelProvider, planningMode, scenario),
     deps.options?.withSubagents
-      ? deps.agentConfigService.buildSubagentDefs(userId, tier, { hasKnowledge })
+      ? deps.agentConfigService.buildSubagentDefs(userId, tier, { hasKnowledge, planningMode })
       : Promise.resolve([]),
     sandbox.ensureReady(),
   ]);

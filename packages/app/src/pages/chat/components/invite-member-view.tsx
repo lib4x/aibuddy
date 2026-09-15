@@ -160,7 +160,7 @@ function HumansList({
                   pendingId === u.id && "opacity-60",
                 )}
               >
-                <AgentAvatar size="sm" shape="square" name={u.name || u.email} avatar={u.avatar} />
+                <AgentAvatar size="sm" name={u.name || u.email} avatar={u.avatar} />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-xs font-medium">{u.name || u.email}</span>
                   <span className="text-muted-foreground text-2xs truncate">

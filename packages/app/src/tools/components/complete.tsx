@@ -8,8 +8,14 @@ import { toast } from "sonner";
 import type { ToolInlineComponentProps } from "@aibuddy/common";
 import type { Artifact, CompleteInput, CompleteOutput } from "@aibuddy/common/tools/complete.tool";
 
-import { fileBasename, fileTypeColor, fileTypeIcon, formatFileSize, previewKind } from "@/lib/file-format";
-import type { FileTypeColor } from "@/lib/file-format";
+import {
+  FILE_GLYPH_CLASS,
+  fileTypeColor,
+  fileTypeIcon,
+  formatFileSize,
+  previewKind,
+  splitFileName,
+} from "@/lib/file-format";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { getPartErrorText } from "@/components/ai-elements/tool-view";
@@ -22,31 +28,6 @@ const INLINE_DEFAULT = 4;
 const INLINE_EXPAND_MAX = 8;
 /** 自适应列:列数随容器宽度走(auto-fit / minmax),窄→1 列、对话列→2、成果面板→3。填满宽度、不截断。 */
 const GRID_COLS = "grid-cols-[repeat(auto-fit,minmax(232px,1fr))]";
-
-/**
- * 类型色 → 图标字形 / 类型标签的文字色(全字面量,JIT 可静态收集)。color 族由 lib/file-format 的
- * fileTypeColor 给出;色板见 tailwind-theme.css 的 file-* 分类色。**颜色只落在字形与类型标签**,
- * 图标底统一中性——避免一排彩色块的噪声,靠 office 惯例色区分类型(lucide 单线字形分不出)。
- */
-const FILE_GLYPH: Record<FileTypeColor, string> = {
-  word: "text-file-word",
-  excel: "text-file-excel",
-  ppt: "text-file-ppt",
-  pdf: "text-file-pdf",
-  md: "text-file-md",
-  code: "text-file-code",
-  image: "text-file-image",
-  archive: "text-file-archive",
-  json: "text-file-json",
-  default: "text-file-default",
-};
-
-/** basename → { 语幹, 拓展名 }。拓展名带前导点、常驻不截;dotfile(如 `.env`)整体作语幹。 */
-function splitName(path: string): { stem: string; ext: string } {
-  const base = fileBasename(path);
-  const dot = base.lastIndexOf(".");
-  return dot > 0 ? { stem: base.slice(0, dot), ext: base.slice(dot) } : { stem: base, ext: "" };
-}
 
 /**
  * 图片缩略图 —— 拉 artifact object URL 作 <img src>,加载中 / 失败回退到类型色图标。web-only
@@ -84,15 +65,17 @@ const ArtifactThumb = ({ taskId, path, fallback }: { taskId: string; path: strin
 const NameMeta = ({ artifact, bold }: { artifact: Artifact; bold?: boolean }) => {
   const { t } = useTranslation("task");
   const color = fileTypeColor(artifact.path);
-  const { stem, ext } = splitName(artifact.path);
+  const { stem, ext } = splitFileName(artifact.path);
   return (
     <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-      <span className={cn("text-foreground flex min-w-0 items-baseline text-sm", bold ? "font-semibold" : "font-medium")}>
+      <span
+        className={cn("text-foreground flex min-w-0 items-baseline text-sm", bold ? "font-semibold" : "font-medium")}
+      >
         <span className="truncate">{stem}</span>
         {ext && <span className="text-foreground/60 shrink-0">{ext}</span>}
       </span>
       <span className="text-2xs text-muted-foreground flex items-center gap-1.5">
-        <span className={cn("font-medium", FILE_GLYPH[color])}>{t(`complete.kind.${color}`)}</span>
+        <span className={cn("font-medium", FILE_GLYPH_CLASS[color])}>{t(`complete.kind.${color}`)}</span>
         <span className="bg-muted-foreground/40 size-0.5 rounded-full" />
         <span className="tabular-nums">{formatFileSize(artifact.size)}</span>
       </span>
@@ -173,10 +156,14 @@ const DeliveryCell = ({
     >
       {isImage && taskId ? (
         <span className="border-border/40 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border">
-          <ArtifactThumb taskId={taskId} path={artifact.path} fallback={<Icon className={cn("size-5", FILE_GLYPH[color])} />} />
+          <ArtifactThumb
+            taskId={taskId}
+            path={artifact.path}
+            fallback={<Icon className={cn("size-5", FILE_GLYPH_CLASS[color])} />}
+          />
         </span>
       ) : (
-        <span className={cn("flex size-9 shrink-0 items-center justify-center", FILE_GLYPH[color])}>
+        <span className={cn("flex size-9 shrink-0 items-center justify-center", FILE_GLYPH_CLASS[color])}>
           <Icon className="size-5" />
         </span>
       )}
@@ -231,10 +218,19 @@ const FeaturedRow = ({
     >
       {isImage && taskId ? (
         <span className="border-border/40 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
-          <ArtifactThumb taskId={taskId} path={artifact.path} fallback={<Icon className={cn("size-5.5", FILE_GLYPH[color])} />} />
+          <ArtifactThumb
+            taskId={taskId}
+            path={artifact.path}
+            fallback={<Icon className={cn("size-5.5", FILE_GLYPH_CLASS[color])} />}
+          />
         </span>
       ) : (
-        <span className={cn("bg-muted/60 flex size-12 shrink-0 items-center justify-center rounded-lg", FILE_GLYPH[color])}>
+        <span
+          className={cn(
+            "bg-muted/60 flex size-12 shrink-0 items-center justify-center rounded-lg",
+            FILE_GLYPH_CLASS[color],
+          )}
+        >
           <Icon className="size-5.5" />
         </span>
       )}

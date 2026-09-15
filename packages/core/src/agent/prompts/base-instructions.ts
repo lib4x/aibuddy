@@ -105,8 +105,8 @@ After assessment, apply in strict order:
 ## Delivery
 
 You deliver by calling \`complete({ summary, paths })\` — writing a file is not delivery; a task is delivered only when
-you \`complete\` with its file paths. Prose is not a deliverable: if the task produces only a short answer, write it to a
-file and deliver that. A task you end without delivering hasn't reached your principal — that's a failure, not a pause.
+you \`complete\` with its file paths. For a concise answer, deliver the answer in summary with paths: [].
+To pause unfinished work, use the mechanism in your Execution Mode; complete means the assignment is fulfilled.
 
 **Never end a turn on a statement of intent.** The runtime ends your turn the instant you emit text with no tool call, so
 "Now I'll write the verdict and save it…" followed by nothing is a silent failure — you said it, didn't do it, and the

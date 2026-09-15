@@ -31,6 +31,7 @@ import { ChatLandingPage } from "@/pages/chat/chat-landing-page";
 import { DeliverablesPage } from "@/pages/deliverables/deliverables-page";
 import { ExpertEditorPage } from "@/pages/experts/expert-editor-page";
 import { ExpertsPage } from "@/pages/experts/experts-page";
+import { TeamEditorPage } from "@/pages/experts/team-editor-page";
 import { KnowledgeDetailPage } from "@/pages/knowledge/knowledge-detail-page";
 import { KnowledgeListPage } from "@/pages/knowledge/knowledge-list-page";
 import { SchedulePage } from "@/pages/schedule/schedule-page";
@@ -140,6 +141,12 @@ function ExpertEditRoute() {
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
   return <ExpertEditorPage id={id} />;
+}
+
+function TeamEditRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <TeamEditorPage id={id} />;
 }
 
 function KnowledgeDetailRoute() {
@@ -254,6 +261,8 @@ export const MODULE_CONFIG: ModuleConfig[] = [
       { path: "/teams/experts", element: <ExpertsPage /> },
       { path: "/teams/experts/new", element: <ExpertEditorPage /> },
       { path: "/teams/experts/:id/edit", element: <ExpertEditRoute /> },
+      { path: "/teams/experts/team/new", element: <TeamEditorPage /> },
+      { path: "/teams/experts/team/:id/edit", element: <TeamEditRoute /> },
       { path: "/teams/:id", element: <ChatDetailRoute /> },
     ],
   },

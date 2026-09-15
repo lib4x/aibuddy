@@ -23,15 +23,19 @@ export const PLANNING_TOOL_KEYS = [TOOL_NAME_WRITE_TODOS, TOOL_NAME_PLANNING] as
 /**
  * Collapse the planning capability in a loadout down to the ONE tool the task chose, so the model
  * never sees both `write_todos` and `plan`/`advance` at once — an agent uses exactly ONE planning
- * system. `classic → write_todos`, `metronome → plan`/`advance`.
+ * system. `classic → write_todos`, `metronome → plan`/`advance`, `none → neither`.
  *
  * Select semantics (not drop): if the loadout carries the capability (either key present), the
  * chosen key takes that slot and any other planning key is removed — so the chosen tool is
- * guaranteed present whenever planning is granted at all. A loadout with no planning key is left
- * untouched (tier gating preserved). Idempotent — safe to apply at every loadout-build site (main
- * agent, subagents, team members) no matter which builder produced the keys.
+ * guaranteed present whenever planning is granted at all. `none` is the one exception: BOTH planning
+ * keys are stripped, so the agent runs with no structured planning tool at all. A loadout with no
+ * planning key is left untouched (tier gating preserved). Idempotent — safe to apply at every
+ * loadout-build site (main agent, subagents, team members) no matter which builder produced the keys.
  */
 export function selectPlanningTool(toolKeys: readonly string[], mode: PlanningMode): string[] {
+  if (mode === "none") {
+    return toolKeys.filter((key) => key !== TOOL_NAME_WRITE_TODOS && key !== TOOL_NAME_PLANNING);
+  }
   const chosen = mode === "metronome" ? TOOL_NAME_PLANNING : TOOL_NAME_WRITE_TODOS;
   let placed = false;
   const out: string[] = [];

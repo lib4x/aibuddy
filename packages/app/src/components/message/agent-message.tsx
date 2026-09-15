@@ -1,11 +1,12 @@
 import { memo, useEffect, useMemo, useRef } from "react";
-import { isTextUIPart } from "ai";
+import { isTextUIPart, isToolUIPart } from "ai";
 import { useTranslation } from "react-i18next";
 
-import type { AppMessage, AppMessagePart, MessageData, ToolComponentProps } from "@aibuddy/common";
-import { isHiddenPart } from "@aibuddy/common";
+import type { AppMessage, AppMessagePart, AppToolPart, MessageData, ToolComponentProps } from "@aibuddy/common";
+import { extractToolName, isHiddenPart } from "@aibuddy/common";
 
 import { Message, MessageBranch, MessageBranchContent, MessageCopyButton } from "@/components/ai-elements/message";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 import {
   computeProcessStats,
   findStageChainEnd,
@@ -87,6 +88,19 @@ function AgentMessageComponent({
 }
 
 export const AgentMessage = memo(AgentMessageComponent);
+
+/**
+ * 该 assistant 轮次是否仍在等待用户回应(HITL) —— 存在某个 `awaitsUser` 工具 part 停在
+ * `input-available`(用户尚未作答)即为 true。HITL 暂停也会写 `completedAt`,故 MessageFooter
+ * 需额外用它把反馈按到用户作答之后再显示。用 RAW parts(未折叠)判定,与 phase 判定同源。
+ */
+function isAwaitingUser(parts: AppMessagePart[]): boolean {
+  return parts.some((part) => {
+    if (!isToolUIPart(part)) return false;
+    if ((part as AppToolPart & { state?: string }).state !== "input-available") return false;
+    return clientToolConfigs[extractToolName(part.type)]?.awaitsUser ?? false;
+  });
+}
 
 // 拼接消息里的纯文本 part —— 供 user 消息的复制动作取文（附件 / 工具 / 隐藏上下文 part 不进剪贴板）。
 function collectText(parts: AppMessagePart[]): string {
@@ -171,6 +185,11 @@ function AgentMessageView({
     return { ...stats, durationMs };
   }, [message.role, message.parts, metadata?.completedAt, metadata?.createdAt]);
   const autoCollapse = wasStreamingRef.current && terminal;
+  // RAW parts —— 折叠后的 `parts` 会把工具卡藏进 stage subparts,HITL 判定须看原始 parts。
+  const awaitingUser = useMemo(
+    () => message.role === "assistant" && isAwaitingUser(message.parts as AppMessagePart[]),
+    [message.role, message.parts],
+  );
 
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
@@ -196,7 +215,9 @@ function AgentMessageView({
             )}
             {message.role === "assistant" && <AssistantTerminalStatus metadata={metadata} />}
           </div>
-          {message.role === "assistant" && <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} />}
+          {message.role === "assistant" && (
+            <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} awaitingUser={awaitingUser} />
+          )}
           {message.role === "user" && <UserCopyToolbar parts={parts} />}
         </Message>
       </MessageBranchContent>

@@ -4,8 +4,10 @@ export const agent = sqliteTable("agent", {
   id: text("id").primaryKey(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
+  persona: text("persona"),
   description: text("description"),
   avatar: text("avatar"),
+  highlights: text("highlights"), // JSON string[]
   category: text("category"),
   modelId: text("model_id"),
   instructions: text("instructions"),

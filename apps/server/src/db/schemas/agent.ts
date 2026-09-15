@@ -25,8 +25,11 @@ export const agent = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     slug: varchar("slug", { length: 50 }).notNull().unique(),
     name: varchar("name", { length: 100 }).notNull(),
+    persona: varchar("persona", { length: 50 }),
     description: text("description"),
     avatar: text("avatar"),
+    // Curated user-facing value tags (string[]) — see @aibuddy/common Agent.highlights.
+    highlights: jsonb("highlights"),
     category: varchar("category", { length: 30 }),
     modelId: varchar("model_id", { length: 100 }),
     instructions: text("instructions"),

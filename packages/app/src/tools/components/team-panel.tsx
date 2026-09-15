@@ -321,7 +321,7 @@ export function MemberCard({
           (no glyph status-dot; it duplicated the right-column badge). */}
       <span className="relative mt-px shrink-0">
         {avatar ? (
-          <AgentAvatar avatar={avatar} name={name} size="sm" shape="square" />
+          <AgentAvatar avatar={avatar} name={name} size="sm" />
         ) : (
           <span className={cn("flex size-6 items-center justify-center rounded-md", tint.bg)}>
             <Icon className={cn("size-3.5", tint.icon)} />

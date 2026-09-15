@@ -301,11 +301,15 @@ function TaskDetailContent({
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {conversation}
         <Drawer open={hasWorkspace} onOpenChange={(open) => !open && closeWorkspace()}>
-          {/* ~94vh so it reads as "covers the screen" but still shows the conversation
+          {/* ~94svh so it reads as "covers the screen" but still shows the conversation
               peeking behind + leaves a tap-to-dismiss margin; grab handle is built-in.
-              Override the primitive's default bottom max-h-[80vh] (same variant key so
-              twMerge replaces it) or it would clamp the height back to 80vh. */}
-          <DrawerContent className="h-[94vh] data-[vaul-drawer-direction=bottom]:max-h-[94vh]">
+              svh (small viewport) — NOT vh: the drawer is portaled to <body>, so a `vh`
+              height resolves against the LARGE viewport (URL bar retracted). Bottom-anchored,
+              its top then lands behind the mobile URL bar, clipping the panel header + close
+              "x". svh always fits the visible area regardless of URL-bar state. Also override
+              the primitive's default bottom max-h-[80vh] (same variant key so twMerge
+              replaces it) or it would clamp the height back to 80vh. */}
+          <DrawerContent className="h-[94svh] data-[vaul-drawer-direction=bottom]:max-h-[94svh]">
             <DrawerTitle className="sr-only">{t("workspace.deliverables.title")}</DrawerTitle>
             <div className="min-h-0 flex-1 overflow-hidden">{hasWorkspace ? workspaceContent : null}</div>
           </DrawerContent>

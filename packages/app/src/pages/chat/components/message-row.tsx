@@ -415,7 +415,7 @@ function MessageRowComponent({ message, isFirst, isLast }: MessageRowProps) {
     <div className={cn("group flex gap-3 px-4 py-0.5", isFirst && "mt-4", isLast && "mb-1")}>
       <div className="w-9 shrink-0 pt-0.5">
         {isFirst ? (
-          <AgentAvatar size="default" shape="square" name={senderName} avatar={senderAvatar} />
+          <AgentAvatar size="default" name={senderName} avatar={senderAvatar} />
         ) : (
           <span className="text-muted-foreground/0 group-hover:text-muted-foreground/60 text-2xs block text-right tabular-nums transition-colors">
             {formatTime(message.createdAt)}

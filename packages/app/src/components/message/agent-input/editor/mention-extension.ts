@@ -16,6 +16,19 @@ import { MentionChipView } from "./mention-chip-view";
 export const AgentMention = Mention.extend({
   name: "agent-mention",
 
+  // Keep the base `id` (= slug, used for `@slug` routing) + `label`, and add
+  // `avatar` so the chip can render the expert's face + display name.
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      avatar: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-avatar"),
+        renderHTML: (attrs) => (attrs.avatar ? { "data-avatar": attrs.avatar as string } : {}),
+      },
+    };
+  },
+
   addNodeView() {
     return ReactNodeViewRenderer(MentionChipView);
   },

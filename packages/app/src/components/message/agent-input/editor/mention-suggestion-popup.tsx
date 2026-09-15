@@ -8,6 +8,8 @@ export interface MentionItem {
   slug: string;
   name: string;
   avatar?: string | null;
+  /** Friendly secondary line (persona nickname / one-liner). Falls back to @slug. */
+  subtitle?: string | null;
 }
 
 function rankMentions(items: MentionItem[], query: string): MentionItem[] {
@@ -28,7 +30,7 @@ export interface MentionSuggestionPopupRef {
 
 export interface MentionSuggestionPopupProps {
   query: string;
-  onCommand: (slug: string) => void;
+  onCommand: (item: MentionItem) => void;
   /**
    * Returns current mentionable items. Called on each popup render so the
    * list stays in sync with chat's channel-members state without rebuilding
@@ -67,14 +69,8 @@ export const MentionSuggestionPopup = forwardRef<MentionSuggestionPopupRef, Ment
             setHighlight((i) => (i - 1 + matches.length) % matches.length);
             return true;
           }
-          if (event.key === "Enter" && matches.length > 0) {
-            const picked = matches[highlight] ?? matches[0];
-            onCommand(picked.slug);
-            return true;
-          }
-          if (event.key === "Tab" && matches.length > 0) {
-            const picked = matches[highlight] ?? matches[0];
-            onCommand(picked.slug);
+          if ((event.key === "Enter" || event.key === "Tab") && matches.length > 0) {
+            onCommand(matches[highlight] ?? matches[0]);
             return true;
           }
           return false;
@@ -85,7 +81,7 @@ export const MentionSuggestionPopup = forwardRef<MentionSuggestionPopupRef, Ment
 
     if (matches.length === 0) {
       return (
-        <div className="border-border bg-popover text-popover-foreground w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border shadow-lg">
+        <div className="border-border bg-popover text-popover-foreground w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border shadow-lg">
           <div className="text-muted-foreground px-3 py-3 text-xs">
             {items.length === 0 ? "No agents available" : `No agent matches @${query}`}
           </div>
@@ -94,8 +90,8 @@ export const MentionSuggestionPopup = forwardRef<MentionSuggestionPopupRef, Ment
     }
 
     return (
-      <div className="border-border bg-popover text-popover-foreground w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border shadow-lg">
-        <ul ref={listRef} role="listbox" className="max-h-64 overflow-y-auto py-1">
+      <div className="border-border bg-popover text-popover-foreground w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border shadow-lg">
+        <ul ref={listRef} role="listbox" className="flex max-h-64 flex-col gap-0.5 overflow-y-auto p-1.5">
           {matches.map((m, i) => {
             const selected = i === highlight;
             return (
@@ -106,22 +102,26 @@ export const MentionSuggestionPopup = forwardRef<MentionSuggestionPopupRef, Ment
                 onMouseEnter={() => setHighlight(i)}
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  onCommand(m.slug);
+                  onCommand(m);
                 }}
                 className={cn(
-                  "flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm transition-colors",
+                  "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors",
                   selected ? "bg-accent text-accent-foreground" : "hover:bg-muted",
                 )}
               >
-                <AgentAvatar size="sm" name={m.name} avatar={m.avatar ?? null} />
+                <AgentAvatar size="default" name={m.name} avatar={m.avatar ?? null} />
                 <div className="flex min-w-0 flex-1 flex-col leading-tight">
-                  <span className="truncate text-xs font-medium">{m.name}</span>
-                  <span className="text-muted-foreground truncate text-xs">@{m.slug}</span>
+                  <span className="truncate text-sm font-medium">{m.name}</span>
+                  <span className="text-muted-foreground truncate text-xs">{m.subtitle || `@${m.slug}`}</span>
                 </div>
               </li>
             );
           })}
         </ul>
+        <div className="border-border/60 text-muted-foreground/70 text-2xs flex gap-3 border-t px-3 py-1.5">
+          <span>↑↓ 选择</span>
+          <span>Enter 确认</span>
+        </div>
       </div>
     );
   },

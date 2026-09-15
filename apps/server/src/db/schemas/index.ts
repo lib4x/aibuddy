@@ -5,6 +5,8 @@ export * from "./project";
 export * from "./credit";
 export * from "./chat";
 export * from "./agent";
+export * from "./agent-team";
+export * from "./featured-scenario";
 export * from "./mcp";
 export * from "./upload";
 export * from "./skill";

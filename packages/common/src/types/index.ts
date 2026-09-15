@@ -85,6 +85,8 @@ export * from "./credit";
 export * from "./subscription";
 export * from "./tool";
 export * from "./agent";
+export * from "./agent-team";
+export * from "./featured-scenario";
 export * from "./agent-prompt";
 export * from "./ai-text";
 export * from "./kanban";

@@ -17,14 +17,21 @@ export function toToolKeys(raw: unknown): string[] | null {
   return null;
 }
 
+/** `agent.highlights` jsonb → the API contract `string[]` (never null on the wire). */
+export function toHighlights(raw: unknown): string[] {
+  return Array.isArray(raw) ? (raw as string[]) : [];
+}
+
 export function toAgent(row: AgentRow, teamCount = 0): Agent {
   const config = row.config as AgentConfig | null;
   return {
     id: row.id,
     slug: row.slug,
     name: row.name,
+    persona: row.persona,
     description: row.description,
     avatar: row.avatar,
+    highlights: toHighlights(row.highlights),
     category: row.category,
     tools: toToolKeys(row.tools),
     skillCount: config?.skills?.length ?? 0,

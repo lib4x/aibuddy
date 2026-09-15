@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, ChevronsUpDown, Loader2 } from "lucide-react";
+import { CheckCheck, ChevronsUpDown, Loader2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -103,9 +103,11 @@ export function ExpertEditorPage({
 
   const [stepIndex, setStepIndex] = useState(0);
   const [name, setName] = useState("");
+  const [persona, setPersona] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState("");
+  const [highlights, setHighlights] = useState<string[]>([]);
   const [category, setCategory] = useState("general");
   const [modelId, setModelId] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -120,8 +122,10 @@ export function ExpertEditorPage({
   useEffect(() => {
     if (mode !== "edit" || agent === undefined) return;
     setName(agent.name);
+    setPersona(agent.persona ?? "");
     setSlug(agent.slug);
     setDescription(agent.description ?? "");
+    setHighlights(agent.highlights ?? []);
     setCategory(agent.category ?? "general");
     setModelId(agent.modelId ?? "");
     setInstructions(agent.instructions ?? "");
@@ -224,8 +228,10 @@ export function ExpertEditorPage({
         {
           slug,
           name: name.trim(),
+          persona: persona.trim() || undefined,
           description: description.trim(),
           avatar: avatar ?? undefined,
+          highlights: highlights.length > 0 ? highlights : undefined,
           category,
           modelId: modelId.length > 0 ? modelId : undefined,
           instructions: instructions.trim(),
@@ -247,8 +253,10 @@ export function ExpertEditorPage({
         idOrSlug: agent.id,
         data: {
           name: name.trim(),
+          persona: persona.trim() || null,
           description: description.trim(),
           avatar: avatar,
+          highlights: highlights.length > 0 ? highlights : null,
           category,
           modelId: modelId.length > 0 ? modelId : null,
           instructions: instructions.trim(),
@@ -316,22 +324,26 @@ export function ExpertEditorPage({
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
                   <IdentityStep
                     name={name}
+                    persona={persona}
                     slug={slug}
                     slugLocked={mode === "edit"}
                     validSlug={validSlug}
                     description={description}
                     descriptionLength={quality.charCount}
+                    highlights={highlights}
                     category={category}
                     modelId={modelId}
                     avatar={avatar}
                     models={models.map((model) => ({ slug: model.slug, name: model.name, provider: model.provider }))}
                     onAvatar={setAvatar}
                     onName={setName}
+                    onPersona={setPersona}
                     onSlug={(next) => {
                       setSlugTouched(true);
                       setSlug(slugify(next));
                     }}
                     onDescription={setDescription}
+                    onHighlights={setHighlights}
                     onCategory={setCategory}
                     onModel={setModelId}
                   />
@@ -441,36 +453,44 @@ export function ExpertEditorPage({
  */
 function IdentityStep({
   name,
+  persona,
   slug,
   slugLocked,
   validSlug,
   description,
   descriptionLength,
+  highlights,
   category,
   modelId,
   avatar,
   models,
   onAvatar,
   onName,
+  onPersona,
   onSlug,
   onDescription,
+  onHighlights,
   onCategory,
   onModel,
 }: {
   name: string;
+  persona: string;
   slug: string;
   slugLocked: boolean;
   validSlug: boolean;
   description: string;
   descriptionLength: number;
+  highlights: string[];
   category: string;
   modelId: string;
   avatar: string | null;
   models: readonly { slug: string; name: string; provider: string }[];
   onAvatar: (next: string | null) => void;
   onName: (next: string) => void;
+  onPersona: (next: string) => void;
   onSlug: (next: string) => void;
   onDescription: (next: string) => void;
+  onHighlights: (next: string[]) => void;
   onCategory: (next: string) => void;
   onModel: (next: string) => void;
 }) {
@@ -510,6 +530,27 @@ function IdentityStep({
                 className="flex-1"
               />
             </div>
+          </FieldShell>
+          <FieldShell
+            id="expert-persona"
+            label={t("experts.editor.field.persona")}
+            hint={t("experts.editor.field.personaHint")}
+          >
+            <Input
+              id="expert-persona"
+              value={persona}
+              onChange={(event) => onPersona(event.target.value)}
+              aria-describedby="expert-persona-hint"
+              maxLength={50}
+              placeholder={t("experts.editor.field.personaPlaceholder")}
+            />
+          </FieldShell>
+          <FieldShell
+            id="expert-highlights"
+            label={t("experts.editor.field.highlights")}
+            hint={t("experts.editor.field.highlightsHint")}
+          >
+            <HighlightsField value={highlights} onChange={onHighlights} />
           </FieldShell>
           <div className="grid gap-4 sm:grid-cols-2">
             <FieldShell id="expert-category" label={t("experts.editor.field.category")}>
@@ -653,6 +694,69 @@ function IdentityStep({
           </FieldShell>
         </div>
       </FormSection>
+    </div>
+  );
+}
+
+/**
+ * Highlights editor — up to 3 curated value tags (职位搜索 / 简历定制 …). These are
+ * what the catalogue card + detail show instead of the internal tool/skill makeup,
+ * so they are human copy, not config. Enter (or comma) commits a tag; the × removes.
+ */
+const MAX_HIGHLIGHTS = 3;
+
+function HighlightsField({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+  const { t } = useTranslation("chat");
+  const [draft, setDraft] = useState("");
+  const full = value.length >= MAX_HIGHLIGHTS;
+
+  const commit = () => {
+    const tag = draft.trim();
+    if (tag.length === 0 || full || value.includes(tag)) {
+      setDraft("");
+      return;
+    }
+    onChange([...value, tag.slice(0, 24)]);
+    setDraft("");
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {value.map((tag) => (
+            <span
+              key={tag}
+              className="border-border bg-muted/40 text-foreground/80 inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-2.5 text-xs"
+            >
+              {tag}
+              <button
+                type="button"
+                onClick={() => onChange(value.filter((h) => h !== tag))}
+                className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-full p-0.5 transition-colors"
+                aria-label={t("experts.editor.field.highlightsRemove", { tag })}
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {!full && (
+        <Input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === ",") {
+              event.preventDefault();
+              commit();
+            }
+          }}
+          onBlur={commit}
+          maxLength={24}
+          placeholder={t("experts.editor.field.highlightsPlaceholder")}
+        />
+      )}
     </div>
   );
 }

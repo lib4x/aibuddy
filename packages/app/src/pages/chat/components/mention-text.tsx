@@ -103,18 +103,21 @@ export function MentionText({ text, className }: { text: string; className?: str
         if (seg.type === "text" || !seg.hit) return <Fragment key={i}>{seg.text}</Fragment>;
         const hit = seg.hit;
         const tint = hit.tintIdx != null ? memberTint(hit.tintIdx) : null;
-        const chipCls = cn(
-          "rounded px-1 py-0.5 align-baseline font-medium",
-          tint ? cn(tint.bg, tint.icon) : "bg-primary/10 text-primary",
-        );
+        // Channel agent / Coordinator: a simple blue reference, consistent with
+        // the composer's @mention (plain `text-info`, no box). Only team members
+        // get the identity-tinted, clickable chip below.
         if (!hit.drill) {
           return (
-            <span key={i} className={chipCls} title={hit.label}>
+            <span key={i} className="text-info align-baseline font-medium" title={hit.label}>
               @{hit.label}
             </span>
           );
         }
         const drill = hit.drill;
+        const chipCls = cn(
+          "cursor-pointer rounded border-0 px-1 py-0.5 align-baseline font-medium transition-[filter] hover:brightness-95",
+          tint ? cn(tint.bg, tint.icon) : "bg-info/10 text-info",
+        );
         return (
           <button
             key={i}
@@ -124,7 +127,7 @@ export function MentionText({ text, className }: { text: string; className?: str
               selectMember(drill.teamId, drill.memberId);
               if (drill.spawnToolCallId) setActiveToolCallId(drill.spawnToolCallId);
             }}
-            className={cn(chipCls, "cursor-pointer border-0 transition-[filter] hover:brightness-95")}
+            className={chipCls}
           >
             @{hit.label}
           </button>

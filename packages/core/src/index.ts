@@ -8,6 +8,8 @@ export { AppError } from "@aibuddy/errors";
 export type { TaskRepository, TaskCreateExtras } from "./repositories/task-repository";
 export type { ProjectRepository } from "./repositories/project-repository";
 export type { AgentRepository } from "./repositories/agent-repository";
+export type { AgentTeamRepository } from "./repositories/agent-team-repository";
+export type { FeaturedScenarioRepository } from "./repositories/featured-scenario-repository";
 export type {
   AddMemberInput,
   AgentMemberInfo,
@@ -130,6 +132,11 @@ export { createProjectService, type ProjectService } from "./services/project-se
 export { createPreferenceService, type PreferenceService } from "./services/preference-service";
 export { createSettingService, type SettingService, type DefaultModelRef } from "./services/setting-service";
 export { createAgentService, type AgentService } from "./services/agent/agent-service";
+export { createAgentTeamService, type AgentTeamService } from "./services/agent/agent-team-service";
+export {
+  createFeaturedScenarioService,
+  type FeaturedScenarioService,
+} from "./services/agent/featured-scenario-service";
 export { createChatService, type ChatService } from "./services/chat-service";
 export { createUserService, type UserService } from "./services/user-service";
 export {

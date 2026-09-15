@@ -140,7 +140,7 @@ export function MembersTab({ channelId, members, isAdmin, currentUserId, onRemov
         <div className="flex -space-x-2">
           {members.slice(0, 6).map((m) => (
             <span key={`${m.type}-${m.id}`} className="ring-background rounded-md ring-2">
-              <AgentAvatar size="sm" shape="square" name={m.name ?? "?"} avatar={m.avatar} />
+              <AgentAvatar size="sm" name={m.name ?? "?"} avatar={m.avatar} />
             </span>
           ))}
           {members.length > 6 && (
@@ -325,7 +325,7 @@ function AgentGalleryCard({
         pending && "opacity-60",
       )}
     >
-      <AgentAvatar size="sm" shape="square" name={agent.name} avatar={agent.avatar} />
+      <AgentAvatar size="sm" name={agent.name} avatar={agent.avatar} />
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-sm font-medium">{agent.name}</span>
         <span className="text-muted-foreground text-2xs truncate">{sub}</span>
@@ -377,7 +377,7 @@ function PersonRow({
         : (member.email ?? "");
   return (
     <li className="hover:bg-muted/60 group flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors">
-      <AgentAvatar size="sm" shape="square" name={member.name ?? "?"} avatar={member.avatar} />
+      <AgentAvatar size="sm" name={member.name ?? "?"} avatar={member.avatar} />
       <span className="min-w-0 truncate text-sm font-medium">{member.name ?? member.username ?? "—"}</span>
       {roleLabel && (
         <Badge
@@ -424,7 +424,7 @@ function CandidateRow({
         disabled={disabled}
         className="hover:bg-muted/60 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors disabled:cursor-default"
       >
-        <AgentAvatar size="sm" shape="square" name={user.name || user.email} avatar={user.avatar} />
+        <AgentAvatar size="sm" name={user.name || user.email} avatar={user.avatar} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm">{user.name || user.email}</span>
           <span className="text-muted-foreground truncate text-xs">

@@ -25,7 +25,7 @@
  */
 import "dotenv/config";
 
-import { and, eq, isNotNull, notLike, sql } from "drizzle-orm";
+import { and, eq, isNotNull, notLike } from "drizzle-orm";
 
 import { db } from "../src/db";
 import { agent, chatConversation, systemSkillSetting, upload, user } from "../src/db/schemas";

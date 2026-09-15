@@ -1,4 +1,4 @@
-import { ListTodo, Waypoints } from "lucide-react";
+import { ListTodo, Waypoints, Zap } from "lucide-react";
 
 import type { PlanningMode } from "@aibuddy/common";
 
@@ -12,6 +12,9 @@ import { ModeSelector, type ModeMeta } from "./mode-selector";
 // the single source so other pickers (e.g. the schedule form) don't re-list modes.
 // Labels resolve from the `task` i18n namespace: `planning.{mode}.title` / `.desc`.
 export const PLANNING_MODE_METAS: readonly ModeMeta<PlanningMode>[] = [
+  // none 是默认（见 DEFAULT_PLANNING_MODE）——不注入规划工具，直接执行；列首。
+  // Zap（闪电）读作「直接、快速上手」而非禁止性的 Ban。
+  { mode: "none", icon: Zap },
   { mode: "classic", icon: ListTodo },
   // Waypoints（串联节点）比 Milestone（单个路标）更贴「分阶段、逐个推进」的语义。
   { mode: "metronome", icon: Waypoints },

@@ -1,7 +1,9 @@
 import { createContext, useContext } from "react";
 
 import type { AgentPromptClient } from "@/contracts/agent-prompt.contract";
+import type { AgentTeamClient } from "@/contracts/agent-team.contract";
 import type { AgentClient } from "@/contracts/agent.contract";
+import type { FeaturedScenarioClient } from "@/contracts/featured-scenario.contract";
 import type { AITextClient } from "@/contracts/ai-text.contract";
 import type { ApiKeyClient } from "@/contracts/api-key.contract";
 import type { AuthClient } from "@/contracts/auth.contract";
@@ -25,6 +27,8 @@ import type { WorkbenchClient } from "@/contracts/workbench.contract";
 interface Clients {
   auth: AuthClient;
   agent: AgentClient;
+  agentTeam?: AgentTeamClient; // web-only initially; desktop degrades to "coming soon"
+  featuredScenario?: FeaturedScenarioClient; // web-only initially; section hidden on desktop
   agentPrompt?: AgentPromptClient;
   aiText?: AITextClient;
   chat: ChatClient;
@@ -71,6 +75,11 @@ export function useClients() {
 
 export const useAuthClient = () => useClients().auth;
 export const useAgentClient = () => useClients().agent;
+/** Agent-team ("专家团") client if the platform provides it (web), else `undefined`
+ *  (desktop). The 专家团 catalogue is web-only for now; callers degrade gracefully. */
+export const useAgentTeamClientOptional = () => useClients().agentTeam;
+/** Featured-scenario client if the platform provides it (web), else `undefined`. */
+export const useFeaturedScenarioClientOptional = () => useClients().featuredScenario;
 export function useAITextClient() {
   const clients = useClients();
   if (!clients.aiText) throw new Error("AITextClient is not available on this platform");

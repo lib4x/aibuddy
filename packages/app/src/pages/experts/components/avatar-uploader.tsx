@@ -39,9 +39,8 @@ async function resizeAvatar(file: File): Promise<File> {
 
 /**
  * Square avatar with click-to-upload — matches how AgentAvatar renders elsewhere
- * (bg-primary tile, initials fallback, rounded-md). Upload is web-only; on desktop
- * `useUploadClientOptional` is undefined, so the tile stays a read-only initials
- * badge and the existing avatar value passes through unchanged.
+ * (theme backing only for initials, with a single rounded edge on the image).
+ * Upload is web-only; without an upload client the existing avatar is read-only.
  */
 export function AvatarUploader({
   value,
@@ -78,12 +77,14 @@ export function AvatarUploader({
         onClick={() => upload !== undefined && !uploading && inputRef.current?.click()}
         aria-label={t("experts.editor.field.avatarUpload")}
         className={cn(
-          "bg-primary text-primary-foreground focus-visible:ring-ring flex size-14 items-center justify-center overflow-hidden rounded-md text-lg font-semibold focus-visible:ring-2 focus-visible:outline-none",
+          "text-primary-foreground focus-visible:ring-ring flex size-14 items-center justify-center rounded-md text-lg font-semibold focus-visible:ring-2 focus-visible:outline-none",
+          // Keep theme color out of translucent image edges; only initials need a backing.
+          value === null && "bg-primary",
           upload !== undefined ? "cursor-pointer" : "cursor-default",
         )}
       >
         {value !== null ? (
-          <img src={value} alt="" className="size-full object-cover" />
+          <img src={value} alt="" className="size-full rounded-[inherit] object-cover" />
         ) : (
           <span aria-hidden="true">{initials}</span>
         )}

@@ -87,7 +87,11 @@ export interface AgentConfigService {
     /** The run's scenario — carries the app-composed `toolKeys`. Absent ⇒ the broad `task` base. */
     scenario?: Scenario,
   ): Promise<ResolvedAgentRuntime>;
-  buildSubagentDefs(userId: string, tier: UserTier, opts?: { hasKnowledge?: boolean }): Promise<SubagentDefinition[]>;
+  buildSubagentDefs(
+    userId: string,
+    tier: UserTier,
+    opts?: { hasKnowledge?: boolean; planningMode?: PlanningMode | null },
+  ): Promise<SubagentDefinition[]>;
   connectMcpTools(userId: string, taskId: string): Promise<ToolSet | undefined>;
   /** Connected MCP server names for a task — for tool-discovery's per-server grouping. */
   getMcpServerNames(taskId: string): Promise<string[]>;
@@ -184,9 +188,14 @@ export function createAgentConfigService(
     async buildSubagentDefs(
       userId: string,
       tier: UserTier,
-      opts?: { hasKnowledge?: boolean },
+      opts?: { hasKnowledge?: boolean; planningMode?: PlanningMode | null },
     ): Promise<SubagentDefinition[]> {
       const [agents, tierCfg] = await Promise.all([agentService.listDetails(), modelService.getTierConfig(tier)]);
+
+      // Subagents/team members inherit the parent task's planning mode (the composer binds it at
+      // create). `none` cascades here too — the delegated agents run with no planning tool. Null/
+      // absent (legacy / no task binding) falls back to the platform default like the main agent.
+      const resolvedPlanningMode = opts?.planningMode ?? DEFAULT_PLANNING_MODE;
 
       const defaultSlug = tierCfg.defaultModelSlug;
       if (!defaultSlug) throw new Error(`Default model not configured for tier: ${tier}`);
@@ -221,7 +230,7 @@ export function createAgentConfigService(
         .map((bp) => {
           const { toolKeys, stopConditions } = composeLoadoutStops(bp.toolKeys, {
             exclude: SUBAGENT_EXCLUDED_TOOLS,
-            planningMode: DEFAULT_PLANNING_MODE,
+            planningMode: resolvedPlanningMode,
             maxSteps: bp.maxSteps,
           });
           return {
@@ -251,14 +260,14 @@ export function createAgentConfigService(
           //   - null    → inherit the universal capability set (ALL_TOOL_KEYS)
           //   - "*"     → wildcard, same as null (db-seed convention for general)
           //   - string[] → explicit per-agent subset (this IS a real restriction knob)
-          // Subagents carry no per-task planning mode → use the platform default; still resolve so a
-          // DB agent inheriting the full toolset never gets both planning systems at once.
           const baseTools = Array.isArray(a.tools) && a.tools.length > 0 ? a.tools : [...ALL_TOOL_KEYS];
           // Same run-spec tail as the main agent (a subagent is just another agent run):
-          // drop subagent-excluded tools, collapse planning, derive stop conditions.
+          // drop subagent-excluded tools, collapse planning to the task's mode (so a DB agent
+          // inheriting the full toolset never gets both planning systems — and honors `none`),
+          // derive stop conditions.
           const { toolKeys, stopConditions } = composeLoadoutStops(baseTools, {
             exclude: SUBAGENT_EXCLUDED_TOOLS,
-            planningMode: DEFAULT_PLANNING_MODE,
+            planningMode: resolvedPlanningMode,
             maxSteps: agentMaxSteps,
           });
 

@@ -67,9 +67,11 @@ import { seedUploadsIntoSandbox, type StagedUploadStore } from "../../infra/uplo
 import type { AgentMemberInfo } from "../../repositories/chat-repository";
 import type { ChatService } from "../chat-service";
 import type { PreferenceService } from "../preference-service";
+import { injectCoordinatorMessages } from "../team/team-mailbox";
+import { teamServicesRegistry } from "../team/team-registry";
 import type { AgentConfigService } from "./agent-config-service";
 import { aggregateUsageByModel, type ModelUsageSlice } from "./billing-usage";
-import { attributeMemberDelivery, buildChannelInstructions } from "./chat-turn-helpers";
+import { attributeMemberDelivery, buildChannelInstructions, buildChatToolKeys } from "./chat-turn-helpers";
 import type { TurnCapabilities } from "./turn-capabilities";
 
 export type ChatTurnStatus = "completed" | "cancelled" | "error";
@@ -186,13 +188,13 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
     memoryRecall: createModel(MEMORY_RECALL_MODEL_ID, modelSetup.memoryRecallProviderKey),
   };
 
-  // Narrow tools to this agent's configured subset (intersect with tier).
-  let toolKeys = agentConfig.toolKeys;
-  const agentTools = targetAgent.tools;
-  if (Array.isArray(agentTools) && agentTools.length > 0) {
-    const tierAllowed = new Set(agentConfig.toolKeys);
-    toolKeys = agentTools.filter((t) => tierAllowed.has(t));
-  }
+  const toolKeys = buildChatToolKeys({
+    baseToolKeys: agentConfig.toolKeys,
+    agentTools: targetAgent.tools,
+    agentId: targetAgent.id,
+    conversationType: conversation.type,
+    hasTeamRuntime: Boolean(deps.setupTeamContext),
+  });
 
   await deps.checkQuota?.(userId);
 
@@ -301,7 +303,14 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
           memory: memoryIndex || undefined,
         },
         assistantId: agentMessageId,
-        control: { abortSignal: abortController.signal },
+        control: {
+          abortSignal: abortController.signal,
+          beforeStep: async () => {
+            if (context.team && teamServicesRegistry.has()) {
+              await injectCoordinatorMessages(context, teamServicesRegistry.get().coordinator);
+            }
+          },
+        },
         toolServices,
         // Persist compaction keyed by convId so a long channel reuses its rolling summary.
         compactionRepos: deps.compactionRepos,

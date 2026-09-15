@@ -29,12 +29,13 @@ export function createMentionSuggestion(getItems: () => MentionItem[]): Omit<Sug
     items: () => [],
 
     command: ({ editor, range, props }) => {
-      const slug = (props as { slug: string }).slug;
+      const item = props as unknown as MentionItem;
       editor
         .chain()
         .focus()
         .insertContentAt(range, [
-          { type: "agent-mention", attrs: { id: slug } },
+          // id = slug (drives `@slug` routing); label + avatar drive the chip.
+          { type: "agent-mention", attrs: { id: item.slug, label: item.name, avatar: item.avatar ?? null } },
           { type: "text", text: " " },
         ])
         .run();
@@ -78,8 +79,8 @@ export function createMentionSuggestion(getItems: () => MentionItem[]): Omit<Sug
             props: {
               query: props.query,
               getItems,
-              onCommand: (slug: string) => {
-                props.command({ slug } as never);
+              onCommand: (item: MentionItem) => {
+                props.command(item as never);
               },
             },
             as: undefined,
@@ -123,6 +124,6 @@ export function createMentionSuggestion(getItems: () => MentionItem[]): Omit<Sug
 
 interface PopupProps {
   query: string;
-  onCommand: (slug: string) => void;
+  onCommand: (item: MentionItem) => void;
   getItems: () => MentionItem[];
 }

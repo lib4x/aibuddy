@@ -10,8 +10,10 @@ export interface AgentRepository {
   create(data: {
     slug: string;
     name: string;
+    persona?: string | null;
     description?: string | null;
     avatar?: string | null;
+    highlights?: string[] | null;
     category?: string | null;
     modelId?: string | null;
     instructions?: string | null;

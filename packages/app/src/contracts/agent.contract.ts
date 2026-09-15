@@ -7,8 +7,10 @@ export interface AgentClient {
   createAgent(data: {
     slug: string;
     name: string;
+    persona?: string;
     description?: string;
     avatar?: string;
+    highlights?: string[];
     category?: string;
     modelId?: string;
     instructions?: string;
@@ -19,8 +21,10 @@ export interface AgentClient {
     idOrSlug: string,
     data: {
       name?: string;
+      persona?: string | null;
       description?: string | null;
       avatar?: string | null;
+      highlights?: string[] | null;
       category?: string | null;
       modelId?: string | null;
       instructions?: string | null;

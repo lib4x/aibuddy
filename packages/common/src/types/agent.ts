@@ -17,8 +17,16 @@ export interface Agent {
   id: string;
   slug: string;
   name: string;
+  /** Persona nickname shown under the professional title in the catalogue
+   *  (name「内容创作专家」+ persona「文爆爆」). Human-facing flavour; never reaches
+   *  the model. Null = no nickname. */
+  persona: string | null;
   description: string | null;
   avatar: string | null;
+  /** Curated, user-facing value tags (≤3) — WHAT this expert delivers
+   *  (职位搜索 / 简历定制 / 投递管理), not its tools. The catalogue card + detail
+   *  render these instead of the internal tool/skill/MCP makeup. */
+  highlights: string[];
   /** Expert category — the picker/catalogue browse axis. Null = uncategorized. */
   category: string | null;
   /** Tool config keys (or `["*"]` for all) — lets the catalogue show the capability

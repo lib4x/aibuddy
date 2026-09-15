@@ -68,8 +68,10 @@ export function createAgentRepository(db: Database): AgentRepository {
         .values({
           slug: data.slug,
           name: data.name,
+          persona: data.persona ?? null,
           description: data.description ?? null,
           avatar: data.avatar ?? null,
+          highlights: data.highlights ?? null,
           category: data.category ?? null,
           modelId: data.modelId ?? null,
           instructions: data.instructions ?? null,

@@ -2,18 +2,19 @@
  * Agent avatar — image with name-initials fallback.
  */
 
+import { useEffect, useState } from "react";
+
 import { cn } from "@/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 export interface AgentAvatarProps {
   name: string | null;
   avatar?: string | null;
-  size?: "sm" | "default" | "lg";
+  size?: "xs" | "sm" | "default" | "lg" | "xl";
   /**
-   * "square" (default): rounded-md — the app-wide identity shape for EVERY avatar
-   * (chat, team roster, sidebar, pickers). Shows more of the source image than a circle's
-   * ~14% corner crop, and keeps identity uniform (Slack-style). "circle" is retained as an
-   * option but is no longer used for identity avatars.
+   * "circle" (default): rounded-full — the app-wide identity shape for EVERY
+   * avatar (catalogue, chat, team roster, sidebar, pickers). "square" (rounded-sm)
+   * is retained as an option for the rare surface that wants a tile.
    */
   shape?: "square" | "circle";
   className?: string;
@@ -38,31 +39,52 @@ export function AgentAvatar({
   name,
   avatar,
   size = "default",
-  shape = "square",
+  shape = "circle",
   className,
   flat = false,
 }: AgentAvatarProps) {
   const radiusCls = shape === "circle" ? "rounded-full" : "rounded-sm";
-  // The background lives on the Avatar ROOT so it backs BOTH the fallback initials AND any
-  // transparent avatar image (opaque images cover it — no effect). It uses the app's primary
-  // theme color so avatars stay on-theme and adapt to the active theme (mono → near-black,
-  // colored themes → that hue). `flat` keeps a soft primary tint for dense lists (sidebar),
-  // where a solid fill would fight row hover/active.
+  // Only initials need a theme backing. A backing behind an image can show through
+  // translucent source pixels as a colored fringe, especially after downscaling.
   const bgCls = flat ? "bg-primary/10" : "bg-primary";
   const fgCls = flat ? "text-primary" : "text-primary-foreground";
 
+  // Crossfade the image in over the initials instead of the hard fallback→image swap
+  // radix does by default (which "flashes" on slow networks). The initials show
+  // instantly as the base layer; once the image decodes it fades in and the initials
+  // fade out. A cached image resolves `complete` on mount → effectively instant.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(false), [avatar]);
+
   return (
-    // overflow-visible overrides the base Avatar's overflow-hidden. The image and the root's
-    // own background each round their OWN corners (border-radius), so we don't need the overflow
-    // clip to shape them — and dropping it removes Chrome's un-anti-aliased rounded overflow-clip,
-    // which was the actual cause of the jagged corners showing the page behind the bg-primary.
-    <Avatar size={size} className={cn(radiusCls, bgCls, "overflow-visible", className)}>
-      {/* Explicit radius on the image (not relying on border-radius:inherit) so it self-rounds. */}
-      {avatar && <AvatarImage src={avatar} alt={name ?? "Agent"} className={radiusCls} />}
-      {/* bg-transparent lets the root's theme background show through behind the initials. */}
-      <AvatarFallback className={cn(radiusCls, "bg-transparent font-medium", fgCls)}>
+    <Avatar size={size} className={cn(radiusCls, "overflow-visible", className)}>
+      {/* Initials base layer — fades out once the image has arrived so it never shows
+          through translucent PNG pixels. */}
+      <AvatarFallback
+        className={cn(
+          "rounded-[inherit] font-medium transition-opacity duration-300",
+          bgCls,
+          fgCls,
+          loaded && "opacity-0",
+        )}
+      >
         {getAgentInitials(name)}
       </AvatarFallback>
+      {/* The image owns the only rounded edge; the root does not clip it again. */}
+      {avatar && (
+        <img
+          src={avatar}
+          alt={name ?? "Agent"}
+          onLoad={() => setLoaded(true)}
+          ref={(node) => {
+            if (node?.complete && node.naturalWidth > 0) setLoaded(true);
+          }}
+          className={cn(
+            "absolute inset-0 size-full rounded-[inherit] object-cover transition-opacity duration-300",
+            loaded ? "opacity-100" : "opacity-0",
+          )}
+        />
+      )}
     </Avatar>
   );
 }

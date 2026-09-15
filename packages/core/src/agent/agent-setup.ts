@@ -17,7 +17,8 @@ import { createToolDiscovery, pickDeferredMcpTools } from "@aibuddy/tool";
 import { runtimeContextSchema, type RuntimeContext, type StreamWriter } from "./context";
 import { resolveDeferralStrategy } from "./tool-defer";
 
-const BASELINE_REMINDER = "Never use emojis or special symbols in the output.";
+// const BASELINE_REMINDER = "Never use emojis or special symbols in the output.";
+const BASELINE_REMINDER = "";
 
 /** {@link createRuntimeContext} 入参 —— per-run 身份 + 构造时刻已就绪的能力。 */
 export interface RuntimeContextParams {
@@ -108,7 +109,7 @@ export function buildKickoffMessage(params: { id: string; text: string }): AppMe
  * (`[Run Activation] …`, wake nudges), muddying the "sentence language of your brief" rule.
  * When the delegator pins `outputLanguage`, append an explicit delivery-language directive so
  * the child's "switch only if the brief asks" clause (base-instructions) fires. This decouples
- * the brief's own language (may be precise English) from the deliverable language (the user's).
+ * the brief's own language (maybe precise English) from the deliverable language (the user's).
  * No pin → the brief is verbatim and the child falls back to the brief's sentence language.
  */
 export function buildDelegationBrief(prompt: string, outputLanguage: string | undefined): string {

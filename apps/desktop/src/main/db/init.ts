@@ -84,8 +84,10 @@ export function initDatabase(passphrase: string, options: { discardExisting?: bo
  id TEXT PRIMARY KEY,
  slug TEXT NOT NULL UNIQUE,
  name TEXT NOT NULL,
+ persona TEXT,
  description TEXT,
  avatar TEXT,
+ highlights TEXT,
  category TEXT,
  model_id TEXT,
  instructions TEXT,
@@ -543,6 +545,19 @@ export function initDatabase(passphrase: string, options: { discardExisting?: bo
   // Add agent.owner_id (system vs personal expert ownership) to pre-existing DBs.
   try {
     sqlite.exec(`ALTER TABLE agent ADD COLUMN owner_id TEXT`);
+  } catch {
+    // Column already exists
+  }
+
+  // Add agent.persona (catalogue nickname) + agent.highlights (value tags) to
+  // pre-existing DBs — see @aibuddy/common Agent.
+  try {
+    sqlite.exec(`ALTER TABLE agent ADD COLUMN persona TEXT`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqlite.exec(`ALTER TABLE agent ADD COLUMN highlights TEXT`);
   } catch {
     // Column already exists
   }

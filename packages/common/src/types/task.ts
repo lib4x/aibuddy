@@ -85,19 +85,21 @@ export type TaskStatus = "submitted" | "streaming" | "ready" | "error";
 
 /**
  * 规划模式 —— 选择任务用哪一套规划工具,按任务绑定(创建时定,之后不可变;和 model
- * 同理,工具集是 prompt cache 前缀的一部分,中途切换会让缓存失效)。二选一:
+ * 同理,工具集是 prompt cache 前缀的一部分,中途切换会让缓存失效)。三选一:
  *
  * - `classic`   经典 `write_todos`:整表 todos + 服务端合并纠偏 + status 状态机。
  * - `metronome` `plan` + `advance`:服务端持有 pointer,一次一拍 + evidence,非法状态不可表达。
+ * - `none`      不注入任何规划工具:agent 直接执行、不做结构化规划(见 {@link selectPlanningTool})。
  *
- * null / 缺省(legacy task)按 `classic` 处理 —— 保持本特性之前的行为(write_todos 是 CORE)。
+ * null / 缺省(legacy task)落到 {@link DEFAULT_PLANNING_MODE}(现为 `none`)。
  */
-export type PlanningMode = "classic" | "metronome";
+export type PlanningMode = "classic" | "metronome" | "none";
 
-/** 默认规划模式 —— 新任务与 legacy(null)都落到这里。metronome(`plan` + `advance`)
- *  为默认:服务端持有 pointer、一次一拍 + evidence 收口,非法状态不可表达,比 write_todos
- *  的整表合并更适合长程 agent。未显式指定 planningMode 的主 agent / 任务 / 团队成员都走它。 */
-export const DEFAULT_PLANNING_MODE: PlanningMode = "metronome";
+/** 默认规划模式 —— 新任务(composer 未改选)与 legacy(null)都落到这里。none(不注入规划工具)
+ *  为默认:多数任务是直接执行,不必背上结构化规划的开销;需要时用户 / scenario 再显式选 classic /
+ *  metronome。未显式指定 planningMode 的主 agent / 任务 / 团队成员都走它。注意:服务端创建的
+ *  scenario / coach 任务另有 app_setting 的 defaultPlanningMode(默认 metronome),不受此常量影响。 */
+export const DEFAULT_PLANNING_MODE: PlanningMode = "none";
 
 /**
  * 任务终态(terminal verdict)—— 一轮 agent 执行落地时由 finalizeTurn 写入 task.lastFinishReason。

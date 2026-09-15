@@ -55,8 +55,9 @@ import { getLogger } from "@aibuddy/logger";
 import type { ServerToolConfig, SubagentDefinition, TeamContext, ToolContext } from "@aibuddy/tool";
 import { compacted, defineTool, skipCompaction } from "@aibuddy/tool";
 
-import { buildDelegationBrief } from "../agent-setup";
+import { validateTaskRevision } from "../../services/team/team-graph";
 import { teamServicesRegistry } from "../../services/team/team-registry";
+import { buildDelegationBrief } from "../agent-setup";
 
 const log = getLogger("team-tool");
 
@@ -67,46 +68,25 @@ const log = getLogger("team-tool");
 
 const TEAM_COORDINATOR_TOOL_INSTRUCTIONS = `### Agent Team — Coordinator Role
 
-You orchestrate a persistent team of cooperating agents. The team runs in a separate execution surface; you steer it
-via the 5 team tools below.
+Use member names, never internal IDs, in tool inputs. Names are unique across the team's entire history.
 
-**Reference everything by member name.** All tool INPUTS require names only — never UUIDs. Tool outputs may include
-fields like \`teamId\` / \`id\` / \`taskId\` for UI bookkeeping; these are framework-internal — never pass them back
-into any tool, never quote them to the user, never reason about them. Use \`name\` exclusively. Member names are unique
-across the team's entire history (including cancelled / failed) — never reuse a name.
+- team_create declares members and their current assignments. Independent members launch after your turn ends;
+  dependent members launch only when their prerequisites are delivered. Declare known dependencies, not a speculative
+  full workflow. The framework checks names and cycles.
+- team_replan adds work, revises delivered work in place, or cancels obsolete/failed branches. Cancellation clears
+  unfinished downstream tasks; replacements need new names and explicit dependencies. Existing dependency edges are
+  not automatically redirected. Changes apply sequentially, not transactionally; inspect status after an error.
+  Revision requires downstream tasks to be delivered or cancelled first.
+- team_send_message queues guidance or questions. Running recipients read messages at their next step; idle recipients
+  are woken after your turn ends. End your turn when waiting for a response.
+- team_status reads current state. At most one call per run prevents polling; concurrent work can change the state.
+- team_dissolve stops members and closes the team after delivery or when you decide not to continue.
 
-**Declare the full DAG at \`team_create\`.** Pack the entire task graph into one call: every member + its task brief +
-\`dependsOn\` references to upstream members. The framework topologically sorts and rejects cycles before any spawn.
-Members without \`dependsOn\` run in parallel; members with \`dependsOn\` wait (their stream still spawns immediately,
-but the task is \`blocked\` until upstream completes; then they auto-claim and execute).
+A task completion normally wakes ready downstream members, not you. You are woken for messages, failures, or when
+work quiesces. Continue from the event and available results; do not poll.
 
-**Wake-driven, not poll-driven.** Tools return immediately. End your turn when you have nothing useful to add — your
-stream releases at zero cost and the system wakes you with a \`[Team Event]\` reminder when something changes
-(message arrives, task completes / fails / cancels, team dissolves). Do NOT poll \`team_status\` in a tight loop.
-
-**Failure recovery = \`team_replan\`.** When a member fails (its task ends with \`failed\` or \`cancelled\`),
-downstream stays \`blocked\` — the framework does NOT auto-unblock. Call \`team_replan\` to:
-- \`cancel\`: remove the broken member(s) by name. Their open tasks and every downstream task are marked cancelled.
-- \`add\`: spawn replacement members with new names + new dependsOn graph.
-Both fields are optional; one call atomically does both. If a replan isn't worth it, call \`team_dissolve\` and write
-a final report.
-
-**Messages are fire-and-forget.** \`team_send_message\` persists to the recipient's inbox and returns immediately.
-Don't expect a synchronous reply — if you want a response, end your turn after sending; the wake-bridge fires you
-again when one arrives. Use \`to: "broadcast"\` for cross-cutting announcements (wakes everyone except you), but
-prefer 1:1 by name for most coordination.
-
-**Redirecting a running member.** When a new message means "the current direction is wrong", you decide how hard to
-steer — there is NO immediate mid-step kill (a member finishes its current step before it can change course):
-- Course-correct → \`team_send_message\` worded plainly as "stop the current approach; do X instead". The member reads
-  it at its next step and pivots, keeping its identity and progress.
-- The whole approach is wrong and must restart clean → \`team_replan\`: cancel the mis-directed member and add a
-  replacement with a corrected brief (downstream that depended on the bad output is cancelled too, so it redoes).
-
-**\`team_create\` and \`task\` are NOT interchangeable.** Use \`task\` for one-shot, fire-and-forget delegation
-(returns a single artifact set). Use \`team_create\` for persistent multi-member coordination with real dependencies
-(members react to each other's completions via the wake bridge). When in doubt: if work needs ≥3 specialists with
-a dependency between them, that's a team; one specialist with one delivery is a task.`;
+Use task for an isolated delegation whose result returns through that tool call. Use team when ongoing messaging,
+coordination, or follow-up is useful. Choose based on the work, not a fixed specialist count.`;
 
 // Member-facing tool guidance — the two team tools a member may call (Coordinator-only
 // orchestration tools reject members at execute time). HOW to call them lives
@@ -125,8 +105,11 @@ Messages are fire-and-forget: persisted to the recipient's inbox, delivered on t
 Don't block waiting for a reply in the same turn. Keep each message tight — what the recipient must act on, not your
 full reasoning.
 
-**\`team_status\`** — a whole-team snapshot. It returns identical data mid-turn, so calling it more than once per turn
-throws. Use it at most ONCE per turn, only when you need to see the team's state.`;
+**Waiting for an answer** — call team_send_message with wait_for_reply: true. This ends your run and keeps the
+logical task unfinished. Save progress and include relevant paths in the question. Do not call complete to wait.
+Use a normal message when you can continue working. Only members can set wait_for_reply.
+
+**\`team_status\`** — a live whole-team snapshot, limited to one call per run to prevent polling.`;
 
 // ──────────────────────────────────────────────────────────────────
 // Helpers — Resolve team from ctx, cycle / name validation, topo sort
@@ -266,7 +249,7 @@ export const teamServerConfig: ServerToolConfig<
     // 让工具运行期看到的 ToolContext 不必背 toolDeps / getSubagentDef。
     const subagentDefs = deps.subagentDefs ?? [];
 
-    return {
+    const tools: ToolSet = {
       // ══════════════════════════════════════════════════════════
       // team_create — Coordinator-only
       // ══════════════════════════════════════════════════════════
@@ -277,11 +260,8 @@ export const teamServerConfig: ServerToolConfig<
           "+ prompt). Members without `dependsOn` run in parallel; members with `dependsOn` start blocked and " +
           "auto-claim when their upstream completes. The framework topologically sorts and rejects cycles before " +
           "any spawn. Returns member names + initial work status. **Coordinator only**.\n\n" +
-          "GATE — a team is expensive (each member spawns a stream). Create one ONLY when the request breaks into " +
-          "TWO OR MORE substantial sub-tasks that need distinct specialists or can run in parallel. If you could " +
-          "answer or do it yourself in a turn or two — a single question, one document, one analysis, one lookup — " +
-          "do NOT create a team; just handle it. When unsure, handle it yourself; over-creating a team is the most " +
-          "common and most costly mistake.",
+          "Use when delegation improves quality, time, or context management enough to justify coordination. " +
+          "Delegate work that is clear now; add or revise assignments with team_replan as needed.",
         inputSchema: zodSchema(teamCreateInputSchema),
         execute: async (input: TeamCreateInput, { toolCallId, context }): Promise<TeamCreateOutput> => {
           const innerCtx = context;
@@ -501,11 +481,16 @@ export const teamServerConfig: ServerToolConfig<
               .map((m) => [m.name, m]),
           );
 
+          const cancellableMembersByName = new Map(
+            existingMembers
+              .filter((m) => m.role !== TEAM_ROLE_COORDINATOR && m.status !== "done")
+              .map((m) => [m.name, m]),
+          );
           for (const name of cancelNames) {
-            if (!activeMembersByName.has(name)) {
+            if (!cancellableMembersByName.has(name)) {
               throw AppError.validation(
-                `Cannot cancel "${name}" — not an active member. Active: ` +
-                  ([...activeMembersByName.keys()].join(", ") || "(none)"),
+                `Cannot cancel "${name}" — no cancellable member with that name. Available: ` +
+                  ([...cancellableMembersByName.keys()].join(", ") || "(none)"),
               );
             }
           }
@@ -539,6 +524,61 @@ export const teamServerConfig: ServerToolConfig<
           const survivingActiveNames = new Set([...activeMembersByName.keys()].filter((n) => !cancelNames.includes(n)));
           const order = topoSortAndValidate(addDecls, survivingActiveNames);
 
+          // Validate references against the post-cancel graph before changing any rows.
+          const tasksBeforeReplan = await coordinator.listTasks(teamId);
+          const removedTaskIds = new Set(
+            tasksBeforeReplan
+              .filter(
+                (task) =>
+                  cancelNames.some((name) => cancellableMembersByName.get(name)?.id === task.assignedTo) &&
+                  task.status !== "completed",
+              )
+              .map((task) => task.id),
+          );
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (const task of tasksBeforeReplan) {
+              if (
+                !removedTaskIds.has(task.id) &&
+                task.status !== "completed" &&
+                task.dependencies.some((id) => removedTaskIds.has(id))
+              ) {
+                removedTaskIds.add(task.id);
+                changed = true;
+              }
+            }
+          }
+          const addedNamesSet = new Set(addDecls.map((decl) => decl.name));
+          for (const decl of addDecls) {
+            for (const name of decl.dependsOn ?? []) {
+              if (addedNamesSet.has(name)) continue;
+              const member = activeMembersByName.get(name);
+              const task = tasksBeforeReplan.find((task) => task.assignedTo === member?.id);
+              if (!task || removedTaskIds.has(task.id) || task.status === "failed" || task.status === "cancelled") {
+                throw AppError.validation(`Cannot depend on "${name}" after cancellation; add a replacement branch.`);
+              }
+            }
+          }
+
+          // Simulate revisions in call order before cancellation or any other write.
+          // Overlapping revisions can invalidate one another; reject the whole
+          // request before an unrelated cancellation is applied.
+          const revisionSnapshot = tasksBeforeReplan.map((task) => ({
+            ...task,
+            status: removedTaskIds.has(task.id) ? ("cancelled" as const) : task.status,
+          }));
+          for (const revision of reviseDecls) {
+            const member = activeMembersByName.get(revision.name)!;
+            const task = revisionSnapshot.find((candidate) => candidate.assignedTo === member.id);
+            if (!task) throw AppError.validation(`Cannot revise "${revision.name}" — member has no logical task.`);
+            const downstream = validateTaskRevision(task, revisionSnapshot);
+            task.status = "in_progress";
+            for (const dependent of downstream) {
+              if (dependent.status !== "cancelled") dependent.status = "stale";
+            }
+          }
+
           // 1. Cancel (cascade), THEN abort the stream. Order matters:
           //   - cascade first writes member.status = "cancelled" and marks
           //     open + downstream tasks cancelled.
@@ -553,7 +593,7 @@ export const teamServerConfig: ServerToolConfig<
           // marked failed, downstream NOT cancelled.
           const cancelledMembers: string[] = [];
           for (const name of cancelNames) {
-            const m = activeMembersByName.get(name)!;
+            const m = cancellableMembersByName.get(name)!;
             await coordinator.cancelMemberCascade(teamId, m.id, `Replan by Coordinator`);
             await execution.stopMember(teamId, m.id);
             cancelledMembers.push(name);
@@ -604,7 +644,8 @@ export const teamServerConfig: ServerToolConfig<
                   tt.status === "blocked" ||
                   tt.status === "stale" ||
                   tt.status === "claimable" ||
-                  tt.status === "pending"),
+                  tt.status === "pending" ||
+                  tt.status === "completed"),
             );
             if (t) existingMemberToTaskId.set(m.name, t.id);
           }
@@ -696,7 +737,7 @@ export const teamServerConfig: ServerToolConfig<
           teamCtx.statusCallsThisRun = callIndex;
           if (callIndex > 1) {
             throw new Error(
-              "team_status already called this run — the snapshot is identical until the next [Team Event] wake. " +
+              "team_status already called this run — this limit prevents polling; other members may still be changing state. " +
                 "Take action via team_send_message / team_replan, or end your turn.",
             );
           }
@@ -771,7 +812,7 @@ export const teamServerConfig: ServerToolConfig<
         description:
           "Send a message to a member by name (e.g. 'SecurityReviewer'), to 'Coordinator', or 'broadcast' (everyone " +
           "except yourself). Fire-and-forget: persisted to the recipient's inbox, delivered on next prepareStep " +
-          "or via wake if they're idle. Sender does NOT block — end your turn after sending if you want a reply.",
+          "or via wake if they're idle. Members can set wait_for_reply to end this run without completing their task; otherwise continue working.",
         inputSchema: zodSchema(teamSendMessageInputSchema),
         execute: async (input: TeamSendMessageInput, { context }): Promise<TeamSendMessageOutput> => {
           const innerCtx = context;
@@ -793,6 +834,18 @@ export const teamServerConfig: ServerToolConfig<
             fromId = coordinatorRow?.id ?? TEAM_ROLE_COORDINATOR;
           }
 
+          if (input.wait_for_reply && !teamCtx.memberId) {
+            throw AppError.validation(
+              "wait_for_reply is Member-only. Send your message, then end the Coordinator turn.",
+            );
+          }
+          if (
+            input.wait_for_reply &&
+            members.some(
+              (m) => m.id === fromId && (m.id === input.to || m.name.toLowerCase() === input.to.trim().toLowerCase()),
+            )
+          )
+            throw AppError.validation("Cannot wait for a reply from yourself.");
           const isBroadcast = input.to === TEAM_MESSAGE_BROADCAST;
           const recipientCount = isBroadcast ? Math.max(0, members.length - 1) : 1;
 
@@ -812,6 +865,7 @@ export const teamServerConfig: ServerToolConfig<
             { to: input.to, content: input.content },
             { emit: false },
           );
+          if (input.wait_for_reply) teamCtx.waitingForReply = true;
           const emitTo = isBroadcast ? TEAM_MESSAGE_BROADCAST : msg.to;
           (teamCtx.deferredActions ??= []).push(() => coordinator.notifyMessageSent(teamId, fromId, emitTo));
 
@@ -827,6 +881,13 @@ export const teamServerConfig: ServerToolConfig<
         },
       }),
     };
+    if (deps.teamRole === "member") {
+      return {
+        [TOOL_NAME_TEAM_STATUS]: tools[TOOL_NAME_TEAM_STATUS]!,
+        [TOOL_NAME_TEAM_SEND_MESSAGE]: tools[TOOL_NAME_TEAM_SEND_MESSAGE]!,
+      };
+    }
+    return tools;
   },
 
   // ──────────────────────────────────────────────────────────────
@@ -899,6 +960,7 @@ export const teamServerConfig: ServerToolConfig<
         return compacted({
           input: {
             to: inp?.to,
+            ...(inp?.wait_for_reply === true && { wait_for_reply: true }),
             content: content.length > 80 ? content.slice(0, 77) + "..." : content,
           },
           output: out,

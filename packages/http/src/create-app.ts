@@ -4,7 +4,9 @@ import { createMiddleware } from "hono/factory";
 import type {
   AgentPromptService,
   AgentService,
+  AgentTeamService,
   ApiKeyService,
+  FeaturedScenarioService,
   ChatRepository,
   CreditService,
   DeliveryService,
@@ -25,6 +27,8 @@ import { makeH } from "./h";
 import { RequestContext } from "./request-context";
 import { makeRequireAuth } from "./require-auth";
 import { createAgentsRoute } from "./routes/agents";
+import { createAgentTeamsRoute } from "./routes/agent-teams";
+import { createFeaturedScenariosRoute } from "./routes/featured-scenarios";
 import { createApiKeysRoute } from "./routes/api-keys";
 import { createChatsRoute } from "./routes/chats";
 import { createCreditsRoute } from "./routes/credits";
@@ -61,6 +65,8 @@ export interface AppRouteDeps {
   // preference store / prompt versioning / MCP client / schedules / teams).
   preferenceService?: PreferenceService;
   agentPromptService?: AgentPromptService;
+  agentTeamService?: AgentTeamService;
+  featuredScenarioService?: FeaturedScenarioService;
   deliveryService?: DeliveryService;
   mcpService?: McpService;
   mcpClient?: McpClientBridge;
@@ -127,6 +133,17 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
       getUserRoles: deps.getUserRoles,
     }),
   );
+  // Agent-team ("专家团") catalogue — optional (mounted only where a team
+  // service is injected; current desktop omits it).
+  if (r.agentTeamService) {
+    app.route(
+      "/api/agent-teams",
+      createAgentTeamsRoute({ h, service: r.agentTeamService, getUserRoles: deps.getUserRoles }),
+    );
+  }
+  if (r.featuredScenarioService) {
+    app.route("/api/featured-scenarios", createFeaturedScenariosRoute({ h, service: r.featuredScenarioService }));
+  }
   app.route("/api/models", createModelsRoute({ h, service: r.modelService }));
   app.route("/api/skills", createSkillsRoute({ h, requireAuth, service: r.skillService }));
   app.route(

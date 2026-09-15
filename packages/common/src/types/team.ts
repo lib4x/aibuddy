@@ -196,11 +196,12 @@ export type TeamMemberRunStatus = "running" | "completed" | "failed" | "interrup
  *
  *  - completed:  LLM naturally stopped calling tools, no work left
  *  - idle:       alive-idle — run ended cleanly, member waits for next wake
+ *  - waiting:    committed reply wait; restart must not resume it without new mail
  *  - cancelled:  abort signal fired (dissolve, user stop, wake pre-empt)
  *  - error:      runtime exception thrown during the stream
  *  - maxSteps:   stream hit its step budget before the model could stop
  */
-export type TeamMemberMessageFinishReason = "completed" | "idle" | "cancelled" | "error" | "maxSteps";
+export type TeamMemberMessageFinishReason = "completed" | "idle" | "waiting" | "cancelled" | "error" | "maxSteps";
 
 export interface TeamMemberMessage {
   id: string;

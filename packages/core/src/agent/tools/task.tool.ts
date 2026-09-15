@@ -21,15 +21,14 @@ import { DataPartEvent, type AppMessagePart } from "@aibuddy/common";
 import { TOOL_NAME_COMPLETE } from "@aibuddy/common/ai/constants";
 import type { Artifact, CompleteOutput, SkippedPath } from "@aibuddy/common/tools/complete.tool";
 import { taskBaseConfig, type TaskOutput } from "@aibuddy/common/tools/task.tool";
-import { createModel, usesAnthropicProtocol } from "@aibuddy/ai";
+import { createModel } from "@aibuddy/ai";
 import { compacted, defineTool } from "@aibuddy/tool";
 import type { KnowledgeAccess, ServerToolConfig, SubagentDefinition } from "@aibuddy/tool";
 
 import { runAgentLoop } from "../agent-loop";
 import { buildDelegationBrief, buildKickoffMessage } from "../agent-setup";
 import { runtimeContextSchema } from "../context";
-import { buildAgentInstructions } from "../prompts/agent-instructions";
-import { TASK_INSTRUCTIONS } from "../prompts/task-instructions";
+import { buildDelegatedAgentSetup } from "../delegated-agent-setup";
 import { emitHeartbeatsUntil } from "./tool-heartbeat";
 
 // INSTRUCTIONS — system-prompt segment: invariants + boundaries only.
@@ -39,7 +38,7 @@ import { emitHeartbeatsUntil } from "./tool-heartbeat";
 const TASK_TOOL_INSTRUCTIONS = `### Delegation: \`task\`
 
 \`task\` spawns short-lived subagents. A subagent sees only what you write in the delegation — no conversation history,
-no questions back to you. It shares your workspace and returns one artifact set via \`complete\`; the files it delivers are
+no questions back to you. It shares your workspace and returns a summary and optional files via \`complete\`; the files it delivers are
 at real paths you can \`read_file\` directly. You cannot reach it mid-flight.
 
 **Delegation prompts must be self-contained.** Pack file paths, line numbers, and the specific change you want. If you
@@ -48,9 +47,9 @@ synthesis hasn't happened yet — do it in your thread first, then delegate the 
 
 **\`task\` is not interchangeable with \`write_todos\`** (your own sequential checkpoint list — one in_progress at a
 time) **or \`team\`** (when available — persistent multi-member coordination with mid-flight mail). \`task\` is one-shot,
-fire-and-forget, returns a single artifact set.`;
+returns its result after the subagent finishes.`;
 
-const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that runs autonomously and delivers files via the \`complete\` tool.
+const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that runs autonomously and delivers a summary and optional files via the \`complete\` tool.
 
 ## When to Use
 
@@ -69,14 +68,13 @@ const TASK_TOOL_DESCRIPTION = `Delegate a subtask to a specialized subagent that
 
 Whenever you have independent subtasks — multi-angle review, parallel research, separate file edits — issue all of them
 in the SAME turn. The runtime executes them concurrently. After each \`complete\` returns, read the artifacts and reason
-about them in your own thread. Trigger words like "parallel", "并行", "concurrently", "同时", or N distinct angles on
-the same subject all point at concurrent \`task\` calls (not at multiple \`write_todos\` in_progress items).
+about them in your own thread. Use team when assignments need ongoing communication or coordinated revisions.
 
 ## Lifecycle
 
 1. **Spawn** — Provide role, instructions, and expected output.
 2. **Run** — The subagent completes the task autonomously.
-3. **Deliver** — The subagent writes files and calls \`complete\` to deliver them.
+3. **Deliver** — The subagent calls \`complete\` with a summary and any output files.
 4. **Reconcile** — Read the artifacts (or just the summary) and incorporate them into the main thread.
 
 ## Inputs
@@ -100,7 +98,7 @@ The subagent has **no conversation history** and **cannot ask you questions** �
 Examples:
 
 - BAD: \`prompt: "Based on your findings, fix the auth bug"\` — assumes synthesis you haven't done.
-- BAD: \`prompt: "Synthesize the three design reports into a final spec"\` — synthesis is your job, not another spawn's.
+- Include concrete input file paths and acceptance criteria when delegating synthesis.
 - GOOD: \`prompt: "Fix the null pointer at src/auth/validate.ts:42 — the user field on Session is undefined when sessions expire. Add a null check before user.id access; return 401 if null."\`
 
 ## Output
@@ -222,19 +220,14 @@ export const taskServerConfig: ServerToolConfig<
           timezone: context.timezone,
         });
 
+        const setup = buildDelegatedAgentSetup({ definition: def, mode: "subagent", context: runtimeContext });
         const startedAt = Date.now();
         let status: "completed" | "error" | "aborted" = "completed";
 
         try {
           const { agentStream } = await runAgentLoop({
             context: runtimeContext,
-            config: {
-              model: def.model,
-              maxSteps: def.maxSteps,
-              toolKeys: def.toolKeys,
-              stopConditions: def.stopConditions,
-              reasoningProtocol: usesAnthropicProtocol(def.model.id) ? "anthropic" : "other",
-            },
+            config: setup.config,
             models: {
               execution: createModel(def.model.id),
               compaction: createModel(def.compactionModel.id),
@@ -246,7 +239,7 @@ export const taskServerConfig: ServerToolConfig<
               // explicit brief directive so the subagent's "switch only if the brief asks" rule
               // (base-instructions) fires, decoupling deliverable language from brief language.
               messages: [buildKickoffMessage({ id: toolCallId, text: buildDelegationBrief(prompt, output_language) })],
-              instructions: buildAgentInstructions(TASK_INSTRUCTIONS, def.instructions),
+              instructions: setup.instructions,
             },
             // subagent 的稳定 turn id = toolCallId(同 kickoff 消息 id)。隔离路径无 snapshotRepo → 位置戳丢弃,无害。
             assistantId: toolCallId,

@@ -1,10 +1,10 @@
 # Aibuddy Solution Package 与招聘情报官落地设计
 
-> 状态：提案，作为后续实现与评审的单一事实源。
+> 状态：产品化设计提案；当前仅获探索授权，尚未通过 Gate A/B，不得直接执行代码 Phase。
 >
 > 核心判断：Aibuddy 面向普通用户交付“可验收的工作结果”，而不是要求用户自行组合 Agent、Skill、MCP、知识库与模型。底层能力继续开放，但默认体验以 Solution 为入口。
 
-> 通用设计方法见 [`solution-design-methodology.md`](./solution-design-methodology.md)。本文是该方法在“招聘情报官”上的具体 Solution Specification（Solution Spec，解决方案规格）应用，不另行定义通用方法论。该方法采用 Jobs-to-be-Done（JTBD，待完成的工作）、Outcome-Driven Innovation（ODI，结果驱动创新）、Service Blueprint（服务蓝图）、NIST Artificial Intelligence Risk Management Framework（AI RMF，人工智能风险管理框架）等既有框架。
+> 通用设计方法见 [`solution-design-methodology.md`](./solution-design-methodology.md)；Gate A/B 的执行资产见 [`recruiting-intelligence-discovery-validation-plan.md`](./recruiting-intelligence-discovery-validation-plan.md)。本文是该方法在“招聘情报官”上的具体 Solution Specification（Solution Spec，解决方案规格）应用，不另行定义通用方法论。该方法采用 Jobs-to-be-Done（JTBD，待完成的工作）、Outcome-Driven Innovation（ODI，结果驱动创新）、Service Blueprint（服务蓝图）、NIST Artificial Intelligence Risk Management Framework（AI RMF，人工智能风险管理框架）等既有框架。
 
 ---
 
@@ -45,7 +45,23 @@
 
 ## 1. 问题与目标
 
-本文的用户 Job、Desired Outcomes、Service Blueprint、风险与评测应按通用方法文档评审。当前内容主要来自代码和既有业务设计，尚不能替代真实用户访谈；在进入产品化实现前，需补齐通用方法第 15 节列出的七项上游证据并通过 Gate 1、Gate 2。
+本文的用户 Job、Desired Outcomes、Service Blueprint、风险与评测应按通用方法文档评审。当前内容主要来自代码和既有业务设计，尚不能替代真实用户访谈；在进入产品化实现前，需完成发现与验证计划并通过 Gate A、Gate B。
+
+### 1.0 方法符合度
+
+| 方法要求 | 当前状态 | 证据/下一步 |
+| --- | --- | --- |
+| 目标分群和真实 Job 证据 | 缺失 | 执行 Discovery Plan 第 1–3 节 |
+| Evidence Ladder 与 Assumption Ledger | 草案 | 阈值冻结并以真实样本更新 |
+| Desired Outcomes 的 Baseline/Target | 缺失 | 完成任务观察和计分卡 |
+| 当前替代方案和 A/B/C 对照 | 仅设计 | Gate A 后运行真实任务实验 |
+| 用户价值、WTP 与单位经济 | 仅假设 | 价格/采购实验和全成本核算 |
+| Service Blueprint | 缺失 | 基于原型实测流程绘制，不从代码反推 |
+| FMEA 与 Agentic Threat Model | 初始清单 | Gate B 前完成评分、处置和剩余风险 |
+| Solution Spec 与代码落点 | 草案较完整 | 只能在 Gate B 通过后冻结 |
+| Eval Suite | 指标和案例结构草案 | 产品化前形成可执行 runner |
+
+因此本文当前只能说明“如果需求和经济假设成立，应该怎样产品化”，不能证明“招聘情报官值得产品化”。
 
 ### 1.1 当前问题
 
@@ -502,7 +518,7 @@ Expert 目录继续保留，用于“选择 AI 同事”和团队协作；Soluti
 
 ## 9. 代码落点
 
-以下 Phase 是 **Gate 2 通过后的产品化实施计划**，不是当前立即执行的待办。Gate 0–2 期间只允许用户研究、真实任务观察、必要的数据/技术探针，以及 Concierge Prototype（人工礼宾原型）或 Wizard-of-Oz Prototype（绿野仙踪原型）。
+以下 Phase 是 **Gate B 通过后的产品化实施计划**，不是当前立即执行的待办。Gate A/B 之前只允许用户研究、真实任务观察、必要的数据/技术探针，以及 Concierge Prototype（人工礼宾原型）或 Wizard-of-Oz Prototype（绿野仙踪原型）。
 
 ### Phase A：定义与只读目录
 
@@ -602,7 +618,7 @@ Expert 目录继续保留，用于“选择 AI 同事”和团队协作；Soluti
 - 招聘或销售情报类现有产品；
 - 企业内部自建工作流。
 
-Gate 2 前冻结并实测：
+Gate B 前冻结并实测：
 
 ```text
 用户增量价值：节省时间 + 增加有效行动/收入 + 减少错误与机会损失 - 采用/复核成本
@@ -623,7 +639,7 @@ Gate 2 前冻结并实测：
 
 ## 12. 产品化实现验收标准
 
-本节只在 Gate 2 通过后启用。第一轮产品化实现完成的可观察结果：
+本节只在 Gate B 通过后启用。第一轮产品化实现完成的可观察结果：
 
 - 用户能在 Solution 目录看到“招聘情报官”的目标、交付物、耗时和权限说明；
 - 用户可以从统一入口选择公司并进入既有 `company_intel` 任务；
@@ -639,10 +655,10 @@ Gate 2 前冻结并实测：
 
 ### Stage 0：发现与证伪
 
-1. 明确用户分群、样本招募标准和研究期限，通过 Gate 0。
+1. 明确用户分群、样本招募标准和研究期限，获得探索授权。
 2. 收集近期真实任务、材料、耗时、错误、重复劳动和当前替代方案。
 3. 建立 Evidence Ladder、Assumption Ledger、Baseline、Target 和 Kill Criteria。
-4. 完成 Job Map 与 Desired Outcomes，通过 Gate 1。
+4. 完成 Job Map 与 Desired Outcomes，通过 Gate A。
 
 ### Stage 1：低成本方案验证
 
@@ -650,7 +666,7 @@ Gate 2 前冻结并实测：
 6. 使用相同输入比较 A（人工流程）、B（通用 AI）、C（Aibuddy 原型）。
 7. 测量交付物采用、人工修改、事实质量、耗时、重复使用和总成本。
 8. 运行价格/采购实验、单位经济压力测试、替代品与波特五力分析。
-9. 完成 Service Blueprint、FMEA 和 Agentic Threat Modeling，通过 Gate 2；未通过则停止或调整范围。
+9. 完成 Service Blueprint、FMEA 和 Agentic Threat Modeling，通过 Gate B；未通过则停止或调整范围。
 
 ### Stage 2：产品化实现
 
@@ -660,4 +676,4 @@ Gate 2 前冻结并实测：
 13. 实现统一 launch 和 task Solution 快照。
 14. 增加用户目录、详情与启动 UI。
 15. 建立 30 条招聘情报官黄金案例和离线 runner。
-16. 达到 Gate 3 后发布；其他 Solution 必须重新完成自己的 Gate 0–3，不能因复用技术模型跳过需求、经济和竞争验证。
+16. 达到 Gate C 后发布；其他 Solution 必须重新完成自己的 Gate A–C，不能因复用技术模型跳过需求、经济和竞争验证。

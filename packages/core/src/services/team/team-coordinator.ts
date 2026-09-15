@@ -33,6 +33,7 @@ import { getLogger } from "@aibuddy/logger";
 
 import type { TeamRepository } from "../../repositories/team-repository";
 import type { TeamChangeType, TeamEventBus } from "./team-event-bus";
+import { validateTaskRevision } from "./team-graph";
 
 const log = getLogger("team-coordinator");
 
@@ -312,12 +313,19 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
   ): Promise<{ cancelledTaskIds: string[] }> {
     const member = await repo.getMember(memberId);
     if (!member) return { cancelledTaskIds: [] };
-    if (member.status === "done" || member.status === "failed" || member.status === "cancelled") {
+    if (member.status === "done") {
       return { cancelledTaskIds: [] };
     }
 
     const allTasks = await repo.listTasks(teamId);
     const cancelledIds = new Set<string>();
+
+    // Failed/cancelled roots retain their history but still seed downstream cleanup.
+    for (const task of allTasks) {
+      if (task.assignedTo === memberId && (task.status === "failed" || task.status === "cancelled")) {
+        cancelledIds.add(task.id);
+      }
+    }
 
     // 1. Cancel this member's open tasks
     for (const t of allTasks) {
@@ -362,7 +370,7 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
     }
 
     // 3. Set member status
-    await repo.updateMemberStatus(memberId, "cancelled");
+    if (member.status !== "failed") await repo.updateMemberStatus(memberId, "cancelled");
     emitChange(teamId, "member_status_changed", { memberId });
 
     // 4. Refresh any remaining tasks whose deps may have changed
@@ -480,7 +488,7 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
           deps: input.dependencies,
           status: claimed.status,
         });
-        return claimed;
+        return snapshotDependencyRevisions(claimed);
       }
 
       emitChange(teamId, "task_created", { taskId: task.id });
@@ -531,32 +539,8 @@ export function createTeamCoordinator(repo: TeamRepository, bus: TeamEventBus): 
     async reviseTask(taskId: string, instruction: string): Promise<TeamTask> {
       const task = await repo.getTask(taskId);
       if (!task) throw AppError.notFound("Team task not found");
-      if (task.status !== "completed") {
-        throw AppError.conflict(`Task "${task.title}" is ${task.status}, not completed`);
-      }
       const tasks = await repo.listTasks(task.teamId);
-      const downstream: TeamTask[] = [];
-      const frontier = [task.id];
-      const seen = new Set(frontier);
-      while (frontier.length > 0) {
-        const upstreamId = frontier.shift()!;
-        for (const candidate of tasks) {
-          if (seen.has(candidate.id) || !candidate.dependencies.includes(upstreamId)) continue;
-          seen.add(candidate.id);
-          frontier.push(candidate.id);
-          downstream.push(candidate);
-        }
-      }
-      const nonDelivered = downstream.filter(
-        (candidate) => candidate.status !== "completed" && candidate.status !== "cancelled",
-      );
-      if (nonDelivered.length > 0) {
-        throw AppError.conflict(
-          `Cannot revise "${task.title}" while downstream work is active: ${nonDelivered
-            .map((candidate) => candidate.title)
-            .join(", ")}`,
-        );
-      }
+      const downstream = validateTaskRevision(task, tasks);
       const updated = await repo.reviseTask(taskId, instruction);
       for (const dependent of downstream) {
         if (dependent.status === "cancelled") continue;

@@ -33,6 +33,8 @@ export interface TeamContext {
   spawnToolCallId?: string;
   /** Per-run counter of `team_status` invocations — throws on 2nd+ call to break status→step loops. */
   statusCallsThisRun?: number;
+  /** Member yielded after requesting a reply; its logical task stays open. */
+  waitingForReply?: boolean;
   /** Side effects accumulated during a Coordinator turn, flushed at TURN COMMIT (member launch / wake). */
   deferredActions?: Array<() => void>;
 }

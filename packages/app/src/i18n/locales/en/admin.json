@@ -27,7 +27,8 @@
     "planningHint": "How the agent breaks work into steps and paces itself.",
     "planning": {
       "metronome": "Metronome",
-      "classic": "Classic"
+      "classic": "Classic",
+      "none": "Direct"
     },
     "save": "Save",
     "saved": "Settings saved",

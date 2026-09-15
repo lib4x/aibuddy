@@ -11,8 +11,10 @@ export const createAgentSchema = z.object({
     .max(50)
     .regex(/^[a-z0-9-]+$/, "Slug must be lowercase alphanumeric with hyphens"),
   name: z.string().trim().min(1).max(100),
+  persona: z.string().trim().max(50).optional(),
   description: z.string().trim().max(500).optional(),
   avatar: avatarValueSchema.optional(),
+  highlights: z.array(z.string().trim().min(1).max(24)).max(3).optional(),
   category: z.string().trim().max(30).optional(),
   modelId: z.string().max(100).optional(),
   instructions: z.string().max(10000).optional(),
@@ -22,8 +24,10 @@ export const createAgentSchema = z.object({
 
 export const updateAgentSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
+  persona: z.string().trim().max(50).nullable().optional(),
   description: z.string().trim().max(500).nullable().optional(),
   avatar: avatarValueSchema.nullable().optional(),
+  highlights: z.array(z.string().trim().min(1).max(24)).max(3).nullable().optional(),
   category: z.string().trim().max(30).nullable().optional(),
   modelId: z.string().max(100).nullable().optional(),
   instructions: z.string().max(10000).nullable().optional(),

@@ -214,3 +214,28 @@ const EXT_COLOR: Record<string, FileTypeColor> = {
 export function fileTypeColor(filename: string): FileTypeColor {
   return EXT_COLOR[fileExt(filename)] ?? "default";
 }
+
+/**
+ * 类型色族 → 字形 / 类型标签的文字色 utility(全字面量,Tailwind JIT 可静态收集)。**颜色只落在
+ * 字形与类型标签**,图标底统一中性——靠 office 惯例色区分类型(lucide 单线字形分不出)。complete
+ * 交付卡与 task 子代理卡共用同一处映射,保证交付物图标着色一致(≥2 caller 的真实共享)。
+ */
+export const FILE_GLYPH_CLASS: Record<FileTypeColor, string> = {
+  word: "text-file-word",
+  excel: "text-file-excel",
+  ppt: "text-file-ppt",
+  pdf: "text-file-pdf",
+  md: "text-file-md",
+  code: "text-file-code",
+  image: "text-file-image",
+  archive: "text-file-archive",
+  json: "text-file-json",
+  default: "text-file-default",
+};
+
+/** basename → { 语幹, 拓展名 }。拓展名带前导点、常驻不截;dotfile(如 `.env`)整体作语幹。 */
+export function splitFileName(path: string): { stem: string; ext: string } {
+  const base = fileBasename(path);
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? { stem: base.slice(0, dot), ext: base.slice(dot) } : { stem: base, ext: "" };
+}

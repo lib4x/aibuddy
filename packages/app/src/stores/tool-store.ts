@@ -49,6 +49,12 @@ interface ToolActions {
   setDeliverablesPreview: (path: string | null) => void;
   closeDeliverables: () => void;
   appendStreamChunk: (toolCallId: string, chunk: ToolStreamChunk) => void;
+  /**
+   * Batched append — one array + Map copy for a whole frame's worth of chunks instead of
+   * one per chunk. High-frequency subagent streams (esp. N concurrent) otherwise make the
+   * per-chunk `[...existing, chunk]` copy O(M²) on the SSE handler's synchronous path.
+   */
+  appendStreamChunks: (toolCallId: string, chunks: ToolStreamChunk[]) => void;
   clearStreamChunks: (toolCallId: string) => void;
   /** Upsert a persisted subagent trace (idempotent — skips if unchanged length). */
   setSubagentTrace: (toolCallId: string, parts: AppMessagePart[]) => void;
@@ -86,6 +92,15 @@ export const useToolStore = create<ToolStore>((set) => ({
       const next = new Map(s.streamChunks);
       const existing = next.get(toolCallId) ?? [];
       next.set(toolCallId, [...existing, chunk]);
+      return { streamChunks: next };
+    }),
+
+  appendStreamChunks: (toolCallId, chunks) =>
+    set((s) => {
+      if (chunks.length === 0) return s;
+      const next = new Map(s.streamChunks);
+      const existing = next.get(toolCallId);
+      next.set(toolCallId, existing ? [...existing, ...chunks] : chunks);
       return { streamChunks: next };
     }),
 
@@ -166,6 +181,7 @@ export const useToolActions = () =>
       setDeliverablesPreview: s.setDeliverablesPreview,
       closeDeliverables: s.closeDeliverables,
       appendStreamChunk: s.appendStreamChunk,
+      appendStreamChunks: s.appendStreamChunks,
       clearStreamChunks: s.clearStreamChunks,
       setSubagentTrace: s.setSubagentTrace,
       toggleExpand: s.toggleExpand,

@@ -144,6 +144,17 @@ function AgentInputAttachmentsDisplay() {
 
 export interface AgentInputProps {
   taskId?: string;
+  /**
+   * One-shot text to seed the editor with on mount (e.g. a summoned team's
+   * starter prompt). Applied ONCE via a ref guard — unlike the store-based
+   * `inputText` seed, it's passed explicitly so it can't race navigation/mount.
+   */
+  initialText?: string;
+  /**
+   * One-shot leading @mention chip to seed alongside `initialText` (summoned
+   * expert). `id` = slug (routing), `label` = display name, `avatar` = face.
+   */
+  initialMention?: { id: string; label: string; avatar?: string | null };
   onSend: (message: {
     text: string;
     files?: FileList | unknown[];
@@ -257,6 +268,8 @@ export interface AgentInputProps {
 
 export function AgentInput({
   taskId,
+  initialText,
+  initialMention,
   onSend,
   status,
   onStop,
@@ -319,6 +332,47 @@ export function AgentInput({
     setText(seedText);
     resetInput();
   }, [editor, seedText, resetInput]);
+
+  // Explicit `initialMention` / `initialText` seed (summon flow) — applied ONCE
+  // when the editor is ready. A ref guard (not the store) makes it deterministic
+  // regardless of when the composer mounts relative to navigation / load.
+  const initialSeeded = useRef(false);
+  useEffect(() => {
+    if (initialSeeded.current || !editor || (!initialText && !initialMention)) return;
+    initialSeeded.current = true;
+
+    if (initialMention) {
+      // [@expert chip][ prompt] — a real mention node so it renders as a chip
+      // and serializes to `@slug` on send.
+      const trailing = initialText ? ` ${initialText}` : "";
+      editor.commands.setContent({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "agent-mention",
+                attrs: { id: initialMention.id, label: initialMention.label, avatar: initialMention.avatar ?? null },
+              },
+              { type: "text", text: `${trailing} ` },
+            ],
+          },
+        ],
+      });
+      // Mirror the serialized form so the send button + hidden input reflect it.
+      setText(`@${initialMention.id}${trailing} `);
+    } else if (initialText) {
+      const paragraphs = initialText
+        .split("\n")
+        .map((line) =>
+          line.length > 0 ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" },
+        );
+      editor.commands.setContent({ type: "doc", content: paragraphs });
+      setText(initialText);
+    }
+    editor.commands.focus("end");
+  }, [editor, initialText, initialMention]);
 
   const selectedModelData = useMemo(() => {
     return models.find((m) => m.id === selectedModelId) ?? null;

@@ -17,17 +17,11 @@
  */
 
 import { randomUUID } from "crypto";
-import { isStepCount, readUIMessageStream, toUIMessageStream } from "ai";
+import { readUIMessageStream, toUIMessageStream } from "ai";
 
-import {
-  DEFAULT_PLANNING_MODE,
-  INTERRUPTED_TOOL_ERROR_TEXT,
-  TEAM_ROLE_COORDINATOR,
-  terminatePendingToolParts,
-} from "@aibuddy/common";
+import { INTERRUPTED_TOOL_ERROR_TEXT, TEAM_ROLE_COORDINATOR, terminatePendingToolParts } from "@aibuddy/common";
 import type { TeamMember, TeamMemberActivationMode, TeamMemberMessageTrigger, TeamTask } from "@aibuddy/common";
-import { selectPlanningTool, TEAM_MEMBER_EXCLUDED_TOOLS } from "@aibuddy/common/ai/constants";
-import { createModel, usesAnthropicProtocol } from "@aibuddy/ai";
+import { createModel } from "@aibuddy/ai";
 import { describeError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
 import type { SubagentDefinition, ToolContext } from "@aibuddy/tool";
@@ -35,9 +29,7 @@ import type { SubagentDefinition, ToolContext } from "@aibuddy/tool";
 import { runAgentLoop } from "../../agent/agent-loop";
 import { buildKickoffMessage } from "../../agent/agent-setup";
 import { runtimeContextSchema, type RuntimeContext } from "../../agent/context";
-import { buildAgentInstructions } from "../../agent/prompts/agent-instructions";
-import { TEAM_MEMBER_INSTRUCTIONS } from "../../agent/prompts/team-instructions";
-import { loadoutStopConditions, stopOnSuccessfulMemberComplete } from "../../agent/tools";
+import { buildDelegatedAgentSetup } from "../../agent/delegated-agent-setup";
 import { createInMemoryLocker, type Locker } from "../../infra/locker";
 import type { ModelUsageSlice } from "../agent/billing-usage";
 import type { CreditService } from "../credit-service";
@@ -89,6 +81,16 @@ export function pickMemberActivation(params: {
   }
   if (params.claimable) return { mode: "start", task: params.claimable };
   return { mode: "message" };
+}
+
+/** A reply arriving during run cleanup must still wake a waiting member, without self-polling. */
+export function shouldWakeMemberAfterRun(params: {
+  hasInProgressTask: boolean;
+  hasClaimableTask: boolean;
+  pendingMessages: number;
+  waitingForReply: boolean;
+}): boolean {
+  return params.pendingMessages > 0 || params.hasClaimableTask || (params.hasInProgressTask && !params.waitingForReply);
 }
 
 /**
@@ -410,17 +412,29 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
           "never invent UUIDs or pass them to any tool.",
       ];
 
-      if (messages.length > 0) {
-        parts.push("\n## Incoming Team Messages");
-        for (const message of messages) {
-          const sender = message.from === "system" ? "System" : message.from;
-          parts.push(`**From ${sender}:** ${message.content}`);
-        }
+      const roster = await coordinator.listMembers(teamId);
+      for (const message of messages) {
+        const sender = roster.find((m) => m.id === message.from)?.name ?? "Team member";
+        memberContext.setReminder(
+          `team-message:${message.id}`,
+          `## Incoming Team Messages\nFrom ${sender}:\n${message.content}`,
+        );
       }
 
       if (allOpen.length > 0) {
         parts.push("\n## Your Current Work");
+        const tasks = await coordinator.listTasks(teamId);
         for (const t of allOpen) {
+          for (const dependencyId of t.dependencies) {
+            const upstream = tasks.find((candidate) => candidate.id === dependencyId);
+            if (upstream?.result) {
+              parts.push(
+                `Upstream: ${upstream.title} (revision ${upstream.revision})`,
+                upstream.result.summary,
+                ...upstream.result.artifactPaths.map((path) => `- ${path}`),
+              );
+            }
+          }
           parts.push(`**${t.title}**\n${t.prompt}`);
           if (t.revision > 1) {
             if (t.result) {
@@ -439,9 +453,9 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
         }
         parts.push(
           "\nWhen you're done, call `complete({ summary, paths })` with a brief summary and the " +
-            "absolute paths of any files you produced. End-of-turn without `complete` = task fails = " +
-            "downstream work blocks. A successful `complete` ends this run immediately, so do not add a trailing " +
-            "status message. If you're blocked, send a `team_send_message` to Coordinator before completing the run.",
+            "absolute paths of any files you produced. Ending without `complete` or an explicit wait_for_reply fails the task; " +
+            "downstream work then blocks. A successful `complete` ends this run immediately, so do not add a trailing " +
+            "status message. If blocked, use `team_send_message` with wait_for_reply: true to pause without completing the task.",
         );
       } else {
         const noWorkGuidance =
@@ -590,16 +604,6 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
     }, 30_000);
     if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
 
-    // Exclude Coordinator-only / task / user-interaction tools, ensure "team" is present, and resolve to
-    // the default planning mode so a member never sees both write_todos and plan/advance at once.
-    const memberToolKeys = selectPlanningTool(
-      [
-        ...rt.def.toolKeys.filter((key) => !TEAM_MEMBER_EXCLUDED_TOOLS.has(key)),
-        ...(!rt.def.toolKeys.includes("team") ? ["team"] : []),
-      ],
-      DEFAULT_PLANNING_MODE,
-    );
-
     // Everything between acquiring the durable claim and opening the run row
     // is guarded: setup failures must not strand stream_run_id until reaping.
     const { activation, memberMessage } = await (async () => {
@@ -632,7 +636,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
 
     // Hoisted for the finally block; defaults to the errored worst case so a
     // thrown setup failure still produces a sensible audit row.
-    let finishReason: "completed" | "idle" | "maxSteps" | "error" | "cancelled" = "error";
+    let finishReason: "completed" | "idle" | "waiting" | "maxSteps" | "error" | "cancelled" = "error";
     let memberStatus: TeamMember["status"] = "failed";
     let stepCount = 0;
     let inputTokens = 0;
@@ -660,24 +664,10 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
       ]);
       const coordinatorId = allMembers.find((m) => m.role === TEAM_ROLE_COORDINATOR)?.id;
 
-      // agentLoop 获得三层 compaction —— team-member 是长 turn(maxSteps × 3),OOM 风险更高。
-      // GC:只解构 agentStream,stepUsages 出 agentLoop 即不可达。
-      // A successful member `complete` delivers through the coordinator and ends
-      // this run. Blocked/error outputs remain in-loop so the model can recover.
-      const memberMaxSteps = rt.def.maxSteps * 3;
+      const setup = buildDelegatedAgentSetup({ definition: rt.def, mode: "member", context: rt.memberContext });
       const { agentStream } = await runAgentLoop({
         context: rt.memberContext,
-        config: {
-          model: rt.def.model,
-          maxSteps: memberMaxSteps,
-          toolKeys: memberToolKeys,
-          stopConditions: [
-            ...loadoutStopConditions(memberToolKeys, { includeComplete: false }),
-            stopOnSuccessfulMemberComplete(),
-            isStepCount(memberMaxSteps),
-          ],
-          reasoningProtocol: usesAnthropicProtocol(rt.def.model.id) ? "anthropic" : "other",
-        },
+        config: setup.config,
         models: {
           execution: createModel(rt.def.model.id),
           compaction: createModel(rt.def.compactionModel.id),
@@ -694,7 +684,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
                   : "Handle only the incoming team messages, then complete this run."),
             }),
           ],
-          instructions: buildAgentInstructions(TEAM_MEMBER_INSTRUCTIONS, rt.def.instructions),
+          instructions: setup.instructions,
         },
         // 稳定 turn id = spawnToolCallId(同 kickoff 消息 id);隔离路径无 snapshotRepo,位置戳丢弃无害。
         assistantId: rt.spawnToolCallId,
@@ -766,17 +756,21 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
       cacheWriteTokens = totalUsage.inputTokenDetails?.cacheWriteTokens ?? 0;
 
       // Decide finishReason + member status:
-      //   open task left → fail it, member = failed (work didn't deliver)
+      //   open task left without an explicit reply wait → fail it
       //   no open tasks   → idle (alive-idle, ready for wake)
       const openTasks = await coordinator.listOpenTasksByAssignee(teamId, member.id);
-      if (openTasks.length > 0) {
+      if (openTasks.length > 0 && !rt.memberContext.team?.waitingForReply) {
         const cause = streamFinish === "length" ? "maxSteps" : "natural";
         await coordinator.reconcileMemberExit(teamId, member.id, cause, extractLastAssistantText(steps));
         finishReason = streamFinish === "length" ? "maxSteps" : "error";
         memberStatus = "failed";
       } else {
         // Already "idle" from the stream-start write; natural exit keeps the baseline.
-        finishReason = streamFinish === "length" ? "maxSteps" : "idle";
+        finishReason = rt.memberContext.team?.waitingForReply
+          ? "waiting"
+          : streamFinish === "length"
+            ? "maxSteps"
+            : "idle";
         memberStatus = "idle";
       }
     } catch (error) {
@@ -941,7 +935,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
    * and its distributed lock are fully released, re-read durable state and
    * schedule a fresh run when work is still pending.
    */
-  async function reconcileMemberWake(teamId: string, memberId: string): Promise<void> {
+  async function reconcileMemberWake(teamId: string, memberId: string, waitingForReply = false): Promise<void> {
     try {
       const member = await coordinator.getMember(memberId);
       if (!member || member.status === "done" || member.status === "failed" || member.status === "cancelled") return;
@@ -952,7 +946,15 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
         coordinator.countPendingMessages(teamId, memberId),
       ]);
       const hasAssignedTask = claimable.some((task) => task.assignedTo === memberId);
-      if (!inProgress && !hasAssignedTask && pendingMessages === 0) return;
+      if (
+        !shouldWakeMemberAfterRun({
+          hasInProgressTask: Boolean(inProgress),
+          hasClaimableTask: hasAssignedTask,
+          pendingMessages,
+          waitingForReply,
+        })
+      )
+        return;
 
       const reasons = [
         ...(hasAssignedTask ? ["an assigned task is ready"] : []),
@@ -985,7 +987,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
       const rt = buildLaunchRuntime(teamId, member, def, parentContext);
       // Fire-and-forget — stream runs concurrently
       void runMemberStream(teamId, member, initialPrompt, "spawn", undefined, rt).finally(() =>
-        reconcileMemberWake(teamId, member.id),
+        reconcileMemberWake(teamId, member.id, rt.memberContext.team?.waitingForReply),
       );
     },
 
@@ -1044,6 +1046,26 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
 
       let wakeRt: MemberWakeRuntime | null;
       try {
+        // A completed wait is durable in the existing run history. Do not turn
+        // server recovery (or an unrelated event) into an unsolicited new run.
+        if (options?.mode !== "revise") {
+          const [runs, pendingMessages] = await Promise.all([
+            coordinator.listMemberMessages(memberId, 1),
+            coordinator.countPendingMessages(teamId, memberId),
+          ]);
+          if (runs[0]?.runStatus === "completed" && runs[0].finishReason === "waiting" && pendingMessages === 0) {
+            const streams = activeStreams.get(teamId);
+            streams?.delete(memberId);
+            if (streams?.size === 0) activeStreams.delete(teamId);
+            await lockHandle.release();
+            // Mail arriving while the lock was held may have lost its wake.
+            // Recheck after release; later arrivals can acquire the lock normally.
+            if ((await coordinator.countPendingMessages(teamId, memberId)) > 0) {
+              await service.wakeMember(teamId, memberId, "A reply arrived during wait recovery");
+            }
+            return;
+          }
+        }
         wakeRt = await buildWakeRuntime(teamId, member);
       } catch (err) {
         // Roll back the reservation so a future wake can try again.
@@ -1089,7 +1111,7 @@ export function createTeamExecutionService(deps: TeamExecutionDeps): TeamExecuti
       void runMemberStream(teamId, member, initialPrompt, "wake", wakeReason, rt, options).finally(async () => {
         stopHeartbeat();
         await lockHandle.release();
-        await reconcileMemberWake(teamId, memberId);
+        await reconcileMemberWake(teamId, memberId, rt.memberContext.team?.waitingForReply);
       });
     },
 

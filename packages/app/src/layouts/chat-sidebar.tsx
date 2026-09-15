@@ -88,7 +88,6 @@ function ChatListItem({
           ) : (
             <AgentAvatar
               size="default"
-              shape="square"
               name={displayName}
               avatar={chat.avatar ?? chat.otherMember?.avatar ?? null}
               flat

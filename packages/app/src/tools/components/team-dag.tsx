@@ -398,7 +398,6 @@ export function TeamDag({ nodes, avatarBySlug, canDrill, onSelect }: TeamDagProp
                 {/* LEFT — agent identity avatar, vertically centered across both text lines. */}
                 <AgentAvatar
                   size="sm"
-                  shape="square"
                   name={n.name}
                   avatar={avatarBySlug.get(n.agentType) ?? null}
                   className="shrink-0"

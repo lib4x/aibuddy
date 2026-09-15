@@ -3,7 +3,27 @@
  * chat execution (server today, desktop once teams land). No IO, no platform deps.
  */
 
-import { TOOL_NAME_COMPLETE } from "@aibuddy/common";
+import { SYSTEM_LEAD_AGENT, TOOL_NAME_COMPLETE, TOOL_NAME_TEAM } from "@aibuddy/common";
+
+/** Compose channel-role capabilities separately from the general assistant loadout. */
+export function buildChatToolKeys(params: {
+  baseToolKeys: readonly string[];
+  agentTools: readonly string[] | null | undefined;
+  agentId: string;
+  conversationType: string;
+  hasTeamRuntime: boolean;
+}): string[] {
+  const allowed = new Set(params.baseToolKeys);
+  const keys = params.agentTools?.length
+    ? params.agentTools.filter((key) => allowed.has(key))
+    : [...params.baseToolKeys];
+  // Team orchestration belongs to the channel Lead, not ordinary chats or @mentions.
+  const tools = keys.filter((key) => key !== TOOL_NAME_TEAM);
+  if (params.conversationType === "channel" && params.agentId === SYSTEM_LEAD_AGENT.id && params.hasTeamRuntime) {
+    tools.push(TOOL_NAME_TEAM);
+  }
+  return tools;
+}
 
 const MEMBER_DELIVERY_PART_TYPE = `tool-${TOOL_NAME_COMPLETE}`;
 

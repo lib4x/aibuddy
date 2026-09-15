@@ -216,12 +216,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                   {t("channel.wizard.leadSection")}
                 </p>
                 <div className="border-primary/15 bg-primary/5 flex items-center gap-3 rounded-lg border px-2.5 py-2">
-                  <AgentAvatar
-                    size="sm"
-                    shape="square"
-                    name={SYSTEM_LEAD_AGENT.name}
-                    avatar={SYSTEM_LEAD_AGENT.avatar}
-                  />
+                  <AgentAvatar size="sm" name={SYSTEM_LEAD_AGENT.name} avatar={SYSTEM_LEAD_AGENT.avatar} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-foreground truncate text-sm font-medium">{SYSTEM_LEAD_AGENT.name}</span>
@@ -252,7 +247,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                           onSelect={() => toggleAgent(agent.id)}
                           className={cn("gap-3 rounded-lg px-2.5 py-2", selected && "bg-primary/5")}
                         >
-                          <AgentAvatar size="sm" shape="square" name={agent.name} avatar={agent.avatar} />
+                          <AgentAvatar size="sm" name={agent.name} avatar={agent.avatar} />
                           <span className="min-w-0 flex-1">
                             <span className="text-foreground block truncate text-sm font-medium">{agent.name}</span>
                             {agent.description && (
@@ -300,7 +295,6 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                       <AgentAvatar
                         key={a.id}
                         size="sm"
-                        shape="square"
                         name={a.name}
                         avatar={a.avatar}
                         className="ring-muted/30 ring-2"

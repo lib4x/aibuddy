@@ -136,6 +136,10 @@
     "metronome": {
       "title": "Stages",
       "desc": "Plan stages up front, then advance one at a time with evidence"
+    },
+    "none": {
+      "title": "Direct",
+      "desc": "No planning tool; the agent executes directly without a plan or todo list"
     }
   },
   "sidebar": {

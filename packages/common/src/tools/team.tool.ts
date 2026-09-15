@@ -57,7 +57,7 @@ const memberDeclarationSchema = z.object({
     .array(z.string())
     .optional()
     .describe(
-      "Other member names this member's task waits on. The member's stream still spawns immediately, but its task " +
+      "Other member names this member's task waits on. The member starts only when ready; its task " +
         "is `blocked` until ALL listed members complete their initial tasks; then it auto-transitions to `claimable` " +
         "and the member is woken. Omit / empty for members whose work has no upstream dependency.",
     ),
@@ -203,7 +203,7 @@ export const teamReplanInputSchema = z
       ),
   })
   .describe(
-    "Atomic replan for the Lead. Revise delivered work in place, or cancel + add replacement branches; " +
+    "Replan for the Lead. Changes apply sequentially; inspect team_status after an error before retrying. Revise delivered work in place, or cancel + add replacement branches; " +
       "topological sort + cycle detection runs over additions before any DB write.",
   );
 
@@ -221,7 +221,7 @@ export const teamStatusInputSchema = z
   .object({})
   .describe(
     "Snapshot of the current team. No parameters — there is at most one active team per conversation. " +
-      "Single call per turn; second call throws (snapshot is identical until the next wake event).",
+      "Single call per turn; second call throws (this limit prevents polling; other members may still change state).",
   );
 
 export type TeamStatusInput = z.infer<typeof teamStatusInputSchema>;
@@ -273,6 +273,14 @@ export interface TeamStatusOutput {
 // ── team_send_message ────────────────────────────────────────────
 
 export const teamSendMessageInputSchema = z.object({
+  wait_for_reply: z
+    .boolean()
+    .optional()
+    .describe(
+      "Member only: send this question and end the current run while keeping your task unfinished. " +
+        "Use when you cannot proceed without a reply; save progress in files and include paths in the message. " +
+        "A later incoming message wakes you. Do not call complete or issue other work in the same step.",
+    ),
   to: z
     .string()
     .describe(

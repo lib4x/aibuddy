@@ -24,6 +24,8 @@
 import {
   createAgentPromptService,
   createAgentService,
+  createAgentTeamService,
+  createFeaturedScenarioService,
   createAIService,
   createApiKeyService,
   createAttachmentService,
@@ -50,6 +52,8 @@ import { createServerOAuthTokenRefresher } from "@/infra/server-oauth-refresher"
 import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentPromptRepository } from "@/repositories/agent-prompt-repository";
 import { createAgentRepository } from "@/repositories/agent-repository";
+import { createAgentTeamRepository } from "@/repositories/agent-team-repository";
+import { createFeaturedScenarioRepository } from "@/repositories/featured-scenario-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
@@ -81,6 +85,8 @@ function memo<T>(build: () => T): () => T {
 
 // ── Repositories (lazy singletons over the shared db) ──
 const agentRepo = memo(() => createAgentRepository(db));
+const agentTeamRepo = memo(() => createAgentTeamRepository(db));
+const featuredScenarioRepo = memo(() => createFeaturedScenarioRepository(db));
 const agentPromptRepo = memo(() => createAgentPromptRepository(db));
 const apiKeyRepo = memo(() => createApiKeyRepository(db));
 const chatRepo = memo(() => createChatRepository(db));
@@ -99,6 +105,8 @@ const userRepo = memo(() => createUserRepository(db));
 // ── Services (fixed-dependency singletons) ──
 const adminService = memo(() => createAdminService(db));
 const agentService = memo(() => createAgentService(agentRepo()));
+const agentTeamService = memo(() => createAgentTeamService(agentTeamRepo(), agentRepo()));
+const featuredScenarioService = memo(() => createFeaturedScenarioService(featuredScenarioRepo()));
 const agentPromptService = memo(() => createAgentPromptService(agentPromptRepo()));
 const aiService = memo(() => createAIService());
 const apiKeyService = memo(() => createApiKeyService(apiKeyRepo(), createPlaintextKeyEncryption()));
@@ -175,6 +183,12 @@ export const serverServices = {
   },
   get agent() {
     return agentService();
+  },
+  get agentTeam() {
+    return agentTeamService();
+  },
+  get featuredScenario() {
+    return featuredScenarioService();
   },
   get agentPrompt() {
     return agentPromptService();

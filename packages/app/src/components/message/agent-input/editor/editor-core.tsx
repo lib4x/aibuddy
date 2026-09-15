@@ -170,7 +170,7 @@ export function EditorCore({
           // lines before internal scroll). Tightened from 16/48 to match the
           // py-0 baseline — keeps 1:3 floor-to-ceiling ratio.
           class: cn(
-            "field-sizing-content max-h-36 outline-none px-3 py-0 text-base md:text-sm",
+            "field-sizing-content max-h-36 overflow-y-auto overscroll-contain outline-none px-3 py-0 text-base md:text-sm",
             // Compact (docked copilot): tighter single-line floor so the narrow panel's composer
             // doesn't eat vertical space; default keeps the roomier task-page height.
             compact ? "min-h-9" : "min-h-12",

@@ -54,7 +54,7 @@ export const toolInvocationsSchema = messageBaseSchema.extend({
 export const receivedMessageSchema = z.union([userMessageSchema, toolInvocationsSchema]);
 
 /** Planning mode — see {@link PlanningMode} in types/task.ts. */
-export const planningModeSchema = z.enum(["classic", "metronome"]);
+export const planningModeSchema = z.enum(["classic", "metronome", "none"]);
 
 export const createTaskSchema = z.object({
   message: messageSchema,

@@ -71,7 +71,7 @@ function loadEnumSetting<T extends string>(key: string, allowed: readonly T[], f
   return raw && (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
 }
 
-const PLANNING_MODES: readonly PlanningMode[] = ["classic", "metronome"];
+const PLANNING_MODES: readonly PlanningMode[] = ["none", "classic", "metronome"];
 
 function loadSelectedModelId(): string {
   if (typeof window === "undefined") return "";
