@@ -62,9 +62,16 @@ export function withSseKeepalive(response: Response, intervalMs = DEFAULT_INTERV
     },
   });
 
+  // `no-transform` tells Cloudflare (and any proxy) to pass the event-stream through
+  // untouched — no compression, no buffering. Without it CF may gzip/brotli the stream,
+  // which forces buffering: chunks (and our keep-alive comments) pile up instead of
+  // flushing, stalling the connection until the QUIC/HTTP2 session resets mid-stream.
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-cache, no-transform");
+
   return new Response(stream, {
     status: response.status,
     statusText: response.statusText,
-    headers: response.headers,
+    headers,
   });
 }
