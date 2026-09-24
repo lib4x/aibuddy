@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, type SQL } from "drizzle-orm";
 
 import type { KnowledgeRepository } from "@aibuddy/knowledge";
 
@@ -11,6 +11,15 @@ function visibleTo(userId: string): SQL | undefined {
   return or(eq(knowledgeDocument.scope, "system"), eq(knowledgeDocument.ownerId, userId));
 }
 
+/** Rows that are revisions of the same controlled document (scope + owner + docNumber). */
+function sameRevisionKey(scope: string, ownerId: string | null, docNumber: string): SQL | undefined {
+  return and(
+    eq(knowledgeDocument.scope, scope),
+    ownerId === null ? isNull(knowledgeDocument.ownerId) : eq(knowledgeDocument.ownerId, ownerId),
+    eq(knowledgeDocument.docNumber, docNumber),
+  );
+}
+
 export function createKnowledgeRepository(db: Database): KnowledgeRepository {
   return {
     async insertDocument(data) {
@@ -21,6 +30,11 @@ export function createKnowledgeRepository(db: Database): KnowledgeRepository {
           ownerId: data.ownerId,
           title: data.title,
           source: data.source,
+          status: data.status ?? "pending",
+          docNumber: data.docNumber ?? null,
+          revision: data.revision ?? null,
+          effectiveDate: data.effectiveDate ?? null,
+          category: data.category ?? null,
         })
         .returning();
       return toKnowledgeDocument(row);
@@ -39,6 +53,12 @@ export function createKnowledgeRepository(db: Database): KnowledgeRepository {
       if (patch.outline !== undefined) set.outline = patch.outline;
       if (patch.summary !== undefined) set.summary = patch.summary;
       if (patch.status !== undefined) set.status = patch.status;
+      if (patch.docNumber !== undefined) set.docNumber = patch.docNumber;
+      if (patch.revision !== undefined) set.revision = patch.revision;
+      if (patch.effectiveDate !== undefined) set.effectiveDate = patch.effectiveDate;
+      if (patch.category !== undefined) set.category = patch.category;
+      if (patch.originalFile !== undefined) set.originalFile = patch.originalFile;
+      if (patch.conversion !== undefined) set.conversion = patch.conversion;
 
       const [row] = await db.update(knowledgeDocument).set(set).where(eq(knowledgeDocument.id, id)).returning();
       return toKnowledgeDocument(row);
@@ -79,6 +99,48 @@ export function createKnowledgeRepository(db: Database): KnowledgeRepository {
         .orderBy(desc(knowledgeDocument.createdAt))
         .limit(1);
       return row ? toKnowledgeDocument(row) : null;
+    },
+
+    async listRevisions({ scope, ownerId, docNumber }) {
+      const rows = await db
+        .select()
+        .from(knowledgeDocument)
+        .where(sameRevisionKey(scope, ownerId, docNumber))
+        .orderBy(desc(knowledgeDocument.createdAt));
+      return rows.map(toKnowledgeDocument);
+    },
+
+    async publishDocument(id) {
+      return db.transaction(async (tx) => {
+        // Lock the row so two concurrent publishes of sibling revisions serialize.
+        const [doc] = await tx.select().from(knowledgeDocument).where(eq(knowledgeDocument.id, id)).for("update");
+        if (!doc) throw new Error(`knowledge document ${id} not found`);
+
+        let supersededIds: string[] = [];
+        if (doc.docNumber) {
+          // Supersede BEFORE flipping this row to ready — the partial unique index
+          // allows only one ready row per revision key at any instant.
+          const superseded = await tx
+            .update(knowledgeDocument)
+            .set({ status: "superseded", updatedAt: new Date() })
+            .where(
+              and(
+                sameRevisionKey(doc.scope, doc.ownerId, doc.docNumber),
+                eq(knowledgeDocument.status, "ready"),
+                ne(knowledgeDocument.id, id),
+              ),
+            )
+            .returning({ id: knowledgeDocument.id });
+          supersededIds = superseded.map((r) => r.id);
+        }
+
+        const [row] = await tx
+          .update(knowledgeDocument)
+          .set({ status: "ready", updatedAt: new Date() })
+          .where(eq(knowledgeDocument.id, id))
+          .returning();
+        return { document: toKnowledgeDocument(row), supersededIds };
+      });
     },
   };
 }

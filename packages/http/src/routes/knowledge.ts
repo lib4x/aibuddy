@@ -3,15 +3,16 @@ import { Hono } from "hono";
 import {
   err,
   importKnowledgeDocumentSchema,
+  knowledgeDocumentMetaSchema,
   knowledgeListQuerySchema,
   knowledgeSearchQuerySchema,
   ok,
   reingestKnowledgeDocumentSchema,
   reviewKnowledgeDocumentSchema,
 } from "@aibuddy/common";
-import type { KnowledgeDocument, KnowledgeScope } from "@aibuddy/common";
+import type { KnowledgeDocument, KnowledgeScope, PublishKnowledgeDocumentResult } from "@aibuddy/common";
 import { AppError } from "@aibuddy/core";
-import { extractText, type KnowledgeService } from "@aibuddy/knowledge";
+import type { KnowledgeService } from "@aibuddy/knowledge";
 
 import type { H } from "../h";
 import type { RequireAuth } from "../require-auth";
@@ -29,8 +30,8 @@ export interface KnowledgeRouteDeps {
  * server (PG) and desktop (SQLite); the route is storage-agnostic. Authorization
  * lives here (not in the service) because it blends role lookup with per-doc
  * ownership: `system` scope is admin-only, `personal` is owner-or-admin, and only
- * `ready` docs reach the agent. v1 is Markdown-only, so normalization runs inline
- * during import (no job queue).
+ * `ready` docs reach the agent. Text uploads normalize inline; binary originals
+ * (PDF / scans / Office) are queued for conversion when the host configured it.
  */
 export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: KnowledgeRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -73,23 +74,41 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
     ),
   );
 
-  // POST /api/knowledge/documents/upload — Markdown / text file upload. Decodes
-  // text server-side, then reuses the import path. Raw Hono (h() can't read
-  // formData); a non-text file throws AppError → globalErrorHandler → 422.
+  // POST /api/knowledge/documents/upload — file upload. Markdown / text ingests
+  // inline (→ pending); a PDF / scan / Office original is stored + queued for
+  // conversion (→ converting). Optional form fields: title, scope, docNumber,
+  // revision, category. Raw Hono (h() can't read formData); validation failures
+  // throw AppError → globalErrorHandler → 422.
   app.post("/documents/upload", requireAuth, async (c) => {
     const user = c.get("user");
     const form = await c.req.formData();
     const file = form.get("file");
-    const title = form.get("title");
-    const scope: KnowledgeScope = form.get("scope") === "system" ? "system" : "personal";
+    const field = (name: string): string | undefined => {
+      const v = form.get(name);
+      return typeof v === "string" ? v : undefined;
+    };
+    const scope: KnowledgeScope = field("scope") === "system" ? "system" : "personal";
     if (!(file instanceof File)) {
       return c.json(err("VALIDATION", "No file provided"), 422);
     }
+    const meta = knowledgeDocumentMetaSchema.safeParse({
+      docNumber: field("docNumber"),
+      revision: field("revision"),
+      category: field("category"),
+    });
+    if (!meta.success) {
+      return c.json(err("VALIDATION", meta.error.issues[0]?.message ?? "Invalid document metadata"), 422);
+    }
     await assertCanWriteScope(user.id, scope);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const text = await extractText(bytes, file.type, file.name);
-    const doc = await service.importDocument(
-      { scope, title: (typeof title === "string" && title.trim()) || file.name, source: file.name, text },
+    const doc = await service.importFile(
+      {
+        scope,
+        title: field("title"),
+        filename: file.name,
+        mediaType: file.type || null,
+        bytes: new Uint8Array(await file.arrayBuffer()),
+        meta: meta.data,
+      },
       ownerFor(scope, user.id),
     );
     return c.json(ok(doc), 201);
@@ -118,9 +137,8 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
   // visible ready docs exactly as the agent's search_docs would.
   app.get(
     "/search",
-    h(
-      { auth: true, query: knowledgeSearchQuerySchema },
-      async ({ user, query }) => service.search(user.id, query.q, query.document),
+    h({ auth: true, query: knowledgeSearchQuerySchema }, async ({ user, query }) =>
+      service.search(user.id, query.q, query.document),
     ),
   );
 
@@ -150,11 +168,56 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
   // PATCH /api/knowledge/documents/:id/review — the human quality gate, admin-only.
   app.patch(
     "/documents/:id/review",
-    h({ auth: ["admin"], body: reviewKnowledgeDocumentSchema }, async ({ params, body }): Promise<KnowledgeDocument> => {
-      await service.getDocument(params.id); // 404 if missing
-      return service.review(params.id, body);
+    h(
+      { auth: ["admin"], body: reviewKnowledgeDocumentSchema },
+      async ({ params, body }): Promise<KnowledgeDocument> => {
+        await service.getDocument(params.id); // 404 if missing
+        return service.review(params.id, body);
+      },
+    ),
+  );
+
+  // POST /api/knowledge/documents/:id/publish — publish (→ ready), superseding the
+  // previous revision of the same docNumber. Same gate as review: admin-only.
+  app.post(
+    "/documents/:id/publish",
+    h({ auth: ["admin"] }, async ({ params }): Promise<PublishKnowledgeDocumentResult> => service.publish(params.id)),
+  );
+
+  // POST /api/knowledge/documents/:id/convert — retry a failed conversion.
+  app.post(
+    "/documents/:id/convert",
+    h({ auth: true }, async ({ user, params }): Promise<KnowledgeDocument> => {
+      const doc = await service.getDocument(params.id);
+      await assertCanModify(user.id, doc);
+      return service.retryConversion(params.id);
     }),
   );
+
+  // GET /api/knowledge/documents/:id/revisions — every revision sharing this doc's number.
+  app.get(
+    "/documents/:id/revisions",
+    h({ auth: true }, async ({ user, params }): Promise<KnowledgeDocument[]> => {
+      const doc = await service.getDocument(params.id);
+      await assertCanRead(user.id, doc);
+      return service.listRevisions(params.id);
+    }),
+  );
+
+  // GET /api/knowledge/documents/:id/original — the uploaded original, auth-gated
+  // (the review pane + citation viewer render it). Raw Hono: a binary body, not JSON.
+  app.get("/documents/:id/original", requireAuth, async (c) => {
+    const user = c.get("user");
+    const id = c.req.param("id");
+    const doc = await service.getDocument(id);
+    await assertCanRead(user.id, doc);
+    const { file, bytes } = await service.readOriginal(id);
+    return c.body(new Uint8Array(bytes), 200, {
+      "Content-Type": file.mediaType,
+      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      "Cache-Control": "private, max-age=300",
+    });
+  });
 
   // DELETE /api/knowledge/documents/:id — delete a document.
   app.delete(

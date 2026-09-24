@@ -390,6 +390,12 @@ export function initDatabase(passphrase: string, options: { discardExisting?: bo
  markdown TEXT NOT NULL DEFAULT '',
  outline TEXT NOT NULL DEFAULT '[]',
  status TEXT NOT NULL DEFAULT 'pending',
+ doc_number TEXT,
+ revision TEXT,
+ effective_date TEXT,
+ category TEXT,
+ original_file TEXT,
+ conversion TEXT,
  created_at INTEGER NOT NULL,
  updated_at INTEGER NOT NULL
  );
@@ -640,6 +646,24 @@ export function initDatabase(passphrase: string, options: { discardExisting?: bo
       // Column already exists.
     }
   }
+
+  // knowledge_document controlled-document + conversion columns — added with the
+  // knowledge P0 pipeline. Existing DBs predate them; each ALTER is best-effort.
+  for (const col of [
+    "doc_number TEXT",
+    "revision TEXT",
+    "effective_date TEXT",
+    "category TEXT",
+    "original_file TEXT",
+    "conversion TEXT",
+  ]) {
+    try {
+      sqlite.exec(`ALTER TABLE knowledge_document ADD COLUMN ${col}`);
+    } catch {
+      // Column already exists.
+    }
+  }
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS knowledge_document_doc_number_idx ON knowledge_document (doc_number)`);
 
   // No model seed — desktop is BYOK. The `model` table starts empty and holds only
   // the models the user adds on /settings/api-keys after configuring a provider key.

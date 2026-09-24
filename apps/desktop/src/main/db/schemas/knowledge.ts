@@ -1,6 +1,6 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-import type { KnowledgeSection } from "@aibuddy/common";
+import type { KnowledgeConversion, KnowledgeOriginalFile, KnowledgeSection } from "@aibuddy/common";
 
 // Knowledge base — clean-Markdown document store (agentic search, no vectors),
 // the SQLite mirror of the server's `knowledge_document`. One document = one
@@ -20,11 +20,18 @@ export const knowledgeDocument = sqliteTable(
     markdown: text("markdown").notNull().default(""),
     outline: text("outline", { mode: "json" }).$type<KnowledgeSection[]>().notNull(),
     status: text("status").notNull().default("pending"),
+    docNumber: text("doc_number"),
+    revision: text("revision"),
+    effectiveDate: text("effective_date"),
+    category: text("category"),
+    originalFile: text("original_file", { mode: "json" }).$type<KnowledgeOriginalFile>(),
+    conversion: text("conversion", { mode: "json" }).$type<KnowledgeConversion>(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
   (t) => [
     index("knowledge_document_scope_idx").on(t.scope, t.status, t.createdAt),
     index("knowledge_document_owner_idx").on(t.ownerId, t.createdAt),
+    index("knowledge_document_doc_number_idx").on(t.docNumber),
   ],
 );

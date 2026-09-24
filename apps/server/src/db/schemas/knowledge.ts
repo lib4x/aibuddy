@@ -1,6 +1,7 @@
-import { index, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { date, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 
-import type { KnowledgeSection } from "@aibuddy/common";
+import type { KnowledgeConversion, KnowledgeOriginalFile, KnowledgeSection } from "@aibuddy/common";
 
 // ============================================================================
 // Knowledge base — clean-Markdown document store (agentic search, no vectors).
@@ -32,6 +33,15 @@ export const knowledgeDocument = pgTable(
     /** Derived heading outline (anchors + line ranges + sizes). */
     outline: jsonb("outline").$type<KnowledgeSection[]>().notNull().default([]),
     status: varchar("status", { length: 16 }).notNull().default("pending"),
+    /** Controlled-document number — rows sharing (scope, owner, doc_number) are revisions of one file. */
+    docNumber: varchar("doc_number", { length: 64 }),
+    revision: varchar("revision", { length: 32 }),
+    effectiveDate: date("effective_date", { mode: "string" }),
+    category: varchar("category", { length: 64 }),
+    /** Uploaded binary original (PDF / scan / Office); null for text imports. */
+    originalFile: jsonb("original_file").$type<KnowledgeOriginalFile>(),
+    /** Conversion metadata: engine, per-page confidence, failure reason. */
+    conversion: jsonb("conversion").$type<KnowledgeConversion>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -39,5 +49,12 @@ export const knowledgeDocument = pgTable(
     // Agent-visibility + review queues filter on (scope, status).
     index("knowledge_document_scope_idx").on(t.scope, t.status, t.createdAt),
     index("knowledge_document_owner_idx").on(t.ownerId, t.createdAt),
+    index("knowledge_document_doc_number_idx").on(t.docNumber),
+    // At most one current (ready) revision per controlled document. owner_id is
+    // COALESCEd because system docs have owner NULL and NULLs never collide in a
+    // plain unique index.
+    uniqueIndex("knowledge_document_current_revision_idx")
+      .on(t.scope, sql`coalesce(${t.ownerId}, '')`, t.docNumber)
+      .where(sql`${t.status} = 'ready' and ${t.docNumber} is not null`),
   ],
 );

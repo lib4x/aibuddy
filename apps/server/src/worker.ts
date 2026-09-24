@@ -30,6 +30,7 @@ import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { createServerUsageSink } from "@/infra/usage-sink";
 
 import { consumeCredit } from "./jobs/credit-consumer";
+import { convertKnowledgeDocument } from "./jobs/knowledge-convert";
 import { extractMemory } from "./jobs/memory-worker";
 import { indexResource } from "./jobs/resource-indexer";
 import { runTaskJob } from "./jobs/task-run";
@@ -81,6 +82,7 @@ const JOB_PROCESSORS: JobProcessors = {
   "credit.consume": consumeCredit,
   "memory.extraction": extractMemory,
   "resource.index": indexResource,
+  "knowledge.convert": convertKnowledgeDocument,
 };
 
 // ── Usage attribution per job ──
@@ -93,6 +95,7 @@ const JOB_USAGE_SOURCE: Partial<Record<JobName, UsageSource>> = {
   "task.run": "task",
   "memory.extraction": "memory",
   "resource.index": "knowledge",
+  "knowledge.convert": "knowledge",
 };
 
 function usageContextForJob(job: Job): UsageContext {

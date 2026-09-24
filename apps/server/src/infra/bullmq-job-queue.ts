@@ -58,6 +58,9 @@ const JOB_DEFAULTS: Record<JobName, QueueConfig> = {
   "credit.consume": { queue: "critical", attempts: 5, backoff: { type: "exponential", delay: 1000 } },
   "memory.extraction": { queue: "llm", attempts: 3, backoff: { type: "exponential", delay: 5000 } },
   "resource.index": { queue: "indexing", attempts: 3, backoff: { type: "fixed", delay: 2000 } },
+  // attempts: 1 — runConversion never throws (a failure lands the doc in `failed`,
+  // retried explicitly from the library), so a BullMQ retry would only be a no-op.
+  "knowledge.convert": { queue: "indexing", attempts: 1, backoff: { type: "fixed", delay: 0 } },
 };
 
 export function createBullMQJobQueue(queues: Record<QueueName, Queue>): JobQueue {

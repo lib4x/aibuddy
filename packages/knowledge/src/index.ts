@@ -10,17 +10,34 @@
 export {
   createKnowledgeService,
   createScopedKnowledgeService,
+  type ImportKnowledgeFileParams,
+  type KnowledgeConversionDeps,
+  type KnowledgeConversionQueue,
+  type KnowledgeFileStore,
+  type KnowledgeOriginal,
   type KnowledgeService,
   type KnowledgeServiceDeps,
   type KnowledgeSummarizer,
+  type ReviewKnowledgeDocumentParams,
 } from "./knowledge-service";
 export { createGatewaySummarizer } from "./knowledge-summarizer";
-export { extractText } from "./knowledge-extract";
+export { extractText, isTextUpload } from "./knowledge-extract";
+export {
+  assemblePagedMarkdown,
+  inferNumberedHeadings,
+  isConvertibleUpload,
+  pageAnchor,
+  type ConvertedDocument,
+  type ConvertedPage,
+  type ConvertInput,
+  type DocumentConverter,
+} from "./document-converter";
 export type {
   KnowledgeRepository,
   KnowledgeDocumentInsert,
   KnowledgeDocumentPatch,
   KnowledgeListFilter,
+  KnowledgeRevisionKey,
 } from "./knowledge-repository";
 
 // Agent tool (registered by core init-tools) — the knowledge capability owns its tool.

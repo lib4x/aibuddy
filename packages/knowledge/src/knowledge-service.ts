@@ -13,17 +13,28 @@
  *     only). The logic lives here; the tools are thin adapters. No chunks, no
  *     vectors — the agent walks the Markdown by structure, like a code repo.
  *
- * Ingestion runs inline during import/reingest — for standard Markdown it's just
- * parse-outline + an optional summary, cheap enough to need no job queue or worker.
- * `summarizer` (optional) generates the 1–2 line KB-map summary at ingest; absent
- * → the reviewer writes it by hand.
+ * Text (Markdown / plain) ingestion runs inline during import/reingest — it's just
+ * parse-outline + an optional summary. Binary originals (PDF / scans / Office) take
+ * an async path: store the original → `converting` → a queued job runs the
+ * `DocumentConverter` → page-anchored Markdown → `pending`. Both converge on the same
+ * review gate. `summarizer` (optional) generates the 1–2 line KB-map summary at
+ * ingest; absent → the reviewer writes it by hand.
+ *
+ * Controlled documents: docs sharing a `docNumber` (same scope + owner) are
+ * revisions of one file. Publishing a revision supersedes the previous `ready` one
+ * atomically, so the agent only ever sees the current revision.
  */
 
 import type {
   ImportKnowledgeDocumentInput,
+  KnowledgeConversion,
   KnowledgeDocInfo,
   KnowledgeDocument,
-  KnowledgeDocumentStatus,
+  KnowledgeDocumentMeta,
+  KnowledgeOriginalFile,
+  KnowledgeReviewStatus,
+  KnowledgeScope,
+  PublishKnowledgeDocumentResult,
 } from "@aibuddy/common";
 import type {
   ReadDocOutput,
@@ -31,11 +42,14 @@ import type {
   SearchDocsHit,
   SearchDocsOutput,
 } from "@aibuddy/common/tools/knowledge.tool";
-
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
-import type { KnowledgeListFilter, KnowledgeRepository } from "./knowledge-repository";
+
+import type { DocumentConverter } from "./document-converter";
+import { assemblePagedMarkdown, inferNumberedHeadings, toPageInfos } from "./document-converter";
+import { extractText, isTextUpload } from "./knowledge-extract";
 import { pageLines, parseOutline, resolveSection, searchSections } from "./knowledge-outline";
+import type { KnowledgeListFilter, KnowledgeRepository } from "./knowledge-repository";
 
 const log = getLogger("knowledge-service");
 
@@ -54,6 +68,8 @@ const SEARCH_HIT_CAP = 20;
 const SEARCH_PER_DOC_CAP = 8;
 /** read_doc intro (text before the first heading) is clipped to this. */
 const INTRO_CHARS = 600;
+/** Upper bound for one uploaded original — a long scanned manual is tens of MB. */
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 /**
  * Summary generator port. Wired at the composition root to a cheap model via
@@ -64,8 +80,74 @@ export interface KnowledgeSummarizer {
   summarize(input: { title: string; markdown: string }): Promise<string>;
 }
 
+/**
+ * Where binary originals are kept. A structural subset of core's `FileStorage`, so
+ * the server's R2 / local impls satisfy it directly (no dependency on core).
+ */
+export interface KnowledgeFileStore {
+  store(buffer: Buffer, filename: string, options?: { prefix?: string; mediaType?: string }): Promise<{ path: string }>;
+  read(path: string): Promise<Buffer | null>;
+}
+
+/** Runs `runConversion` off the request path — a BullMQ job on server, inline elsewhere. */
+export interface KnowledgeConversionQueue {
+  enqueue(documentId: string): void;
+}
+
+/** The binary-upload pipeline. Present as a whole or not at all (text-only deployment). */
+export interface KnowledgeConversionDeps {
+  converter: DocumentConverter;
+  files: KnowledgeFileStore;
+  queue: KnowledgeConversionQueue;
+}
+
 export interface KnowledgeServiceDeps {
   summarizer?: KnowledgeSummarizer;
+  /** Absent → only Markdown / plain-text uploads are accepted. */
+  conversion?: KnowledgeConversionDeps;
+}
+
+/** A raw file upload — text goes inline, a convertible binary goes through the pipeline. */
+export interface ImportKnowledgeFileParams {
+  scope: KnowledgeScope;
+  /** Defaults to the filename without its extension. */
+  title?: string;
+  filename: string;
+  mediaType: string | null;
+  bytes: Uint8Array;
+  meta?: KnowledgeDocumentMeta;
+}
+
+export interface ReviewKnowledgeDocumentParams extends KnowledgeDocumentMeta {
+  markdown?: string;
+  summary?: string;
+  status?: KnowledgeReviewStatus;
+}
+
+/** The stored original plus its bytes — served to the review UI + citation viewer. */
+export interface KnowledgeOriginal {
+  file: KnowledgeOriginalFile;
+  bytes: Buffer;
+}
+
+const EMPTY_CONVERSION: KnowledgeConversion = {
+  engine: null,
+  pageCount: null,
+  pages: [],
+  error: null,
+  convertedAt: null,
+};
+
+/** Statuses from which a document can be published. */
+const PUBLISHABLE = new Set(["pending", "rejected", "ready"]);
+
+function titleFromFilename(filename: string): string {
+  return filename.replace(/\.[^.]+$/, "").trim() || filename;
+}
+
+function extensionOf(filename: string): string {
+  const m = /\.[^.]+$/.exec(filename);
+  return m ? m[0].toLowerCase() : "";
 }
 
 function toDocInfo(doc: KnowledgeDocument): KnowledgeDocInfo {
@@ -92,13 +174,28 @@ export interface KnowledgeService {
   // ── Management (routes) ──
   /** Create the record, ingest inline, and return it populated. */
   importDocument(input: ImportKnowledgeDocumentInput, ownerId: string | null): Promise<KnowledgeDocument>;
+  /**
+   * Import an uploaded file. Text → inline ingest (returns `pending`); a convertible
+   * binary → original stored + conversion queued (returns `converting`).
+   */
+  importFile(params: ImportKnowledgeFileParams, ownerId: string | null): Promise<KnowledgeDocument>;
+  /** Convert a `converting` document's original — the queued job body. Never throws; failure → `failed`. */
+  runConversion(id: string): Promise<void>;
+  /** Re-queue a `failed` conversion. */
+  retryConversion(id: string): Promise<KnowledgeDocument>;
+  /** Publish → `ready`, superseding the previous revision of the same docNumber. */
+  publish(id: string): Promise<PublishKnowledgeDocumentResult>;
+  /** All revisions of this document's docNumber (just itself when uncontrolled), newest first. */
+  listRevisions(id: string): Promise<KnowledgeDocument[]>;
+  /** The uploaded original's bytes; 404 for text imports. */
+  readOriginal(id: string): Promise<KnowledgeOriginal>;
   /** Re-run normalization with fresh text — back to `pending`, regenerates the summary. */
   reingest(id: string, text: string): Promise<KnowledgeDocument>;
-  /** Reviewer edits normalized Markdown / summary / status; re-parses outline when markdown changes. */
-  review(
-    id: string,
-    patch: { markdown?: string; summary?: string; status?: KnowledgeDocumentStatus },
-  ): Promise<KnowledgeDocument>;
+  /**
+   * Reviewer edits normalized Markdown / summary / controlled metadata / status;
+   * re-parses the outline when markdown changes. `status: "ready"` publishes.
+   */
+  review(id: string, patch: ReviewKnowledgeDocumentParams): Promise<KnowledgeDocument>;
   listDocuments(filter: KnowledgeListFilter): Promise<KnowledgeDocument[]>;
   getDocument(id: string): Promise<KnowledgeDocument>;
   remove(id: string): Promise<void>;
@@ -109,12 +206,7 @@ export interface KnowledgeService {
   /** read_doc — open a visible document's outline (summary + sections). */
   readDoc(userId: string, title: string, allowedIds?: readonly string[]): Promise<ReadDocOutput>;
   /** search_docs — ranked keyword search over sections across visible docs. */
-  search(
-    userId: string,
-    query: string,
-    document?: string,
-    allowedIds?: readonly string[],
-  ): Promise<SearchDocsOutput>;
+  search(userId: string, query: string, document?: string, allowedIds?: readonly string[]): Promise<SearchDocsOutput>;
   /** read_section — one bounded unit (section / subsection / one page of a long section). */
   readSection(
     userId: string,
@@ -125,11 +217,8 @@ export interface KnowledgeService {
   ): Promise<ReadSectionOutput>;
 }
 
-export function createKnowledgeService(
-  repo: KnowledgeRepository,
-  deps: KnowledgeServiceDeps = {},
-): KnowledgeService {
-  const { summarizer } = deps;
+export function createKnowledgeService(repo: KnowledgeRepository, deps: KnowledgeServiceDeps = {}): KnowledgeService {
+  const { summarizer, conversion } = deps;
 
   /**
    * Parse the submitted Markdown → outline, persist it, then hold `pending` for
@@ -201,30 +290,198 @@ export function createKnowledgeService(
     return document;
   }
 
+  function assertScopeOwner(scope: KnowledgeScope, ownerId: string | null): void {
+    if (scope === "system" && ownerId !== null) {
+      throw AppError.validation("System documents have no owner");
+    }
+    if (scope === "personal" && ownerId === null) {
+      throw AppError.validation("Personal documents require an owner");
+    }
+  }
+
+  async function importText(
+    input: ImportKnowledgeDocumentInput,
+    ownerId: string | null,
+    meta: KnowledgeDocumentMeta = {},
+  ): Promise<KnowledgeDocument> {
+    // Guard before insert so an empty upload can't create a doc stuck at
+    // pending + empty markdown (the upload route bypasses schema validation).
+    if (!input.text.trim()) {
+      throw AppError.validation("The document is empty — nothing to import.");
+    }
+    assertScopeOwner(input.scope, ownerId);
+    const document = await repo.insertDocument({
+      scope: input.scope,
+      ownerId,
+      title: input.title,
+      source: input.source ?? null,
+      ...meta,
+    });
+    await ingestDocument(document.id, input.text);
+    return (await repo.getDocument(document.id)) ?? document;
+  }
+
+  /** Record a conversion failure on the document (no-op if it was deleted meanwhile). */
+  async function failConversion(doc: KnowledgeDocument, error: string): Promise<void> {
+    if (!(await repo.getDocument(doc.id))) return;
+    await repo.updateDocument(doc.id, {
+      status: "failed",
+      conversion: { ...(doc.conversion ?? EMPTY_CONVERSION), error },
+    });
+    log.warn("knowledge.conversion_failed", { documentId: doc.id, error });
+  }
+
+  async function publish(id: string): Promise<PublishKnowledgeDocumentResult> {
+    const doc = await getById(id);
+    if (!PUBLISHABLE.has(doc.status)) {
+      throw AppError.validation(`A ${doc.status} document can't be published`);
+    }
+    if (!doc.markdown.trim()) {
+      throw AppError.validation("The document has no content to publish");
+    }
+    if (doc.docNumber && (!doc.revision || !doc.effectiveDate)) {
+      throw AppError.validation("A controlled document needs a revision and an effective date before publishing");
+    }
+    const result = await repo.publishDocument(id);
+    log.info("knowledge.published", {
+      documentId: id,
+      docNumber: doc.docNumber,
+      revision: doc.revision,
+      supersededIds: result.supersededIds,
+    });
+    return result;
+  }
+
   return {
     // ── Management (routes) ──────────────────────────────────────────────
 
     /** Create the record, ingest inline, and return it populated. */
-    async importDocument(input: ImportKnowledgeDocumentInput, ownerId: string | null): Promise<KnowledgeDocument> {
-      // Guard before insert so an empty upload can't create a doc stuck at
-      // pending + empty markdown (the upload route bypasses schema validation).
-      if (!input.text.trim()) {
-        throw AppError.validation("The document is empty — nothing to import.");
+    importDocument(input: ImportKnowledgeDocumentInput, ownerId: string | null): Promise<KnowledgeDocument> {
+      return importText(input, ownerId);
+    },
+
+    async importFile(params: ImportKnowledgeFileParams, ownerId: string | null): Promise<KnowledgeDocument> {
+      const { scope, filename, mediaType, bytes, meta = {} } = params;
+      const title = params.title?.trim() || titleFromFilename(filename);
+
+      if (isTextUpload(mediaType, filename)) {
+        const text = extractText(bytes, mediaType, filename);
+        return importText({ scope, title, source: filename, text }, ownerId, meta);
       }
-      if (input.scope === "system" && ownerId !== null) {
-        throw AppError.validation("System documents have no owner");
+      if (!conversion) {
+        throw AppError.validation(
+          "This deployment accepts Markdown or plain-text files only — PDF / scan / Office conversion is not configured.",
+        );
       }
-      if (input.scope === "personal" && ownerId === null) {
-        throw AppError.validation("Personal documents require an owner");
+      if (!conversion.converter.accepts(filename)) {
+        throw AppError.validation(
+          "This file type can't be converted on this deployment. Upload a PDF, a scanned image (PNG / JPG), Markdown or plain text.",
+        );
       }
-      const document = await repo.insertDocument({
-        scope: input.scope,
-        ownerId,
-        title: input.title,
-        source: input.source ?? null,
+      if (bytes.byteLength === 0) throw AppError.validation("The file is empty — nothing to import.");
+      if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+        throw AppError.validation(`The file exceeds ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`);
+      }
+      assertScopeOwner(scope, ownerId);
+
+      const doc = await repo.insertDocument({ scope, ownerId, title, source: filename, status: "converting", ...meta });
+      const type = mediaType || "application/octet-stream";
+      try {
+        const stored = await conversion.files.store(Buffer.from(bytes), `original${extensionOf(filename)}`, {
+          prefix: `knowledge/${doc.id}`,
+          mediaType: type,
+        });
+        await repo.updateDocument(doc.id, {
+          originalFile: { path: stored.path, filename, mediaType: type, size: bytes.byteLength },
+          conversion: EMPTY_CONVERSION,
+        });
+      } catch (error) {
+        await failConversion(doc, `Could not store the original file: ${String(error)}`);
+        throw error;
+      }
+      conversion.queue.enqueue(doc.id);
+      log.info("knowledge.conversion_queued", { documentId: doc.id, filename, size: bytes.byteLength });
+      return getById(doc.id);
+    },
+
+    async runConversion(id: string): Promise<void> {
+      const doc = await repo.getDocument(id);
+      if (!doc) {
+        log.warn("knowledge.conversion_orphan", { documentId: id }); // deleted before the job ran
+        return;
+      }
+      // Idempotent against job redelivery: only a `converting` doc is worked on.
+      if (doc.status !== "converting") return;
+      if (!conversion) return failConversion(doc, "Document conversion is not configured on this deployment");
+      if (!doc.originalFile) return failConversion(doc, "The original file is missing");
+
+      try {
+        const bytes = await conversion.files.read(doc.originalFile.path);
+        if (!bytes) throw new Error("The original file was not found in storage");
+        const result = await conversion.converter.convert({
+          bytes: new Uint8Array(bytes),
+          mediaType: doc.originalFile.mediaType,
+          filename: doc.originalFile.filename,
+        });
+        if (!result.pages.some((p) => p.markdown.trim())) throw new Error("No text was recognized in the file");
+
+        if (!(await repo.getDocument(id))) return; // deleted during conversion
+        // Scans often come back flat — if the engine emitted no headings at all,
+        // promote numbered section lines so the doc stays navigable by section.
+        const assembled = assemblePagedMarkdown(result.pages);
+        const markdown = parseOutline(assembled).length ? assembled : inferNumberedHeadings(assembled);
+        const outline = parseOutline(markdown);
+        await repo.updateDocument(id, {
+          markdown,
+          outline,
+          status: "pending",
+          conversion: {
+            engine: result.engine,
+            pageCount: result.pages.length,
+            pages: toPageInfos(result.pages),
+            error: null,
+            convertedAt: Date.now(),
+          },
+        });
+        log.info("knowledge.converted", {
+          documentId: id,
+          engine: result.engine,
+          pages: result.pages.length,
+          sections: outline.length,
+        });
+        if (summarizer && !doc.summary) void refreshSummary(id, doc.title, markdown, false);
+      } catch (error) {
+        await failConversion(doc, error instanceof Error ? error.message : String(error));
+      }
+    },
+
+    async retryConversion(id: string): Promise<KnowledgeDocument> {
+      const doc = await getById(id);
+      if (doc.status !== "failed") throw AppError.validation("Only a failed conversion can be retried");
+      if (!conversion) throw AppError.validation("Document conversion is not configured on this deployment");
+      if (!doc.originalFile) throw AppError.validation("The original file is missing — upload it again");
+      await repo.updateDocument(id, {
+        status: "converting",
+        conversion: { ...(doc.conversion ?? EMPTY_CONVERSION), error: null },
       });
-      await ingestDocument(document.id, input.text);
-      return (await repo.getDocument(document.id)) ?? document;
+      conversion.queue.enqueue(id);
+      return getById(id);
+    },
+
+    publish,
+
+    async listRevisions(id: string): Promise<KnowledgeDocument[]> {
+      const doc = await getById(id);
+      if (!doc.docNumber) return [doc];
+      return repo.listRevisions({ scope: doc.scope, ownerId: doc.ownerId, docNumber: doc.docNumber });
+    },
+
+    async readOriginal(id: string): Promise<KnowledgeOriginal> {
+      const doc = await getById(id);
+      if (!doc.originalFile || !conversion) throw AppError.notFound("This document has no stored original");
+      const bytes = await conversion.files.read(doc.originalFile.path);
+      if (!bytes) throw AppError.notFound("The original file was not found in storage");
+      return { file: doc.originalFile, bytes };
     },
 
     /** Re-run normalization with fresh text — sends the doc back to `pending` and
@@ -239,18 +496,23 @@ export function createKnowledgeService(
      * Reviewer edits the normalized Markdown / summary and sets the status.
      * When `markdown` changes the outline is re-parsed so anchors stay in sync.
      */
-    async review(
-      id: string,
-      patch: { markdown?: string; summary?: string; status?: KnowledgeDocumentStatus },
-    ): Promise<KnowledgeDocument> {
-      await getById(id);
-      const outline = patch.markdown !== undefined ? parseOutline(patch.markdown) : undefined;
-      return repo.updateDocument(id, {
-        markdown: patch.markdown,
+    async review(id: string, patch: ReviewKnowledgeDocumentParams): Promise<KnowledgeDocument> {
+      const current = await getById(id);
+      // A superseded revision is an audit record; a converting one has no content yet.
+      if (current.status === "superseded" || current.status === "converting") {
+        throw AppError.validation(`A ${current.status} document can't be edited`);
+      }
+      const { status, markdown, summary, ...meta } = patch;
+      const outline = markdown !== undefined ? parseOutline(markdown) : undefined;
+      const updated = await repo.updateDocument(id, {
+        markdown,
         outline,
-        summary: patch.summary,
-        status: patch.status,
+        summary,
+        ...meta,
+        // `ready` goes through publish (validation + supersede), never a raw status write.
+        status: status === "ready" ? undefined : status,
       });
+      return status === "ready" ? (await publish(id)).document : updated;
     },
 
     listDocuments(filter: KnowledgeListFilter): Promise<KnowledgeDocument[]> {

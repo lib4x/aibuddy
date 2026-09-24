@@ -7,7 +7,6 @@ import { cors } from "hono/cors";
 import { setUsageSink } from "@aibuddy/ai";
 import { createCreditService, createTaskService, teamServicesRegistry } from "@aibuddy/core";
 import { createApp } from "@aibuddy/http";
-import { createGatewaySummarizer, createKnowledgeService } from "@aibuddy/knowledge";
 import { setLogger } from "@aibuddy/logger";
 
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
@@ -27,7 +26,6 @@ import { createBullMQNudgeScheduler } from "@/infra/bullmq-nudge-scheduler";
 import { createServerUsageSink } from "@/infra/usage-sink";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { createCreditRepository } from "@/repositories/credit-repository";
-import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
 import adminMonitoringRoute from "@/routes/admin-monitoring";
@@ -44,6 +42,7 @@ import workbenchRoute from "@/routes/workbench";
 import { createWsHandler } from "@/routes/ws";
 import { serverRepos, serverServices } from "@/service-registry";
 import { createChatOrchestrator } from "@/services/chat-orchestrator";
+import { buildKnowledgeService } from "@/services/knowledge-wiring";
 import { buildNudgeSubsystem } from "@/services/nudge-wiring";
 import { buildScheduleSubsystem } from "@/services/schedule-wiring";
 import { createTaskReconciler } from "@/services/task-reconciliation";
@@ -152,11 +151,10 @@ teamMemberReaper.start();
 // `wait_and_resume` is wired directly inside task-runner (from an injected
 // schedule service built off db + the scheduling queue), so no late-binding here.
 
-// Knowledge base — the route now lives in @aibuddy/http (createApp). Build the
-// PG-backed service here (with the gateway summarizer) and inject it.
-const knowledgeService = createKnowledgeService(createKnowledgeRepository(db), {
-  summarizer: createGatewaySummarizer(),
-});
+// Knowledge base — the route lives in @aibuddy/http (createApp). The PG-backed
+// service (summarizer + optional binary-conversion pipeline) is composed once in
+// knowledge-wiring, shared with the worker's knowledge.convert job.
+const knowledgeService = buildKnowledgeService();
 
 // ── App — shared routes + global middleware assembled by createApp (the same
 // factory desktop uses). The server mounts its platform-specific routes +

@@ -2,9 +2,18 @@ import type {
   ImportKnowledgeDocumentInput,
   KnowledgeDocument,
   KnowledgeScope,
+  PublishKnowledgeDocumentResult,
   ReviewKnowledgeDocumentInput,
 } from "@aibuddy/common";
 import type { SearchDocsOutput } from "@aibuddy/common/tools/knowledge.tool";
+
+export interface KnowledgeUploadOptions {
+  title?: string;
+  scope?: KnowledgeScope;
+  docNumber?: string;
+  revision?: string;
+  category?: string;
+}
 
 export interface KnowledgeClient {
   /** The document library. `scope` = "system" (workspace-shared) or the caller's own "personal" docs (default). */
@@ -19,8 +28,23 @@ export interface KnowledgeClient {
   /** Import raw text; the server normalizes it to Markdown and holds it `pending` for review. */
   importDocument(input: ImportKnowledgeDocumentInput): Promise<KnowledgeDocument>;
 
-  /** Import a Markdown / text file (.md / .txt); the server decodes + normalizes it. */
-  uploadDocument(file: File, opts?: { title?: string; scope?: KnowledgeScope }): Promise<KnowledgeDocument>;
+  /**
+   * Upload a file. Markdown / text is normalized inline (→ pending); a PDF / scan is
+   * stored and queued for conversion (→ converting) when the server has OCR configured.
+   */
+  uploadDocument(file: File, opts?: KnowledgeUploadOptions): Promise<KnowledgeDocument>;
+
+  /** Re-queue a failed conversion. */
+  retryConversion(id: string): Promise<KnowledgeDocument>;
+
+  /** Publish → ready, superseding the previous revision of the same document number. */
+  publish(id: string): Promise<PublishKnowledgeDocumentResult>;
+
+  /** Every revision sharing this document's number (just itself when uncontrolled), newest first. */
+  listRevisions(id: string): Promise<KnowledgeDocument[]>;
+
+  /** An object URL for the uploaded original (caller revokes it). */
+  originalObjectUrl(id: string): Promise<string>;
 
   /** Re-normalize an existing document with fresh text (sends it back to `pending`). */
   reingest(id: string, text: string): Promise<KnowledgeDocument>;

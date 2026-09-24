@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-
-import { and, desc, eq, isNull, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, type SQL } from "drizzle-orm";
 
 import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope } from "@aibuddy/common";
 import type { KnowledgeRepository } from "@aibuddy/knowledge";
@@ -21,6 +20,12 @@ function toDoc(row: Row): KnowledgeDocument {
     markdown: row.markdown ?? "",
     outline: row.outline ?? [],
     status: row.status as KnowledgeDocumentStatus,
+    docNumber: row.docNumber,
+    revision: row.revision,
+    effectiveDate: row.effectiveDate,
+    category: row.category,
+    originalFile: row.originalFile ?? null,
+    conversion: row.conversion ?? null,
     // SQLite stores epoch-ms integers directly (no Date wrapper like PG).
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -30,6 +35,15 @@ function toDoc(row: Row): KnowledgeDocument {
 /** (scope = system OR owner = userId) — the visibility predicate shared by agent reads. */
 function visibleTo(userId: string): SQL | undefined {
   return or(eq(knowledgeDocument.scope, "system"), eq(knowledgeDocument.ownerId, userId));
+}
+
+/** Rows that are revisions of the same controlled document (scope + owner + docNumber). */
+function sameRevisionKey(scope: string, ownerId: string | null, docNumber: string): SQL | undefined {
+  return and(
+    eq(knowledgeDocument.scope, scope),
+    ownerId === null ? isNull(knowledgeDocument.ownerId) : eq(knowledgeDocument.ownerId, ownerId),
+    eq(knowledgeDocument.docNumber, docNumber),
+  );
 }
 
 export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeRepository {
@@ -48,7 +62,11 @@ export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeReposit
           source: data.source,
           markdown: "",
           outline: [],
-          status: "pending",
+          status: data.status ?? "pending",
+          docNumber: data.docNumber ?? null,
+          revision: data.revision ?? null,
+          effectiveDate: data.effectiveDate ?? null,
+          category: data.category ?? null,
           createdAt: now,
           updatedAt: now,
         })
@@ -69,6 +87,12 @@ export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeReposit
       if (patch.outline !== undefined) set.outline = patch.outline;
       if (patch.summary !== undefined) set.summary = patch.summary;
       if (patch.status !== undefined) set.status = patch.status;
+      if (patch.docNumber !== undefined) set.docNumber = patch.docNumber;
+      if (patch.revision !== undefined) set.revision = patch.revision;
+      if (patch.effectiveDate !== undefined) set.effectiveDate = patch.effectiveDate;
+      if (patch.category !== undefined) set.category = patch.category;
+      if (patch.originalFile !== undefined) set.originalFile = patch.originalFile;
+      if (patch.conversion !== undefined) set.conversion = patch.conversion;
 
       db.update(knowledgeDocument).set(set).where(eq(knowledgeDocument.id, id)).run();
       return toDoc(getRow(id)!);
@@ -88,12 +112,7 @@ export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeReposit
         );
       }
       const where = conds.length ? and(...conds) : undefined;
-      const rows = db
-        .select()
-        .from(knowledgeDocument)
-        .where(where)
-        .orderBy(desc(knowledgeDocument.createdAt))
-        .all();
+      const rows = db.select().from(knowledgeDocument).where(where).orderBy(desc(knowledgeDocument.createdAt)).all();
       return rows.map(toDoc);
     },
 
@@ -116,6 +135,43 @@ export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeReposit
         .limit(1)
         .get();
       return row ? toDoc(row) : null;
+    },
+
+    async listRevisions({ scope, ownerId, docNumber }) {
+      const rows = db
+        .select()
+        .from(knowledgeDocument)
+        .where(sameRevisionKey(scope, ownerId, docNumber))
+        .orderBy(desc(knowledgeDocument.createdAt))
+        .all();
+      return rows.map(toDoc);
+    },
+
+    async publishDocument(id) {
+      // better-sqlite3 transactions are synchronous — the callback must not return a promise.
+      return db.transaction((tx) => {
+        const doc = tx.select().from(knowledgeDocument).where(eq(knowledgeDocument.id, id)).get();
+        if (!doc) throw new Error(`knowledge document ${id} not found`);
+        const now = Date.now();
+        let supersededIds: string[] = [];
+        if (doc.docNumber) {
+          supersededIds = tx
+            .update(knowledgeDocument)
+            .set({ status: "superseded", updatedAt: now })
+            .where(
+              and(
+                sameRevisionKey(doc.scope, doc.ownerId, doc.docNumber),
+                eq(knowledgeDocument.status, "ready"),
+                ne(knowledgeDocument.id, id),
+              ),
+            )
+            .returning({ id: knowledgeDocument.id })
+            .all()
+            .map((r) => r.id);
+        }
+        tx.update(knowledgeDocument).set({ status: "ready", updatedAt: now }).where(eq(knowledgeDocument.id, id)).run();
+        return { document: toDoc(getRow(id)!), supersededIds };
+      });
     },
   };
 }

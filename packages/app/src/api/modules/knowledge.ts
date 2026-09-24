@@ -2,13 +2,16 @@ import type {
   ImportKnowledgeDocumentInput,
   KnowledgeDocument,
   KnowledgeScope,
+  PublishKnowledgeDocumentResult,
   ReviewKnowledgeDocumentInput,
 } from "@aibuddy/common";
 import type { SearchDocsOutput } from "@aibuddy/common/tools/knowledge.tool";
 
+import type { KnowledgeClient, KnowledgeUploadOptions } from "../../contracts/knowledge.contract";
+import { getAuthToken } from "../auth-token";
 import type { RequestFn } from "../request";
 
-export function createKnowledgeModule(request: RequestFn) {
+export function createKnowledgeModule(request: RequestFn, baseURL: string): KnowledgeClient {
   return {
     listDocuments: (scope?: KnowledgeScope) =>
       request<KnowledgeDocument[]>(`/api/knowledge/documents${scope ? `?scope=${scope}` : ""}`),
@@ -23,12 +26,34 @@ export function createKnowledgeModule(request: RequestFn) {
         body: JSON.stringify(input),
       }),
 
-    uploadDocument: (file: File, opts?: { title?: string; scope?: KnowledgeScope }) => {
+    uploadDocument: (file: File, opts: KnowledgeUploadOptions = {}) => {
       const form = new FormData();
       form.append("file", file);
-      if (opts?.title) form.append("title", opts.title);
-      if (opts?.scope) form.append("scope", opts.scope);
+      for (const key of ["title", "scope", "docNumber", "revision", "category"] as const) {
+        const value = opts[key];
+        if (value) form.append(key, value);
+      }
       return request<KnowledgeDocument>("/api/knowledge/documents/upload", { method: "POST", body: form });
+    },
+
+    retryConversion: (id: string) =>
+      request<KnowledgeDocument>(`/api/knowledge/documents/${id}/convert`, { method: "POST" }),
+
+    publish: (id: string) =>
+      request<PublishKnowledgeDocumentResult>(`/api/knowledge/documents/${id}/publish`, { method: "POST" }),
+
+    listRevisions: (id: string) => request<KnowledgeDocument[]>(`/api/knowledge/documents/${id}/revisions`),
+
+    // Raw byte stream (not a Result envelope) — bypass `request` and fetch directly with auth,
+    // prefixed with the same base the api client uses (prod → API domain; dev → "" + proxy).
+    originalObjectUrl: async (id: string) => {
+      const token = getAuthToken();
+      const res = await fetch(`${baseURL}/api/knowledge/documents/${id}/original`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`original fetch failed: ${res.status}`);
+      return URL.createObjectURL(await res.blob());
     },
 
     reingest: (id: string, text: string) =>

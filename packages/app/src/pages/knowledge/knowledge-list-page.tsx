@@ -6,8 +6,9 @@ import { useNavigate } from "react-router-dom";
 import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope } from "@aibuddy/common";
 import type { SearchDocsHit } from "@aibuddy/common/tools/knowledge.tool";
 
-import { formatTokens, isProcessing, statusCounts } from "@/lib/knowledge";
+import { formatTokens, isProcessing, KNOWLEDGE_STATUSES, statusCounts } from "@/lib/knowledge";
 import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/knowledge/status-badge";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { RailGroup, RailItem } from "@/components/layout/nav-rail";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
@@ -34,7 +35,7 @@ import {
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
 type StatusFilter = "all" | KnowledgeDocumentStatus;
-const STATUS_FILTERS: StatusFilter[] = ["all", "pending", "ready", "rejected"];
+const STATUS_FILTERS: StatusFilter[] = ["all", ...KNOWLEDGE_STATUSES];
 
 interface HitGroup {
   document: string;
@@ -422,7 +423,7 @@ function ImportDialog({
           <span className="text-muted-foreground text-xs">{file ? t("import.fileChosen") : t("import.fileHint")}</span>
           <input
             type="file"
-            accept=".md,.markdown,.txt"
+            accept=".md,.markdown,.txt,.pdf,.png,.jpg,.jpeg"
             className="hidden"
             onChange={(e) => acceptFile(e.target.files?.[0])}
           />
@@ -448,34 +449,6 @@ function ImportDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-// Dot-chip status — quiet semantic color, matches the retrieval-view design.
-export function StatusBadge({ status, processing = false }: { status: KnowledgeDocumentStatus; processing?: boolean }) {
-  const { t } = useTranslation("knowledge");
-  const base = "inline-flex items-center gap-1.5 text-xs font-medium";
-
-  if (processing) {
-    return (
-      <span className={cn(base, "text-amber-600 dark:text-amber-400")}>
-        <Loader2 className="size-2.5 animate-spin" />
-        {t("status.processing")}
-      </span>
-    );
-  }
-
-  const styles: Record<KnowledgeDocumentStatus, { text: string; dot: string }> = {
-    ready: { text: "text-green-600 dark:text-green-400", dot: "bg-green-500" },
-    pending: { text: "text-amber-600 dark:text-amber-400", dot: "bg-amber-500" },
-    rejected: { text: "text-destructive", dot: "bg-destructive" },
-  };
-  const s = styles[status];
-  return (
-    <span className={cn(base, s.text)}>
-      <span className={cn("size-1.5 rounded-full", s.dot)} />
-      {t(`status.${status}`)}
-    </span>
   );
 }
 

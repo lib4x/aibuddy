@@ -15,18 +15,34 @@
  * in the service.
  */
 
-import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope, KnowledgeSection } from "@aibuddy/common";
+import type {
+  KnowledgeConversion,
+  KnowledgeDocument,
+  KnowledgeDocumentStatus,
+  KnowledgeOriginalFile,
+  KnowledgeScope,
+  KnowledgeSection,
+} from "@aibuddy/common";
 
-/** A new document record — created `pending` with empty markdown, filled by ingest. */
+/**
+ * A new document record — created with empty markdown, filled by ingest. Text
+ * imports start `pending`; binary uploads start `converting`.
+ */
 export interface KnowledgeDocumentInsert {
   scope: KnowledgeScope;
   /** null for `system`; the user id for `personal`. */
   ownerId: string | null;
   title: string;
   source: string | null;
+  /** Defaults to `pending`. */
+  status?: KnowledgeDocumentStatus;
+  docNumber?: string | null;
+  revision?: string | null;
+  effectiveDate?: string | null;
+  category?: string | null;
 }
 
-/** Partial update — ingestion fills markdown/outline/summary; review flips status. */
+/** Partial update — ingestion fills markdown/outline/summary/conversion; review sets metadata + status. */
 export interface KnowledgeDocumentPatch {
   title?: string;
   source?: string | null;
@@ -34,6 +50,19 @@ export interface KnowledgeDocumentPatch {
   outline?: KnowledgeSection[];
   summary?: string | null;
   status?: KnowledgeDocumentStatus;
+  docNumber?: string | null;
+  revision?: string | null;
+  effectiveDate?: string | null;
+  category?: string | null;
+  originalFile?: KnowledgeOriginalFile | null;
+  conversion?: KnowledgeConversion | null;
+}
+
+/** One controlled document's revision set — same scope + owner + docNumber. */
+export interface KnowledgeRevisionKey {
+  scope: KnowledgeScope;
+  ownerId: string | null;
+  docNumber: string;
 }
 
 /** Management-view filter. Omitted fields = no constraint. */
@@ -61,4 +90,15 @@ export interface KnowledgeRepository {
 
   /** One visible-ready document by exact title — backs read_doc / read_section. */
   findVisibleReadyByTitle(userId: string, title: string): Promise<KnowledgeDocument | null>;
+
+  /** Every revision of one controlled document (any status), newest first. */
+  listRevisions(key: KnowledgeRevisionKey): Promise<KnowledgeDocument[]>;
+
+  /**
+   * Atomically mark `id` ready and flip any other `ready` revision sharing its
+   * revision key to `superseded` — the invariant "one current revision per
+   * docNumber" must never be observable half-applied. A doc without a docNumber
+   * is simply marked ready. Returns the superseded ids.
+   */
+  publishDocument(id: string): Promise<{ document: KnowledgeDocument; supersededIds: string[] }>;
 }

@@ -65,6 +65,10 @@ export interface JobPayloadMap {
     /** The just-completed assistant message — only its search results are indexed. */
     assistantMessageId: string;
   };
+  /** Convert an uploaded knowledge original (PDF / scan / Office) to page-anchored Markdown. */
+  "knowledge.convert": {
+    documentId: string;
+  };
 }
 
 /** Discriminator over all registered jobs. */

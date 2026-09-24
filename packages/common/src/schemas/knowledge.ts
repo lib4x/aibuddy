@@ -15,17 +15,50 @@ export const reingestKnowledgeDocumentSchema = z.object({
   text: z.string().trim().min(1, "Document text is required"),
 });
 
-export const knowledgeDocumentStatusSchema = z.enum(["pending", "ready", "rejected"]);
+export const knowledgeDocumentStatusSchema = z.enum([
+  "converting",
+  "failed",
+  "pending",
+  "ready",
+  "rejected",
+  "superseded",
+]);
+
+/** The statuses a reviewer may set directly — converting / failed / superseded are system-driven. */
+export const knowledgeReviewStatusSchema = z.enum(["pending", "ready", "rejected"]);
+
+/** Optional short metadata text: trimmed, empty → null (clears the field). */
+const metaText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
+    .nullable()
+    .optional();
+
+/** Controlled-document metadata — shared by review + upload. */
+export const knowledgeDocumentMetaSchema = z.object({
+  docNumber: metaText(64),
+  revision: metaText(32),
+  effectiveDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+    .nullable()
+    .optional(),
+  category: metaText(64),
+});
 
 /**
- * The human-review action: optionally edit the normalized Markdown / summary,
- * and/or move the review status (publish → `ready`, send back → `rejected`).
- * All fields optional so the reviewer can edit, publish, or both in one call.
+ * The human-review action: optionally edit the normalized Markdown / summary /
+ * controlled metadata, and/or move the review status (publish → `ready`, send
+ * back → `rejected`). All fields optional so the reviewer can edit, publish, or
+ * both in one call.
  */
-export const reviewKnowledgeDocumentSchema = z.object({
+export const reviewKnowledgeDocumentSchema = knowledgeDocumentMetaSchema.extend({
   markdown: z.string().min(1, "Markdown cannot be empty").optional(),
   summary: z.string().trim().optional(),
-  status: knowledgeDocumentStatusSchema.optional(),
+  status: knowledgeReviewStatusSchema.optional(),
 });
 
 /** Filter the document library by scope. */

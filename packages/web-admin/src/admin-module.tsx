@@ -6,6 +6,7 @@ import type { ModuleConfig } from "@aibuddy/app";
 import { TeamDemoPage } from "@aibuddy/app/pages/dev/team-demo-page";
 import { ExpertEditorPage } from "@aibuddy/app/pages/experts/expert-editor-page";
 import { KnowledgeDetailPage } from "@aibuddy/app/pages/knowledge/knowledge-detail-page";
+import { KnowledgeReviewPage } from "@aibuddy/app/pages/knowledge/knowledge-review-page";
 
 import { AdminSidebar } from "./layouts/admin-sidebar";
 import { AccessPage } from "./pages/admin/access/access-page";
@@ -63,6 +64,12 @@ function AdminKnowledgeDetailRoute() {
   return <KnowledgeDetailPage id={id} variant="admin" />;
 }
 
+function AdminKnowledgeReviewRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <KnowledgeReviewPage id={id} />;
+}
+
 function SkillDetailRoute() {
   const { name } = useParams<{ name: string }>();
   if (!name) return null;
@@ -111,6 +118,7 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/skills/:name", element: <SkillDetailRoute /> },
     { path: "/admin/knowledge", element: <KnowledgeAdminPage /> },
     { path: "/admin/knowledge/:id", element: <AdminKnowledgeDetailRoute /> },
+    { path: "/admin/knowledge/:id/review", element: <AdminKnowledgeReviewRoute /> },
     { path: "/admin/tiers", element: <TiersPage /> },
     { path: "/admin/settings", element: <SettingsPage /> },
     { path: "/admin/schedules", element: <AdminSchedulesPage /> },

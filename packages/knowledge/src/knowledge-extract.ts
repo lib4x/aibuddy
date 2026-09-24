@@ -1,25 +1,23 @@
 /**
- * Decode an uploaded knowledge document to text.
+ * Decode an uploaded text knowledge document (Markdown / plain text).
  *
- * v1 accepts standard Markdown / plain text only. PDFs, docx, and other binary
- * formats are out of scope — the user converts them to Markdown first and
- * uploads the `.md`. Keeping the pipeline to one clean input format is
- * deliberate: the goal is to validate that a Markdown knowledge base works for
- * the agent, without extraction/OCR noise.
+ * Text uploads take the inline import path. Binary originals (PDF / scans /
+ * Office) go through the async conversion pipeline instead (`DocumentConverter`)
+ * when the deployment configures one; without it they are rejected here.
  */
 
 import { AppError } from "@aibuddy/errors";
 
-function isTextFile(mediaType: string, name: string): boolean {
-  return mediaType.startsWith("text/") || /\.(md|markdown|txt|text)$/.test(name);
+/** Markdown / plain text, by media type or extension. */
+export function isTextUpload(mediaType: string | null, filename?: string): boolean {
+  const type = (mediaType ?? "").toLowerCase();
+  const name = (filename ?? "").toLowerCase();
+  return type.startsWith("text/") || /\.(md|markdown|txt|text)$/.test(name);
 }
 
 /** Decode text bytes; throw `AppError.validation` on a non-text upload. */
 export function extractText(bytes: Uint8Array, mediaType: string | null, filename?: string): string {
-  const type = (mediaType ?? "").toLowerCase();
-  const name = (filename ?? "").toLowerCase();
-
-  if (!isTextFile(type, name)) {
+  if (!isTextUpload(mediaType, filename)) {
     throw AppError.validation(
       "Only Markdown or plain-text files are supported. Convert PDFs or documents to Markdown first, then upload the .md file.",
     );

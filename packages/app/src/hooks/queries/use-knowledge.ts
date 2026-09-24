@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import type { ImportKnowledgeDocumentInput, KnowledgeScope, ReviewKnowledgeDocumentInput } from "@aibuddy/common";
 
 import { useKnowledgeClient, useKnowledgeClientOptional } from "../../context/service-context";
+import type { KnowledgeUploadOptions } from "../../contracts/knowledge.contract";
 import { isProcessing } from "../../lib/knowledge";
 
 /**
@@ -81,10 +82,10 @@ export function useUploadKnowledgeDocument() {
   const knowledge = useKnowledgeClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (args: { file: File; title?: string; scope?: KnowledgeScope }) =>
-      knowledge.uploadDocument(args.file, { title: args.title, scope: args.scope }),
+    mutationFn: ({ file, ...opts }: { file: File } & KnowledgeUploadOptions) => knowledge.uploadDocument(file, opts),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["knowledge", "documents"] });
+      // Prefix match — refreshes both the scoped libraries and the admin list.
+      void queryClient.invalidateQueries({ queryKey: ["knowledge"] });
       scheduleSummaryRefetch(queryClient);
     },
   });
@@ -95,10 +96,8 @@ export function useReingestKnowledgeDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, text }: { id: string; text: string }) => knowledge.reingest(id, text),
-    onSuccess: (_data, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: ["knowledge", "documents"] });
-      void queryClient.invalidateQueries({ queryKey: ["knowledge", "document", id] });
-    },
+    // Prefix match — the scoped libraries, the admin list, the doc itself and its revisions.
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["knowledge"] }),
   });
 }
 
@@ -107,11 +106,56 @@ export function useReviewKnowledgeDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: ReviewKnowledgeDocumentInput }) => knowledge.review(id, input),
-    onSuccess: (_data, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: ["knowledge", "documents"] });
-      void queryClient.invalidateQueries({ queryKey: ["knowledge", "document", id] });
-    },
+    // Prefix match — the scoped libraries, the admin list, the doc itself and its revisions.
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["knowledge"] }),
   });
+}
+
+export function useRetryKnowledgeConversion() {
+  const knowledge = useKnowledgeClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => knowledge.retryConversion(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["knowledge"] }),
+  });
+}
+
+/** Publish → ready. Supersedes the previous revision, so every knowledge query is refreshed. */
+export function usePublishKnowledgeDocument() {
+  const knowledge = useKnowledgeClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => knowledge.publish(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["knowledge"] }),
+  });
+}
+
+/** All revisions sharing a document's number, newest first. */
+export function useKnowledgeRevisions(id: string, enabled = true) {
+  const knowledge = useKnowledgeClient();
+  return useQuery({
+    queryKey: ["knowledge", "revisions", id],
+    queryFn: () => knowledge.listRevisions(id),
+    enabled: Boolean(id) && enabled,
+  });
+}
+
+/**
+ * Object URL for a document's uploaded original (PDF / image), revoked when the
+ * query is replaced or the component unmounts. Disabled for text imports.
+ */
+export function useKnowledgeOriginalUrl(id: string, enabled: boolean) {
+  const knowledge = useKnowledgeClient();
+  const query = useQuery({
+    queryKey: ["knowledge", "original", id],
+    queryFn: () => knowledge.originalObjectUrl(id),
+    enabled: Boolean(id) && enabled,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+  const url = query.data;
+  useEffect(() => () => (url ? URL.revokeObjectURL(url) : undefined), [url]);
+  return query;
 }
 
 export function useRemoveKnowledgeDocument() {
@@ -119,9 +163,7 @@ export function useRemoveKnowledgeDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => knowledge.remove(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["knowledge", "documents"] });
-    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["knowledge"] }),
   });
 }
 
