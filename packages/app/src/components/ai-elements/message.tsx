@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
+import type { ComponentProps, HTMLAttributes, ReactElement, ReactNode } from "react";
 import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
@@ -11,6 +11,8 @@ import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins, Streamdown } from "streamdown";
 
 import { cn } from "@/lib/utils";
+import { KnowledgeCitationChip } from "@/components/knowledge/citation-chip";
+import { buildRehypePluginsWithCitations, KNOWLEDGE_CITATION_TAG } from "@/components/knowledge/citation-rehype";
 
 import { Button } from "../ui/button";
 import { ButtonGroup, ButtonGroupText } from "../ui/button-group";
@@ -317,17 +319,27 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown> & {
   isStreaming?: boolean;
 };
 
+const REHYPE_PLUGINS = buildRehypePluginsWithCitations();
+
 export const MessageResponse = memo(
   ({ className, children, isStreaming, ...props }: MessageResponseProps) => {
     return (
       <Streamdown
         className={cn("size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
         remarkPlugins={[...Object.values(defaultRemarkPlugins), remarkBreaks]}
+        // Default raw → sanitize → harden, with `kb://` knowledge citations turned into chips.
+        rehypePlugins={REHYPE_PLUGINS}
         isAnimating={isStreaming}
         plugins={{ code, cjk }}
         controls={{ table: false }}
         animated
         components={{
+          // Custom elements get untyped props — narrow the two we use.
+          [KNOWLEDGE_CITATION_TAG]: (props: Record<string, unknown>) => (
+            <KnowledgeCitationChip href={typeof props.href === "string" ? props.href : undefined}>
+              {props.children as ReactNode}
+            </KnowledgeCitationChip>
+          ),
           table: ({ node: _node, className: tableClassName, ...tableProps }) => (
             <div className="border-border my-4 overflow-x-auto rounded-md border">
               <table className={cn("divide-border w-full divide-y", tableClassName)} {...tableProps} />

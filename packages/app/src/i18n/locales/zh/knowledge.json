@@ -210,5 +210,12 @@
     "rangeLabel": "生效区间",
     "sourceLabel": "原件",
     "agentLabel": "Agent"
+  },
+  "citation": {
+    "page": "第 {{page}} 页",
+    "superseded": "引用的这个版本已被新版本取代，内容可能不再现行。请到文档的版本历史查看现行版本。",
+    "open": "打开文档",
+    "close": "关闭",
+    "notFound": "找不到这篇文档，它可能已被删除，或你没有查看权限。"
   }
 }

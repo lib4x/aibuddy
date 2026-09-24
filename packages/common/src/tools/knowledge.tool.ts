@@ -18,13 +18,22 @@ import type { BaseToolConfig } from "../types/tool";
 // ── read_doc ──
 
 export const readDocInputSchema = z.object({
-  document: z.string().describe("Exact document title to open (from the knowledge-base list in the instructions)"),
+  document: z
+    .string()
+    .describe(
+      "Exact document title or document number (e.g. WI-SMT-003) to open, from the knowledge-base map or a hit",
+    ),
 });
 export type ReadDocInput = z.infer<typeof readDocInputSchema>;
 
 export interface ReadDocOutput {
+  documentId: string;
   title: string;
   scope: KnowledgeScope;
+  /** Controlled-document identity; null for an uncontrolled doc. */
+  docNumber: string | null;
+  revision: string | null;
+  effectiveDate: string | null;
   summary: string | null;
   /** Text before the first heading, bounded. */
   intro: string | null;
@@ -41,7 +50,7 @@ export const searchDocsInputSchema = z.object({
         'returns the best-matching sections, not every line. Wrap in double quotes ("...") for an exact-substring ' +
         "lookup (ids, codes, verbatim phrases).",
     ),
-  document: z.string().optional().describe("Limit the search to one document by exact title"),
+  document: z.string().optional().describe("Limit the search to one document by exact title or document number"),
 });
 export type SearchDocsInput = z.infer<typeof searchDocsInputSchema>;
 
@@ -54,8 +63,14 @@ export interface SearchDocsHit {
   sectionAnchor: string;
   sectionTitle: string;
   line: number;
-  /** The matched line, trimmed. */
+  /** The matched line, trimmed; a table row is prefixed with its header ("header → row"). */
   text: string;
+  docNumber: string | null;
+  revision: string | null;
+  /** Original page of the matched line (converted scans); null for text imports. */
+  page: number | null;
+  /** Ready-made Markdown citation link — copy it verbatim into the answer. */
+  citation: string;
 }
 export interface SearchDocsOutput {
   hits: SearchDocsHit[];
@@ -66,7 +81,7 @@ export interface SearchDocsOutput {
 // ── read_section ──
 
 export const readSectionInputSchema = z.object({
-  document: z.string().describe("Exact document title"),
+  document: z.string().describe("Exact document title or document number"),
   section: z.string().describe("Section anchor (from search_docs / read_doc) or the heading title"),
   cursor: z.number().int().min(0).optional().describe("Continue a long section from this line cursor"),
 });
@@ -74,7 +89,14 @@ export type ReadSectionInput = z.infer<typeof readSectionInputSchema>;
 
 export interface ReadSectionOutput {
   document: string;
+  documentId: string;
+  docNumber: string | null;
+  revision: string | null;
   sectionTitle: string;
+  /** Original page where this unit starts (converted scans); null for text imports. */
+  page: number | null;
+  /** Ready-made Markdown citation link for this section — copy it verbatim into the answer. */
+  citation: string;
   /** Markdown of the unit, bounded to the read budget. */
   content: string;
   /** Non-null when the section is longer than one page — pass back as `cursor`. */

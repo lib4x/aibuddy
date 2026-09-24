@@ -117,6 +117,9 @@ export interface KnowledgeDocInfo {
   summary: string | null;
   sectionCount: number;
   status: KnowledgeDocumentStatus;
+  docNumber: string | null;
+  revision: string | null;
+  category: string | null;
 }
 
 export interface CreateKnowledgeDocumentInput {

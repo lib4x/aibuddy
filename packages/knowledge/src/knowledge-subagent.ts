@@ -39,7 +39,11 @@ section covers only what's specific to your role.
 Call \`complete({ summary, paths: [] })\` when you have the answer:
 
 - **\`summary\`** carries the **entire** answer in plain prose. Synthesize across the sections you read — do not paste raw
-  passages. **Always cite** the document title and section you drew from, so the main agent can attribute the answer.
+  passages. **Always cite**: after each statement, append the verbatim \`citation\` link of the section it came from
+  (e.g. \`[WI-ASM-012 Rev.D §4.2 p.7](kb://…)\`). Quote exact values (torques, tolerances, temperatures) with their units.
+- **Conflicting sources:** when documents give different answers that depend on a condition the question didn't state
+  (product model, line, material grade, process step), do NOT pick one. List each candidate as its own line —
+  condition → answer → citation — and say which condition decides.
 - **\`paths\`**: pass \`[]\`. You have no filesystem tool — everything lives in \`summary\`.
 - **Always call \`complete\`** — even when the base has no answer. Say plainly that the knowledge base does not cover the
   question rather than guessing; the main agent decides what to do next.
@@ -64,9 +68,13 @@ function createKnowledgeBlueprint(deps: BuiltInSubagentDeps): BuiltInSubagentBlu
   return {
     type: KNOWLEDGE_SUBAGENT_TYPE,
     description:
-      "Answer a question from the workspace's internal knowledge base (uploaded policies, handbooks, SOPs, reference " +
-      "docs). Delegate here instead of guessing when the answer is likely internal. Returns a synthesized, cited " +
-      "answer in plain prose; says plainly when the base does not cover the question.",
+      "Answer a question from the workspace's internal knowledge base (uploaded policies, handbooks, SOPs, work " +
+      "instructions, specs, reference docs). Delegate here instead of guessing when the answer is likely internal. " +
+      "Before delegating, if the answer plausibly depends on a parameter the user hasn't given (product model, line, " +
+      "material, process step, revision), ask the user first with ask_user_question and pass the answer along. " +
+      "Returns a synthesized answer with `kb://` citation links — keep those links verbatim in your reply so the user " +
+      "can open the source page. Says plainly when the base does not cover the question; lists candidates when sources " +
+      "conflict on an unstated condition.",
     toolKeys: [TOOL_NAME_KNOWLEDGE, TOOL_NAME_COMPLETE],
     maxSteps: deps.maxSteps ?? DEFAULT_KNOWLEDGE_MAX_STEPS,
     instructions: KNOWLEDGE_SUBAGENT_INSTRUCTIONS,

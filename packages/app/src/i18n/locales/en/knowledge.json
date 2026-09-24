@@ -210,5 +210,12 @@
     "rangeLabel": "Effective",
     "sourceLabel": "Original",
     "agentLabel": "Agent"
+  },
+  "citation": {
+    "page": "Page {{page}}",
+    "superseded": "The cited revision has been superseded and may no longer be in force. Check the document's revision history for the current one.",
+    "open": "Open document",
+    "close": "Close",
+    "notFound": "This document can't be found. It may have been deleted, or you may not have access."
   }
 }

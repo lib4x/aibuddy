@@ -265,4 +265,21 @@ describe("knowledge service — conversion + publishing", () => {
     expect(original.file.filename).toBe("WI-SMT-003.pdf");
     expect([...original.bytes]).toEqual([1, 2, 3]);
   });
+
+  it("navigation addresses a controlled doc by number and hands out page-accurate citations", async () => {
+    const doc = await upload("sop.pdf", { docNumber: "WI-SMT-003", revision: "Rev.C", effectiveDate: "2026-09-01" });
+    await service.runConversion(doc.id);
+    await service.publish(doc.id);
+
+    const outline = await service.readDoc("u1", "wi-smt-003");
+    expect(outline).toMatchObject({ documentId: doc.id, docNumber: "WI-SMT-003", revision: "Rev.C" });
+
+    const { hits } = await service.search("u1", "炉温测试 开线");
+    expect(hits[0]).toMatchObject({ sectionAnchor: "3.2", page: 2, docNumber: "WI-SMT-003" });
+    expect(hits[0].citation).toBe(`[WI-SMT-003 Rev.C §3.2 p.2](kb://${doc.id}?section=3.2&page=2)`);
+
+    const section = await service.readSection("u1", "WI-SMT-003", "3.2");
+    expect(section.page).toBe(2);
+    expect(section.citation).toBe(`[WI-SMT-003 Rev.C §3.2 p.2](kb://${doc.id}?section=3.2&page=2)`);
+  });
 });

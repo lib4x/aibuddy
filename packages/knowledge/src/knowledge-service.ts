@@ -36,6 +36,7 @@ import type {
   KnowledgeScope,
   PublishKnowledgeDocumentResult,
 } from "@aibuddy/common";
+import { buildKnowledgeCitation } from "@aibuddy/common";
 import type {
   ReadDocOutput,
   ReadSectionOutput,
@@ -48,7 +49,7 @@ import { getLogger } from "@aibuddy/logger";
 import type { DocumentConverter } from "./document-converter";
 import { assemblePagedMarkdown, inferNumberedHeadings, toPageInfos } from "./document-converter";
 import { extractText, isTextUpload } from "./knowledge-extract";
-import { pageLines, parseOutline, resolveSection, searchSections } from "./knowledge-outline";
+import { pageAtLine, pageLines, parseOutline, rankSections, resolveSection } from "./knowledge-outline";
 import type { KnowledgeListFilter, KnowledgeRepository } from "./knowledge-repository";
 
 const log = getLogger("knowledge-service");
@@ -68,6 +69,8 @@ const SEARCH_HIT_CAP = 20;
 const SEARCH_PER_DOC_CAP = 8;
 /** read_doc intro (text before the first heading) is clipped to this. */
 const INTRO_CHARS = 600;
+/** A `<!-- page:N -->` anchor line (converted originals). */
+const PAGE_ANCHOR_LINE = /^\s*<!-- page:\d+ -->\s*$/;
 /** Upper bound for one uploaded original — a long scanned manual is tens of MB. */
 const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
@@ -158,7 +161,22 @@ function toDocInfo(doc: KnowledgeDocument): KnowledgeDocInfo {
     summary: doc.summary,
     sectionCount: doc.outline.length,
     status: doc.status,
+    docNumber: doc.docNumber,
+    revision: doc.revision,
+    category: doc.category,
   };
+}
+
+/** The ready-made citation link the tools hand the agent for one section of a doc. */
+function citationFor(doc: KnowledgeDocument, section: string | null, page: number | null): string {
+  return buildKnowledgeCitation({
+    documentId: doc.id,
+    title: doc.title,
+    docNumber: doc.docNumber,
+    revision: doc.revision,
+    section,
+    page,
+  });
 }
 
 function clip(text: string, max: number): string {
@@ -288,6 +306,24 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     const document = await repo.getDocument(id);
     if (!document) throw AppError.notFound("Knowledge document not found");
     return document;
+  }
+
+  /**
+   * A visible ready document by exact title, else by document number (case-insensitive)
+   * — the agent may address a controlled doc by either. Null when absent or outside
+   * the task's attached set.
+   */
+  async function findVisibleDoc(
+    userId: string,
+    ref: string,
+    allowedIds?: readonly string[],
+  ): Promise<KnowledgeDocument | null> {
+    const allowed = (d: KnowledgeDocument | null) => (d && (!allowedIds || allowedIds.includes(d.id)) ? d : null);
+    const byTitle = allowed(await repo.findVisibleReadyByTitle(userId, ref));
+    if (byTitle) return byTitle;
+    const needle = ref.trim().toLowerCase();
+    const byNumber = (await repo.listVisibleReady(userId)).find((d) => d.docNumber?.toLowerCase() === needle) ?? null;
+    return allowed(byNumber);
   }
 
   function assertScopeOwner(scope: KnowledgeScope, ownerId: string | null): void {
@@ -540,16 +576,23 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     },
 
     /** read_doc — open a visible document's outline (summary + sections). */
-    async readDoc(userId: string, title: string, allowedIds?: readonly string[]): Promise<ReadDocOutput> {
-      const doc = await repo.findVisibleReadyByTitle(userId, title);
-      if (!doc || (allowedIds && !allowedIds.includes(doc.id)))
-        throw AppError.notFound(`No knowledge document titled "${title}"`);
+    async readDoc(userId: string, ref: string, allowedIds?: readonly string[]): Promise<ReadDocOutput> {
+      const doc = await findVisibleDoc(userId, ref, allowedIds);
+      if (!doc) throw AppError.notFound(`No knowledge document titled or numbered "${ref}"`);
       const lines = doc.markdown.split("\n");
       const firstHeading = doc.outline[0]?.lineStart ?? lines.length;
-      const introRaw = lines.slice(0, firstHeading).join("\n").trim();
+      const introRaw = lines
+        .slice(0, firstHeading)
+        .filter((l) => !PAGE_ANCHOR_LINE.test(l))
+        .join("\n")
+        .trim();
       return {
+        documentId: doc.id,
         title: doc.title,
         scope: doc.scope,
+        docNumber: doc.docNumber,
+        revision: doc.revision,
+        effectiveDate: doc.effectiveDate,
         summary: doc.summary,
         intro: introRaw ? clip(introRaw, INTRO_CHARS) : null,
         sections: doc.outline.map((s) => ({ anchor: s.anchor, title: s.title, level: s.level, tokens: s.tokens })),
@@ -557,11 +600,11 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     },
 
     /**
-     * search_docs — ranked keyword search over sections. Each visible doc's
-     * sections are scored by weighted term coverage (CJK-aware; a `"quoted"`
-     * query switches to exact-substring), then merged and ranked across all docs.
-     * One hit per section (its best-matching line as the snippet) — no more flood
-     * of raw line matches from a single section.
+     * search_docs — BM25-ranked keyword search over sections, scored as ONE corpus
+     * across the visible docs (shared IDF, so scores compare across documents).
+     * CJK-aware, code-aware (part numbers / grades match whole); a `"quoted"` query
+     * switches to exact-substring. One hit per section, with its best line as the
+     * snippet (table rows carry their header), its page, and a ready-made citation.
      */
     async search(
       userId: string,
@@ -571,31 +614,32 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     ): Promise<SearchDocsOutput> {
       let docs: KnowledgeDocument[];
       if (document) {
-        const doc = await repo.findVisibleReadyByTitle(userId, document);
-        docs = doc && (!allowedIds || allowedIds.includes(doc.id)) ? [doc] : [];
+        const doc = await findVisibleDoc(userId, document, allowedIds);
+        docs = doc ? [doc] : [];
       } else {
         const all = await repo.listVisibleReady(userId);
         docs = allowedIds ? all.filter((d) => allowedIds.includes(d.id)) : all;
       }
 
-      const scored = docs.flatMap((doc) =>
-        searchSections(doc.markdown, doc.outline, query, SEARCH_PER_DOC_CAP).map((h) => ({
+      const ranked = rankSections(docs, query, SEARCH_PER_DOC_CAP);
+      const hits: SearchDocsHit[] = ranked.slice(0, SEARCH_HIT_CAP).map((h) => {
+        const doc = docs[h.docIndex];
+        const section = h.anchor === "all" ? null : h.anchor;
+        return {
           document: doc.title,
           documentId: doc.id,
           scope: doc.scope,
+          docNumber: doc.docNumber,
+          revision: doc.revision,
           sectionAnchor: h.anchor,
           sectionTitle: h.title || doc.title,
           line: h.line + 1, // 1-based for display
           text: h.snippet,
-          score: h.score,
-        })),
-      );
-      scored.sort((a, b) => b.score - a.score);
-
-      const truncated = scored.length > SEARCH_HIT_CAP;
-      // `score` is an internal ranking signal — strip it from the tool-facing shape.
-      const hits: SearchDocsHit[] = scored.slice(0, SEARCH_HIT_CAP).map(({ score: _score, ...hit }) => hit);
-      return { hits, truncated };
+          page: h.page,
+          citation: citationFor(doc, section, h.page),
+        };
+      });
+      return { hits, truncated: ranked.length > SEARCH_HIT_CAP };
     },
 
     /** read_section — one bounded unit (section / subsection / one page of a long section). */
@@ -606,9 +650,8 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
       cursor?: number,
       allowedIds?: readonly string[],
     ): Promise<ReadSectionOutput> {
-      const doc = await repo.findVisibleReadyByTitle(userId, document);
-      if (!doc || (allowedIds && !allowedIds.includes(doc.id)))
-        throw AppError.notFound(`No knowledge document titled "${document}"`);
+      const doc = await findVisibleDoc(userId, document, allowedIds);
+      if (!doc) throw AppError.notFound(`No knowledge document titled or numbered "${document}"`);
       const lines = doc.markdown.split("\n");
       const resolved = resolveSection(doc.outline, section, lines.length);
       if (!resolved) {
@@ -616,9 +659,15 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
       }
       const from = cursor != null && cursor > resolved.start ? cursor : resolved.start;
       const { content, nextCursor } = pageLines(lines, from, resolved.contentEnd);
+      const page = pageAtLine(lines, from);
       return {
         document: doc.title,
+        documentId: doc.id,
+        docNumber: doc.docNumber,
+        revision: doc.revision,
         sectionTitle: resolved.title,
+        page,
+        citation: citationFor(doc, resolved.anchor, page),
         content,
         cursor: nextCursor,
         subsections: resolved.subsections.length ? resolved.subsections : undefined,

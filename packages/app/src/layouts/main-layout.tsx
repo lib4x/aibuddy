@@ -7,12 +7,14 @@ import { AIAssistantPanel } from "@/components/ai-assistant/ai-assistant-panel";
 import { PromptEvaluatorPanel } from "@/components/ai-assistant/prompt-evaluator-panel";
 import { AppNotificationListener } from "@/components/app-notification-listener";
 import { AuthGuard } from "@/components/auth-guard";
+import { CitationPanel } from "@/components/knowledge/citation-panel";
 import { DesktopTitleBar } from "@/components/layout/desktop-title-bar";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useAIAssistantStore } from "@/stores/ai-assistant-store";
+import { useCitationPanelStore } from "@/stores/citation-panel-store";
 import { usePromptEvaluatorStore } from "@/stores/prompt-evaluator-store";
 
 import { NavSidebar } from "./nav-sidebar";
@@ -38,6 +40,8 @@ function MainLayoutInner() {
   const closeAI = useAIAssistantStore((s) => s.close);
   const isEvalOpen = usePromptEvaluatorStore((s) => s.isOpen);
   const closeEval = usePromptEvaluatorStore((s) => s.close);
+  const isCitationOpen = useCitationPanelStore((s) => s.target !== null);
+  const closeCitation = useCitationPanelStore((s) => s.close);
 
   // career / workbench are art-directed product surfaces — pin their brand color via a fixed
   // token scope (see [data-surface="product"] in themes.css) so the global theme picker can't repaint them.
@@ -47,8 +51,9 @@ function MainLayoutInner() {
   useEffect(() => {
     closeAI();
     closeEval();
+    closeCitation();
     setOpenMobile(false);
-  }, [pathname, closeAI, closeEval, setOpenMobile]);
+  }, [pathname, closeAI, closeEval, closeCitation, setOpenMobile]);
 
   return (
     <div className="flex h-svh w-full flex-col overflow-hidden">
@@ -82,6 +87,7 @@ function MainLayoutInner() {
           </div>
           {isEvalOpen && <PromptEvaluatorPanel />}
           {isAIOpen && <AIAssistantPanel />}
+          {isCitationOpen && <CitationPanel />}
         </div>
       </div>
       {/* WS 通知监听器 —— 只挂载在已认证布局之内,持有连接全程接收 server 推送 */}
