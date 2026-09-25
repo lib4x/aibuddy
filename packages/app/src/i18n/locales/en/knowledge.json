@@ -134,7 +134,9 @@
     "retry": "Retry",
     "attention": "{{pending}} in review, {{failed}} failed conversions need attention.",
     "viewPending": "View in review",
-    "effective": "Effective {{date}}"
+    "effective": "Effective {{date}}",
+    "allCategoriesLabel": "All categories",
+    "searchPlaceholder": "Search title or document number"
   },
   "review": {
     "progress": "Checked {{done}} / {{total}}",

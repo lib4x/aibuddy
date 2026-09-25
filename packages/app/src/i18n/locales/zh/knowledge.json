@@ -134,7 +134,9 @@
     "retry": "重试",
     "attention": "{{pending}} 份待复核，{{failed}} 份转换失败需要处理。",
     "viewPending": "查看待复核",
-    "effective": "{{date}} 生效"
+    "effective": "{{date}} 生效",
+    "allCategoriesLabel": "全部分类",
+    "searchPlaceholder": "搜索标题或文件编号"
   },
   "review": {
     "progress": "已核对 {{done}} / {{total}} 项",

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ChevronRight,
   CircleSlash,
@@ -14,12 +14,12 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
-import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeReviewStatus } from "@aibuddy/common";
+import type { KnowledgeDocument, KnowledgeReviewStatus } from "@aibuddy/common";
 import { FileTypeTile } from "@aibuddy/app/components/knowledge/file-type-tile";
+import { KnowledgeFilterBar, useKnowledgeListFilters } from "@aibuddy/app/components/knowledge/knowledge-filter-bar";
 import { StatusBadge } from "@aibuddy/app/components/knowledge/status-badge";
 import { KnowledgeUploadDialog } from "@aibuddy/app/components/knowledge/upload-dialog";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
-import { RailGroup, RailItem } from "@aibuddy/app/components/layout/nav-rail";
 import { PanelCard } from "@aibuddy/app/components/layout/panel-card";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { ScrollArea } from "@aibuddy/app/components/ui/scroll-area";
@@ -28,14 +28,8 @@ import {
   useRetryKnowledgeConversion,
   useReviewKnowledgeDocument,
 } from "@aibuddy/app/hooks/queries/use-knowledge";
-import { isProcessing, isReviewable, KNOWLEDGE_STATUSES, statusCounts } from "@aibuddy/app/lib/knowledge";
+import { isProcessing, isReviewable } from "@aibuddy/app/lib/knowledge";
 import { cn } from "@aibuddy/app/lib/utils";
-
-type Filter = "all" | KnowledgeDocumentStatus;
-const STATUS_FILTERS: Filter[] = ["all", ...KNOWLEDGE_STATUSES];
-/** Category filter: a category name, every document, or the ones without a category. */
-const ALL = "__all__";
-const NONE = "__none__";
 
 /** Filename the type tile keys off — the original for converted docs, else the source / a Markdown default. */
 function displayFilename(doc: KnowledgeDocument): string {
@@ -44,7 +38,8 @@ function displayFilename(doc: KnowledgeDocument): string {
 
 /**
  * Admin console for the knowledge base — every document across all owners and
- * scopes. Rails filter by status and category; rows carry document control
+ * scopes. The filter row under the header narrows by status, category and title /
+ * document number (kept in the URL); rows carry document control
  * (number · revision · effective date) and conversion state. A pending document
  * opens the review workbench; numbered documents publish only from there, so the
  * supersede of their current revision is always confirmed.
@@ -56,24 +51,10 @@ export function KnowledgeAdminPage() {
   const reviewDoc = useReviewKnowledgeDocument();
   const retry = useRetryKnowledgeConversion();
 
-  const [filter, setFilter] = useState<Filter>("all");
-  const [category, setCategory] = useState<string>(ALL);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showUpload, setShowUpload] = useState(false);
-
-  const counts = useMemo(() => statusCounts(documents), [documents]);
-  const categories = useMemo(() => {
-    const byName = new Map<string, number>();
-    for (const d of documents) if (d.category) byName.set(d.category, (byName.get(d.category) ?? 0) + 1);
-    return [...byName.entries()].sort((a, b) => b[1] - a[1]);
-  }, [documents]);
-  const uncategorized = documents.filter((d) => !d.category).length;
-
-  const shown = documents.filter(
-    (d) =>
-      (filter === "all" || d.status === filter) &&
-      (category === ALL || (category === NONE ? !d.category : d.category === category)),
-  );
+  const filters = useKnowledgeListFilters(documents);
+  const { counts, shown } = filters;
 
   const run = async (id: string, action: () => Promise<unknown>) => {
     setBusyId(id);
@@ -111,54 +92,9 @@ export function KnowledgeAdminPage() {
         }
       />
 
-      <PanelCard>
-        <aside className="border-border/70 w-60 shrink-0 overflow-y-auto border-r px-3 py-6">
-          <div className="flex flex-col gap-4">
-            <RailGroup label={t("table.status")}>
-              {STATUS_FILTERS.map((s) => (
-                <RailItem
-                  key={s}
-                  active={filter === s}
-                  trailing={<span className="text-muted-foreground/50 text-xs tabular-nums">{counts[s]}</span>}
-                  onClick={() => setFilter(s)}
-                >
-                  {s === "all" ? t("admin.all") : t(`status.${s}`)}
-                </RailItem>
-              ))}
-            </RailGroup>
-            {categories.length > 0 && (
-              <RailGroup label={t("library.categories")}>
-                <RailItem
-                  active={category === ALL}
-                  trailing={<span className="text-muted-foreground/50 text-xs tabular-nums">{documents.length}</span>}
-                  onClick={() => setCategory(ALL)}
-                >
-                  {t("library.allCategories")}
-                </RailItem>
-                {categories.map(([name, n]) => (
-                  <RailItem
-                    key={name}
-                    active={category === name}
-                    trailing={<span className="text-muted-foreground/50 text-xs tabular-nums">{n}</span>}
-                    onClick={() => setCategory(name)}
-                  >
-                    {name}
-                  </RailItem>
-                ))}
-                {uncategorized > 0 && (
-                  <RailItem
-                    active={category === NONE}
-                    trailing={<span className="text-muted-foreground/50 text-xs tabular-nums">{uncategorized}</span>}
-                    onClick={() => setCategory(NONE)}
-                  >
-                    {t("library.uncategorized")}
-                  </RailItem>
-                )}
-              </RailGroup>
-            )}
-          </div>
-        </aside>
+      <KnowledgeFilterBar filters={filters} />
 
+      <PanelCard>
         {/* [&…>div]:!block — bind the Radix viewport (a content-sized `display:table` box) to the
             viewport width so rows' `truncate` yields "…" instead of overflowing and being clipped
             by the card. Same fix as the settings list; see comment there. */}
@@ -167,14 +103,14 @@ export function KnowledgeAdminPage() {
             <div className="mx-auto w-full max-w-4xl space-y-5">
               <p className="text-muted-foreground text-sm">{t("admin.subtitle")}</p>
 
-              {filter === "all" && (counts.pending > 0 || counts.failed > 0) && (
+              {filters.status === "all" && (counts.pending > 0 || counts.failed > 0) && (
                 <div className="bg-muted/50 flex items-center gap-3 rounded-xl px-4 py-3 text-sm">
                   <TriangleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
                   <span className="flex-1">
                     {t("library.attention", { pending: counts.pending, failed: counts.failed })}
                   </span>
                   {counts.pending > 0 && (
-                    <Button variant="ghost" size="xs" onClick={() => setFilter("pending")}>
+                    <Button variant="ghost" size="xs" onClick={() => filters.setStatus("pending")}>
                       {t("library.viewPending")}
                       <ChevronRight />
                     </Button>
@@ -189,7 +125,7 @@ export function KnowledgeAdminPage() {
               ) : shown.length === 0 ? (
                 <div className="border-border/60 text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed py-16 text-sm">
                   <FileText className="size-6 opacity-60" />
-                  {filter === "all" && category === ALL ? t("admin.empty") : t("admin.emptyFiltered")}
+                  {documents.length === 0 ? t("admin.empty") : t("admin.emptyFiltered")}
                 </div>
               ) : (
                 <ul className="-mx-3">
@@ -216,7 +152,7 @@ export function KnowledgeAdminPage() {
         open={showUpload}
         onOpenChange={setShowUpload}
         scope="system"
-        categories={categories.map(([name]) => name)}
+        categories={filters.categories.map(([name]) => name)}
       />
     </div>
   );

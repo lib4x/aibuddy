@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, FileText, Loader2, Plus, Search, Trash2, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
-import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope } from "@aibuddy/common";
+import type { KnowledgeDocument, KnowledgeScope } from "@aibuddy/common";
 import type { SearchDocsHit } from "@aibuddy/common/tools/knowledge.tool";
 
-import { formatTokens, isProcessing, KNOWLEDGE_STATUSES, statusCounts } from "@/lib/knowledge";
+import { formatTokens, isProcessing } from "@/lib/knowledge";
 import { cn } from "@/lib/utils";
+import { KnowledgeFilterBar, useKnowledgeListFilters } from "@/components/knowledge/knowledge-filter-bar";
 import { StatusBadge } from "@/components/knowledge/status-badge";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
-import { RailGroup, RailItem } from "@/components/layout/nav-rail";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { PanelCard } from "@/components/layout/panel-card";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   useKnowledgeDocuments,
   useKnowledgeSearch,
@@ -33,9 +34,6 @@ import {
   useUploadKnowledgeDocument,
 } from "@/hooks/queries/use-knowledge";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-
-type StatusFilter = "all" | KnowledgeDocumentStatus;
-const STATUS_FILTERS: StatusFilter[] = ["all", ...KNOWLEDGE_STATUSES];
 
 interface HitGroup {
   document: string;
@@ -48,9 +46,22 @@ export function KnowledgeListPage() {
   const { t: ts } = useTranslation("settings");
   const navigate = useNavigate();
 
-  const [scope, setScope] = useState<KnowledgeScope>("personal");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  // Scope lives in the URL next to the other filters (`?scope=system`), so the view survives refresh.
+  const [params, setParams] = useSearchParams();
+  const scope: KnowledgeScope = params.get("scope") === "system" ? "system" : "personal";
+  const setScope = (next: KnowledgeScope) =>
+    setParams(
+      (p) => {
+        if (next === "system") p.set("scope", next);
+        else p.delete("scope");
+        p.delete("category"); // categories differ per scope — a carried-over one would match nothing
+        return p;
+      },
+      { replace: true },
+    );
   const { data: documents = [], isLoading } = useKnowledgeDocuments(scope);
+  const filters = useKnowledgeListFilters(documents);
+  const { shown } = filters;
   const uploadDoc = useUploadKnowledgeDocument();
   const removeDoc = useRemoveKnowledgeDocument();
 
@@ -73,9 +84,6 @@ export function KnowledgeListPage() {
     }
     return [...byDoc.values()];
   }, [search]);
-
-  const counts = useMemo(() => statusCounts(documents), [documents]);
-  const shown = statusFilter === "all" ? documents : documents.filter((d) => d.status === statusFilter);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -100,32 +108,20 @@ export function KnowledgeListPage() {
         }
       />
 
-      <PanelCard>
-        {/* left quick-nav rail — scope + status filters */}
-        <aside className="border-border/70 w-60 shrink-0 overflow-y-auto border-r px-3 py-6">
-          <div className="flex flex-col gap-4">
-            <RailGroup label={t("table.scope")}>
-              {(["personal", "system"] as const).map((s) => (
-                <RailItem key={s} active={scope === s} onClick={() => setScope(s)}>
-                  {t(`scope.${s}`)}
-                </RailItem>
-              ))}
-            </RailGroup>
-            <RailGroup label={t("table.status")}>
-              {STATUS_FILTERS.map((s) => (
-                <RailItem
-                  key={s}
-                  active={statusFilter === s}
-                  trailing={<span className="text-muted-foreground/50 text-xs tabular-nums">{counts[s]}</span>}
-                  onClick={() => setStatusFilter(s)}
-                >
-                  {s === "all" ? t("admin.all") : t(`status.${s}`)}
-                </RailItem>
-              ))}
-            </RailGroup>
-          </div>
-        </aside>
+      {/* No title search here: the body already has the retrieval test, and two search boxes would compete. */}
+      <KnowledgeFilterBar
+        filters={filters}
+        searchable={false}
+        leading={
+          <SegmentedControl
+            value={scope}
+            onChange={setScope}
+            options={(["personal", "system"] as const).map((s) => ({ value: s, label: t(`scope.${s}`) }))}
+          />
+        }
+      />
 
+      <PanelCard>
         {/* [&…>div]:!block — Radix wraps the viewport content in a `display:table` box that
               sizes to content, so a nowrap child (the meta row / a long summary token) expands the
               whole list past the viewport and defeats the rows' `truncate` (overflow is then clipped
@@ -152,6 +148,11 @@ export function KnowledgeListPage() {
               ) : isLoading ? (
                 <div className="flex h-40 items-center justify-center">
                   <Loader2 className="text-muted-foreground size-6 animate-spin" />
+                </div>
+              ) : shown.length === 0 && documents.length > 0 ? (
+                <div className="border-border/60 text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed py-16 text-sm">
+                  <FileText className="size-6 opacity-60" />
+                  {t("admin.emptyFiltered")}
                 </div>
               ) : shown.length === 0 ? (
                 <Empty className="py-16">
