@@ -82,15 +82,6 @@ export function createKnowledgeRepository(db: Database): KnowledgeRepository {
       return rows.map(toKnowledgeDocument);
     },
 
-    async hasVisibleReady(userId) {
-      const [row] = await db
-        .select({ id: knowledgeDocument.id })
-        .from(knowledgeDocument)
-        .where(and(eq(knowledgeDocument.status, "ready"), visibleTo(userId)))
-        .limit(1);
-      return Boolean(row);
-    },
-
     async listVisibleReady(userId) {
       const rows = await db
         .select()

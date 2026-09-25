@@ -62,9 +62,6 @@ function createMemoryRepo(): KnowledgeRepository {
     async listDocuments() {
       return [...rows.values()];
     },
-    async hasVisibleReady(userId) {
-      return (await this.listVisibleReady(userId)).length > 0;
-    },
     async listVisibleReady(userId) {
       return [...rows.values()].filter((d) => d.status === "ready" && (d.scope === "system" || d.ownerId === userId));
     },
@@ -297,7 +294,6 @@ describe("knowledge service — conversion + publishing", () => {
     await service.runConversion(revC.id);
     await service.publish(revC.id);
 
-    expect(await scoped.hasVisibleDocuments("u1")).toBe(true);
     expect((await scoped.listForAgent("u1")).map((d) => d.id)).toEqual([revC.id]);
     const { hits } = await scoped.search("u1", "炉温测试");
     expect(hits[0].documentId).toBe(revC.id);

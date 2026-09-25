@@ -46,6 +46,7 @@ export { knowledgeServerConfig } from "./knowledge.tool";
 // Built-in subagent (registered by core init-tools) — the knowledge capability owns its subagent.
 export {
   knowledgeSubagentRegistration,
+  renderKnowledgeIndex,
   KNOWLEDGE_SUBAGENT_TYPE,
   KNOWLEDGE_SUBAGENT_INSTRUCTIONS,
 } from "./knowledge-subagent";

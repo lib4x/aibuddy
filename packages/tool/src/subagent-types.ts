@@ -9,7 +9,7 @@
 
 import type { LanguageModelUsage, StopCondition, ToolSet } from "ai";
 
-import type { ModelRef } from "@aibuddy/common";
+import type { KnowledgeDocInfo, ModelRef } from "@aibuddy/common";
 
 /**
  * RunSpec — the static composition of ONE agent run, shared by every run kind
@@ -62,10 +62,11 @@ export interface BuiltInSubagentDeps {
   compactionModel: ModelRef;
   maxSteps?: number;
   /**
-   * Whether the run's knowledge scope holds a ready document — the task's attached docs, else the user's
-   * whole visible base. Gates the knowledge subagent. Default false.
+   * The run's knowledge scope — the task's attached docs, else the user's whole visible base (ready docs
+   * only). Empty / absent ⇒ no knowledge subagent. The knowledge blueprint renders it into its description
+   * so the main agent can tell which questions the base covers.
    */
-  hasKnowledge?: boolean;
+  knowledgeDocs?: readonly KnowledgeDocInfo[];
 }
 
 /**

@@ -219,8 +219,6 @@ export interface KnowledgeService {
   remove(id: string): Promise<void>;
 
   // ── Navigation (agent tools) ──
-  /** Whether the user can see any ready document — gates offering the knowledge subagent at all. */
-  hasVisibleDocuments(userId: string): Promise<boolean>;
   /** KB map of visible ready docs, optionally narrowed to `allowedIds`. */
   listForAgent(userId: string, allowedIds?: readonly string[]): Promise<KnowledgeDocInfo[]>;
   /** read_doc — open a visible document's outline (summary + sections). */
@@ -569,10 +567,6 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
 
     // ── Navigation (agent tools) ─────────────────────────────────────────
 
-    hasVisibleDocuments(userId: string): Promise<boolean> {
-      return repo.hasVisibleReady(userId);
-    },
-
     /** The KB map rendered into read_doc's instructions — visible ready docs,
      *  optionally narrowed to `allowedIds` (the task's attached knowledge set). */
     async listForAgent(userId: string, allowedIds?: readonly string[]): Promise<KnowledgeDocInfo[]> {
@@ -710,7 +704,6 @@ export function createScopedKnowledgeService(base: KnowledgeService, attachedIds
 
   return {
     ...base,
-    hasVisibleDocuments: async (userId) => (await base.listForAgent(userId, await allowedIds())).length > 0,
     listForAgent: async (userId) => base.listForAgent(userId, await allowedIds()),
     search: async (userId, query, document) => base.search(userId, query, document, await allowedIds()),
     readDoc: async (userId, title) => base.readDoc(userId, title, await allowedIds()),

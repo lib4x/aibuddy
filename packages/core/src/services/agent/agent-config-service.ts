@@ -4,9 +4,10 @@ import {
   DEFAULT_PLANNING_MODE,
   selectPlanningTool,
   SUBAGENT_EXCLUDED_TOOLS,
+  type KnowledgeDocInfo,
   type ModelRef,
-  type UserTier,
   type PlanningMode,
+  type UserTier,
 } from "@aibuddy/common";
 import { parseModelId, usesAnthropicProtocol } from "@aibuddy/ai";
 import { DEFAULT_COMPACTION_CONTEXT_WINDOW } from "@aibuddy/compaction";
@@ -90,7 +91,7 @@ export interface AgentConfigService {
   buildSubagentDefs(
     userId: string,
     tier: UserTier,
-    opts?: { hasKnowledge?: boolean; planningMode?: PlanningMode | null },
+    opts?: { knowledgeDocs?: readonly KnowledgeDocInfo[]; planningMode?: PlanningMode | null },
   ): Promise<SubagentDefinition[]>;
   connectMcpTools(userId: string, taskId: string): Promise<ToolSet | undefined>;
   /** Connected MCP server names for a task — for tool-discovery's per-server grouping. */
@@ -188,7 +189,7 @@ export function createAgentConfigService(
     async buildSubagentDefs(
       userId: string,
       tier: UserTier,
-      opts?: { hasKnowledge?: boolean; planningMode?: PlanningMode | null },
+      opts?: { knowledgeDocs?: readonly KnowledgeDocInfo[]; planningMode?: PlanningMode | null },
     ): Promise<SubagentDefinition[]> {
       const [agents, tierCfg] = await Promise.all([agentService.listDetails(), modelService.getTierConfig(tier)]);
 
@@ -222,7 +223,7 @@ export function createAgentConfigService(
         defaultContextWindow: resolvedDefault.contextWindow,
         compactionModel,
         maxSteps: tierCfg.maxSteps,
-        hasKnowledge: opts?.hasKnowledge ?? false,
+        knowledgeDocs: opts?.knowledgeDocs ?? [],
       };
       const builtIn: SubagentDefinition[] = builtInSubagentRegistrations()
         .map((r) => r.create(builtInDeps))

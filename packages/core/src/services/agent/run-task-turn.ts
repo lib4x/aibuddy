@@ -26,6 +26,7 @@ import {
   TOOL_NAME_TEAM,
   type AppMessage,
   type AppUIMessage,
+  type KnowledgeDocInfo,
   type ReceivedMessageInput,
   type UserTier,
 } from "@aibuddy/common";
@@ -240,14 +241,14 @@ async function buildAgentSetup(
   modelSlug: string | undefined,
   modelProvider: string | undefined,
   planningMode: Parameters<AgentConfigService["buildAgentRuntime"]>[4],
-  hasKnowledge: boolean,
+  knowledgeDocs: readonly KnowledgeDocInfo[],
   scenario: Parameters<AgentConfigService["buildAgentRuntime"]>[5],
 ) {
   const tier = await deps.policy.resolveTier(userId);
   const [agentRuntime, subagentDefs] = await Promise.all([
     deps.agentConfigService.buildAgentRuntime(userId, tier, modelSlug, modelProvider, planningMode, scenario),
     deps.options?.withSubagents
-      ? deps.agentConfigService.buildSubagentDefs(userId, tier, { hasKnowledge, planningMode })
+      ? deps.agentConfigService.buildSubagentDefs(userId, tier, { knowledgeDocs, planningMode })
       : Promise.resolve([]),
     sandbox.ensureReady(),
   ]);
@@ -456,14 +457,14 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           transient: true,
         });
         // Knowledge scope: documents attached to the task narrow it; none attached means the
-        // user's whole visible knowledge base. The subagent is offered only when that scope
-        // actually holds a ready document.
+        // user's whole visible knowledge base. Its documents gate the subagent (none ⇒ not offered)
+        // and are listed in the delegation description so the main agent knows what the base covers.
         const baseKnowledge = deps.capabilities.knowledgeService;
         const taskKnowledge =
           baseKnowledge && knowledgeIds.length > 0
             ? createScopedKnowledgeService(baseKnowledge, knowledgeIds)
             : baseKnowledge;
-        const hasKnowledge = taskKnowledge ? await taskKnowledge.hasVisibleDocuments(userId) : false;
+        const knowledgeDocs = taskKnowledge ? await taskKnowledge.listForAgent(userId) : [];
 
         const { agentConfig, modelSetup, subagentDefs } = await buildAgentSetup(
           deps,
@@ -472,7 +473,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           modelSlug,
           modelProvider,
           planningMode,
-          hasKnowledge,
+          knowledgeDocs,
           scenario,
         );
 

@@ -88,9 +88,6 @@ export interface KnowledgeRepository {
    */
   listVisibleReady(userId: string): Promise<KnowledgeDocument[]>;
 
-  /** Whether `userId` can see at least one ready document — a cheap existence check (no bodies loaded). */
-  hasVisibleReady(userId: string): Promise<boolean>;
-
   /** One visible-ready document by exact title — backs read_doc / read_section. */
   findVisibleReadyByTitle(userId: string, title: string): Promise<KnowledgeDocument | null>;
 
