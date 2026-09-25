@@ -116,6 +116,16 @@ export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeReposit
       return rows.map(toDoc);
     },
 
+    async hasVisibleReady(userId) {
+      const row = db
+        .select({ id: knowledgeDocument.id })
+        .from(knowledgeDocument)
+        .where(and(eq(knowledgeDocument.status, "ready"), visibleTo(userId)))
+        .limit(1)
+        .get();
+      return Boolean(row);
+    },
+
     async listVisibleReady(userId) {
       const rows = db
         .select()

@@ -176,9 +176,14 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
   const mcpToolsPromise = deps.agentConfigService.connectMcpTools(userId, convId);
 
   const userTier = await deps.resolveTier(userId);
+  // Channels have no per-conversation attachment: the knowledge subagent covers the
+  // user's whole visible knowledge base, offered only when it holds a ready document.
+  const hasKnowledge = deps.capabilities.knowledgeService
+    ? await deps.capabilities.knowledgeService.hasVisibleDocuments(userId)
+    : false;
   const [agentRuntime, subagentDefs] = await Promise.all([
     deps.agentConfigService.buildAgentRuntime(userId, userTier, targetAgent.modelId ?? undefined),
-    deps.agentConfigService.buildSubagentDefs(userId, userTier),
+    deps.agentConfigService.buildSubagentDefs(userId, userTier, { hasKnowledge }),
   ]);
   const agentConfig = agentRuntime.config;
   const modelSetup = agentRuntime.modelSetup;

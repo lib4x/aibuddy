@@ -173,7 +173,8 @@ export function CapabilityBar({
           trigger={
             <CapButton
               icon={knowIcon}
-              label={t("capability.knowledge")}
+              // Nothing picked = the agent searches the whole visible knowledge base; a pick narrows it.
+              label={knowledgeCount > 0 ? t("capability.knowledge") : t("capability.knowledgeAll")}
               count={knowledgeCount}
               active={knowledgeCount > 0}
             />

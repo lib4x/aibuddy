@@ -312,7 +312,9 @@ export const TaskResultBlock = ({
   const summaryLine = output?.summary
     ?.split("\n")
     .find((l) => l.trim())
-    ?.trim();
+    ?.trim()
+    // A plain-text preview line: collapse Markdown links (e.g. `kb://` knowledge citations) to their label.
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
   const descText = status === "running" ? input?.description : summaryLine;
   const descLabel =
     status === "running" ? t("tools.task.labelBrief") : status === "done" ? t("tools.task.labelDelivery") : undefined;

@@ -11,7 +11,7 @@
  * keeps the main context clean and runs the inner loop in an isolated RuntimeContext.
  *
  * Tier gating reuses `allowedTools`: no "knowledge" in the tier's allowlist → `create`
- * returns null → no subagent, no KB access. Same for a task with no documents attached.
+ * returns null → no subagent, no KB access. Same when the run's knowledge scope is empty.
  */
 
 import { TOOL_NAME_COMPLETE, TOOL_NAME_KNOWLEDGE } from "@aibuddy/common";
@@ -54,14 +54,19 @@ Call \`complete({ summary, paths: [] })\` when you have the answer:
 - **Do** \`read_doc\` to see a document's sections before reading, and follow a \`search_docs\` hit's \`sectionAnchor\` into
   \`read_section\`.
 - **Do** page a long section with the returned \`cursor\`, or jump to a listed \`subsection\`.
+- **Do** reformulate before giving up — search is keyword-based, with no synonym expansion. When a search misses, retry
+  with the formal / document wording (力矩 → 扭矩, 打车 → 交通), shorter key terms, the part or document number, or a
+  broader topic word. Only after 3 distinct reformulations miss may you report that the base does not cover it.
+- **Do** read the section (\`read_section\`) before quoting any value — a search snippet is a pointer, not the answer.
+  Check the scope the section states (model, grade, material, conditions) matches the question.
 - **Don't** invent facts, fill gaps from general knowledge, or cite a document you did not read.
 - **Don't** try to ask the user — you have no channel. State unresolved gaps in your \`summary\`.`;
 
 /**
  * Resolve the knowledge subagent blueprint. Returns null when the tier does not include the
- * `knowledge` tool, OR when the task has no knowledge documents attached (`hasKnowledge` false)
- * — in either case the subagent is not offered, so the main agent never delegates to an empty
- * knowledge base.
+ * `knowledge` tool, OR when the run's knowledge scope holds no ready document (`hasKnowledge`
+ * false — the scope is the task's attached docs, else the user's whole visible base) — in
+ * either case the subagent is not offered, so the main agent never delegates to an empty base.
  */
 function createKnowledgeBlueprint(deps: BuiltInSubagentDeps): BuiltInSubagentBlueprint | null {
   if (!deps.allowedTools.includes(TOOL_NAME_KNOWLEDGE) || !deps.hasKnowledge) return null;
@@ -69,12 +74,17 @@ function createKnowledgeBlueprint(deps: BuiltInSubagentDeps): BuiltInSubagentBlu
     type: KNOWLEDGE_SUBAGENT_TYPE,
     description:
       "Answer a question from the workspace's internal knowledge base (uploaded policies, handbooks, SOPs, work " +
-      "instructions, specs, reference docs). Delegate here instead of guessing when the answer is likely internal. " +
-      "Before delegating, if the answer plausibly depends on a parameter the user hasn't given (product model, line, " +
-      "material, process step, revision), ask the user first with ask_user_question and pass the answer along. " +
+      "instructions, specs, inspection standards, reference docs). ALWAYS delegate here — even when it looks like a " +
+      "simple lookup (this overrides the general 'don't delegate trivial lookups' rule) — for anything about this " +
+      "organization's own processes, parameters, specifications, standards, products or policies: company values " +
+      "(torques, tolerances, temperatures, limits, intervals) routinely differ from general industry figures, so never " +
+      "answer them from general knowledge. Before delegating, if the answer plausibly depends on a parameter the user " +
+      "hasn't given (product model, line, material, process step, revision), ask the user first with " +
+      "ask_user_question and pass the answer along. Put the user's question and every known condition in the prompt. " +
       "Returns a synthesized answer with `kb://` citation links — keep those links verbatim in your reply so the user " +
-      "can open the source page. Says plainly when the base does not cover the question; lists candidates when sources " +
-      "conflict on an unstated condition.",
+      "can open the source page. If it reports the base does not cover the question, say so; only then may you add " +
+      "general knowledge, clearly labeled as not from the company's documents. Lists candidates when sources conflict " +
+      "on an unstated condition.",
     toolKeys: [TOOL_NAME_KNOWLEDGE, TOOL_NAME_COMPLETE],
     maxSteps: deps.maxSteps ?? DEFAULT_KNOWLEDGE_MAX_STEPS,
     instructions: KNOWLEDGE_SUBAGENT_INSTRUCTIONS,

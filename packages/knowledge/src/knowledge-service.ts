@@ -219,6 +219,8 @@ export interface KnowledgeService {
   remove(id: string): Promise<void>;
 
   // ── Navigation (agent tools) ──
+  /** Whether the user can see any ready document — gates offering the knowledge subagent at all. */
+  hasVisibleDocuments(userId: string): Promise<boolean>;
   /** KB map of visible ready docs, optionally narrowed to `allowedIds`. */
   listForAgent(userId: string, allowedIds?: readonly string[]): Promise<KnowledgeDocInfo[]>;
   /** read_doc — open a visible document's outline (summary + sections). */
@@ -567,6 +569,10 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
 
     // ── Navigation (agent tools) ─────────────────────────────────────────
 
+    hasVisibleDocuments(userId: string): Promise<boolean> {
+      return repo.hasVisibleReady(userId);
+    },
+
     /** The KB map rendered into read_doc's instructions — visible ready docs,
      *  optionally narrowed to `allowedIds` (the task's attached knowledge set). */
     async listForAgent(userId: string, allowedIds?: readonly string[]): Promise<KnowledgeDocInfo[]> {
@@ -677,18 +683,38 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
 }
 
 /**
- * Task-scope a knowledge service to the set of documents the user attached to a
- * task. The four agent-navigation methods are re-bound with `allowedIds`; the
- * management methods pass through unchanged. Injected in place of the base
- * service so scoping rides the instance — it reaches the knowledge subagent's
- * tools without threading ids through every config / deps layer.
+ * Task-scope a knowledge service to the documents the user attached to a task.
+ * The navigation methods are re-bound with the allowed ids; the management
+ * methods pass through unchanged. Injected in place of the base service so
+ * scoping rides the instance — it reaches the knowledge subagent's tools without
+ * threading ids through every config / deps layer.
+ *
+ * An attachment names a controlled DOCUMENT, not one revision of it: each
+ * attached id is widened (once, lazily) to every revision sharing its document
+ * number. Otherwise publishing a new revision would silently empty the task's
+ * knowledge — the attached revision is superseded (invisible) and its successor
+ * was never attached. Visibility rules still apply, so only the current revision
+ * is ever read.
  */
-export function createScopedKnowledgeService(base: KnowledgeService, allowedIds: readonly string[]): KnowledgeService {
+export function createScopedKnowledgeService(base: KnowledgeService, attachedIds: readonly string[]): KnowledgeService {
+  let widened: Promise<string[]> | null = null;
+  const allowedIds = (): Promise<string[]> =>
+    (widened ??= Promise.all(
+      attachedIds.map((id) =>
+        base.listRevisions(id).then(
+          (revisions) => revisions.map((r) => r.id),
+          () => [id], // deleted since attaching — keep the id; visibility drops it anyway
+        ),
+      ),
+    ).then((groups) => [...new Set(groups.flat())]));
+
   return {
     ...base,
-    listForAgent: (userId) => base.listForAgent(userId, allowedIds),
-    search: (userId, query, document) => base.search(userId, query, document, allowedIds),
-    readDoc: (userId, title) => base.readDoc(userId, title, allowedIds),
-    readSection: (userId, document, section, cursor) => base.readSection(userId, document, section, cursor, allowedIds),
+    hasVisibleDocuments: async (userId) => (await base.listForAgent(userId, await allowedIds())).length > 0,
+    listForAgent: async (userId) => base.listForAgent(userId, await allowedIds()),
+    search: async (userId, query, document) => base.search(userId, query, document, await allowedIds()),
+    readDoc: async (userId, title) => base.readDoc(userId, title, await allowedIds()),
+    readSection: async (userId, document, section, cursor) =>
+      base.readSection(userId, document, section, cursor, await allowedIds()),
   };
 }

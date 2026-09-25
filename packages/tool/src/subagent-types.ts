@@ -61,7 +61,10 @@ export interface BuiltInSubagentDeps {
   /** Tier-level compaction (cheap) model + window — shared across all subagents on this tier. */
   compactionModel: ModelRef;
   maxSteps?: number;
-  /** Whether the current task has knowledge documents attached (gates the knowledge subagent). Default false. */
+  /**
+   * Whether the run's knowledge scope holds a ready document — the task's attached docs, else the user's
+   * whole visible base. Gates the knowledge subagent. Default false.
+   */
   hasKnowledge?: boolean;
 }
 

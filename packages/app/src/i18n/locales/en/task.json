@@ -123,6 +123,7 @@
     "searchSkills": "Search skills…",
     "searchKnowledge": "Search knowledge…",
     "searchMcp": "Search MCP…",
+    "knowledgeAll": "Knowledge: all",
     "knowledgeEmpty": "No knowledge bases available",
     "locked": "Locked"
   },

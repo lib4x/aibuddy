@@ -12,7 +12,7 @@ import type { KnowledgeDocument } from "@aibuddy/common";
 
 import type { ConvertedDocument, DocumentConverter } from "../document-converter";
 import type { KnowledgeRepository } from "../knowledge-repository";
-import { createKnowledgeService, type KnowledgeService } from "../knowledge-service";
+import { createKnowledgeService, createScopedKnowledgeService, type KnowledgeService } from "../knowledge-service";
 
 function createMemoryRepo(): KnowledgeRepository {
   const rows = new Map<string, KnowledgeDocument>();
@@ -61,6 +61,9 @@ function createMemoryRepo(): KnowledgeRepository {
     },
     async listDocuments() {
       return [...rows.values()];
+    },
+    async hasVisibleReady(userId) {
+      return (await this.listVisibleReady(userId)).length > 0;
     },
     async listVisibleReady(userId) {
       return [...rows.values()].filter((d) => d.status === "ready" && (d.scope === "system" || d.ownerId === userId));
@@ -281,5 +284,22 @@ describe("knowledge service — conversion + publishing", () => {
     const section = await service.readSection("u1", "WI-SMT-003", "3.2");
     expect(section.page).toBe(2);
     expect(section.citation).toBe(`[WI-SMT-003 Rev.C §3.2 p.2](kb://${doc.id}?section=3.2&page=2)`);
+  });
+
+  it("a task attached to one revision keeps working after a newer revision is published", async () => {
+    const revB = await upload("b.pdf", { docNumber: "WI-SMT-003", revision: "Rev.B", effectiveDate: "2025-11-03" });
+    await service.runConversion(revB.id);
+    await service.publish(revB.id);
+    // The task was created while Rev.B was current, so it attached Rev.B's id.
+    const scoped = createScopedKnowledgeService(service, [revB.id]);
+
+    const revC = await upload("c.pdf", { docNumber: "WI-SMT-003", revision: "Rev.C", effectiveDate: "2026-09-01" });
+    await service.runConversion(revC.id);
+    await service.publish(revC.id);
+
+    expect(await scoped.hasVisibleDocuments("u1")).toBe(true);
+    expect((await scoped.listForAgent("u1")).map((d) => d.id)).toEqual([revC.id]);
+    const { hits } = await scoped.search("u1", "炉温测试");
+    expect(hits[0].documentId).toBe(revC.id);
   });
 });

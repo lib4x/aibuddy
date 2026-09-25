@@ -26,8 +26,8 @@ import {
   TOOL_NAME_TEAM,
   type AppMessage,
   type AppUIMessage,
-  type UserTier,
   type ReceivedMessageInput,
+  type UserTier,
 } from "@aibuddy/common";
 import { createModel } from "@aibuddy/ai";
 import { AppError, describeContextLength, describeError, formatErrorLine, isContextLengthError } from "@aibuddy/errors";
@@ -455,6 +455,16 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           data: { text: AgentStateKey.AGENT_BUILDING, type: "general" },
           transient: true,
         });
+        // Knowledge scope: documents attached to the task narrow it; none attached means the
+        // user's whole visible knowledge base. The subagent is offered only when that scope
+        // actually holds a ready document.
+        const baseKnowledge = deps.capabilities.knowledgeService;
+        const taskKnowledge =
+          baseKnowledge && knowledgeIds.length > 0
+            ? createScopedKnowledgeService(baseKnowledge, knowledgeIds)
+            : baseKnowledge;
+        const hasKnowledge = taskKnowledge ? await taskKnowledge.hasVisibleDocuments(userId) : false;
+
         const { agentConfig, modelSetup, subagentDefs } = await buildAgentSetup(
           deps,
           userId,
@@ -462,7 +472,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
           modelSlug,
           modelProvider,
           planningMode,
-          knowledgeIds.length > 0,
+          hasKnowledge,
           scenario,
         );
 
@@ -482,13 +492,11 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
         session.context = context;
         session.memoryService = memoryService;
 
-        const { deliveryService, knowledgeService, workbenchService, matchingService, scheduleService } =
-          deps.capabilities;
+        const { deliveryService, workbenchService, matchingService, scheduleService } = deps.capabilities;
         const toolServices = {
           memoryService,
-          // Scope knowledge to the task's attached docs so the knowledge subagent only
-          // ever sees this task's set. Absent knowledge service ⇒ subagent not offered.
-          knowledgeService: knowledgeService ? createScopedKnowledgeService(knowledgeService, knowledgeIds) : undefined,
+          // Task-scoped (attached docs, revision-aware) or the whole visible base — see above.
+          knowledgeService: taskKnowledge,
           workbenchService,
           matchingService,
           deliveryService,
