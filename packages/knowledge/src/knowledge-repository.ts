@@ -2,9 +2,9 @@
  * Knowledge Repository — clean-Markdown document store (no chunks, no vectors).
  *
  * A document is one Markdown body + a derived heading outline + a summary. The
- * agent navigates it with read_doc / grep_docs / read_section, which run
- * in-process over the Markdown — so the repository only stores + queries whole
- * documents. Server implements this over PostgreSQL, desktop over SQLite; the
+ * agent navigates it with read_doc / search_docs / read_section, which run
+ * in-process over the Markdown — so the repository stores + queries whole
+ * documents, plus body-less headers for the hot per-turn / per-search listing. Server implements this over PostgreSQL, desktop over SQLite; the
  * service and tools never learn which backend they hit.
  *
  * Two scopes share one table: `system` (ownerId = null, workspace-shared) and
@@ -58,6 +58,13 @@ export interface KnowledgeDocumentPatch {
   conversion?: KnowledgeConversion | null;
 }
 
+/**
+ * A document without its body (markdown + outline) — what the agent's KB map, the
+ * subagent gate and the search-index cache check need on every turn / search.
+ * `updatedAt` versions the body: it moves whenever the document is written.
+ */
+export type KnowledgeDocumentHeader = Omit<KnowledgeDocument, "markdown" | "outline"> & { sectionCount: number };
+
 /** One controlled document's revision set — same scope + owner + docNumber. */
 export interface KnowledgeRevisionKey {
   scope: KnowledgeScope;
@@ -82,11 +89,14 @@ export interface KnowledgeRepository {
   /** Management library view, newest first. */
   listDocuments(filter: KnowledgeListFilter): Promise<KnowledgeDocument[]>;
 
+  /** Whole documents by id (any status, missing ids skipped) — fills search-index cache misses. */
+  listDocumentsByIds(ids: readonly string[]): Promise<KnowledgeDocument[]>;
+
   /**
-   * The agent-visible set for `userId`: (scope = system OR ownerId = userId)
-   * AND status = ready. Newest first. Backs grep_docs (scan all) + the KB map.
+   * Headers of the agent-visible set for `userId`: (scope = system OR ownerId =
+   * userId) AND status = ready. Newest first. Backs the KB map + search's document set.
    */
-  listVisibleReady(userId: string): Promise<KnowledgeDocument[]>;
+  listVisibleReadyHeaders(userId: string): Promise<KnowledgeDocumentHeader[]>;
 
   /** One visible-ready document by exact title — backs read_doc / read_section. */
   findVisibleReadyByTitle(userId: string, title: string): Promise<KnowledgeDocument | null>;

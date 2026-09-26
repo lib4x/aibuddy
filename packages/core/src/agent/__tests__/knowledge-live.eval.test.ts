@@ -28,7 +28,12 @@ import { describe, expect, it } from "vitest";
 import type { AppMessage, KnowledgeDocument } from "@aibuddy/common";
 import { parseKnowledgeCitationHref } from "@aibuddy/common";
 import { createModel } from "@aibuddy/ai";
-import { createKnowledgeService, type KnowledgeRepository, type KnowledgeService } from "@aibuddy/knowledge";
+import {
+  createKnowledgeService,
+  type KnowledgeDocumentHeader,
+  type KnowledgeRepository,
+  type KnowledgeService,
+} from "@aibuddy/knowledge";
 import { createSandbox } from "@aibuddy/sandbox";
 import { createInMemorySkillMetaCache, skillRegistry } from "@aibuddy/skill";
 
@@ -54,6 +59,11 @@ const COMPACTION = process.env.LIVE_EVAL_COMPACTION_MODEL ?? "google/gemini-3.5-
 const USER = "eval-user";
 
 // ── in-memory knowledge storage (same contract the PG / SQLite repos implement) ──
+
+const toHeader = ({ markdown: _markdown, outline, ...rest }: KnowledgeDocument): KnowledgeDocumentHeader => ({
+  ...rest,
+  sectionCount: outline.length,
+});
 
 function createMemoryRepo(): KnowledgeRepository {
   const rows = new Map<string, KnowledgeDocument>();
@@ -92,9 +102,11 @@ function createMemoryRepo(): KnowledgeRepository {
     },
     async updateDocument(id, patch) {
       const cur = rows.get(id)!;
+      seq += 1; // a write moves updatedAt — the search-index cache keys on it
       const next = {
         ...cur,
         ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
+        updatedAt: seq,
       } as KnowledgeDocument;
       rows.set(id, next);
       return next;
@@ -105,8 +117,14 @@ function createMemoryRepo(): KnowledgeRepository {
     async listDocuments() {
       return [...rows.values()];
     },
-    async listVisibleReady(userId) {
-      return [...rows.values()].filter((d) => visible(d, userId)).sort((a, b) => b.createdAt - a.createdAt);
+    async listDocumentsByIds(ids) {
+      return ids.flatMap((id) => rows.get(id) ?? []);
+    },
+    async listVisibleReadyHeaders(userId) {
+      return [...rows.values()]
+        .filter((d) => visible(d, userId))
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map(toHeader);
     },
     async findVisibleReadyByTitle(userId, title) {
       return [...rows.values()].find((d) => visible(d, userId) && d.title === title) ?? null;
@@ -358,6 +376,8 @@ const NOT_COVERED = [
   "未覆盖",
   "未规定",
   "没有规定",
+  "未检索到",
+  "没有检索到",
 ];
 /** "没有今年年会安排的相关通知" — a negation separated from its object. */
 const NOT_COVERED_PATTERN = /(没有|未).{0,16}(相关|规定|记载|说明|收录)/;

@@ -34,6 +34,7 @@ export {
 } from "./document-converter";
 export type {
   KnowledgeRepository,
+  KnowledgeDocumentHeader,
   KnowledgeDocumentInsert,
   KnowledgeDocumentPatch,
   KnowledgeListFilter,

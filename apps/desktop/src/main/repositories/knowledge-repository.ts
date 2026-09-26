@@ -1,15 +1,32 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 
 import type { KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeScope } from "@aibuddy/common";
-import type { KnowledgeRepository } from "@aibuddy/knowledge";
+import type { KnowledgeDocumentHeader, KnowledgeRepository } from "@aibuddy/knowledge";
 
 import type { DesktopDatabase } from "../db";
 import { knowledgeDocument } from "../db/schemas";
 
 type Row = typeof knowledgeDocument.$inferSelect;
+/** A row selected without its body columns, plus the outline's length computed in SQL. */
+type HeaderRow = Omit<Row, "markdown" | "outline"> & { sectionCount: number };
+
+/** Every column except the body (markdown + outline) — plus the outline's length, computed in SQL. */
+const { markdown: _markdown, outline: _outline, ...bodylessColumns } = getTableColumns(knowledgeDocument);
+const headerColumns = {
+  ...bodylessColumns,
+  sectionCount: sql<number>`json_array_length(${knowledgeDocument.outline})`.mapWith(Number),
+};
 
 function toDoc(row: Row): KnowledgeDocument {
+  return { ...toHeaderFields(row), markdown: row.markdown ?? "", outline: row.outline ?? [] };
+}
+
+function toHeader(row: HeaderRow): KnowledgeDocumentHeader {
+  return { ...toHeaderFields(row), sectionCount: row.sectionCount };
+}
+
+function toHeaderFields(row: Omit<Row, "markdown" | "outline">): Omit<KnowledgeDocument, "markdown" | "outline"> {
   return {
     id: row.id,
     scope: row.scope as KnowledgeScope,
@@ -17,8 +34,6 @@ function toDoc(row: Row): KnowledgeDocument {
     title: row.title,
     source: row.source,
     summary: row.summary,
-    markdown: row.markdown ?? "",
-    outline: row.outline ?? [],
     status: row.status as KnowledgeDocumentStatus,
     docNumber: row.docNumber,
     revision: row.revision,
@@ -116,14 +131,24 @@ export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeReposit
       return rows.map(toDoc);
     },
 
-    async listVisibleReady(userId) {
-      const rows = db
+    async listDocumentsByIds(ids) {
+      if (ids.length === 0) return [];
+      return db
         .select()
+        .from(knowledgeDocument)
+        .where(inArray(knowledgeDocument.id, [...ids]))
+        .all()
+        .map(toDoc);
+    },
+
+    async listVisibleReadyHeaders(userId) {
+      const rows = db
+        .select(headerColumns)
         .from(knowledgeDocument)
         .where(and(eq(knowledgeDocument.status, "ready"), visibleTo(userId)))
         .orderBy(desc(knowledgeDocument.createdAt))
         .all();
-      return rows.map(toDoc);
+      return rows.map(toHeader);
     },
 
     async findVisibleReadyByTitle(userId, title) {

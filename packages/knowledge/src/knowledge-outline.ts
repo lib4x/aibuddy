@@ -321,8 +321,8 @@ function snippetAt(lines: string[], i: number, span: { start: number; end: numbe
 
 // ── ranking ──
 
-interface Span {
-  docIndex: number;
+/** One section's searchable body: its own lines (heading to the next heading), lowercased, page anchors blanked. */
+interface IndexedSpan {
   anchor: string;
   title: string;
   titleLower: string;
@@ -330,59 +330,65 @@ interface Span {
   ancestorsLower: string[];
   start: number;
   end: number;
-  lines: string[];
-  /** Lowercased lines, page anchors blanked (so "page" never matches an anchor). */
-  lower: string[];
   body: string;
 }
 
-function sectionSpans(doc: SearchableDoc, docIndex: number): Span[] {
-  const lines = doc.markdown.split("\n");
-  const lower = lines.map((l) => (PAGE_ANCHOR_RE.test(l) ? "" : l.toLowerCase()));
+/**
+ * A document prepared for ranking — built once per document version and reused
+ * across queries (the service caches it), so a search only scans pre-lowercased
+ * section bodies. The Markdown is kept for the few returned hits that need a snippet.
+ */
+export interface DocSearchIndex {
+  markdown: string;
+  spans: IndexedSpan[];
+}
+
+/** Lowercased lines with page anchors blanked (so "page" never matches an anchor). */
+const lowerLines = (lines: string[]): string[] => lines.map((l) => (PAGE_ANCHOR_RE.test(l) ? "" : l.toLowerCase()));
+
+export function buildDocSearchIndex(doc: SearchableDoc): DocSearchIndex {
+  const lower = lowerLines(doc.markdown.split("\n"));
   // Score each section on its OWN body — from its heading to the NEXT heading in
   // document order (outline is doc-ordered), not its enclosing `lineEnd` (which
   // spans descendants). Otherwise a parent / top-level heading matches everything
   // its children do and floods the ranking with whole-document duplicates.
   if (doc.outline.length === 0) {
-    return [
-      {
-        docIndex,
-        anchor: "all",
-        title: "",
-        titleLower: "",
-        ancestorsLower: [],
-        start: 0,
-        end: lines.length,
-        lines,
-        lower,
-        body: lower.join("\n"),
-      },
-    ];
+    const whole = { anchor: "all", title: "", titleLower: "", ancestorsLower: [], start: 0, end: lower.length };
+    return { markdown: doc.markdown, spans: [{ ...whole, body: lower.join("\n") }] };
   }
   const stack: { level: number; titleLower: string }[] = [];
-  const spans: Span[] = [];
+  const spans: IndexedSpan[] = [];
   doc.outline.forEach((s, i) => {
     while (stack.length && stack[stack.length - 1].level >= s.level) stack.pop();
     const ancestorsLower = stack.map((a) => a.titleLower);
     stack.push({ level: s.level, titleLower: s.title.toLowerCase() });
-    const end = doc.outline[i + 1]?.lineStart ?? lines.length;
+    const end = doc.outline[i + 1]?.lineStart ?? lower.length;
     // A heading-only section (the doc title, a parent whose content is all in its
     // children) is never a useful hit — its title still reaches the children as context.
     if (!lower.slice(s.lineStart + 1, end).some((l) => l.trim())) return;
     spans.push({
-      docIndex,
       anchor: s.anchor,
       title: s.title,
       titleLower: s.title.toLowerCase(),
       ancestorsLower,
       start: s.lineStart,
       end,
-      lines,
-      lower,
       body: lower.slice(s.lineStart, end).join("\n"),
     });
   });
-  return spans;
+  return { markdown: doc.markdown, spans };
+}
+
+/** How many lines of a "\n"-joined body contain `needle` — exact-phrase mode's score. */
+function countLinesContaining(body: string, needle: string): number {
+  let n = 0;
+  for (let i = body.indexOf(needle); i !== -1; ) {
+    n++;
+    const nextLine = body.indexOf("\n", i + needle.length);
+    if (nextLine === -1) break;
+    i = body.indexOf(needle, nextLine + 1);
+  }
+  return n;
 }
 
 /**
@@ -390,98 +396,137 @@ function sectionSpans(doc: SearchableDoc, docIndex: number): Span[] {
  * every row snippet anyway) — move to the table's best-matching data row, else its
  * first data row.
  */
-function preferDataRow(span: Span, line: number, weigh: (lowerLine: string) => number): number {
-  if (!span.lines[line]?.trim().startsWith("|")) return line;
+function preferDataRow(
+  lines: string[],
+  lower: string[],
+  span: IndexedSpan,
+  line: number,
+  weigh: (lowerLine: string) => number,
+): number {
+  if (!lines[line]?.trim().startsWith("|")) return line;
   let top = line;
-  while (top - 1 >= span.start && span.lines[top - 1].trim().startsWith("|")) top--;
+  while (top - 1 >= span.start && lines[top - 1].trim().startsWith("|")) top--;
   if (line > top + 1) return line;
   let best = -1;
   let bestScore = 0;
-  for (let i = top + 2; i < span.end && span.lines[i].trim().startsWith("|"); i++) {
-    const s = weigh(span.lower[i]);
+  for (let i = top + 2; i < span.end && lines[i].trim().startsWith("|"); i++) {
+    const s = weigh(lower[i]);
     if (s > bestScore) {
       bestScore = s;
       best = i;
     }
   }
   if (best >= 0) return best;
-  return span.lines[top + 2]?.trim().startsWith("|") ? top + 2 : line;
+  return lines[top + 2]?.trim().startsWith("|") ? top + 2 : line;
 }
 
 /**
- * Rank sections across a set of documents against a query.
+ * Rank sections across a set of indexed documents against a query.
  *
  * Non-quoted: BM25 over each section's own body (term frequency saturation +
  * length normalization, IDF computed over every section in the call — so scores
  * are comparable across documents), plus an IDF-weighted bonus for terms in the
- * heading. Quoted: exact-substring occurrence count (ids, codes, verbatim
- * phrases). Each hit carries a representative snippet (its best line, with a
- * table header when the line is a table row) and that line's original page.
- * Top `capPerDoc` per document, then merged by score.
+ * heading. Quoted: the number of lines containing the phrase (ids, codes, verbatim
+ * phrases). Top `capPerDoc` per document, merged by score, cut to `limit`; only
+ * those returned hits get a representative snippet (their best line, with a table
+ * header when the line is a table row) and that line's original page.
  */
-export function rankSections(docs: SearchableDoc[], query: string, capPerDoc: number): CorpusSearchHit[] {
+export function rankIndexedSections(
+  indexes: readonly DocSearchIndex[],
+  query: string,
+  capPerDoc: number,
+  limit = Number.POSITIVE_INFINITY,
+): CorpusSearchHit[] {
   const phrase = exactPhrase(query);
   const terms = phrase ? [phrase] : tokenizeQuery(query);
   if (terms.length === 0) return [];
-
-  const spans = docs.flatMap(sectionSpans);
+  const spans = indexes.flatMap((index, docIndex) => index.spans.map((span) => ({ docIndex, span })));
   if (spans.length === 0) return [];
-  const avgLen = spans.reduce((sum, s) => sum + s.body.length, 0) / spans.length || 1;
-  const idf = new Map<string, number>();
-  for (const term of terms) {
-    const df = spans.filter((s) => s.body.includes(term) || s.titleLower.includes(term)).length;
-    idf.set(term, Math.log(1 + (spans.length - df + 0.5) / (df + 0.5)));
-  }
-  const lineWeight = (lowerLine: string): number =>
-    terms.reduce((acc, t) => (lowerLine.includes(t) ? acc + termWeight(t) * (idf.get(t) ?? 0) : acc), 0);
 
-  const perDoc = new Map<number, CorpusSearchHit[]>();
-  for (const span of spans) {
+  // One scan per (section, term) yields the term frequencies; document frequency follows from them.
+  const T = terms.length;
+  const tf = new Int32Array(spans.length * T);
+  const df = new Array<number>(T).fill(0);
+  let totalLen = 0;
+  spans.forEach(({ span }, s) => {
+    totalLen += span.body.length;
+    terms.forEach((term, t) => {
+      const n = phrase ? countLinesContaining(span.body, term) : countOccurrences(span.body, term);
+      tf[s * T + t] = n;
+      if (n > 0 || span.titleLower.includes(term)) df[t]++;
+    });
+  });
+  const avgLen = totalLen / spans.length || 1;
+  const weights = terms.map((term, t) => termWeight(term) * Math.log(1 + (spans.length - df[t] + 0.5) / (df[t] + 0.5)));
+
+  const perDoc = new Map<number, { s: number; score: number }[]>();
+  spans.forEach(({ docIndex, span }, s) => {
     let score = 0;
     if (phrase) {
-      for (let i = span.start; i < span.end; i++) if (span.lower[i].includes(phrase)) score++;
+      score = tf[s];
     } else {
       const lengthNorm = 1 - BM25_B + (BM25_B * span.body.length) / avgLen;
-      for (const term of terms) {
-        const w = termWeight(term) * (idf.get(term) ?? 0);
-        const tf = countOccurrences(span.body, term);
-        if (tf > 0) score += (w * (tf * (BM25_K1 + 1))) / (tf + BM25_K1 * lengthNorm);
-        if (span.titleLower.includes(term)) score += w * TITLE_BOOST;
-        else if (span.ancestorsLower.some((a) => a.includes(term))) score += w * ANCESTOR_BOOST;
-      }
+      terms.forEach((term, t) => {
+        const n = tf[s * T + t];
+        if (n > 0) score += (weights[t] * (n * (BM25_K1 + 1))) / (n + BM25_K1 * lengthNorm);
+        if (span.titleLower.includes(term)) score += weights[t] * TITLE_BOOST;
+        else if (span.ancestorsLower.some((a) => a.includes(term))) score += weights[t] * ANCESTOR_BOOST;
+      });
     }
-    if (score <= 0) continue;
+    if (score <= 0) return;
+    const list = perDoc.get(docIndex) ?? [];
+    list.push({ s, score });
+    perDoc.set(docIndex, list);
+  });
+  const kept = [...perDoc.values()]
+    .flatMap((list) => list.sort((a, b) => b.score - a.score).slice(0, capPerDoc))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 
+  const lineWeight = (lowerLine: string): number =>
+    terms.reduce((acc, t, i) => (lowerLine.includes(t) ? acc + weights[i] : acc), 0);
+  const docLines = new Map<number, { lines: string[]; lower: string[] }>();
+  const linesOf = (docIndex: number) => {
+    let entry = docLines.get(docIndex);
+    if (!entry) {
+      const lines = indexes[docIndex].markdown.split("\n");
+      entry = { lines, lower: lowerLines(lines) };
+      docLines.set(docIndex, entry);
+    }
+    return entry;
+  };
+
+  return kept.map(({ s, score }) => {
+    const { docIndex, span } = spans[s];
+    const { lines, lower } = linesOf(docIndex);
     // Representative line: the best-matching BODY line — the heading already shows
     // as `title`, so it's only the fallback when nothing in the body matches.
     const bodyStart = span.title ? span.start + 1 : span.start;
     let bestLine = span.start;
     let bestLineScore = 0;
     for (let i = bodyStart; i < span.end; i++) {
-      const s = phrase ? (span.lower[i].includes(phrase) ? 1 : 0) : lineWeight(span.lower[i]);
-      if (s > bestLineScore) {
-        bestLineScore = s;
+      const w = phrase ? (lower[i].includes(phrase) ? 1 : 0) : lineWeight(lower[i]);
+      if (w > bestLineScore) {
+        bestLineScore = w;
         bestLine = i;
       }
     }
-    bestLine = preferDataRow(span, bestLine, lineWeight);
-    const hit: CorpusSearchHit = {
-      docIndex: span.docIndex,
+    bestLine = preferDataRow(lines, lower, span, bestLine, lineWeight);
+    return {
+      docIndex,
       anchor: span.anchor,
       title: span.title,
       score,
       line: bestLine,
-      snippet: snippetAt(span.lines, bestLine, span, terms),
-      page: pageAtLine(span.lines, bestLine),
+      snippet: snippetAt(lines, bestLine, span, terms),
+      page: pageAtLine(lines, bestLine),
     };
-    const list = perDoc.get(span.docIndex) ?? [];
-    list.push(hit);
-    perDoc.set(span.docIndex, list);
-  }
+  });
+}
 
-  return [...perDoc.values()]
-    .flatMap((hits) => hits.sort((a, b) => b.score - a.score).slice(0, capPerDoc))
-    .sort((a, b) => b.score - a.score);
+/** Rank sections across documents that have no cached index — builds one per document for this call. */
+export function rankSections(docs: SearchableDoc[], query: string, capPerDoc: number): CorpusSearchHit[] {
+  return rankIndexedSections(docs.map(buildDocSearchIndex), query, capPerDoc);
 }
 
 /** Rank one document's sections (IDF over that document alone). */

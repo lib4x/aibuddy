@@ -49,8 +49,16 @@ import { getLogger } from "@aibuddy/logger";
 import type { DocumentConverter } from "./document-converter";
 import { assemblePagedMarkdown, inferNumberedHeadings, toPageInfos } from "./document-converter";
 import { extractText, isTextUpload } from "./knowledge-extract";
-import { pageAtLine, pageLines, parseOutline, rankSections, resolveSection } from "./knowledge-outline";
-import type { KnowledgeListFilter, KnowledgeRepository } from "./knowledge-repository";
+import {
+  buildDocSearchIndex,
+  pageAtLine,
+  pageLines,
+  parseOutline,
+  rankIndexedSections,
+  resolveSection,
+  type DocSearchIndex,
+} from "./knowledge-outline";
+import type { KnowledgeDocumentHeader, KnowledgeListFilter, KnowledgeRepository } from "./knowledge-repository";
 
 const log = getLogger("knowledge-service");
 
@@ -67,6 +75,12 @@ function tidyMarkdown(text: string): string {
 const SEARCH_HIT_CAP = 20;
 /** Max sections scored per document (keeps a single huge doc from flooding the ranking). */
 const SEARCH_PER_DOC_CAP = 8;
+/**
+ * Search indexes kept per service instance, beyond the currently searched set. Only
+ * entries outside the set being searched are ever evicted, so a large base still
+ * searches whole — this bounds what lingers from superseded / deleted / other users' docs.
+ */
+const SEARCH_INDEX_CACHE_MAX = 2000;
 /** read_doc intro (text before the first heading) is clipped to this. */
 const INTRO_CHARS = 600;
 /** A `<!-- page:N -->` anchor line (converted originals). */
@@ -153,13 +167,13 @@ function extensionOf(filename: string): string {
   return m ? m[0].toLowerCase() : "";
 }
 
-function toDocInfo(doc: KnowledgeDocument): KnowledgeDocInfo {
+function toDocInfo(doc: KnowledgeDocumentHeader): KnowledgeDocInfo {
   return {
     id: doc.id,
     scope: doc.scope,
     title: doc.title,
     summary: doc.summary,
-    sectionCount: doc.outline.length,
+    sectionCount: doc.sectionCount,
     status: doc.status,
     docNumber: doc.docNumber,
     revision: doc.revision,
@@ -168,7 +182,11 @@ function toDocInfo(doc: KnowledgeDocument): KnowledgeDocInfo {
 }
 
 /** The ready-made citation link the tools hand the agent for one section of a doc. */
-function citationFor(doc: KnowledgeDocument, section: string | null, page: number | null): string {
+function citationFor(
+  doc: Pick<KnowledgeDocument, "id" | "title" | "docNumber" | "revision">,
+  section: string | null,
+  page: number | null,
+): string {
   return buildKnowledgeCitation({
     documentId: doc.id,
     title: doc.title,
@@ -322,8 +340,33 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     const byTitle = allowed(await repo.findVisibleReadyByTitle(userId, ref));
     if (byTitle) return byTitle;
     const needle = ref.trim().toLowerCase();
-    const byNumber = (await repo.listVisibleReady(userId)).find((d) => d.docNumber?.toLowerCase() === needle) ?? null;
-    return allowed(byNumber);
+    const header = (await repo.listVisibleReadyHeaders(userId)).find((d) => d.docNumber?.toLowerCase() === needle);
+    return allowed(header ? await repo.getDocument(header.id) : null);
+  }
+
+  // Search indexes by document id, valid while the document's `updatedAt` is unchanged.
+  // A warm search reads only headers; bodies are fetched for cache misses alone.
+  const searchIndexes = new Map<string, { updatedAt: number; index: DocSearchIndex }>();
+
+  /** The search index of each header's document — cached, else fetched + built. Deleted-since docs drop out. */
+  async function loadSearchIndexes(
+    headers: readonly KnowledgeDocumentHeader[],
+  ): Promise<{ header: KnowledgeDocumentHeader; index: DocSearchIndex }[]> {
+    const stale = headers.filter((h) => searchIndexes.get(h.id)?.updatedAt !== h.updatedAt).map((h) => h.id);
+    if (stale.length) {
+      for (const doc of await repo.listDocumentsByIds(stale)) {
+        searchIndexes.set(doc.id, { updatedAt: doc.updatedAt, index: buildDocSearchIndex(doc) });
+      }
+      const wanted = new Set(headers.map((h) => h.id));
+      for (const id of searchIndexes.keys()) {
+        if (searchIndexes.size <= wanted.size + SEARCH_INDEX_CACHE_MAX) break;
+        if (!wanted.has(id)) searchIndexes.delete(id);
+      }
+    }
+    return headers.flatMap((header) => {
+      const entry = searchIndexes.get(header.id);
+      return entry ? [{ header, index: entry.index }] : [];
+    });
   }
 
   function assertScopeOwner(scope: KnowledgeScope, ownerId: string | null): void {
@@ -570,8 +613,8 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     /** The KB map rendered into read_doc's instructions — visible ready docs,
      *  optionally narrowed to `allowedIds` (the task's attached knowledge set). */
     async listForAgent(userId: string, allowedIds?: readonly string[]): Promise<KnowledgeDocInfo[]> {
-      const docs = await repo.listVisibleReady(userId);
-      const scoped = allowedIds ? docs.filter((d) => allowedIds.includes(d.id)) : docs;
+      const headers = await repo.listVisibleReadyHeaders(userId);
+      const scoped = allowedIds ? headers.filter((d) => allowedIds.includes(d.id)) : headers;
       return scoped.map(toDocInfo);
     },
 
@@ -612,18 +655,27 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
       document?: string,
       allowedIds?: readonly string[],
     ): Promise<SearchDocsOutput> {
-      let docs: KnowledgeDocument[];
+      let docs: {
+        header: Pick<KnowledgeDocument, "id" | "title" | "scope" | "docNumber" | "revision">;
+        index: DocSearchIndex;
+      }[];
       if (document) {
         const doc = await findVisibleDoc(userId, document, allowedIds);
-        docs = doc ? [doc] : [];
+        docs = doc ? [{ header: doc, index: buildDocSearchIndex(doc) }] : [];
       } else {
-        const all = await repo.listVisibleReady(userId);
-        docs = allowedIds ? all.filter((d) => allowedIds.includes(d.id)) : all;
+        const all = await repo.listVisibleReadyHeaders(userId);
+        docs = await loadSearchIndexes(allowedIds ? all.filter((d) => allowedIds.includes(d.id)) : all);
       }
 
-      const ranked = rankSections(docs, query, SEARCH_PER_DOC_CAP);
+      // One past the cap, so `truncated` can tell whether more hits exist.
+      const ranked = rankIndexedSections(
+        docs.map((d) => d.index),
+        query,
+        SEARCH_PER_DOC_CAP,
+        SEARCH_HIT_CAP + 1,
+      );
       const hits: SearchDocsHit[] = ranked.slice(0, SEARCH_HIT_CAP).map((h) => {
-        const doc = docs[h.docIndex];
+        const doc = docs[h.docIndex].header;
         const section = h.anchor === "all" ? null : h.anchor;
         return {
           document: doc.title,

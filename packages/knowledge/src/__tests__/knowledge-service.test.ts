@@ -11,14 +11,22 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { KnowledgeDocument } from "@aibuddy/common";
 
 import type { ConvertedDocument, DocumentConverter } from "../document-converter";
-import type { KnowledgeRepository } from "../knowledge-repository";
+import type { KnowledgeDocumentHeader, KnowledgeRepository } from "../knowledge-repository";
 import { createKnowledgeService, createScopedKnowledgeService, type KnowledgeService } from "../knowledge-service";
+
+const toHeader = ({ markdown: _markdown, outline, ...rest }: KnowledgeDocument): KnowledgeDocumentHeader => ({
+  ...rest,
+  sectionCount: outline.length,
+});
 
 function createMemoryRepo(): KnowledgeRepository {
   const rows = new Map<string, KnowledgeDocument>();
   let seq = 0;
   const sameKey = (a: KnowledgeDocument, b: KnowledgeDocument) =>
     a.scope === b.scope && a.ownerId === b.ownerId && a.docNumber !== null && a.docNumber === b.docNumber;
+
+  const visibleReady = (userId: string) =>
+    [...rows.values()].filter((d) => d.status === "ready" && (d.scope === "system" || d.ownerId === userId));
 
   return {
     async insertDocument(data) {
@@ -52,7 +60,8 @@ function createMemoryRepo(): KnowledgeRepository {
       const cur = rows.get(id);
       if (!cur) throw new Error(`missing ${id}`);
       const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-      const next = { ...cur, ...defined } as KnowledgeDocument;
+      seq += 1; // a write moves updatedAt — the search-index cache keys on it
+      const next = { ...cur, ...defined, updatedAt: seq } as KnowledgeDocument;
       rows.set(id, next);
       return next;
     },
@@ -62,11 +71,14 @@ function createMemoryRepo(): KnowledgeRepository {
     async listDocuments() {
       return [...rows.values()];
     },
-    async listVisibleReady(userId) {
-      return [...rows.values()].filter((d) => d.status === "ready" && (d.scope === "system" || d.ownerId === userId));
+    async listDocumentsByIds(ids) {
+      return ids.flatMap((id) => rows.get(id) ?? []);
+    },
+    async listVisibleReadyHeaders(userId) {
+      return visibleReady(userId).map(toHeader);
     },
     async findVisibleReadyByTitle(userId, title) {
-      return (await this.listVisibleReady(userId)).find((d) => d.title === title) ?? null;
+      return visibleReady(userId).find((d) => d.title === title) ?? null;
     },
     async listRevisions(key) {
       return [...rows.values()]
@@ -297,5 +309,27 @@ describe("knowledge service — conversion + publishing", () => {
     expect((await scoped.listForAgent("u1")).map((d) => d.id)).toEqual([revC.id]);
     const { hits } = await scoped.search("u1", "炉温测试");
     expect(hits[0].documentId).toBe(revC.id);
+  });
+
+  it("search reads a document's body once, then serves it from the index until the document changes", async () => {
+    const doc = await upload("sop.pdf", { docNumber: "WI-SMT-003", revision: "Rev.C", effectiveDate: "2026-09-01" });
+    await service.runConversion(doc.id);
+    await service.publish(doc.id);
+    const fetched: string[] = [];
+    const listDocumentsByIds = repo.listDocumentsByIds.bind(repo);
+    repo.listDocumentsByIds = async (ids) => {
+      fetched.push(...ids);
+      return listDocumentsByIds(ids);
+    };
+
+    expect((await service.search("u1", "炉温测试")).hits[0].sectionAnchor).toBe("3.2");
+    await service.search("u1", "温度曲线");
+    expect(fetched).toEqual([doc.id]);
+
+    const { markdown } = await service.getDocument(doc.id);
+    await service.review(doc.id, { markdown: markdown.replace("每班开线前测试一次", "每班开线前与换线后各测试一次") });
+    const { hits } = await service.search("u1", "换线");
+    expect(hits[0].text).toContain("换线后");
+    expect(fetched).toEqual([doc.id, doc.id]);
   });
 });

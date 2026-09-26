@@ -1,15 +1,22 @@
-import { and, desc, eq, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 
 import type { KnowledgeRepository } from "@aibuddy/knowledge";
 
 import type { Database } from "@/db";
 import { knowledgeDocument } from "@/db/schemas";
-import { toKnowledgeDocument } from "@/mappers/knowledge-mapper";
+import { toKnowledgeDocument, toKnowledgeDocumentHeader } from "@/mappers/knowledge-mapper";
 
 /** (scope = system OR owner = userId) — the visibility predicate shared by the agent reads. */
 function visibleTo(userId: string): SQL | undefined {
   return or(eq(knowledgeDocument.scope, "system"), eq(knowledgeDocument.ownerId, userId));
 }
+
+/** Every column except the body (markdown + outline) — plus the outline's length, computed in SQL. */
+const { markdown: _markdown, outline: _outline, ...bodylessColumns } = getTableColumns(knowledgeDocument);
+const headerColumns = {
+  ...bodylessColumns,
+  sectionCount: sql<number>`jsonb_array_length(${knowledgeDocument.outline})`.mapWith(Number),
+};
 
 /** Rows that are revisions of the same controlled document (scope + owner + docNumber). */
 function sameRevisionKey(scope: string, ownerId: string | null, docNumber: string): SQL | undefined {
@@ -82,13 +89,22 @@ export function createKnowledgeRepository(db: Database): KnowledgeRepository {
       return rows.map(toKnowledgeDocument);
     },
 
-    async listVisibleReady(userId) {
+    async listDocumentsByIds(ids) {
+      if (ids.length === 0) return [];
       const rows = await db
         .select()
         .from(knowledgeDocument)
+        .where(inArray(knowledgeDocument.id, [...ids]));
+      return rows.map(toKnowledgeDocument);
+    },
+
+    async listVisibleReadyHeaders(userId) {
+      const rows = await db
+        .select(headerColumns)
+        .from(knowledgeDocument)
         .where(and(eq(knowledgeDocument.status, "ready"), visibleTo(userId)))
         .orderBy(desc(knowledgeDocument.createdAt));
-      return rows.map(toKnowledgeDocument);
+      return rows.map(toKnowledgeDocumentHeader);
     },
 
     async findVisibleReadyByTitle(userId, title) {
