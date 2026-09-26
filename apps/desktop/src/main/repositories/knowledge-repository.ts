@@ -151,17 +151,6 @@ export function createKnowledgeRepository(db: DesktopDatabase): KnowledgeReposit
       return rows.map(toHeader);
     },
 
-    async findVisibleReadyByTitle(userId, title) {
-      const row = db
-        .select()
-        .from(knowledgeDocument)
-        .where(and(eq(knowledgeDocument.status, "ready"), eq(knowledgeDocument.title, title), visibleTo(userId)))
-        .orderBy(desc(knowledgeDocument.createdAt))
-        .limit(1)
-        .get();
-      return row ? toDoc(row) : null;
-    },
-
     async listRevisions({ scope, ownerId, docNumber }) {
       const rows = db
         .select()

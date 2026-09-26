@@ -77,9 +77,6 @@ function createMemoryRepo(): KnowledgeRepository {
     async listVisibleReadyHeaders(userId) {
       return visibleReady(userId).map(toHeader);
     },
-    async findVisibleReadyByTitle(userId, title) {
-      return visibleReady(userId).find((d) => d.title === title) ?? null;
-    },
     async listRevisions(key) {
       return [...rows.values()]
         .filter((d) => d.scope === key.scope && d.ownerId === key.ownerId && d.docNumber === key.docNumber)
@@ -331,5 +328,63 @@ describe("knowledge service — conversion + publishing", () => {
     const { hits } = await service.search("u1", "换线");
     expect(hits[0].text).toContain("换线后");
     expect(fetched).toEqual([doc.id, doc.id]);
+  });
+
+  const uploadPersonal = (filename: string, meta = {}, mediaType = "application/pdf") =>
+    service.importFile({ scope: "personal", filename, mediaType, bytes: new Uint8Array([1, 2, 3]), meta }, "u1");
+
+  it("publishes a personal document as soon as it converts; a system one waits for review", async () => {
+    const mine = await uploadPersonal("notes.pdf");
+    await service.runConversion(mine.id);
+    expect((await service.getDocument(mine.id)).status).toBe("ready");
+
+    const shared = await upload();
+    await service.runConversion(shared.id);
+    expect((await service.getDocument(shared.id)).status).toBe("pending");
+  });
+
+  it("publishes a personal controlled document without revision paperwork", async () => {
+    const mine = await uploadPersonal("sop.pdf", { docNumber: "MY-001" });
+    await service.runConversion(mine.id);
+    expect((await service.getDocument(mine.id)).status).toBe("ready");
+  });
+
+  it("stores the original with a type derived from its name, never the client-declared one", async () => {
+    const doc = await uploadPersonal("x.pdf", {}, "image/svg+xml");
+    expect(doc.originalFile?.mediaType).toBe("application/pdf");
+  });
+
+  it("refuses an original larger than the converter accepts", async () => {
+    const small = createKnowledgeService(repo, {
+      conversion: {
+        converter: { accepts: () => true, maxBytes: () => 2, convert: async () => SCAN_PAGES },
+        files: { store: async () => ({ path: "p" }), read: async () => null },
+        queue: { enqueue: () => {} },
+      },
+    });
+    await expect(
+      small.importFile({ scope: "personal", filename: "big.pdf", mediaType: null, bytes: new Uint8Array(3) }, "u1"),
+    ).rejects.toThrow(/limited to/);
+  });
+
+  it("addresses a document by id, and refuses an ambiguous title instead of guessing", async () => {
+    const shared = await upload("handbook.pdf", { docNumber: "HB-1", revision: "A", effectiveDate: "2026-01-01" });
+    await service.runConversion(shared.id);
+    await service.publish(shared.id);
+    const copy = await uploadPersonal("handbook.pdf", { docNumber: "HB-1" });
+    await service.runConversion(copy.id);
+
+    expect((await service.readDoc("u1", shared.id)).documentId).toBe(shared.id);
+    expect((await service.readSection("u1", copy.id, "3.2")).documentId).toBe(copy.id);
+    await expect(service.readDoc("u1", "handbook")).rejects.toThrow(
+      new RegExp(`${shared.id}.*${copy.id}|${copy.id}.*${shared.id}`),
+    );
+    await expect(service.readDoc("u1", "hb-1")).rejects.toThrow(/matches 2 documents/);
+
+    // A task attached to the shared doc resolves its title / number to that doc alone.
+    const scoped = createScopedKnowledgeService(service, [shared.id]);
+    expect((await scoped.readDoc("u1", "handbook")).documentId).toBe(shared.id);
+    expect((await scoped.readSection("u1", "HB-1", "3.2")).documentId).toBe(shared.id);
+    await expect(scoped.readDoc("u1", copy.id)).rejects.toThrow(/No knowledge document/);
   });
 });

@@ -21,7 +21,8 @@ export const readDocInputSchema = z.object({
   document: z
     .string()
     .describe(
-      "Exact document title or document number (e.g. WI-SMT-003) to open, from the knowledge-base map or a hit",
+      "The document: a search hit's `documentId` (preferred — unambiguous), or its exact title or document " +
+        "number (e.g. WI-SMT-003) from the knowledge-base map",
     ),
 });
 export type ReadDocInput = z.infer<typeof readDocInputSchema>;
@@ -50,13 +51,16 @@ export const searchDocsInputSchema = z.object({
         'returns the best-matching sections, not every line. Wrap in double quotes ("...") for an exact-substring ' +
         "lookup (ids, codes, verbatim phrases).",
     ),
-  document: z.string().optional().describe("Limit the search to one document by exact title or document number"),
+  document: z
+    .string()
+    .optional()
+    .describe("Limit the search to one document — its documentId, exact title or document number"),
 });
 export type SearchDocsInput = z.infer<typeof searchDocsInputSchema>;
 
 export interface SearchDocsHit {
   document: string;
-  /** Document id — the agent addresses docs by title; the UI uses this to deep-link a hit. */
+  /** Document id — pass it as `document` to read_section / read_doc (unambiguous); the UI deep-links with it. */
   documentId: string;
   scope: KnowledgeScope;
   /** Feed straight into read_section as `section`. */
@@ -81,7 +85,9 @@ export interface SearchDocsOutput {
 // ── read_section ──
 
 export const readSectionInputSchema = z.object({
-  document: z.string().describe("Exact document title or document number"),
+  document: z
+    .string()
+    .describe("The document: a search hit's `documentId` (preferred), or its exact title or document number"),
   section: z.string().describe("Section anchor (from search_docs / read_doc) or the heading title"),
   cursor: z.number().int().min(0).optional().describe("Continue a long section from this line cursor"),
 });

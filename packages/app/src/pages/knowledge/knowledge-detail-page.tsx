@@ -52,12 +52,14 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
   const { t: ts } = useTranslation("settings");
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  // Review (edit + publish/reject) is a backend action — only the admin route
-  // (`/admin/knowledge/:id`, admin-gated) enables it. The settings route is read-only.
-  const canReview = variant === "admin";
   const backHref = variant === "admin" ? "/admin/knowledge" : "/settings/knowledge";
 
   const { data: document, isLoading } = useKnowledgeDocument(id);
+  // Review (edit + publish / reject): admins on the admin route; owners of personal
+  // docs on the settings route — only they see those docs (the server enforces both).
+  const canReview = variant === "admin" || document?.scope === "personal";
+  // The review workbench (source ↔ text, supersede confirmation) is an admin page.
+  const hasWorkbench = variant === "admin";
   // Revision history applies to controlled (numbered) documents only.
   const tab = document?.docNumber && searchParams.get("tab") === "versions" ? "versions" : "content";
   const setTab = (next: string) =>
@@ -145,7 +147,7 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
           <div className="flex items-center gap-2">
             {canReview && reviewable && (
               <>
-                {document?.status !== "ready" && (
+                {hasWorkbench && document?.status !== "ready" && (
                   <Button variant="outline" size="sm" onClick={() => navigate(reviewHref)}>
                     <ListChecks className="size-4" />
                     {t("admin.review")}
@@ -167,7 +169,7 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
                     disabled={saving}
                     // A numbered document publishes through the review workbench, where the
                     // supersede of its current revision is confirmed explicitly.
-                    onClick={() => (document?.docNumber ? navigate(reviewHref) : void save("ready"))}
+                    onClick={() => (hasWorkbench && document?.docNumber ? navigate(reviewHref) : void save("ready"))}
                   >
                     <Send className="size-4" />
                     {t("detail.publish")}
@@ -225,7 +227,7 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
                     </span>
                     <span className="text-border">·</span>
                     <span className="tabular-nums">{formatTokens(document.outline)}</span>
-                    {canReview && document.ownerId && (
+                    {variant === "admin" && document.ownerId && (
                       <>
                         <span className="text-border">·</span>
                         <span className="font-mono">{document.ownerId.slice(0, 8)}</span>

@@ -129,6 +129,7 @@ export function createGlmOcrConverter({
 
   return {
     accepts: (filename) => ACCEPTED.test(filename),
+    maxBytes: (filename) => (/\.pdf$/i.test(filename) ? MAX_PDF_BYTES : MAX_IMAGE_BYTES),
 
     async convert({ bytes, mediaType, filename }) {
       const isPdf = /\.pdf$/i.test(filename);

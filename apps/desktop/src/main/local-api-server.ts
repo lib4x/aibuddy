@@ -1,8 +1,16 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { cors } from "hono/cors";
+import { createMiddleware } from "hono/factory";
 
-import { DESKTOP_LOOPBACK_PORT, receivedMessageSchema, type WsClientMessage } from "@aibuddy/common";
+import {
+  DESKTOP_LOOPBACK_HOST,
+  DESKTOP_LOOPBACK_PORT,
+  err,
+  receivedMessageSchema,
+  type WsClientMessage,
+} from "@aibuddy/common";
 import {
   type AgentService,
   type ApiKeyService,
@@ -18,8 +26,8 @@ import {
   type SkillService,
   type UserService,
 } from "@aibuddy/core";
+import { createApp, type AppEnv, type AuthUser } from "@aibuddy/http";
 import type { KnowledgeService } from "@aibuddy/knowledge";
-import { createApp, type AuthUser } from "@aibuddy/http";
 import { getLogger } from "@aibuddy/logger";
 
 import type { DesktopTaskStreamer } from "./handlers/agent-stream";
@@ -61,6 +69,40 @@ export interface LocalApiServices {
 /** Fixed loopback port for the desktop API (single source of truth in @aibuddy/common). */
 export const LOCAL_API_PORT = DESKTOP_LOOPBACK_PORT;
 
+/**
+ * Per-launch secret every loopback request must carry. The port is reachable by any
+ * local process and — through the browser — by any website (a multipart POST is a
+ * CORS "simple" request that needs no preflight), while every request here acts as
+ * the admin-granted local user. Only the renderer receives the token (preload →
+ * `local-api:token`), so everything else gets a 401. Regenerated each launch; never
+ * persisted by the main process.
+ */
+export const LOCAL_API_TOKEN = randomBytes(32).toString("base64url");
+
+function isLaunchToken(provided: string | undefined): boolean {
+  if (!provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(LOCAL_API_TOKEN);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Reject any request without the launch token: `Authorization: Bearer <token>`, or
+ * `?token=` on the WebSocket upgrade (browsers can't set headers on one). CORS
+ * preflights carry no credentials by design and pass through to the CORS middleware.
+ */
+const requireLaunchToken = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.req.method === "OPTIONS") return next();
+  const header = c.req.header("authorization");
+  const provided = header?.startsWith("Bearer ")
+    ? header.slice("Bearer ".length)
+    : c.req.path === "/ws"
+      ? c.req.query("token")
+      : undefined;
+  if (!isLaunchToken(provided)) return c.json(err("UNAUTHORIZED", "Authentication required"), 401);
+  await next();
+});
+
 /** Renderer dev origin (Vite) — CORS allowance for the dev loopback path. */
 const RENDERER_DEV_ORIGIN = "http://localhost:8002";
 
@@ -88,7 +130,7 @@ export function startLocalApiServer(services: LocalApiServices) {
     // admin role. This lets the admin-gated agent create/delete routes work over
     // the loopback — there is no separate RBAC on desktop.
     getUserRoles: async () => ["admin"],
-    middleware: [cors({ origin: RENDERER_DEV_ORIGIN, credentials: true })],
+    middleware: [cors({ origin: RENDERER_DEV_ORIGIN, credentials: true }), requireLaunchToken],
     routes: {
       projectService: services.projectService,
       userService: services.userService,
@@ -124,8 +166,8 @@ export function startLocalApiServer(services: LocalApiServices) {
   });
 
   // Chat streaming over WebSocket — the renderer's use-websocket connects to
-  // ws://localhost:<LOCAL_API_PORT>/ws. Frames flow over the socket (no IPC). Single-user, so
-  // the connection is the fixed LOCAL_USER (no token). Mirrors the server's /ws
+  // ws://127.0.0.1:<LOCAL_API_PORT>/ws?token=<launch token>. Frames flow over the socket (no
+  // IPC). Single-user, so the connection is the fixed LOCAL_USER. Mirrors the server's /ws
   // minus Redis / cross-process rooms. Tasks stream over SSE, not here.
   const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
   const { wsHub, chatOrchestrator } = services;
@@ -169,16 +211,14 @@ export function startLocalApiServer(services: LocalApiServices) {
         void chatOrchestrator.abort(LOCAL_USER.id, msg.conversationId).catch(() => {});
         break;
       case "chat:clear":
-        void chatOrchestrator
-          .clearConversation(LOCAL_USER.id, msg.conversationId)
-          .catch((err) =>
-            wsHub.send(connectionId, {
-              type: "error",
-              code: "CLEAR_ERROR",
-              message: err instanceof Error ? err.message : "Failed to clear conversation",
-              conversationId: msg.conversationId,
-            }),
-          );
+        void chatOrchestrator.clearConversation(LOCAL_USER.id, msg.conversationId).catch((err) =>
+          wsHub.send(connectionId, {
+            type: "error",
+            code: "CLEAR_ERROR",
+            message: err instanceof Error ? err.message : "Failed to clear conversation",
+            conversationId: msg.conversationId,
+          }),
+        );
         break;
       default:
         // HITL (chat:tool:output), resume (chat:resume) and task WS (task:stream:*)
@@ -222,8 +262,8 @@ export function startLocalApiServer(services: LocalApiServices) {
     }),
   );
 
-  const server = serve({ fetch: app.fetch, port: LOCAL_API_PORT }, (info) => {
-    log.info("local-api.started", { port: info.port });
+  const server = serve({ fetch: app.fetch, port: LOCAL_API_PORT, hostname: DESKTOP_LOOPBACK_HOST }, (info) => {
+    log.info("local-api.started", { host: DESKTOP_LOOPBACK_HOST, port: info.port });
   });
 
   // serve()'s listen error is async (emitted on the server), so the caller's

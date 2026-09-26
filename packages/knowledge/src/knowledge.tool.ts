@@ -39,16 +39,17 @@ const KNOWLEDGE_WORKFLOW = `### Knowledge Base: \`read_doc\`, \`search_docs\`, \
 Navigate the internal knowledge base like a code repository — never dump a whole document.
 
 - **read_doc(document)** — open a document's outline: its summary, intro, and the list of
-  sections (each with an \`anchor\` and a rough token size). \`document\` is the exact title or the
-  document number (e.g. \`WI-SMT-003\`). Start here to see a document's shape.
+  sections (each with an \`anchor\` and a rough token size). \`document\` is a hit's \`documentId\`, or
+  the exact title / document number (e.g. \`WI-SMT-003\`) from the map. Start here to see a document's shape.
 - **search_docs(query, document?)** — ranked keyword search across the base (or within one
   document). Give the key terms (word-level, case-insensitive, CJK-aware); it returns the
   best-matching **sections** ranked by relevance, each with a snippet, a \`sectionAnchor\` (feed it
   straight into read_section) and the original \`page\`. Part numbers, grades and thread specs
   (\`6061-T6\`, \`M8×1.25\`) match as whole identifiers. A snippet from a table reads
   \`header → row\`. Wrap the query in double quotes for an exact-substring lookup.
-- **read_section(document, section, cursor?)** — read one bounded unit. \`section\` is an anchor
-  (from search_docs / read_doc) or a heading title. A long section returns a \`cursor\`; pass it
+- **read_section(document, section, cursor?)** — read one bounded unit. To read a search hit, pass
+  its \`documentId\` as \`document\` and its \`sectionAnchor\` as \`section\` — a title can match more
+  than one document, an id never does. \`section\` is an anchor (from search_docs / read_doc) or a heading title. A long section returns a \`cursor\`; pass it
   back to continue. If it lists \`subsections\`, jump to one instead of paging.
 
 **Loop:** read_doc or search_docs to locate → read_section to read → answer. If nothing matches,
@@ -101,7 +102,8 @@ search_docs; open a document by its exact title or document number.\n\n**Categor
 
 // ── Per-tool descriptions (manual reference) ──
 
-const READ_DOC_DESCRIPTION = `Open a knowledge-base document by exact title or document number (e.g. WI-SMT-003) and
+const READ_DOC_DESCRIPTION = `Open a knowledge-base document by its documentId (from a search hit), exact title or
+document number (e.g. WI-SMT-003) and
 return its outline: summary, intro text, document number / revision / effective date, and the list of sections
 (anchor + heading + level + rough token size). Use this to see a document's shape before reading.`;
 
@@ -112,12 +114,13 @@ grades and thread specs such as 6061-T6 or M8×1.25 match as whole identifiers).
 Returns the best-matching sections ranked by relevance — one hit per section, each tagged with
 its document, section anchor, original page, a representative snippet (a table row reads
 "header → row") and a ready-made \`citation\` link.
-Feed a hit's \`sectionAnchor\` into read_section to read the section.
+To read a hit, pass its \`documentId\` and \`sectionAnchor\` to read_section.
 Wrap the query in double quotes ("…") for an exact-substring lookup (ids, codes, verbatim phrases).
-Pass \`document\` (title or document number) to scope to one document. If results are truncated, narrow the query.`;
+Pass \`document\` (documentId, title or document number) to scope to one document. If results are truncated, narrow the query.`;
 
 const READ_SECTION_DESCRIPTION = `Read one bounded unit of a document.
-\`document\` is the exact title or document number; \`section\` is a section anchor (from search_docs / read_doc)
+\`document\` is a hit's documentId (preferred) or the exact title / document number; \`section\` is a section anchor
+(from search_docs / read_doc)
 or a heading title. Returns Markdown clipped to one page, the original \`page\` it starts on, and a ready-made
 \`citation\` link to cite it with. A non-null \`cursor\` means the section continues — call again with that cursor.
 A \`subsections\` list means you can jump to a child section instead of paging.`;

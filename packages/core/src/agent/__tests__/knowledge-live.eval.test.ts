@@ -126,9 +126,6 @@ function createMemoryRepo(): KnowledgeRepository {
         .sort((a, b) => b.createdAt - a.createdAt)
         .map(toHeader);
     },
-    async findVisibleReadyByTitle(userId, title) {
-      return [...rows.values()].find((d) => visible(d, userId) && d.title === title) ?? null;
-    },
     async listRevisions(key) {
       return [...rows.values()]
         .filter((d) => d.scope === key.scope && d.ownerId === key.ownerId && d.docNumber === key.docNumber)

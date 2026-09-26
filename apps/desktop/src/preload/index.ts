@@ -31,6 +31,8 @@ const ALLOWED_ON: string[] = [];
 const listenerMap = new WeakMap<(...args: unknown[]) => void, (...args: unknown[]) => void>();
 
 contextBridge.exposeInMainWorld("electron", {
+  /** This launch's loopback API token — the renderer sends it on every loopback request. */
+  localApiToken: ipcRenderer.sendSync("local-api:token") as string,
   invoke: (channel: string, ...args: unknown[]) => {
     if (!ALLOWED_INVOKE.includes(channel)) throw new Error(`IPC channel not allowed: ${channel}`);
     return ipcRenderer.invoke(channel, ...args);

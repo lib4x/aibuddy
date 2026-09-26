@@ -57,7 +57,7 @@
     "description": "上传 Markdown、PDF（含扫描件）或图片。PDF 和图片在后台识别，进入复核后 agent 方可阅读。",
     "scopeLabel": "添加到",
     "scopeHint": {
-      "personal": "个人 —— 仅你可用,由你自己复核并发布。",
+      "personal": "个人 —— 仅你可用,处理完成后自动生效。",
       "system": "共享 —— 全员可用,需管理员在「管理 → 知识库」复核后才生效。"
     },
     "tabFile": "上传文件",

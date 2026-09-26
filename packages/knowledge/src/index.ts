@@ -10,6 +10,7 @@
 export {
   createKnowledgeService,
   createScopedKnowledgeService,
+  KNOWLEDGE_MAX_UPLOAD_BYTES,
   type ImportKnowledgeFileParams,
   type KnowledgeConversionDeps,
   type KnowledgeConversionQueue,

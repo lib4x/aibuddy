@@ -8,6 +8,8 @@ declare global {
     // untyped channel boundary — callers assert the payload shape via their
     // contract signatures — so its result is `any` by design.
     electron: {
+      /** Desktop only: this launch's loopback API token. */
+      localApiToken: string;
       invoke(channel: string, ...args: unknown[]): Promise<any>;
       on(channel: string, callback: (...args: any[]) => void): void;
       off(channel: string, callback: (...args: any[]) => void): void;

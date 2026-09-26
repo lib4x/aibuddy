@@ -11,3 +11,13 @@
  * main and renderer both import this so the number never drifts across bundles.
  */
 export const DESKTOP_LOOPBACK_PORT = 38273;
+
+/**
+ * The loopback API binds to IPv4 localhost ONLY — never all interfaces, which would
+ * expose the single-user (admin-granted) API to the LAN. Clients target the same
+ * literal address, so no `localhost` → ::1 resolution can miss the listener.
+ */
+export const DESKTOP_LOOPBACK_HOST = "127.0.0.1";
+
+/** Base URL of the desktop loopback API (HTTP); the WebSocket uses the same host + port. */
+export const DESKTOP_LOOPBACK_ORIGIN = `http://${DESKTOP_LOOPBACK_HOST}:${DESKTOP_LOOPBACK_PORT}`;

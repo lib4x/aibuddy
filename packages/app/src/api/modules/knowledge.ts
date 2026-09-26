@@ -5,6 +5,7 @@ import type {
   PublishKnowledgeDocumentResult,
   ReviewKnowledgeDocumentInput,
 } from "@aibuddy/common";
+import { isPreviewableOriginalType, OPAQUE_MEDIA_TYPE } from "@aibuddy/common";
 import type { SearchDocsOutput } from "@aibuddy/common/tools/knowledge.tool";
 
 import type { KnowledgeClient, KnowledgeUploadOptions } from "../../contracts/knowledge.contract";
@@ -53,7 +54,12 @@ export function createKnowledgeModule(request: RequestFn, baseURL: string): Know
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error(`original fetch failed: ${res.status}`);
-      return URL.createObjectURL(await res.blob());
+      // The blob URL renders in the app's origin, so it may only ever be a PDF or an
+      // image — anything else is re-typed opaque (never script-capable), whatever the
+      // server sent.
+      const blob = await res.blob();
+      const type = isPreviewableOriginalType(blob.type) ? blob.type : OPAQUE_MEDIA_TYPE;
+      return URL.createObjectURL(blob.slice(0, blob.size, type));
     },
 
     reingest: (id: string, text: string) =>

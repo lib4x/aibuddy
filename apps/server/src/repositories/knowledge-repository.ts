@@ -107,16 +107,6 @@ export function createKnowledgeRepository(db: Database): KnowledgeRepository {
       return rows.map(toKnowledgeDocumentHeader);
     },
 
-    async findVisibleReadyByTitle(userId, title) {
-      const [row] = await db
-        .select()
-        .from(knowledgeDocument)
-        .where(and(eq(knowledgeDocument.status, "ready"), eq(knowledgeDocument.title, title), visibleTo(userId)))
-        .orderBy(desc(knowledgeDocument.createdAt))
-        .limit(1);
-      return row ? toKnowledgeDocument(row) : null;
-    },
-
     async listRevisions({ scope, ownerId, docNumber }) {
       const rows = await db
         .select()

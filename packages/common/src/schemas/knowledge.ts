@@ -2,17 +2,26 @@ import { z } from "zod";
 
 export const knowledgeScopeSchema = z.enum(["system", "personal"]);
 
+/** Longest document text accepted inline (JSON import / reingest) — a few hundred pages of prose. */
+export const KNOWLEDGE_MAX_TEXT_CHARS = 5_000_000;
+
+const documentText = z
+  .string()
+  .trim()
+  .min(1, "Document text is required")
+  .max(KNOWLEDGE_MAX_TEXT_CHARS, "The document text is too long");
+
 /** Import a document (POST /knowledge/documents) — normalized then queued for review. */
 export const importKnowledgeDocumentSchema = z.object({
   scope: knowledgeScopeSchema,
-  title: z.string().trim().min(1, "Title is required"),
-  source: z.string().optional(),
-  text: z.string().trim().min(1, "Document text is required"),
+  title: z.string().trim().min(1, "Title is required").max(200),
+  source: z.string().max(500).optional(),
+  text: documentText,
 });
 
 /** Re-run normalization on an existing document with fresh text. */
 export const reingestKnowledgeDocumentSchema = z.object({
-  text: z.string().trim().min(1, "Document text is required"),
+  text: documentText,
 });
 
 export const knowledgeDocumentStatusSchema = z.enum([

@@ -1,22 +1,47 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 
 import {
   err,
   importKnowledgeDocumentSchema,
+  isPreviewableOriginalType,
   knowledgeDocumentMetaSchema,
   knowledgeListQuerySchema,
   knowledgeSearchQuerySchema,
   ok,
+  originalMediaTypeFor,
   reingestKnowledgeDocumentSchema,
   reviewKnowledgeDocumentSchema,
 } from "@aibuddy/common";
-import type { KnowledgeDocument, KnowledgeScope, PublishKnowledgeDocumentResult } from "@aibuddy/common";
+import type {
+  KnowledgeDocument,
+  KnowledgeDocumentStatus,
+  KnowledgeScope,
+  PublishKnowledgeDocumentResult,
+} from "@aibuddy/common";
 import { AppError } from "@aibuddy/core";
-import type { KnowledgeService } from "@aibuddy/knowledge";
+import { KNOWLEDGE_MAX_UPLOAD_BYTES, type KnowledgeService } from "@aibuddy/knowledge";
 
 import type { H } from "../h";
 import type { RequireAuth } from "../require-auth";
 import type { AppEnv, GetUserRoles } from "../types";
+
+/**
+ * Request-body caps, enforced while the body streams in — before `formData()` /
+ * `json()` buffer it. Without them one authenticated request can exhaust the
+ * process's memory. The upload cap sits just above the largest original accepted.
+ */
+const UPLOAD_BODY_LIMIT = KNOWLEDGE_MAX_UPLOAD_BYTES + 1024 * 1024;
+const JSON_BODY_LIMIT = 16 * 1024 * 1024;
+const limitBody = (maxSize: number) =>
+  bodyLimit({ maxSize, onError: (c) => c.json(err("PAYLOAD_TOO_LARGE", "The request body is too large"), 413) });
+
+/**
+ * The system documents a non-admin may open: what is live, plus superseded revisions
+ * (so a citation in an older answer still resolves). Drafts — pending, rejected,
+ * failed, converting — stay with the admins reviewing them.
+ */
+const MEMBER_VISIBLE_SYSTEM_STATUSES: ReadonlySet<KnowledgeDocumentStatus> = new Set(["ready", "superseded"]);
 
 export interface KnowledgeRouteDeps {
   h: H;
@@ -52,11 +77,26 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
     throw AppError.notFound("Knowledge document not found");
   }
 
-  /** Read: `system` docs are shared, a `personal` doc for its owner, and any doc for an admin. */
+  /**
+   * Read: a `personal` doc for its owner; a `system` doc once published (see
+   * MEMBER_VISIBLE_SYSTEM_STATUSES); any doc for an admin.
+   */
   async function assertCanRead(userId: string, doc: KnowledgeDocument): Promise<void> {
-    if (doc.scope === "system" || doc.ownerId === userId) return;
+    if (doc.scope === "personal" && doc.ownerId === userId) return;
+    if (doc.scope === "system" && MEMBER_VISIBLE_SYSTEM_STATUSES.has(doc.status)) return;
     if (await isAdmin(userId)) return;
     throw AppError.notFound("Knowledge document not found");
+  }
+
+  /**
+   * Review / publish: the owner of a personal doc (their own knowledge, their call),
+   * or an admin. A system doc is admin-only — the shared base's quality gate.
+   */
+  async function assertCanPublish(userId: string, doc: KnowledgeDocument): Promise<void> {
+    if (doc.scope === "personal" && doc.ownerId === userId) return;
+    if (await isAdmin(userId)) return;
+    await assertCanRead(userId, doc); // 404 for what the caller can't even see
+    throw AppError.forbidden("Only admins review the system knowledge base");
   }
 
   const ownerFor = (scope: KnowledgeScope, userId: string): string | null => (scope === "system" ? null : userId);
@@ -64,6 +104,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
   // POST /api/knowledge/documents — import a document (text body) + normalize.
   app.post(
     "/documents",
+    limitBody(JSON_BODY_LIMIT),
     h(
       { auth: true, body: importKnowledgeDocumentSchema, status: 201 },
       async ({ user, body }): Promise<KnowledgeDocument> => {
@@ -79,7 +120,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
   // conversion (→ converting). Optional form fields: title, scope, docNumber,
   // revision, category. Raw Hono (h() can't read formData); validation failures
   // throw AppError → globalErrorHandler → 422.
-  app.post("/documents/upload", requireAuth, async (c) => {
+  app.post("/documents/upload", requireAuth, limitBody(UPLOAD_BODY_LIMIT), async (c) => {
     const user = c.get("user");
     const form = await c.req.formData();
     const file = form.get("file");
@@ -94,6 +135,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
     const meta = knowledgeDocumentMetaSchema.safeParse({
       docNumber: field("docNumber"),
       revision: field("revision"),
+      effectiveDate: field("effectiveDate") || undefined,
       category: field("category"),
     });
     if (!meta.success) {
@@ -105,6 +147,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
         scope,
         title: field("title"),
         filename: file.name,
+        // Only routes text vs binary; the stored original's type is derived from the filename.
         mediaType: file.type || null,
         bytes: new Uint8Array(await file.arrayBuffer()),
         meta: meta.data,
@@ -122,7 +165,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
       { auth: true, query: knowledgeListQuerySchema },
       async ({ user, query }): Promise<KnowledgeDocument[]> =>
         query.scope === "system"
-          ? service.listDocuments({ scope: "system" })
+          ? service.listDocuments({ scope: "system", ...((await isAdmin(user.id)) ? {} : { status: "ready" }) })
           : service.listDocuments({ scope: "personal", ownerId: user.id }),
     ),
   );
@@ -155,6 +198,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
   // POST /api/knowledge/documents/:id/reingest — re-normalize with fresh text.
   app.post(
     "/documents/:id/reingest",
+    limitBody(JSON_BODY_LIMIT),
     h(
       { auth: true, body: reingestKnowledgeDocumentSchema },
       async ({ user, params, body }): Promise<KnowledgeDocument> => {
@@ -165,23 +209,28 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
     ),
   );
 
-  // PATCH /api/knowledge/documents/:id/review — the human quality gate, admin-only.
+  // PATCH /api/knowledge/documents/:id/review — the human quality gate: an admin for
+  // system docs, the owner for their personal ones.
   app.patch(
     "/documents/:id/review",
+    limitBody(JSON_BODY_LIMIT),
     h(
-      { auth: ["admin"], body: reviewKnowledgeDocumentSchema },
-      async ({ params, body }): Promise<KnowledgeDocument> => {
-        await service.getDocument(params.id); // 404 if missing
+      { auth: true, body: reviewKnowledgeDocumentSchema },
+      async ({ user, params, body }): Promise<KnowledgeDocument> => {
+        await assertCanPublish(user.id, await service.getDocument(params.id));
         return service.review(params.id, body);
       },
     ),
   );
 
   // POST /api/knowledge/documents/:id/publish — publish (→ ready), superseding the
-  // previous revision of the same docNumber. Same gate as review: admin-only.
+  // previous revision of the same docNumber. Same gate as review.
   app.post(
     "/documents/:id/publish",
-    h({ auth: ["admin"] }, async ({ params }): Promise<PublishKnowledgeDocumentResult> => service.publish(params.id)),
+    h({ auth: true }, async ({ user, params }): Promise<PublishKnowledgeDocumentResult> => {
+      await assertCanPublish(user.id, await service.getDocument(params.id));
+      return service.publish(params.id);
+    }),
   );
 
   // POST /api/knowledge/documents/:id/convert — retry a failed conversion.
@@ -200,7 +249,9 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
     h({ auth: true }, async ({ user, params }): Promise<KnowledgeDocument[]> => {
       const doc = await service.getDocument(params.id);
       await assertCanRead(user.id, doc);
-      return service.listRevisions(params.id);
+      const revisions = await service.listRevisions(params.id);
+      if (doc.scope === "personal" || (await isAdmin(user.id))) return revisions;
+      return revisions.filter((r) => MEMBER_VISIBLE_SYSTEM_STATUSES.has(r.status));
     }),
   );
 
@@ -212,9 +263,15 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
     const doc = await service.getDocument(id);
     await assertCanRead(user.id, doc);
     const { file, bytes } = await service.readOriginal(id);
+    // Re-derive the type from the filename rather than trusting the stored one (rows
+    // written before the upload path derived it may carry a client-declared type).
+    // Only PDFs / images render inline; anything else downloads.
+    const type = originalMediaTypeFor(file.filename);
+    const disposition = isPreviewableOriginalType(type) ? "inline" : "attachment";
     return c.body(new Uint8Array(bytes), 200, {
-      "Content-Type": file.mediaType,
-      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      "Content-Type": type,
+      "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, max-age=300",
     });
   });

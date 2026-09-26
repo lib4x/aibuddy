@@ -5,7 +5,7 @@ import { app, BrowserWindow, ipcMain, Menu } from "electron";
 
 import { initDatabase } from "./db";
 import { registerAllHandlers } from "./handlers";
-import { startLocalApiServer } from "./local-api-server";
+import { LOCAL_API_TOKEN, startLocalApiServer } from "./local-api-server";
 import { dbKeyToPassphrase, loadOrCreateDbKey } from "./security/db-key-vault";
 import { initAutoUpdater } from "./updater";
 
@@ -61,6 +61,12 @@ function createWindow() {
     mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
   }
 }
+
+// The renderer's credential for the loopback API (see LOCAL_API_TOKEN). Synchronous so
+// the preload can expose it before any renderer code issues a request.
+ipcMain.on("local-api:token", (event) => {
+  event.returnValue = LOCAL_API_TOKEN;
+});
 
 // Window control IPC handlers
 ipcMain.handle("window:minimize", () => mainWindow?.minimize());

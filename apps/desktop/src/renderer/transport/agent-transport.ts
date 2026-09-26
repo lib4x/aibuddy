@@ -1,9 +1,15 @@
-import { DESKTOP_LOOPBACK_PORT } from "@aibuddy/common";
-
+import { DESKTOP_LOOPBACK_ORIGIN } from "@aibuddy/common";
 import type { AgentTransport } from "@aibuddy/app";
 
 /** Desktop loopback HTTP base — the in-process createApp server (see main/local-api-server.ts). */
-const LOOPBACK = `http://localhost:${DESKTOP_LOOPBACK_PORT}`;
+const LOOPBACK = DESKTOP_LOOPBACK_ORIGIN;
+
+/** The launch token the loopback requires on every request (see main/local-api-server.ts). */
+function withLaunchToken(init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Authorization")) headers.set("Authorization", `Bearer ${window.electron.localApiToken}`);
+  return { ...init, headers };
+}
 
 /**
  * Rewrite an app API request (relative `/api/*`, or one bound to the renderer
@@ -23,9 +29,10 @@ function toLoopbackFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   }
   if (!apiPath) return globalThis.fetch(input, init);
   const target = LOOPBACK + apiPath;
-  if (typeof input === "string" || input instanceof URL) return globalThis.fetch(target, init);
+  if (typeof input === "string" || input instanceof URL) return globalThis.fetch(target, withLaunchToken(init));
   // Request object — rebind it onto the loopback URL (preserves method/body/headers/signal).
-  return globalThis.fetch(new Request(target, input), init);
+  const request = new Request(target, input);
+  return globalThis.fetch(request, withLaunchToken({ ...init, headers: init?.headers ?? request.headers }));
 }
 
 export function createAgentTransport(): AgentTransport {

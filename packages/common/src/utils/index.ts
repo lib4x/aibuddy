@@ -5,3 +5,4 @@ export * from "./safe-promise";
 export * from "./date";
 export * from "./render-template";
 export * from "./knowledge-citation";
+export * from "./knowledge-original";

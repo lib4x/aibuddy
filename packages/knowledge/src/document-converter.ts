@@ -35,6 +35,12 @@ export interface ConvertedDocument {
 export interface DocumentConverter {
   /** Whether this engine can convert the file (engines differ: GLM-OCR takes PDF / images only). */
   accepts(filename: string): boolean;
+  /**
+   * The engine's own size limit for this file, when it has one (GLM-OCR: 50 MB PDFs,
+   * 10 MB images). Checked at upload, so an oversized file is refused up front instead
+   * of being stored and failing in the worker later.
+   */
+  maxBytes?(filename: string): number;
   convert(input: ConvertInput): Promise<ConvertedDocument>;
 }
 

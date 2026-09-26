@@ -98,9 +98,6 @@ export interface KnowledgeRepository {
    */
   listVisibleReadyHeaders(userId: string): Promise<KnowledgeDocumentHeader[]>;
 
-  /** One visible-ready document by exact title — backs read_doc / read_section. */
-  findVisibleReadyByTitle(userId: string, title: string): Promise<KnowledgeDocument | null>;
-
   /** Every revision of one controlled document (any status), newest first. */
   listRevisions(key: KnowledgeRevisionKey): Promise<KnowledgeDocument[]>;
 

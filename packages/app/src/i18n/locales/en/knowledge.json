@@ -57,7 +57,7 @@
     "description": "Upload Markdown, a PDF (including scans) or an image. PDFs and images are recognized in the background; the agent can read the document after review.",
     "scopeLabel": "Add to",
     "scopeHint": {
-      "personal": "Personal — only you can use it; you review and publish it yourself.",
+      "personal": "Personal — only you can use it; it goes live as soon as it's processed.",
       "system": "Shared — available to everyone; an admin reviews it in Admin → Knowledge before it goes live."
     },
     "tabFile": "Upload file",

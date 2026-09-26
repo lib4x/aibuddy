@@ -36,7 +36,7 @@ import type {
   KnowledgeScope,
   PublishKnowledgeDocumentResult,
 } from "@aibuddy/common";
-import { buildKnowledgeCitation } from "@aibuddy/common";
+import { buildKnowledgeCitation, originalMediaTypeFor } from "@aibuddy/common";
 import type {
   ReadDocOutput,
   ReadSectionOutput,
@@ -85,8 +85,14 @@ const SEARCH_INDEX_CACHE_MAX = 2000;
 const INTRO_CHARS = 600;
 /** A `<!-- page:N -->` anchor line (converted originals). */
 const PAGE_ANCHOR_LINE = /^\s*<!-- page:\d+ -->\s*$/;
-/** Upper bound for one uploaded original — a long scanned manual is tens of MB. */
-const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+/**
+ * Upper bound for one uploaded original — a long scanned manual is tens of MB. The
+ * converter may set a lower one (`DocumentConverter.maxBytes`); the upload route caps
+ * the request body just above this, so nothing larger is ever buffered.
+ */
+export const KNOWLEDGE_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+/** Upper bound for an uploaded Markdown / text file (decoded and normalized in-process). */
+const MAX_TEXT_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 /**
  * Summary generator port. Wired at the composition root to a cheap model via
@@ -307,6 +313,7 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
       ...(opts.regenerateSummary ? { summary: null } : {}),
     });
     log.info("knowledge.ingested", { documentId, sections: outline.length });
+    await autoPublishPersonal(documentId);
     // Advisory quality signal: a doc with body but no headings yields an empty
     // outline, so the agent can't navigate it by section (the funnel collapses to
     // whole-doc reads). Surface it for the reviewer; never block the import.
@@ -327,21 +334,33 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
   }
 
   /**
-   * A visible ready document by exact title, else by document number (case-insensitive)
-   * — the agent may address a controlled doc by either. Null when absent or outside
-   * the task's attached set.
+   * The visible ready document `ref` names — its id (what every search hit carries),
+   * else its exact title, else its document number (case-insensitive) — looked up
+   * only within the task's attached set. Null when nothing matches. An ambiguous title
+   * or number (a shared 员工手册 and a personal copy of it) throws, listing each
+   * candidate's id, so the agent re-addresses one instead of silently reading the
+   * wrong document.
    */
   async function findVisibleDoc(
     userId: string,
     ref: string,
     allowedIds?: readonly string[],
   ): Promise<KnowledgeDocument | null> {
-    const allowed = (d: KnowledgeDocument | null) => (d && (!allowedIds || allowedIds.includes(d.id)) ? d : null);
-    const byTitle = allowed(await repo.findVisibleReadyByTitle(userId, ref));
-    if (byTitle) return byTitle;
-    const needle = ref.trim().toLowerCase();
-    const header = (await repo.listVisibleReadyHeaders(userId)).find((d) => d.docNumber?.toLowerCase() === needle);
-    return allowed(header ? await repo.getDocument(header.id) : null);
+    const needle = ref.trim();
+    const headers = (await repo.listVisibleReadyHeaders(userId)).filter(
+      (d) => !allowedIds || allowedIds.includes(d.id),
+    );
+    const byId = headers.filter((d) => d.id === needle);
+    const byTitle = headers.filter((d) => d.title === needle);
+    const byNumber = headers.filter((d) => d.docNumber?.toLowerCase() === needle.toLowerCase());
+    const matches = byId.length ? byId : byTitle.length ? byTitle : byNumber;
+    if (matches.length > 1) {
+      const candidates = matches
+        .map((d) => `${d.id} (${d.scope}${d.docNumber ? `, ${d.docNumber}` : ""}${d.revision ? ` ${d.revision}` : ""})`)
+        .join("; ");
+      throw AppError.validation(`"${ref}" matches ${matches.length} documents — pass one's documentId: ${candidates}`);
+    }
+    return matches[0] ? repo.getDocument(matches[0].id) : null;
   }
 
   // Search indexes by document id, valid while the document's `updatedAt` is unchanged.
@@ -410,6 +429,22 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     log.warn("knowledge.conversion_failed", { documentId: doc.id, error });
   }
 
+  /**
+   * Personal documents skip the review gate: only their owner ever sees them, so there
+   * is nobody to review for, and the owner uploading it is the approval. Published as
+   * soon as the content lands; one that can't publish yet (no content) stays `pending`
+   * for its owner. System documents always wait for an admin.
+   */
+  async function autoPublishPersonal(documentId: string): Promise<void> {
+    const doc = await repo.getDocument(documentId);
+    if (doc?.scope !== "personal" || doc.status !== "pending") return;
+    try {
+      await publish(documentId);
+    } catch (error) {
+      log.info("knowledge.auto_publish_skipped", { documentId, reason: String(error) });
+    }
+  }
+
   async function publish(id: string): Promise<PublishKnowledgeDocumentResult> {
     const doc = await getById(id);
     if (!PUBLISHABLE.has(doc.status)) {
@@ -418,7 +453,9 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     if (!doc.markdown.trim()) {
       throw AppError.validation("The document has no content to publish");
     }
-    if (doc.docNumber && (!doc.revision || !doc.effectiveDate)) {
+    // Revision discipline is for the shared, controlled base; a personal doc's number
+    // still supersedes its owner's earlier upload, but needs no revision paperwork.
+    if (doc.scope === "system" && doc.docNumber && (!doc.revision || !doc.effectiveDate)) {
       throw AppError.validation("A controlled document needs a revision and an effective date before publishing");
     }
     const result = await repo.publishDocument(id);
@@ -444,6 +481,9 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
       const title = params.title?.trim() || titleFromFilename(filename);
 
       if (isTextUpload(mediaType, filename)) {
+        if (bytes.byteLength > MAX_TEXT_UPLOAD_BYTES) {
+          throw AppError.validation(`Text files are limited to ${MAX_TEXT_UPLOAD_BYTES / 1024 / 1024} MB.`);
+        }
         const text = extractText(bytes, mediaType, filename);
         return importText({ scope, title, source: filename, text }, ownerId, meta);
       }
@@ -458,13 +498,15 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
         );
       }
       if (bytes.byteLength === 0) throw AppError.validation("The file is empty — nothing to import.");
-      if (bytes.byteLength > MAX_UPLOAD_BYTES) {
-        throw AppError.validation(`The file exceeds ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`);
+      const limit = Math.min(KNOWLEDGE_MAX_UPLOAD_BYTES, conversion.converter.maxBytes?.(filename) ?? Infinity);
+      if (bytes.byteLength > limit) {
+        throw AppError.validation(`This file type is limited to ${limit / 1024 / 1024} MB — split or compress it.`);
       }
       assertScopeOwner(scope, ownerId);
 
       const doc = await repo.insertDocument({ scope, ownerId, title, source: filename, status: "converting", ...meta });
-      const type = mediaType || "application/octet-stream";
+      // Never the client-declared type — see originalMediaTypeFor.
+      const type = originalMediaTypeFor(filename);
       try {
         const stored = await conversion.files.store(Buffer.from(bytes), `original${extensionOf(filename)}`, {
           prefix: `knowledge/${doc.id}`,
@@ -528,6 +570,7 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
           pages: result.pages.length,
           sections: outline.length,
         });
+        await autoPublishPersonal(id);
         if (summarizer && !doc.summary) void refreshSummary(id, doc.title, markdown, false);
       } catch (error) {
         await failConversion(doc, error instanceof Error ? error.message : String(error));
@@ -621,7 +664,7 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
     /** read_doc — open a visible document's outline (summary + sections). */
     async readDoc(userId: string, ref: string, allowedIds?: readonly string[]): Promise<ReadDocOutput> {
       const doc = await findVisibleDoc(userId, ref, allowedIds);
-      if (!doc) throw AppError.notFound(`No knowledge document titled or numbered "${ref}"`);
+      if (!doc) throw AppError.notFound(`No knowledge document with the id, title or number "${ref}"`);
       const lines = doc.markdown.split("\n");
       const firstHeading = doc.outline[0]?.lineStart ?? lines.length;
       const introRaw = lines
@@ -703,7 +746,7 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
       allowedIds?: readonly string[],
     ): Promise<ReadSectionOutput> {
       const doc = await findVisibleDoc(userId, document, allowedIds);
-      if (!doc) throw AppError.notFound(`No knowledge document titled or numbered "${document}"`);
+      if (!doc) throw AppError.notFound(`No knowledge document with the id, title or number "${document}"`);
       const lines = doc.markdown.split("\n");
       const resolved = resolveSection(doc.outline, section, lines.length);
       if (!resolved) {

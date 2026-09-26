@@ -1,13 +1,13 @@
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 
-import { DESKTOP_LOOPBACK_PORT } from "@aibuddy/common";
-
+import { DESKTOP_LOOPBACK_ORIGIN } from "@aibuddy/common";
 import {
   AppProviders,
   assertClientToolConfigsConsistent,
   assertToolIconsConsistent,
   createApiClient,
+  setAuthToken,
   useReactRouterAdapter,
 } from "@aibuddy/app";
 
@@ -29,8 +29,13 @@ assertToolIconsConsistent();
 // In-process HTTP layer on loopback (Stage 5). The renderer cuts over from IPC
 // to `createApiClient` one domain at a time (Stage 6); each cut-over domain uses
 // the same HTTP client + contract the web renderer uses. Port is shared with the
-// main process via @aibuddy/common (DESKTOP_LOOPBACK_PORT).
-const api = createApiClient(`http://localhost:${DESKTOP_LOOPBACK_PORT}`);
+// main process via @aibuddy/common (DESKTOP_LOOPBACK_ORIGIN).
+//
+// Every loopback request must carry this launch's token. Storing it where web keeps
+// its session token makes every shared request path (API client, original/deliverable
+// fetches, the WebSocket) send it with no desktop special-casing.
+setAuthToken(window.electron.localApiToken);
+const api = createApiClient(DESKTOP_LOOPBACK_ORIGIN);
 
 const transport = createAgentTransport();
 const clients = {
