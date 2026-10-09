@@ -42,6 +42,13 @@
       }
     }
   },
+  "lint": {
+    "issues": "{{count}} issue",
+    "issues_other": "{{count}} issues",
+    "identity": "Instructions re-declare identity (\"You are…\"). MAIN_INSTRUCTIONS already sets the agent's role — remove this to avoid confusion.",
+    "toolDisabled": "Instructions mention {{label}} but it is not enabled.",
+    "enable": "Enable"
+  },
   "composition": {
     "title": "Assembled prompt",
     "subtitle": "How the model sees this agent — structural view",

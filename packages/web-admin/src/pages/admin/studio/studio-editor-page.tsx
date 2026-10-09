@@ -410,7 +410,14 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
                 </Button>
               </div>
             </div>
-            <CompositionInspector agent={{ ...agent, tools, modelId }} instructions={instructions} />
+            <CompositionInspector
+              agent={{ ...agent, tools, modelId }}
+              instructions={instructions}
+              onEnableTool={(key) => {
+                if (tools === null) return; // all tools already active, lint shouldn't fire
+                handleToolsChange([...tools, key]);
+              }}
+            />
           </>
         )}
       </div>

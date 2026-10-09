@@ -42,6 +42,12 @@
       }
     }
   },
+  "lint": {
+    "issues": "{{count}} 个问题",
+    "identity": "指令重新声明了身份（You are…）。MAIN_INSTRUCTIONS 已设置角色，请删除此部分以避免混淆。",
+    "toolDisabled": "指令中提到了 {{label}}，但该工具未启用。",
+    "enable": "启用"
+  },
   "composition": {
     "title": "组装后的提示词",
     "subtitle": "模型看到的结构视图",
