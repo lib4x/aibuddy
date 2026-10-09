@@ -250,5 +250,9 @@ export function createAdminModule(request: RequestFn) {
       }),
 
     getMonitoringSnapshot: () => request<MonitoringSnapshot>("/api/admin/monitoring"),
+
+    // Studio
+    createStudioPreview: (agentId: string) =>
+      request<{ conversationId: string }>(`/api/admin/studio/${agentId}/preview-chat`, { method: "POST" }),
   };
 }

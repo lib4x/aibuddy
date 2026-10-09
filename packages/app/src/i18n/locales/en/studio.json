@@ -63,6 +63,13 @@
     "memoryNote": "Injected when the Persistent Memory tool is active",
     "environmentNote": "Current date · timezone · sandbox summary"
   },
+  "preview": {
+    "tryIt": "Try it",
+    "creating": "Creating…",
+    "title": "Preview",
+    "back": "← Composition",
+    "newPreview": "New preview"
+  },
   "versions": {
     "title": "Versions",
     "empty": "No published versions yet — save and publish a version from the Build tab.",

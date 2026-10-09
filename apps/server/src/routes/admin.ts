@@ -40,6 +40,7 @@ import {
   skillMetaPatchSchema,
   updateAppSettingsSchema,
 } from "@aibuddy/common";
+import { createChatService } from "@aibuddy/core";
 import { UnzipError, unzipToSkillFiles } from "@aibuddy/skill";
 
 import { abortManager } from "@/lib/abort-manager";
@@ -49,7 +50,7 @@ import type { AppEnv } from "@/lib/types";
 import { wsHub } from "@/lib/ws-hub";
 import { requireAuth } from "@/middleware/auth";
 import { requireRoles } from "@/middleware/require-roles";
-import { serverServices } from "@/service-registry";
+import { serverRepos, serverServices } from "@/service-registry";
 import { judgeTaskById } from "@/services/task-eval-judge-service";
 
 // Multipart upload cap for system skill zips. Matches the user-upload cap on
@@ -780,6 +781,24 @@ app.get(
 app.patch(
   "/settings",
   h({ auth: ["admin"], body: updateAppSettingsSchema }, async ({ body }) => settingService.update(body)),
+);
+
+// =========================================================================
+// Studio — agent authoring preview
+// =========================================================================
+
+// POST /api/admin/studio/:agentId/preview-chat
+// Creates a DM conversation with the given agent so the admin can preview its
+// behavior. Uses the chat execution path (not task), which applies the agent's
+// DB-stored instructions, tools, and model at runtime.
+app.post(
+  "/studio/:agentId/preview-chat",
+  h({ auth: ["admin"], status: 201 }, async ({ user, params }) => {
+    const agent = await serverServices.agent.get(params.agentId);
+    const chatService = createChatService(serverRepos.chat);
+    const conversationId = await chatService.create(user.id, { type: "direct", agentId: agent.id });
+    return { conversationId };
+  }),
 );
 
 export default app;

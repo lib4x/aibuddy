@@ -13,3 +13,4 @@ export * from "./use-admin-skills";
 export * from "./use-admin-monitoring";
 export * from "./use-admin-settings";
 export * from "./use-admin-evaluations";
+export * from "./use-admin-studio";

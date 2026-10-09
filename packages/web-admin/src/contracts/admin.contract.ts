@@ -518,4 +518,8 @@ export interface AdminClient {
    * Server-side cached ~2s, so polling faster than that returns the same object.
    */
   getMonitoringSnapshot(): Promise<MonitoringSnapshot>;
+
+  // Studio — agent authoring preview
+  /** Create a DM conversation with the agent for live preview in Studio. */
+  createStudioPreview(agentId: string): Promise<{ conversationId: string }>;
 }

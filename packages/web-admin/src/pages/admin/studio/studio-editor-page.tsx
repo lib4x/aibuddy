@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -22,7 +22,10 @@ import { useAgent, useUpdateAgent } from "@aibuddy/app/hooks/queries/use-agent";
 import { useModelList } from "@aibuddy/app/hooks/queries/use-model";
 import { cn } from "@aibuddy/app/lib/utils";
 
+import { useCreateStudioPreview } from "@aibuddy/web-admin/hooks/use-admin";
+
 import { CompositionInspector } from "./components/composition-inspector";
+import { StudioPreviewChat } from "./components/studio-preview-chat";
 import { ToolsConfig } from "./components/tools-config";
 
 type Tab = "build" | "versions";
@@ -181,6 +184,7 @@ function VersionsTab({ agent }: { agent: AgentDetail }) {
 function BuildTab({ agent }: { agent: AgentDetail }) {
   const { t } = useTranslation("studio");
   const updateAgent = useUpdateAgent();
+  const createPreview = useCreateStudioPreview();
   const { data: modelData } = useModelList();
   const allModels = modelData ?? [];
 
@@ -188,6 +192,7 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
   const [tools, setTools] = useState<string[] | null>(agent.tools ?? null);
   const [modelId, setModelId] = useState<string | null>(agent.modelId ?? null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [previewConversationId, setPreviewConversationId] = useState<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** Sync if a different agent is loaded (e.g. navigating between studio agents) */
@@ -195,6 +200,7 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
     setInstructions(agent.instructions ?? "");
     setTools(agent.tools ?? null);
     setModelId(agent.modelId ?? null);
+    setPreviewConversationId(null);
   }, [agent.id, agent.instructions, agent.tools, agent.modelId]);
 
   const save = useCallback(
@@ -224,6 +230,24 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
     },
     [agent.id, updateAgent],
   );
+
+  function handleStartPreview() {
+    // Auto-save current changes before opening preview so the chat sees the
+    // latest instructions via the DB-backed chat execution path.
+    const needsSave = instructions !== (agent.instructions ?? "");
+    const doCreate = () => {
+      createPreview.mutate(agent.id, {
+        onSuccess: ({ conversationId }) => setPreviewConversationId(conversationId),
+        onError: () => toast.error("Failed to create preview"),
+      });
+    };
+    if (needsSave) {
+      save({ instructions, tools, modelId });
+      doCreate();
+    } else {
+      doCreate();
+    }
+  }
 
   function handleInstructionsBlur() {
     if (instructions !== (agent.instructions ?? "")) {
@@ -298,9 +322,35 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
         </div>
       </div>
 
-      {/* Right: composition inspector */}
-      <div className="min-w-0">
-        <CompositionInspector agent={{ ...agent, tools, modelId }} instructions={instructions} />
+      {/* Right: composition inspector or preview chat */}
+      <div className="flex min-h-0 min-w-0 flex-col">
+        {previewConversationId ? (
+          <StudioPreviewChat
+            conversationId={previewConversationId}
+            onClose={() => setPreviewConversationId(null)}
+          />
+        ) : (
+          <>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-muted-foreground text-xs">{t("composition.title")}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                disabled={createPreview.isPending}
+                onClick={handleStartPreview}
+              >
+                {createPreview.isPending ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <MessageSquare className="size-3" />
+                )}
+                {createPreview.isPending ? t("preview.creating") : t("preview.tryIt")}
+              </Button>
+            </div>
+            <CompositionInspector agent={{ ...agent, tools, modelId }} instructions={instructions} />
+          </>
+        )}
       </div>
     </div>
   );

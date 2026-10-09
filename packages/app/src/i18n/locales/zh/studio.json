@@ -63,6 +63,13 @@
     "memoryNote": "开启「持久记忆」工具时自动注入",
     "environmentNote": "当前日期 · 时区 · 沙箱摘要"
   },
+  "preview": {
+    "tryIt": "试一试",
+    "creating": "创建中…",
+    "title": "预览对话",
+    "back": "← 组装视图",
+    "newPreview": "新建预览"
+  },
   "versions": {
     "title": "版本",
     "empty": "暂无已发布版本 — 在「构建」页保存并发布版本。",
