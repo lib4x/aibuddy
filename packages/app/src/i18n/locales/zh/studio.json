@@ -72,9 +72,10 @@
   "preview": {
     "tryIt": "试一试",
     "creating": "创建中…",
-    "title": "预览对话",
+    "title": "Preview",
     "back": "← 组装视图",
-    "newPreview": "新建预览"
+    "newPreview": "新建对话",
+    "empty": "点击「试一试」开始预览对话"
   },
   "versions": {
     "title": "版本",

@@ -209,6 +209,7 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
   const [modelId, setModelId] = useState<string | null>(agent.modelId ?? null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [versionState, setVersionState] = useState<"idle" | "saving" | "saved">("idle");
+  const [rightPanel, setRightPanel] = useState<"composition" | "preview">("composition");
   const [previewConversationId, setPreviewConversationId] = useState<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const versionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -219,6 +220,7 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
     setTools(agent.tools ?? null);
     setModelId(agent.modelId ?? null);
     setPreviewConversationId(null);
+    setRightPanel("composition");
   }, [agent.id, agent.instructions, agent.tools, agent.modelId]);
 
   const save = useCallback(
@@ -276,6 +278,7 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
     // latest instructions via the DB-backed chat execution path.
     const needsSave = instructions !== (agent.instructions ?? "");
     const doCreate = () => {
+      setRightPanel("preview");
       createPreview.mutate(agent.id, {
         onSuccess: ({ conversationId }) => setPreviewConversationId(conversationId),
         onError: () => toast.error("Failed to create preview"),
@@ -362,63 +365,108 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
         </div>
       </div>
 
-      {/* Right: composition inspector or preview chat */}
+      {/* Right: tabbed composition inspector / preview chat */}
       <div className="flex min-h-0 min-w-0 flex-col">
-        {previewConversationId ? (
+        {/* Tab strip */}
+        <div className="mb-2 flex items-center justify-between">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setRightPanel("composition")}
+              className={cn(
+                "rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                rightPanel === "composition"
+                  ? "bg-accent text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t("composition.title")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (rightPanel === "preview" && !previewConversationId) handleStartPreview();
+                setRightPanel("preview");
+              }}
+              className={cn(
+                "rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                rightPanel === "preview"
+                  ? "bg-accent text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t("preview.title")}
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {rightPanel === "composition" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                disabled={versionState === "saving"}
+                onClick={handleSaveVersion}
+              >
+                {versionState === "saving" ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : versionState === "saved" ? (
+                  <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Bookmark className="size-3" />
+                )}
+                {versionState === "saving"
+                  ? t("versions.saving")
+                  : versionState === "saved"
+                    ? t("versions.saved")
+                    : t("versions.saveVersion")}
+              </Button>
+            )}
+            {rightPanel === "preview" && previewConversationId && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                disabled={createPreview.isPending}
+                onClick={handleStartPreview}
+              >
+                {createPreview.isPending ? <Loader2 className="size-3 animate-spin" /> : <MessageSquare className="size-3" />}
+                {createPreview.isPending ? t("preview.creating") : t("preview.newPreview")}
+              </Button>
+            )}
+            {rightPanel === "preview" && !previewConversationId && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                disabled={createPreview.isPending}
+                onClick={handleStartPreview}
+              >
+                {createPreview.isPending ? <Loader2 className="size-3 animate-spin" /> : <MessageSquare className="size-3" />}
+                {createPreview.isPending ? t("preview.creating") : t("preview.tryIt")}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {rightPanel === "composition" ? (
+          <CompositionInspector
+            agent={{ ...agent, tools, modelId }}
+            instructions={instructions}
+            onEnableTool={(key) => {
+              if (tools === null) return;
+              handleToolsChange([...tools, key]);
+            }}
+          />
+        ) : previewConversationId ? (
           <StudioPreviewChat
             conversationId={previewConversationId}
-            onClose={() => setPreviewConversationId(null)}
+            onClose={() => { setPreviewConversationId(null); setRightPanel("composition"); }}
           />
         ) : (
-          <>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-muted-foreground text-xs">{t("composition.title")}</span>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 gap-1.5 text-xs"
-                  disabled={versionState === "saving"}
-                  onClick={handleSaveVersion}
-                >
-                  {versionState === "saving" ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : versionState === "saved" ? (
-                    <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <Bookmark className="size-3" />
-                  )}
-                  {versionState === "saving"
-                    ? t("versions.saving")
-                    : versionState === "saved"
-                      ? t("versions.saved")
-                      : t("versions.saveVersion")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 gap-1.5 text-xs"
-                  disabled={createPreview.isPending}
-                  onClick={handleStartPreview}
-                >
-                  {createPreview.isPending ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : (
-                    <MessageSquare className="size-3" />
-                  )}
-                  {createPreview.isPending ? t("preview.creating") : t("preview.tryIt")}
-                </Button>
-              </div>
-            </div>
-            <CompositionInspector
-              agent={{ ...agent, tools, modelId }}
-              instructions={instructions}
-              onEnableTool={(key) => {
-                if (tools === null) return; // all tools already active, lint shouldn't fire
-                handleToolsChange([...tools, key]);
-              }}
-            />
-          </>
+          <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2 py-8 text-sm">
+            <MessageSquare className="size-8 opacity-30" />
+            <p>{t("preview.empty")}</p>
+          </div>
         )}
       </div>
     </div>

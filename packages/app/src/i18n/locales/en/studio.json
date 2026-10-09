@@ -75,7 +75,8 @@
     "creating": "Creating…",
     "title": "Preview",
     "back": "← Composition",
-    "newPreview": "New preview"
+    "newPreview": "New chat",
+    "empty": "Click \"Try it\" to start a preview conversation"
   },
   "versions": {
     "title": "Versions",
