@@ -330,9 +330,9 @@ export function MessageBody({
     return <>{nodes.map((entry) => entry.node)}</>;
   }
 
-  // 折叠头只展示「已用时」——读作「已用时 3分钟 3秒」。步数 / 工具数由 computeProcessStats 算出，
+  // 折叠头只展示耗时——读作「工作了 3分钟 3秒」。步数 / 工具数由 computeProcessStats 算出，
   // 留作将来别处（tooltip / 详情面板）复用，此处刻意不展示。整行同色（不再把耗时压成更淡的灰），
-  // 「已用时」与时长是一句完整短语、无主次之分。极少数拿不到时长时回退到中性的「已处理」。
+  // 耗时与时长是一句完整短语、无主次之分。极少数拿不到时长时回退到中性的「已处理」。
   const durationText =
     processStats.durationMs != null
       ? formatDuration(processStats.durationMs, {

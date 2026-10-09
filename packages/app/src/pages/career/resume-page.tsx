@@ -693,7 +693,7 @@ function ExperienceEditor({ ctx, index, entry: e }: { ctx: Ctx; index: number; e
         </Field>
       </div>
       <div className="mt-4">
-        <Field label={t("resume.field.achievement")} hint={t("resume.hint.content")}>
+        <Field label={t("resume.field.achievement")} hint={t("resume.hint.achievement")}>
           <Textarea
             rows={4}
             value={(e.achievements ?? []).join("\n")}
