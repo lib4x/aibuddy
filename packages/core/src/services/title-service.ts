@@ -37,6 +37,7 @@ export function createTitleService(repo: TaskRepository): TitleService {
     async generateTitle(taskId: string, messageText: string): Promise<string | null> {
       try {
         const { text: title } = await aiGenerateText({
+          usageSource: "title",
           instructions: TITLE_INSTRUCTIONS,
           prompt: messageText.slice(0, 2000),
           modelId: "google/gemini-2.5-flash",

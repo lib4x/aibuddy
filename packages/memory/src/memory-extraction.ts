@@ -274,6 +274,7 @@ export async function extractMemories(params: MemoryExtractionParams): Promise<v
 
     // 4. Call lightweight model to extract memories
     const { output } = await aiGenerateStructured({
+      usageSource: "memory",
       model,
       instructions: "You are a precise memory extraction agent. Output valid JSON only.",
       prompt: buildExtractionPrompt(recentText, manifest),

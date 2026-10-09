@@ -68,7 +68,7 @@ export function createAgentsRoute({ h, service, promptService, getUserRoles }: A
 
   // Nested: /api/agents/:agentId/prompts (only when prompt versioning is available)
   if (promptService) {
-    app.route("/:agentId/prompts", createAgentPromptsRoute({ h, service: promptService }));
+    app.route("/:agentId/prompts", createAgentPromptsRoute({ h, service: promptService, isAdmin }));
   }
 
   return app;

@@ -19,6 +19,7 @@ export function createCompactionLlm(deps: CompactionDeps, signal?: AbortSignal):
   return async <T>(params: { schema: ZodType<T>; instructions: string; prompt: string }): Promise<T | null> => {
     try {
       const { output } = await aiGenerateStructured({
+        usageSource: "compaction",
         model: deps.compactionModel,
         instructions: params.instructions,
         prompt: params.prompt,

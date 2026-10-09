@@ -143,6 +143,7 @@ export function buildMemberContext(params: {
     sandbox: params.rootSandbox,
     workspace: params.rootSandbox.workspace,
     timezone: params.timezone,
+    usageSource: "team",
     team: {
       memberId: params.member.id,
       teamId: params.teamId,

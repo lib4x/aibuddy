@@ -158,6 +158,7 @@ export async function streamCompactionEval(input: CompactionEvalInput) {
       })
       .join("\n\n");
     return aiStreamStructured({
+      usageSource: "compaction",
       modelId: JUDGE_MODEL,
       instructions: SUMMARY_JUDGE_INSTRUCTIONS,
       prompt: buildSummaryPrompt(raw, snap.content, folded.length),
@@ -171,6 +172,7 @@ export async function streamCompactionEval(input: CompactionEvalInput) {
   if (!pm) return null;
 
   return aiStreamStructured({
+    usageSource: "compaction",
     modelId: JUDGE_MODEL,
     instructions: JUDGE_INSTRUCTIONS,
     prompt: buildPrompt(textOf(pm.part), textOf(snap.part), snap.method, pm.role, toolNameOf(pm.part), snap.offloadRef),

@@ -60,6 +60,7 @@ export async function findRelevantMemories(params: FindRelevantMemoriesParams): 
   let picked: string[];
   try {
     const { output } = await aiGenerateStructured({
+      usageSource: "memory",
       model,
       instructions: SELECT_INSTRUCTIONS,
       prompt: `User request: ${query}\n\nAvailable memories:\n${manifest}`,

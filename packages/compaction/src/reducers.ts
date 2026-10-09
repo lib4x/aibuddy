@@ -229,6 +229,7 @@ export function createSummaryReducer(deps: CompactionDeps): SummaryReducer {
       // 的 await),压缩模型 hang 住会拖死整个 turn。给它自己的 AbortSignal.timeout —— 超时不是"放弃压缩",而是走下面
       // catch 的确定性静态兜底(仍产出 checkpoint、仍压下上下文),保证压缩永远有界完成。见 config 常量说明。
       const { text } = await aiGenerateText({
+        usageSource: "compaction",
         model: deps.compactionModel,
         instructions: SUMMARY_INSTRUCTIONS,
         prompt,

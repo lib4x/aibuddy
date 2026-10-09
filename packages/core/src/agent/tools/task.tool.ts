@@ -218,6 +218,7 @@ export const taskServerConfig: ServerToolConfig<
           sandbox: context.sandbox,
           workspace: context.workspace,
           timezone: context.timezone,
+          usageSource: "subagent",
         });
 
         const setup = buildDelegatedAgentSetup({ definition: def, mode: "subagent", context: runtimeContext });

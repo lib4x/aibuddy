@@ -53,10 +53,10 @@ export type AgentKind = "main" | "subagent" | "member";
 
 /**
  * agentLoop 的入参,按角色分组:
- *   context  —— 本轮 runtime 状态        config —— 解析后的配置
- *   input    —— 要跑什么(turn 内容)     control —— 可选执行旋钮(取消 / 超时 / 每步前 hook)
- *
- * logger 不在此:各模块经 `getLogger("module")` 从 ambient 自取(traceId/userId 由平台 logger 的 ALS 注入)。
+ *   context  —— 本轮 runtime 状态
+ *   config —— 解析后的配置
+ *   input    —— 要跑什么(turn 内容)
+ *   control —— 可选执行旋钮(取消 / 超时 / 每步前 hook)
  */
 export interface AgentLoopParams {
   /** 已构造的 RuntimeContext —— 本轮 runtime 状态(sandbox / services / reminders…)。 */
