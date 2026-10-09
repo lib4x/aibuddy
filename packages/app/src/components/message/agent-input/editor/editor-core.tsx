@@ -10,6 +10,7 @@ import { AgentMention } from "./mention-extension";
 import { AgentMentionSuggestionPluginKey, createMentionSuggestion } from "./mention-suggestion";
 import type { MentionItem } from "./mention-suggestion-popup";
 import { serializeEditorText } from "./serialize";
+import { GhostText } from "./ghost-text-extension";
 import { Skill } from "./skill-extension";
 import { createSkillSuggestion, SkillSuggestionPluginKey } from "./skill-suggestion";
 
@@ -59,6 +60,11 @@ export interface EditorCoreProps {
   pasteToFileThreshold?: number;
   /** Tighter single-line floor (min-h-9 vs min-h-12) for narrow surfaces like the docked copilot. */
   compact?: boolean;
+  /**
+   * Interim ASR text to display as non-interactive ghost text at the end of
+   * the editor. Cleared by passing an empty string. Does not modify the doc.
+   */
+  ghostText?: string;
 }
 
 // Plain-text paste over the threshold becomes this synthetic file before it's
@@ -83,6 +89,7 @@ export function EditorCore({
   skillsEnabled = true,
   pasteToFileThreshold = 2000,
   compact = false,
+  ghostText = "",
 }: EditorCoreProps) {
   const attachments = usePromptInputAttachments();
   const [isComposing, setIsComposing] = useState(false);
@@ -107,6 +114,7 @@ export function EditorCore({
   // cost of re-instantiating the editor on this flag flip is acceptable.
   const extensions = useMemo(() => {
     const base: Extensions = [
+      GhostText,
       // StarterKit pulled in but stripped of every formatting/list/heading
       // extension — chat input is plain prose + atomic skill chips.
       // Keep: Document / Paragraph / Text / HardBreak / UndoRedo / GapCursor /
@@ -266,6 +274,11 @@ export function EditorCore({
   useEffect(() => {
     if (editor) editor.setEditable(!disabled);
   }, [editor, disabled]);
+
+  // Sync ghost text (ASR interim result) into the editor decoration.
+  useEffect(() => {
+    if (editor) editor.commands.setGhostText(ghostText);
+  }, [editor, ghostText]);
 
   // Surface placeholder updates without recreating the editor — Placeholder
   // extension reads the latest value because we pass a function reference.

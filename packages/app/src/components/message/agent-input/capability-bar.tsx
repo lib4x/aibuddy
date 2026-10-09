@@ -1,10 +1,9 @@
 import { forwardRef, type ComponentProps } from "react";
 import type { Editor } from "@tiptap/react";
-import { Box, Cable, LibraryBig, Paperclip } from "lucide-react";
+import { Box, Cable, LibraryBig } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
-import { usePromptInputAttachments } from "@/components/ai-elements/prompt-input";
 import { useAttachableKnowledgeDocuments } from "@/hooks/queries/use-knowledge";
 import { useMcpServerList } from "@/hooks/queries/use-mcp";
 import { useAvailableSkills } from "@/hooks/queries/use-skill";
@@ -21,7 +20,7 @@ import { ResourcePicker } from "./resource-picker";
 // under the breakpoint the labels drop to icon-only so the footer NEVER wraps.
 // ─────────────────────────────────────────────
 
-const CapButton = forwardRef<
+export const CapButton = forwardRef<
   HTMLButtonElement,
   ComponentProps<"button"> & {
     icon: React.ReactNode;
@@ -65,7 +64,6 @@ CapButton.displayName = "CapButton";
 
 export function CapabilityBar({
   editor,
-  showAttachments,
   showSkills,
   showKnowledge,
   showMcp,
@@ -73,7 +71,6 @@ export function CapabilityBar({
   onKnowledgeToggle,
 }: {
   editor: Editor | null;
-  showAttachments: boolean;
   showSkills: boolean;
   showKnowledge: boolean;
   showMcp: boolean;
@@ -87,8 +84,6 @@ export function CapabilityBar({
 }) {
   const { t, i18n } = useTranslation("task");
   const isZh = i18n.language.startsWith("zh");
-
-  const attachments = usePromptInputAttachments();
 
   const { list: skills } = useAvailableSkills();
   const activeSkills = editor ? getActiveSkillNames(editor) : new Set<string>();
@@ -121,17 +116,6 @@ export function CapabilityBar({
 
   return (
     <>
-      {showAttachments && (
-        <CapButton
-          icon={<Paperclip />}
-          label={t("capability.attachments")}
-          count={attachments.files.length}
-          active={attachments.files.length > 0}
-          iconOnly
-          onClick={() => attachments.openFileDialog()}
-        />
-      )}
-
       {showSkills && editor && (
         <ResourcePicker
           searchPlaceholder={t("capability.searchSkills")}
@@ -173,8 +157,7 @@ export function CapabilityBar({
           trigger={
             <CapButton
               icon={knowIcon}
-              // Nothing picked = the agent searches the whole visible knowledge base; a pick narrows it.
-              label={knowledgeCount > 0 ? t("capability.knowledge") : t("capability.knowledgeAll")}
+              label={t("capability.knowledge")}
               count={knowledgeCount}
               active={knowledgeCount > 0}
             />

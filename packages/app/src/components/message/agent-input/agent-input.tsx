@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useVolcengineAsr } from "@/hooks/use-volcengine-asr";
 import type { Editor } from "@tiptap/react";
 import type { ChatStatus } from "ai";
-import { CheckCheck, ChevronDown, KeyRound } from "lucide-react";
+import { AudioLines, CheckCheck, ChevronDown, KeyRound, Mic, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -37,11 +38,12 @@ import {
   PromptInputTools,
   usePromptInputAttachments,
   type PromptInputMessage,
+  type PromptInputSubmitProps,
 } from "@/components/ai-elements/prompt-input";
 import { modelDisplayName, modelPickerValue, useSelectableModels } from "@/hooks/use-selectable-models";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
-import { CapabilityBar } from "./capability-bar";
+import { CapabilityBar, CapButton } from "./capability-bar";
 import { EditorCore } from "./editor/editor-core";
 import type { MentionItem } from "./editor/mention-suggestion-popup";
 import { PLANNING_MODE_METAS, PlanningModeSelector } from "./planning-mode-selector";
@@ -257,6 +259,12 @@ export interface AgentInputProps {
    * Purely dimensional; capability toggles are controlled separately by the `show*` flags.
    */
   compact?: boolean;
+  /**
+   * Show the microphone (voice input) button. Connects to Volcengine real-time ASR.
+   * Interim results render as ghost text in the editor; finalized sentences are inserted
+   * as real content. Default `false`. Requires `VOLCENGINE_ASR_API_KEY` on the server.
+   */
+  showVoice?: boolean;
 }
 
 // State model:
@@ -290,6 +298,7 @@ export function AgentInput({
   showAttachments = true,
   allowSendWhileStreaming = false,
   compact = false,
+  showVoice = false,
 }: AgentInputProps) {
   const { t } = useTranslation("task");
   const [hasUploading, setHasUploading] = useState(false);
@@ -298,6 +307,25 @@ export function AgentInput({
   // the inline skill chips. State (not ref) so children re-render once ready.
   const [editor, setEditor] = useState<Editor | null>(null);
   const [text, setText] = useState("");
+
+  // Voice input — Volcengine real-time ASR.
+  // Final utterances are inserted into the editor as real content;
+  // interim results show as ghost text (non-destructive decoration).
+  const asr = useVolcengineAsr({
+    onFinalText: (finalText) => {
+      if (!editor) return;
+      // insertContent fires onUpdate → onTextChange → setText automatically.
+      editor.commands.insertContent(finalText + " ");
+    },
+  });
+
+  const handleVoiceToggle = useCallback(() => {
+    if (asr.state === "listening") {
+      asr.stop();
+    } else {
+      void asr.start();
+    }
+  }, [asr]);
 
   // Mid-flight (channels): while an agent streams, present the submit control as
   // Send when the user has typed something (soft-inject / next-step delivery),
@@ -458,7 +486,8 @@ export function AgentInput({
         // 思考档位不再由 composer 逐轮下发:它是模型行上的属性,后端 resolveModel 派生。
         metadata = {
           createdAt: Date.now(),
-          useMicrophone: false,
+          useMicrophone: asr.state === "listening" || asr.state === "stopping",
+          inputMethod: asr.state === "listening" || asr.state === "stopping" ? "voice" : "keyboard",
           attachmentCount: message.files?.length || 0,
           ...(mcpServerIds.length > 0 && { mcpServerIds }),
         };
@@ -597,6 +626,7 @@ export function AgentInput({
               pasteToFileThreshold={PASTE_TO_FILE_THRESHOLD_CHARS}
               onEditorReady={setEditor}
               compact={compact}
+              ghostText={asr.interimText}
             />
           </PromptInputBody>
 
@@ -605,10 +635,10 @@ export function AgentInput({
               and the control row never wraps (see CapabilityBar / ModeSelector). */}
           <PromptInputFooter className="@container/bar !py-1">
             <PromptInputTools className="min-w-0">
-              {(showAttachments || showMcp || showKnowledge || showSkills) && (
+              {showAttachments && <AttachButton />}
+              {(showMcp || showKnowledge || showSkills) && (
                 <CapabilityBar
                   editor={editor}
-                  showAttachments={showAttachments}
                   showSkills={showSkills}
                   showKnowledge={showKnowledge}
                   showMcp={showMcp}
@@ -618,10 +648,8 @@ export function AgentInput({
               )}
             </PromptInputTools>
 
-            {/* Right group — the task BINDINGS (planning → model) sit next to Submit,
-                apart from the left-side editable resources. Axis: left = 资源
-                (editable), right = 契约 (bindings) + send. They lock together, so
-                this group is either two selectors or one sealed capsule. */}
+            {/* Right group — bindings (planning → model) + action buttons (attach → voice → send).
+                Axis: left = 资源/配置 (editable), right = 契约 + immediate actions + send. */}
             <PromptInputTools>
               {/* Bound task → planning + model collapse into one sealed capsule
                   (planning → model). Otherwise the two selectors render in the same
@@ -712,25 +740,120 @@ export function AgentInput({
                 </>
               )}
 
-              <PromptInputSubmit
-                // Generating (submitted OR streaming) → button is Stop, keep it
-                // enabled so the connecting phase is cancelable. Idle → it's
-                // Send, disable on empty draft. Also blocked by HITL / uploads.
-                // `submitStatus` flips to "ready" for channel mid-flight sends so
-                // a non-empty draft shows Send (soft-inject) instead of Stop.
-                disabled={
-                  hitlActive ||
-                  hasUploading ||
-                  (submitStatus !== "streaming" && submitStatus !== "submitted" && !text.trim())
-                }
-                status={submitStatus}
+              <VoiceOrSendButton
+                showVoice={showVoice}
+                asr={asr}
+                hasText={Boolean(text.trim())}
+                hitlActive={hitlActive}
+                hasUploading={hasUploading}
+                submitStatus={submitStatus}
                 onStop={onStop}
+                onVoiceToggle={handleVoiceToggle}
+                voiceLabel={t("capability.voice")}
+                voiceStopLabel={t("capability.voiceStop")}
               />
             </PromptInputTools>
           </PromptInputFooter>
         </PromptInput>
       </div>
     </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// AttachButton — `+` icon button that opens the file dialog. Rendered inside
+// PromptInput context (needs usePromptInputAttachments). Placed at the start of
+// the left tools group so it sits beside the capability buttons.
+// ─────────────────────────────────────────────
+
+function AttachButton() {
+  const { t } = useTranslation("task");
+  const attachments = usePromptInputAttachments();
+  return (
+    <CapButton
+      icon={<Plus />}
+      label={t("capability.attachments")}
+      count={attachments.files.length}
+      active={attachments.files.length > 0}
+      iconOnly
+      onClick={() => attachments.openFileDialog()}
+    />
+  );
+}
+
+// ─────────────────────────────────────────────
+// VoiceOrSendButton — right-corner action button that morphs between three states:
+//   recording → stop button  |  voice+empty → mic button  |  otherwise → send button
+// This merges the old standalone mic CapButton + PromptInputSubmit into one slot.
+// ─────────────────────────────────────────────
+
+interface VoiceOrSendButtonProps extends Pick<PromptInputSubmitProps, "status" | "onStop"> {
+  showVoice: boolean;
+  asr: ReturnType<typeof useVolcengineAsr>;
+  hasText: boolean;
+  hitlActive?: boolean;
+  hasUploading: boolean;
+  submitStatus: PromptInputSubmitProps["status"];
+  onVoiceToggle: () => void;
+  voiceLabel: string;
+  voiceStopLabel: string;
+}
+
+function VoiceOrSendButton({
+  showVoice,
+  asr,
+  hasText,
+  hitlActive,
+  hasUploading,
+  submitStatus,
+  onStop,
+  onVoiceToggle,
+  voiceLabel,
+  voiceStopLabel,
+}: VoiceOrSendButtonProps) {
+  const isRecording = asr.state === "listening" || asr.state === "starting";
+
+  if (showVoice && isRecording) {
+    // Recording → primary circle (same as send button) with pulsing mic icon.
+    // Primary = "active/hot", not red = "danger". Tap to stop.
+    return (
+      <PromptInputButton
+        className="size-7 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
+        type="button"
+        aria-label={voiceStopLabel}
+        onClick={onVoiceToggle}
+      >
+        <AudioLines className="size-3.5 animate-pulse" />
+      </PromptInputButton>
+    );
+  }
+
+  if (showVoice && !hasText && asr.state === "idle") {
+    // Empty input + voice enabled → ghost mic (matches CapButton row, no bg fill)
+    return (
+      <PromptInputButton
+        className="size-7 rounded-full"
+        type="button"
+        aria-label={voiceLabel}
+        onClick={onVoiceToggle}
+        disabled={Boolean(hitlActive)}
+      >
+        <Mic className="size-3.5" />
+      </PromptInputButton>
+    );
+  }
+
+  // Has text, or voice disabled, or error state → send button
+  return (
+    <PromptInputSubmit
+      disabled={
+        hitlActive ||
+        hasUploading ||
+        (submitStatus !== "streaming" && submitStatus !== "submitted" && !hasText)
+      }
+      status={submitStatus}
+      onStop={onStop}
+    />
   );
 }
 
@@ -751,6 +874,7 @@ function EditorBridge({
   pasteToFileThreshold,
   onEditorReady,
   compact,
+  ghostText,
 }: {
   text: string;
   setText: (text: string) => void;
@@ -765,6 +889,8 @@ function EditorBridge({
   onEditorReady?: (editor: Editor) => void;
   /** Tighter single-line floor for narrow surfaces (docked copilot). */
   compact?: boolean;
+  /** ASR interim text — rendered as a ghost decoration, does not enter the doc. */
+  ghostText?: string;
 }) {
   const editorRef = useRef<Editor | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -814,6 +940,7 @@ function EditorBridge({
         skillsEnabled={skillsEnabled}
         pasteToFileThreshold={pasteToFileThreshold}
         compact={compact}
+        ghostText={ghostText}
       />
     </>
   );

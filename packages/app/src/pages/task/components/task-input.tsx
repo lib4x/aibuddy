@@ -124,6 +124,7 @@ export function TaskInput(props: TaskInputProps) {
       onKnowledgeToggle={props.onKnowledgeToggle}
       showSkills={full}
       showAttachments={full}
+      showVoice={full}
       compact={minimal}
       placeholder={props.placeholder}
       onSend={onSend}
