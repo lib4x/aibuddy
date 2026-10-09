@@ -89,22 +89,12 @@ packages/core/src/
     file-storage.ts       FileStorage interface + createLocalFileStorage()
     key-encryption.ts     KeyEncryption interface + createPlaintextKeyEncryption()
     oauth-token-refresher.ts  OAuthTokenRefresher interface + createNoOpOAuthTokenRefresher()
-  agent/             — AI execution engine
-    tools/                the ENGINE-primitive tool DEFINITIONS (~27: complete/plan/team/shell/filesystem/
-                          search/…) + tool-registry + init-tools (orchestration). The 3 CAPABILITY tools now
-                          live in their capability packages (memory.tool→@aibuddy/memory, knowledge.tool→
-                          @aibuddy/knowledge, view-skill.tool→@aibuddy/skill); init-tools imports + registers them.
-                          The DEFINITION contract (ServerToolConfig/defineTool/ToolContext/ports/tool-discovery/
-                          subagent-types) moved to @aibuddy/tool; tools import it from there. Each tool
-                          self-reports its capability via `ServerToolConfig<…, TExtra>` (DIP); the full injected
-                          bag `AgentToolServices` lives in agent/types.ts (wiring). Registry + agent-loop
-                          orchestrate. RuntimeContext (context.ts) structurally satisfies `ToolContext`.
-  (extracted to leaf packages: logger → @aibuddy/logger · sandbox → @aibuddy/sandbox ·
-   ai/model/telemetry/retry → @aibuddy/ai · AppError + error-utils + ContextLengthError → @aibuddy/errors ·
-   agent/memory → @aibuddy/memory · agent/skill + skill ports → @aibuddy/skill ·
-   knowledge service + repo port → @aibuddy/knowledge ·
-   agent/compaction + tool-hooks + tool-offload-path + token-utils + compaction repo port → @aibuddy/compaction.
-   NOTE: agent-loop + tools + context + prompts stay in core — they ARE the irreducible agent engine.)
+  agent/             — AI execution engine (irreducible: agent-loop + tools + context + prompts stay in core)
+    tools/                ~27 engine-primitive tool DEFINITIONS + tool-registry + init-tools (orchestration).
+                          The DEFINITION contract lives in @aibuddy/tool; capability tools live in their own
+                          packages (memory/knowledge/skill) and are registered here. Each tool self-reports its
+                          capability via `ServerToolConfig<…, TExtra>` (DIP); injected bag `AgentToolServices`
+                          in agent/types.ts. RuntimeContext (context.ts) structurally satisfies `ToolContext`.
     prompts/              system prompts
     subagents/            built-in subagent types (knowledge subagent, etc.)
 ```
@@ -127,63 +117,43 @@ packages/app/src/
 
 ## Dependency Rules (STRICT)
 
-- `@aibuddy/common` — depended on by EVERYTHING
-- `@aibuddy/logger` — zero-dep leaf; may be depended on by any tier (currently `core`, `http`, `server`, `desktop`).
-  Depends on nothing. Backend modules log via `getLogger("module")`; the host app installs the impl once via `setLogger`.
-- `@aibuddy/errors` — zero-dep leaf; the **`AppError` business-error class** (`AppError.notFound/.validation/…`,
-  thrown by every service) + generic error-description helpers (`describeError`, `formatErrorLine`, `ErrorDetail`).
-  The shared error primitive every service package needs. `core` re-exports `AppError` for back-compat, so existing
-  `import { AppError } from "@aibuddy/core"` still works; new/extracted packages import it from `@aibuddy/errors`.
-- `@aibuddy/ai` — Node-side leaf; the AI-SDK wrapper (`aiGenerateText/Structured`, `aiStream*`, `createModel`,
-  `createCompactionModelFactory`, prompt-cache markers, provider retry, telemetry). The **one** place `@ai-sdk/*` is
-  imported for generation/model-resolution. Depends on `common`-tier + `errors` + `logger`. Depended on by `core`,
-  `server`, `desktop` (import from `@aibuddy/ai` directly — core barrel no longer re-exports these). **Web/app must
-  NEVER depend on this** (Node-only). (Note: a few core files still import `@ai-sdk/*` types directly for non-generation
-  concerns — model-to-ui, tool-heartbeat, mcp — so `@ai-sdk/*` stays a core dep too.)
-- `@aibuddy/sandbox` — Node-side leaf; depends only on `common` + `logger`. The `ISandbox` abstraction + `createSandbox`
-  factory (node / daytona / e2b). Depended on by `core`, `server`, `desktop` (server/desktop import `createSandbox`
-  directly, not via the core barrel). **Web/app must NEVER depend on this** (Node-only).
-- `@aibuddy/memory` — Node-side leaf; agent cross-session memory (owns its `memory_save`/`memory_recall`/`memory_update`/`memory_delete` tools — memory.tool.ts) (`createUserMemoryService`, `extractMemories`,
-  `findRelevantMemories`, `MEMORY_PARTIAL`). Depends on `ai` + `sandbox` + `common` + `logger` (no inward core deps).
-  Depended on by `core` (agent tools + run-turn services), `server` (memory-worker). Import from `@aibuddy/memory`
-  directly — the agent/core barrels no longer re-export it. **Web/app must NEVER depend on this** (Node-only).
-- `@aibuddy/tool` — leaf; the tool DEFINITION contract only: `ServerToolConfig<TInput,TOutput,TExtra>` +
-  `defineTool`, the narrowed `ToolContext` a tool's execute sees (+ TeamContext/RunScope), capability ports
-  (KnowledgeAccess/WorkbenchAccess/DeliverySink — DIP), tool-compaction helpers, tool-discovery, and subagent
-  contracts (SubagentDefinition/SubagentRecord). Deps: `common`+`sandbox`+`compaction`. The tool REGISTRY and
-  agent-loop stay in `core` (orchestration) — this is only the contract, so capability packages can define their
-  own tools against it. `core`'s RuntimeContext structurally satisfies `ToolContext`. **Web/app must NEVER depend
-  on this** (Node-only tool execution surface).
-- `@aibuddy/compaction` — Node-side leaf; the context-compression engine (funnel: reconstruct→normalize→replay→
-  reduce→fold→project), token estimation (`estimateTokens`), the tool-compaction hook contract (`tool-hooks`), offload
-  path, and the compaction repository ports (`SnapshotRepository`/`ToolCompactionRepository`). Deps: `ai` + `common` +
-  `errors` + `logger` + `sandbox`. `agent-loop` (core engine) depends on it one-directionally; PG/SQLite repo impls in
-  server/desktop import the ports from here. **Web/app must NEVER depend on this** (Node-only). NB: `tools` is NOT
-  extractable — it's mutually dependent with `agent-loop` (they ARE the engine); it stays in core.
-- `@aibuddy/knowledge` — Node-side leaf; the knowledge-base service + its agent tool (knowledge.tool.ts) (import/normalize/outline/search), its summarizer,
-  text extraction, and the `KnowledgeRepository` port. Deps: `ai` + `common` + `errors` + `logger`. The agent reaches
-  it only via the injected `KnowledgeAccess` port (`agent/tools/ports.ts`); this package is the impl host, wired at the
-  composition root. Depended on by `core`, `http`, `server`, `desktop`. **Web/app must NEVER depend on this** (Node-only).
-- `@aibuddy/skill` — Node-side leaf; skill registry / parser / policy / activation / audit / sandbox-mount / unzip + its `view_skill` tool
-  **and the skill-domain ports** `SkillStorage` + `SkillMetaCache` (moved out of `core/infra`). Depends on
-  `common` + `logger` + `sandbox` (sandbox type-only). The **impls** stay with the host: `createFsSkillStorage` in
-  `core`, R2/Redis in `server` — they import the port from `@aibuddy/skill`. `user-activation` takes a narrowed
-  `{taskId,userId}` (not the full agent `RuntimeContext`) so the package has zero agent-engine dep. Depended on by
-  `core`, `http`, `server`, `desktop`. Import directly — barrels no longer re-export. **Web/app must NEVER depend on
-  this** (Node-only).
-- `@aibuddy/workbench` — Node-side leaf; the workbench domain (recruiting/BD opportunity radar): `createWorkbenchService`
-  + the `WorkbenchRepository` port + its agent tool (`workbench.tool.ts`). Deps: `common` + `errors` + `logger` +
-  `tool`. The agent reaches it only via the injected `WorkbenchAccess` port (`@aibuddy/tool`); concrete
-  `WorkbenchService` satisfies it structurally, wired at the composition root. Repo impls (PG in `server`) implement the
-  port. Depended on by `core`, `http`, `server`, `desktop`. Import directly — `core` no longer re-exports. **Web/app must
+**Direction**: `core` (+ `http`) → capability packages (`memory`/`knowledge`/`skill`/`workbench`) → `tool` →
+leaves (`ai`/`sandbox`/`compaction`/`errors`/`logger`/`common`). Never a back-edge — a leaf never imports `core`.
+
+- `@aibuddy/common` — pure types + schemas; depended on by EVERYTHING.
+- `@aibuddy/logger` — zero-dep leaf; the `Logger` contract + ambient `setLogger`/`getLogger`. Any tier may depend on it;
+  the host app installs the impl once. Backend modules log via `getLogger("module")`.
+- `@aibuddy/errors` — zero-dep leaf; the `AppError` business-error class (`AppError.notFound/.validation/…`, thrown by
+  every service) + error-description helpers. `core` re-exports `AppError` for back-compat.
+- `@aibuddy/ai` — Node leaf; the AI-SDK wrapper (`aiGenerateText/Structured`, `aiStream*`, `createModel`, retry,
+  telemetry) — the **one** place `@ai-sdk/*` is imported for generation. Deps: `common`-tier + `errors` + `logger`.
+  **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/sandbox` — Node leaf; `ISandbox` + `createSandbox` (node/daytona/e2b). Deps: `common` + `logger`.
+  **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/compaction` — Node leaf; context-compression engine + `estimateTokens` + tool-compaction hook contract +
+  compaction repo ports (`SnapshotRepository`/`ToolCompactionRepository`). Deps: `ai` + `common` + `errors` + `logger` +
+  `sandbox`. **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/tool` — Node leaf; the tool DEFINITION contract only: `ServerToolConfig`/`defineTool`, the narrowed
+  `ToolContext`, capability ports (KnowledgeAccess/WorkbenchAccess/DeliverySink — DIP), subagent contracts. Deps:
+  `common` + `sandbox` + `compaction`. The REGISTRY + agent-loop stay in `core`. **Web/app must NEVER depend on this**
+  (Node-only).
+- `@aibuddy/memory` — Node leaf; agent cross-session memory + its `memory_*` tools. Deps: `ai` + `sandbox` + `common` +
+  `logger`. Depended on by `core`, `server`. **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/knowledge` — Node leaf; knowledge-base service + its `knowledge` tool + `KnowledgeRepository` port. Deps:
+  `ai` + `common` + `errors` + `logger`. The agent reaches it via the injected `KnowledgeAccess` port. **Web/app must
   NEVER depend on this** (Node-only).
-- `@aibuddy/core` — server and desktop only. **Web/app must NEVER depend on this.**
-- `@aibuddy/app` — web and desktop ONLY. **Server must NEVER depend on this.**
-- `@aibuddy/web-admin` — **web ONLY.** Depends on `@aibuddy/app` + `@aibuddy/common`. **NEVER** imported by desktop, app,
-  core, or server. This one-directional wall (`admin → app`, never `app`/`desktop → admin`) is what keeps the admin
-  surface physically out of the desktop bundle — the goal is "app/desktop independent of admin", not vice-versa.
-- The marketing site + docs now live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`),
-  not in this monorepo. It depends on nothing here and deploys independently to Cloudflare Pages.
+- `@aibuddy/skill` — Node leaf; skill registry/parser/policy/activation + its `view_skill` tool + skill ports
+  (`SkillStorage`/`SkillMetaCache`). Deps: `common` + `logger` + `sandbox` (type-only). Impls stay with the host
+  (`createFsSkillStorage` in `core`, R2/Redis in `server`). **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/workbench` — Node leaf; the workbench domain (recruiting/BD opportunity radar): `createWorkbenchService` +
+  `WorkbenchRepository` port + its `workbench` tool. Deps: `common` + `errors` + `logger` + `tool`. The agent reaches it
+  via the injected `WorkbenchAccess` port. **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/core` — shared backend; **server and desktop only. Web/app must NEVER depend on this.**
+- `@aibuddy/app` — client foundation; **web and desktop ONLY. Server must NEVER depend on this.**
+- `@aibuddy/web-admin` — **web ONLY.** Deps: `app` + `common`. NEVER imported by desktop/app/core/server — this
+  one-directional wall (`admin → app`, never the reverse) keeps the admin surface out of the desktop bundle.
+- Marketing site + docs live in a **separate repo** (`aibuddy-web`, co-located at `../aibuddy-web`); depends on nothing
+  here, deploys independently to Cloudflare Pages.
 
 ## Where Things Go
 
@@ -248,13 +218,9 @@ matching doc there (see the "Keep Code-Coupled Docs in Sync" rule above).
 
 ### README Conventions
 
-Every `README.md` — root, `apps/*/README.md`, `packages/*/README.md` — follows 7 hard rules: (1) 30-second pitch with a
-one-line positioning + key-numbers table; (2) Why → What → How order; (3) architecture visualization required (text
-timing diagram or component graph — file trees alone don't count); (4) one end-to-end scenario beats a dictionary of
-features; (5) README is a 5-minute overview — deep content lives in the `aibuddy-web` repo's docs and README links
-out; (6) a "does NOT do" section is mandatory; (7) concrete numbers over vague adjectives.
-
-Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.claude/rules/readme.md).
+Every `README.md` (root, `apps/*`, `packages/*`) is a 5-minute overview: 30-second pitch + key-numbers table,
+Why→What→How order, a required architecture visualization (not just a file tree), one end-to-end scenario, a mandatory
+"does NOT do" section, concrete numbers over adjectives. Full rules + anti-patterns: [`.claude/rules/readme.md`](.claude/rules/readme.md).
 
 ## Strict Rules (DO NOT violate)
 
@@ -311,99 +277,30 @@ Full rule, reference projects, and anti-patterns: [`.claude/rules/readme.md`](.c
 
 ### Function Verb Choice — names must speak the real action
 
-A reader should predict the **category of work** from the verb alone — DB read vs. composition vs. instantiation vs.
-selection vs. pure mapping. A wrong-category verb makes the call site lie: readers assume cheap when the operation is
-expensive, lookup when the operation is construction. The cost shows up in review and incidents.
+Name a function by the **category of work** its verb implies — a wrong-category verb makes the call site lie (reader
+assumes a cheap lookup, gets an expensive construction). Quick key (full table + rationale + examples in
+[`.claude/rules/naming.md`](.claude/rules/naming.md)):
 
-Pick the verb by what the function actually does, not by what feels neutral:
+- `getX`/`findX`/`loadX` — read stored (`get` throws on miss, `find` nullable, `load` remote IO)
+- `buildX`/`composeX`/`assembleX` — construct by combining multiple sources (not stored)
+- `createX`/`tryCreateX` — run a factory, return a fresh instance
+- `pickX`/`selectX`/`chooseX` — choose among candidates by rules
+- `extractX`/`unpackX` — pure projection of a few fields out of a larger input
+- `computeX`/`deriveX` — pure computation (no IO, not just projection)
+- `xFor(y)` — pure `Y → X` map · `toX(row)`/`fromX(row)` — mapper between adjacent reps
+- `hydrateX` — non-destructively backfill missing fields (`current ?? defaultFromY`)
+- `assertX`/`requireX`/`validateX` — throw on precondition
+- **`resolveX` is reserved for canonical dereference ONLY** (path/DNS/Promise/module resolution, `provider:slug` →
+  model) — never for fetching / building / selecting.
 
-| Verb                                      | Use when the function …                                                                                                                                                                                                                                      | Project example                                                                                   |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `getX` / `findX` / `loadX`                | Reads a stored value — `getX` throws on miss, `findX` returns nullable, `loadX` emphasises remote / async IO                                                                                                                                                 | `agentService.get(idOrSlug)` (throws on miss)                                                     |
-| `buildX` / `composeX` / `assembleX`       | Constructs a new value by combining multiple sources (DB + tier defaults + registry) — the result is not stored                                                                                                                                              | `agentConfigService.buildRuntimeConfig()` · `promptBuilder.build()` · `toolRegistry.buildToolSet()` |
-| `createX` / `tryCreateX` / `instantiateX` | Runs a factory and returns a fresh instance — symmetric with project's `createXxxService()` pattern; `tryCreate` when nullable                                                                                                                               | `createBuiltInSubagents()`                                                                        |
-| `pickX` / `selectX` / `chooseX`           | Selects one (or a subset) from multiple candidates based on rules — fails open when no candidate fits                                                                                                                                                        | `pickScheduleFireTarget()` · `pickWakeTargets()`                                                  |
-| `extractX` / `unpackX`                    | Pulls a few fields out of a larger input — pure projection, not composition                                                                                                                                                                                  | `extractModelAndPrompt(request)`                                                                  |
-| `computeX` / `deriveX`                    | Pure computation over inputs producing a structured/scalar answer (no IO, not just a projection)                                                                                                                                                             | `computeNextRun(cronExpr, timezone)` · `computeBudget(deps, opts)`                                |
-| `xFor(y)` (e.g. `trustLevelFor(source)`)  | Pure `Y → X` mapping with no IO — reads as "X for Y"                                                                                                                                                                                                         | `trustLevelFor(source)`                                                                           |
-| `toX(row)` / `fromX(row)`                 | Mapper between adjacent representations (DB row ↔ API type) — see Mapper Pattern in `.claude/rules/server.md`                                                                                                                                                | `toTask(row)` · `toNewTask(input)`                                                                |
-| `hydrateXFromY(value)`                    | Non-destructively backfill missing fields on `value` from a reference source `Y` (template, registry, defaults). Pure, idempotent — `current ?? defaultFromY`. Returns the input unchanged when nothing is missing. NOT "load lazy data" / NOT "build whole" | `hydrateConfigFromDefaults(cfg)` (pattern: `current ?? defaultFromY`)                               |
-| `assertX` / `requireX` / `validateX`      | Throws if a precondition is violated; may return the validated value                                                                                                                                                                                         | `assertExists(userId, provider)` in `api-key-service`                                             |
+When you change a verb, rename its `{Name}Params` / `{Name}Result` companions in the same pass.
 
-**`build` vs `compute` boundary** — `build` when the output is a structured composite assembled from heterogeneous
-sources; `compute` when the output is a derived single value / set computed from inputs of the same kind. `build` an
-`AgentConfig`; `compute` a cron next-run timestamp.
+### Icon Conventions (Lucide) & UI Patterns
 
-**`resolve` is reserved for canonical dereference** — `path.resolve`, DNS resolve, Promise.resolve, module resolution.
-Use `resolveX` **only** when the function performs that "given a reference, find the actual thing it points to" action.
-Project-correct examples: `path.resolve`, `resolveSafely` (path), `mcpService.resolveServer` (serverId → connection
-config with decrypted credentials), `resolveModel` in `agent/ai.ts` (`provider:slug` → `LanguageModel` instance).
-
-**Rename the companions too** — when you change a function's verb, sweep its `{Name}Params` / `{Name}Result` / return-
-type interfaces in the same pass. `computeActiveSkills` → `validateUserSkills` carried `ValidateUserSkillsParams/Result`
-across with it; `promptBuilder.build` → `BuildPromptParams`; `pickScheduleFireTarget` → `ScheduleFireTarget` (return-
-type interfaces drop the verb prefix — just the noun). Leaving the old verb on the type defeats the rename.
-
-### Icon Conventions (Lucide)
-
-Standard action icons — use these consistently across all pages:
-
-| Action       | Icon               | Usage                     |
-| ------------ | ------------------ | ------------------------- |
-| Add / New    | `Plus`             | Buttons, FABs             |
-| Edit         | `SquarePen`        | Row actions, edit buttons |
-| Delete       | `Trash2`           | Destructive actions       |
-| More actions | `EllipsisVertical` | Dropdown menu triggers    |
-| View / Open  | `Eye`              | Detail links, preview     |
-| Copy         | `Copy`             | Clipboard actions         |
-| Download     | `Download`         | File/export downloads     |
-| Search       | `Search`           | Search inputs             |
-| Settings     | `Settings`         | Config/preferences        |
-| Refresh      | `RefreshCw`        | Reload/retry              |
-| Save         | `Save`             | Form submissions          |
-| Close        | `X`                | Modal/panel close         |
-| Filter       | `Filter`           | Filter toggles            |
-| Sort         | `ChevronsUpDown`   | Sort neutral state        |
-| Print        | `Printer`          | Print actions             |
-
-**Exceptions**: `MoreHorizontal` is only used in `breadcrumb.tsx` (shadcn standard). `PlusCircle`/`MinusCircle` are only
-used in diff/git visualizations, not for action buttons.
-
-## UI Patterns
-
-- **Page layout** — all content pages use: `h-full flex-col` → `<header>` (h-14 + border-b) → `flex-1 overflow-y-auto`
-  scrollable area → centered content with `mx-auto max-w-*`
-- **CSS token layer** — two-tier variable system: `--color-*` (raw values) → `--token-*` (semantic aliases). Components
-  reference `var(--token-*)`. Both layers must exist in `tokens.css`
-- **Sidebar** — uses `SidebarProvider asContext` + `Sidebar embedded` mode within the flex layout. Never use the default
-  `SidebarProvider` wrapper (it has `w-full min-h-svh` that breaks nested flex layouts)
-- **Select width fit** — configure dropdown width at the call site by content class. Short filters (`时间`, `排序`,
-  status, page size) must use a fixed width that fits the longest localized option on one line and keeps the checkmark
-  close to the text; long filters (`来源`, task/team/project) get wider triggers/content. Use `matchTriggerWidth` when
-  the menu should exactly match the trigger. Do not change shared `SelectItem` spacing to fix one page.
-- **Async action buttons never resize on state change** — any button tied to an in-flight API call MUST NOT change
-  width when it enters/leaves the busy state. Use the shared `SaveButton` (`components/ui/save-button.tsx`), which
-  offers two width-stable patterns; pick by intent:
-  1. **Label-swap** (`label` ≠ `savingLabel`, e.g. `Save`→`Saving…`) — both labels are stacked in one grid cell so the
-     button sizes to the wider (busy) state. Use when the changed text is the point.
-  2. **Icon-morph** (pass `icon`, keep the label constant) — the leading icon becomes the spinner while the text stays
-     put; width is trivially constant. Use when space is tight or the label alone carries the meaning.
-  Do NOT hand-roll `{pending ? "Saving…" : "Save"}` on a raw `<Button>`, and do NOT patch a jump with a magic `min-w-*`.
-  Same principle for any bespoke state-swapping control: reserve for the widest content (or hold the text and morph a
-  fixed-size icon), never let width follow the current text.
-- **Corner radius — one ladder, keyed to footprint + nesting depth.** Radius is a *derived* value, not a per-component
-  taste call. Five steps off `--radius` (10px): `sm` 6 · `md` 8 · `lg` 10 · `xl` 14 · `full` ∞. Three governing laws:
-  (A) radius grows with the element's area — a bigger surface carries a bigger radius without losing its center; a
-  smaller element stays closer to square so it never looks bloated. (B) A nested element's radius must be **≤ its
-  parent's** — a child corner larger than its container reads as "bursting" the edge (the single most jarring source of
-  mismatch). (C) Pills/circles — badge, avatar, switch, status dot, progress bar — are always `full`: shape-driven,
-  size-independent, outside the ladder. Assignments: `full` = badge/avatar/switch/dot/progress-bar · `sm` (6) =
-  menu/dropdown/list items nested inside an overlay · `md` (8) = button/input/textarea/select/popover/tooltip **and the
-  standalone icon tile** · `lg` (10) = dialog/tabs-list · `xl` (14) = card/large panel.
-  - **Standalone icon tile** = a square box (`size-6`…`size-14`) centering one icon/logo over a `bg-*`/gradient. Always
-    `rounded-md`, **regardless of the box size** — same tier as a button, because they're visually equal weight. Never
-    `rounded-lg/xl/2xl/full` on one. (Exception: a chip that visually belongs to a square-`AgentAvatar` cluster matches
-    the avatars, not this tier.) No raw radius values (`rounded-[13px]`) anywhere — stay on the ladder.
+Standard action-icon map (Add→`Plus`, Edit→`SquarePen`, Delete→`Trash2`, …), page layout, CSS token layer, sidebar
+mode, width-stable async buttons (`SaveButton`), and the corner-radius ladder live in
+[`.claude/rules/client.md`](.claude/rules/client.md). Two invariants worth keeping in mind everywhere: **async action
+buttons never resize on state change**, and **a nested element's corner radius is always ≤ its parent's**.
 
 ## Git Conventions
 
