@@ -1,0 +1,66 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import type { EvaluationSignal, EvaluationSource } from "@aibuddy/common";
+import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
+
+// ---------------------------------------------------------------------------
+// Evaluations
+// ---------------------------------------------------------------------------
+
+/** Rule-based agent quality overview. Day-grain aggregates — no polling, 5 min fresh. */
+export function useAdminEvaluationOverview(days: number, source: EvaluationSource) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "evaluations", "overview", days, source],
+    queryFn: () => admin.getEvaluationOverview({ days, source }),
+    staleTime: 5 * 60_000,
+    // Keep the previous range/source visible while the next one fetches — no blank flash.
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Drill-down list behind one metric — fetched only while the drawer is open (`signal` set). */
+export function useAdminEvaluationTasks(days: number, source: EvaluationSource, signal: EvaluationSignal | null) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "evaluations", "tasks", days, source, signal],
+    queryFn: () => admin.listEvaluationTasks({ days, source, signal: signal as EvaluationSignal }),
+    enabled: signal != null,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Drill-down list for a config version — fetched only while the drawer is open (`configHash` set). */
+export function useAdminEvaluationTasksByVersion(
+  days: number,
+  source: EvaluationSource,
+  configHash: string | null,
+  modelSlug: string | null,
+) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "evaluations", "tasks-by-version", days, source, configHash, modelSlug],
+    queryFn: () =>
+      admin.listTasksByVersion({
+        days,
+        source,
+        configHash: configHash as string,
+        modelSlug: modelSlug ?? undefined,
+      }),
+    enabled: configHash != null,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Fire-and-forget: enqueue judge eval for all unseen benchmark tasks. */
+export function useAdminJudgeBatch() {
+  const admin = useAdminClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => admin.judgeTasksBatch(),
+    onSuccess: () => {
+      // Invalidate overview so judge coverage updates after the batch settles.
+      void qc.invalidateQueries({ queryKey: ["admin", "evaluations", "overview"] });
+    },
+  });
+}

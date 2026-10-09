@@ -98,6 +98,7 @@ export * from "./preferences";
 export * from "./delivery";
 export * from "./knowledge";
 export * from "./monitoring";
+export * from "./evaluation";
 export * from "./rbac";
 export * from "./workbench";
 export * from "./talent";

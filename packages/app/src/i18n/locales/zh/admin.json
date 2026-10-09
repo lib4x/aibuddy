@@ -3,6 +3,7 @@
     "title": "管理",
     "users": "用户",
     "access": "权限",
+    "studio": "Studio",
     "agents": "智能体",
     "models": "模型",
     "mcp": "连接器",
@@ -222,7 +223,13 @@
       "running": "运行中",
       "awaiting": "等待输入",
       "failed": "失败",
-      "scheduled": "定时触发"
+      "scheduled": "定时触发",
+      "benchmark": "基准集"
+    },
+    "verdict": {
+      "passed": "通过",
+      "partial": "部分通过",
+      "failed": "未达标"
     },
     "stats": {
       "total": "总数",
@@ -262,6 +269,11 @@
       "notFound": "任务不存在",
       "back": "返回",
       "copyId": "复制 ID",
+      "benchmark": {
+        "label": "基准",
+        "set": "标记为基准任务",
+        "unset": "取消基准标记"
+      },
       "createdAt": "创建于 {{time}}",
       "updatedAt": "更新于 {{time}}",
       "scheduled": "定时触发",
@@ -362,10 +374,26 @@
         "observedTitle": "运行健康",
         "runFacts": "运行事实",
         "suggestionPrefix": "建议：",
+        "viewInEvaluations": "评估总览",
+        "pendingJudge": {
+          "title": "待 judge 评判",
+          "hint": "该任务尚未被后台任务抽样。可立即请求评判 —— 仅消耗一次轻量模型调用。",
+          "action": "运行 AI judge",
+          "running": "评判中…",
+          "error": "Judge 请求失败，请重试"
+        },
         "rootCauseTitle": "诊断摘要",
         "rootCauseSubtitle": "不重复展示过程，只给最终评估依赖的关键风险来源；需要细看时回到 Steps / Context。",
+        "heuristicNote": "上方的 AI Judge 判定优先于下方启发式估算。",
         "rubricTitle": "结果质量 Rubric",
-        "rubricSubtitle": "通用 agent 的核心评估维度。当前使用 mock judge 结果展示完整形态，后续服务端 eval 接入后替换为真实分数、理由和改进建议。",
+        "rubricSubtitle": "基于结束原因与工具调用次数的启发式估算，非 LLM judge 结果。带 ~ 的分数是方向性代理指标，请作为信号参考，而非精确测量值。",
+        "judgeVerdict": {
+          "passed": "通过 — AI judge",
+          "partial": "部分通过 — AI judge",
+          "failed": "未达标 — AI judge",
+          "source": "AI judge",
+          "confidence": "置信度"
+        },
         "metric": {
           "completion": "完成性",
           "budget": "上下文预算",

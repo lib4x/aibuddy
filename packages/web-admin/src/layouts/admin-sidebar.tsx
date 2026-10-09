@@ -13,6 +13,7 @@ import {
   ListChecks,
   Settings,
   Users,
+  Wand2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -30,6 +31,7 @@ import { ModuleSidebar } from "@aibuddy/app/layouts/module-sidebar";
 const ADMIN_ITEMS: Array<{ labelKey: string; defaultLabel: string; icon: LucideIcon; href: string }> = [
   { labelKey: "sidebar.users", defaultLabel: "Users", icon: Users, href: "/admin/users" },
   { labelKey: "sidebar.access", defaultLabel: "Access", icon: ShieldKeyhole, href: "/admin/access" },
+  { labelKey: "sidebar.studio", defaultLabel: "Studio", icon: Wand2, href: "/admin/studio" },
   { labelKey: "sidebar.agents", defaultLabel: "Agents", icon: Bot, href: "/admin/agents" },
   { labelKey: "sidebar.models", defaultLabel: "Models", icon: BrainCircuit, href: "/admin/models" },
   { labelKey: "sidebar.skills", defaultLabel: "Skills", icon: Box, href: "/admin/skills" },

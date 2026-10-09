@@ -53,6 +53,10 @@ export interface AgentService {
   ): Promise<AgentDetail>;
   /** Delete an expert. Non-admins may only delete their own; built-ins are never deletable. */
   remove(userId: string, isAdmin: boolean, idOrSlug: string): Promise<void>;
+  /** The expert `userId` may manage — they own it, or they're an admin (system experts have owner null, so
+   *  only admins pass). Throws NOT_FOUND on miss, FORBIDDEN otherwise. Shared by every surface that edits an
+   *  expert's definition (the expert itself, its prompt versions). */
+  assertManageable(userId: string, isAdmin: boolean, idOrSlug: string): Promise<AgentDetail>;
 }
 
 export function createAgentService(repo: AgentRepository): AgentService {
@@ -62,9 +66,7 @@ export function createAgentService(repo: AgentRepository): AgentService {
     return row;
   }
 
-  // A caller may manage an expert if they own it, or they're an admin (system
-  // experts have owner null, so only admins pass). Throws NOT_FOUND on miss.
-  async function assertManageable(idOrSlug: string, userId: string, isAdmin: boolean): Promise<AgentDetail> {
+  async function assertManageable(userId: string, isAdmin: boolean, idOrSlug: string): Promise<AgentDetail> {
     const current = await get(idOrSlug);
     if (!isAdmin && current.ownerId !== userId) {
       throw AppError.forbidden("You can only modify experts you own");
@@ -86,6 +88,7 @@ export function createAgentService(repo: AgentRepository): AgentService {
     },
 
     get,
+    assertManageable,
 
     async create(
       userId: string,
@@ -145,14 +148,14 @@ export function createAgentService(repo: AgentRepository): AgentService {
         isActive?: boolean;
       },
     ): Promise<AgentDetail> {
-      const current = await assertManageable(idOrSlug, userId, isAdmin);
+      const current = await assertManageable(userId, isAdmin, idOrSlug);
       const result = await repo.update(current.id, data);
       log.info("agent.updated", { agentId: current.id });
       return result;
     },
 
     async remove(userId: string, isAdmin: boolean, idOrSlug: string): Promise<void> {
-      const current = await assertManageable(idOrSlug, userId, isAdmin);
+      const current = await assertManageable(userId, isAdmin, idOrSlug);
       if (current.isBuiltin) {
         throw AppError.forbidden("Cannot delete built-in agents");
       }

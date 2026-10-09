@@ -1,31 +1,53 @@
 import type { AgentPrompt } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
+
 import type { AgentPromptRepository } from "../../repositories/agent-prompt-repository";
+import type { AgentService } from "./agent-service";
 
 const log = getLogger("agent-prompt-service");
 
+/**
+ * Prompt versions of an expert. Every method is gated like editing the expert itself: the caller must own it or
+ * be an admin (`AgentService.assertManageable`). Reads are gated too — versions are an authoring surface, and a
+ * draft may hold unreleased instructions. `agentIdOrSlug` is resolved to the expert's id before any repo call.
+ */
 export interface AgentPromptService {
-  list(agentId: string): Promise<AgentPrompt[]>;
+  list(userId: string, isAdmin: boolean, agentIdOrSlug: string): Promise<AgentPrompt[]>;
   /** Fetch a prompt version; throws NOT_FOUND on miss. */
-  get(agentId: string, promptId: string): Promise<AgentPrompt>;
+  get(userId: string, isAdmin: boolean, agentIdOrSlug: string, promptId: string): Promise<AgentPrompt>;
   create(
-    agentId: string,
     userId: string,
+    isAdmin: boolean,
+    agentIdOrSlug: string,
     data: { content: string; contentZh?: string; note?: string; publish?: boolean; activate?: boolean },
   ): Promise<AgentPrompt>;
   update(
-    agentId: string,
+    userId: string,
+    isAdmin: boolean,
+    agentIdOrSlug: string,
     promptId: string,
     data: { content?: string; contentZh?: string | null; score?: number | null; note?: string | null },
   ): Promise<AgentPrompt>;
-  publish(agentId: string, promptId: string, activate?: boolean): Promise<AgentPrompt>;
-  activate(agentId: string, promptId: string): Promise<AgentPrompt>;
-  remove(agentId: string, promptId: string): Promise<void>;
+  publish(
+    userId: string,
+    isAdmin: boolean,
+    agentIdOrSlug: string,
+    promptId: string,
+    activate?: boolean,
+  ): Promise<AgentPrompt>;
+  activate(userId: string, isAdmin: boolean, agentIdOrSlug: string, promptId: string): Promise<AgentPrompt>;
+  remove(userId: string, isAdmin: boolean, agentIdOrSlug: string, promptId: string): Promise<void>;
 }
 
-export function createAgentPromptService(repo: AgentPromptRepository): AgentPromptService {
+export function createAgentPromptService(
+  repo: AgentPromptRepository,
+  agents: Pick<AgentService, "assertManageable">,
+): AgentPromptService {
+  async function requireAgentId(userId: string, isAdmin: boolean, agentIdOrSlug: string): Promise<string> {
+    return (await agents.assertManageable(userId, isAdmin, agentIdOrSlug)).id;
+  }
+
   async function getPrompt(agentId: string, promptId: string): Promise<AgentPrompt> {
     const row = await repo.get(agentId, promptId);
     if (!row) throw AppError.notFound("Prompt version not found");
@@ -33,20 +55,19 @@ export function createAgentPromptService(repo: AgentPromptRepository): AgentProm
   }
 
   return {
-    async list(agentId: string): Promise<AgentPrompt[]> {
-      return repo.list(agentId);
+    async list(userId, isAdmin, agentIdOrSlug): Promise<AgentPrompt[]> {
+      return repo.list(await requireAgentId(userId, isAdmin, agentIdOrSlug));
     },
 
-    get: getPrompt,
+    async get(userId, isAdmin, agentIdOrSlug, promptId): Promise<AgentPrompt> {
+      return getPrompt(await requireAgentId(userId, isAdmin, agentIdOrSlug), promptId);
+    },
 
-    async create(
-      agentId: string,
-      userId: string,
-      data: { content: string; contentZh?: string; note?: string; publish?: boolean; activate?: boolean },
-    ): Promise<AgentPrompt> {
+    async create(userId, isAdmin, agentIdOrSlug, data): Promise<AgentPrompt> {
       if (data.activate && !data.publish) {
         throw AppError.validation("Cannot activate a draft prompt — set publish to true");
       }
+      const agentId = await requireAgentId(userId, isAdmin, agentIdOrSlug);
 
       const version = await repo.nextVersion(agentId);
       const status = data.publish ? "published" : "draft";
@@ -67,12 +88,8 @@ export function createAgentPromptService(repo: AgentPromptRepository): AgentProm
       return row;
     },
 
-    async update(
-      agentId: string,
-      promptId: string,
-      data: { content?: string; contentZh?: string | null; score?: number | null; note?: string | null },
-    ): Promise<AgentPrompt> {
-      const current = await getPrompt(agentId, promptId);
+    async update(userId, isAdmin, agentIdOrSlug, promptId, data): Promise<AgentPrompt> {
+      const current = await getPrompt(await requireAgentId(userId, isAdmin, agentIdOrSlug), promptId);
 
       if (data.content !== undefined && current.status === "published") {
         throw AppError.validation("Cannot edit content of a published prompt — create a new version instead");
@@ -81,7 +98,8 @@ export function createAgentPromptService(repo: AgentPromptRepository): AgentProm
       return repo.update(promptId, data);
     },
 
-    async publish(agentId: string, promptId: string, activate?: boolean): Promise<AgentPrompt> {
+    async publish(userId, isAdmin, agentIdOrSlug, promptId, activate): Promise<AgentPrompt> {
+      const agentId = await requireAgentId(userId, isAdmin, agentIdOrSlug);
       const current = await getPrompt(agentId, promptId);
 
       if (current.status === "published") {
@@ -98,7 +116,8 @@ export function createAgentPromptService(repo: AgentPromptRepository): AgentProm
       return row;
     },
 
-    async activate(agentId: string, promptId: string): Promise<AgentPrompt> {
+    async activate(userId, isAdmin, agentIdOrSlug, promptId): Promise<AgentPrompt> {
+      const agentId = await requireAgentId(userId, isAdmin, agentIdOrSlug);
       const current = await getPrompt(agentId, promptId);
 
       if (current.status !== "published") {
@@ -109,7 +128,8 @@ export function createAgentPromptService(repo: AgentPromptRepository): AgentProm
       return current;
     },
 
-    async remove(agentId: string, promptId: string): Promise<void> {
+    async remove(userId, isAdmin, agentIdOrSlug, promptId): Promise<void> {
+      const agentId = await requireAgentId(userId, isAdmin, agentIdOrSlug);
       const activePromptId = await repo.getActivePromptId(agentId);
       if (activePromptId === promptId) {
         throw AppError.validation("Cannot delete the active prompt — activate another version first");

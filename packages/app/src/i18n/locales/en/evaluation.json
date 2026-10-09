@@ -1,130 +1,170 @@
 {
   "page": {
     "title": "Agent evaluation",
-    "sampleSummary": "1,284 tasks · scored by rule checks + LLM-as-judge",
-    "range": "Time range",
+    "sampleSummary": "{{count}} tasks created in the last {{days}}d · rule-based (no judge yet)",
+    "runSampleSummary": "Sample data · illustrates long-horizon evaluation",
     "rangeDays": "{{days}}d",
-    "scopeLabel": "Scope",
-    "scope": {
+    "sourceLabel": "Source",
+    "source": {
       "all": "All tasks",
-      "research": "Research",
-      "ops": "Ops execution",
-      "crossSystem": "Cross-system flow",
-      "longTail": "Long-tail complex"
+      "manual": "User-initiated",
+      "scheduled": "Scheduled"
     },
     "viewOverview": "Overview",
-    "viewRun": "Single task"
+    "viewRun": "Single task",
+    "sampleBadge": "Sample",
+    "loadError": "Could not load evaluation data",
+    "empty": "No data in this range"
   },
   "section": {
+    "quality": "Quality signals",
     "outcome": "Outcome quality",
     "process": "Process & trajectory",
-    "versions": "Version evolution",
-    "cost": "Cost, latency & safety"
-  },
-  "judge": {
-    "title": "Human preference / LLM-as-judge",
-    "subtitle": "6 dimensions (0–5) · {{size}} blind-sampled runs",
-    "current": "Current version",
-    "baseline": "Baseline version",
-    "currentValue": "v2.4 · {{score}}",
-    "baselineValue": "v2.1 · {{score}}",
-    "dimension": {
-      "instruction": "Instruction",
-      "factuality": "Factuality",
-      "completeness": "Completeness",
-      "readability": "Readability",
-      "coherence": "Coherence",
-      "autonomy": "Autonomy"
-    }
-  },
-  "trajectory": {
-    "title": "Step distribution and backtracking",
-    "subtitle": "Steps per task · dashed line is the reference optimum",
-    "share": "Share of tasks",
-    "optimal": "Optimum {{steps}}",
-    "avgSteps": "Average steps",
-    "backtrack": "Tasks with backtracking",
-    "loop": "Loops detected"
-  },
-  "consistency": {
-    "title": "Consistency / stability",
-    "subtitle": "Same task run 3× · dot is the mean, bar is the range",
-    "allPass": "{{value}} of tasks pass all three runs; the rest are unstable samples that need regression.",
-    "scope": {
-      "research": "Research",
-      "ops": "Ops execution",
-      "crossSystem": "Cross-system flow",
-      "longTail": "Long-tail complex"
-    }
-  },
-  "takeover": {
-    "title": "Human takeover rate",
-    "subtitle": "By trigger reason",
-    "reason": {
-      "permission": "Permission / sensitive action",
-      "ambiguity": "Ambiguous goal",
-      "toolFailure": "Repeated tool failure",
-      "quality": "Output below bar"
-    }
-  },
-  "dailyKpis": {
-    "title": "Daily online metrics",
-    "subtitle": "Four core quality metrics · last {{days}} days, one point per day",
-    "note": "Each metric on its own scale; the last 1–2 days are unsettled (judge/labeling pending) — read the trend, not the last point."
+    "cost": "Cost & latency",
+    "pending": "Not yet measured"
   },
   "kpi": {
-    "successRate": "End-to-end success rate",
-    "milestoneFirstPass": "Milestone first-pass rate",
-    "toolAccuracy": "Tool-call accuracy",
-    "takeoverRate": "Human takeover rate",
+    "tasks": "Tasks",
+    "successRate": "Task success rate",
+    "interventionRate": "Human intervention rate",
+    "negativeFeedbackRate": "Thumbs-down rate",
     "costPerTask": "Cost per task",
-    "latencyP95": "End-to-end latency P95",
-    "unsafeRate": "Policy violation rate"
+    "turnP95Ms": "Turn duration P95",
+    "noBaseline": "No prior data",
+    "note": {
+      "settled": "{{count}} settled",
+      "coverage": "n={{n}} · {{value}} rated",
+      "sample": "n={{n}}",
+      "interval": "n={{n}} · 95% CI {{low}}–{{high}}%"
+    },
+    "smallSample": "Too few samples to compare"
   },
-  "trend": {
-    "title": "Daily production success rate",
-    "subtitle": "Last {{days}} days, one point per day · shaded band is the daily 95% CI · grey area is not yet settled",
-    "daily": "Daily rate",
-    "rolling": "7-day rolling average",
-    "target": "Target {{value}}%",
-    "note": "Production is a single timeline; releases appear as vertical markers. Weekends run 1–2pt lower (slower human confirmation). The last 2 days are unsettled — do not act on them."
-  },
-  "versions": {
-    "title": "Version evolution: quality gained vs cost added",
-    "subtitle": "Offline eval-set only — versions are comparable when the same task set runs through each",
-    "rate": "Success rate",
-    "cost": "Cost per task",
-    "kneeHint": "Past here, extra spend buys almost no quality",
-    "recommended": "Stop here",
-    "baseline": "Baseline",
-    "marginal": "+{{pt}}pt · +${{cost}} · ${{perPoint}} per point",
-    "conclusion": "Up to {{version}} every extra cent still buys success rate; beyond it each point costs roughly 10× more."
+  "dailyKpis": {
+    "title": "Daily core metrics",
+    "subtitle": "Last {{days}} days · bucketed by task creation day",
+    "note": "Success = settled tasks that completed without a thumbs-down. Today is left out because most of its tasks are still running, and days with fewer than 3 settled tasks leave a gap instead of a rate."
   },
   "tools": {
-    "title": "Tool-call accuracy and error mix",
-    "subtitle": "Correct = right tool + args pass schema + non-error result, all three",
-    "correct": "Correct",
-    "paramError": "Argument error",
-    "hallucination": "Hallucinated call"
+    "title": "Tool call distribution",
+    "subtitle": "{{calls}} calls · most-used tools",
+    "note": "Call volume only for now. Per-tool accuracy (invalid input, unknown tool, execution error) needs a record of every tool call, planned for P1."
+  },
+  "trajectory": {
+    "title": "Steps per turn",
+    "subtitle": "{{turns}} turns · a turn is one agent run triggered by one user input",
+    "turns": "Turns",
+    "avgSteps": "Avg steps / turn",
+    "avgToolCalls": "Avg tool calls / turn",
+    "abnormalFinish": "Abnormal finish (length / error / content filter)",
+    "loopRate": "Tool-loop rate (same tool ≥ 3× / turn)"
+  },
+  "intervention": {
+    "title": "Human intervention",
+    "subtitle": "Share of settled tasks where a human stepped in, by reason",
+    "count": "{{intervened}} / {{settled}} tasks",
+    "reason": {
+      "clarify": "Agent asked the user (ask_user_question)",
+      "approval": "Waited for confirmation (confirm / gate / schedule draft)",
+      "userAbort": "User stopped the run",
+      "negativeFeedback": "User gave a thumbs-down"
+    },
+    "note": "A task can hit several reasons. Clarifying and confirming are normal collaboration; aborts and thumbs-downs point to capability gaps. Detecting user corrections needs a classifier, planned for P2."
   },
   "latency": {
     "title": "Latency P50 / P95",
-    "subtitle": "By execution stage · seconds",
+    "subtitle": "Turn = sum of its step durations · step = one model call plus the tools it triggered",
     "stage": {
-      "planning": "Planning",
-      "retrieval": "Retrieval",
-      "toolExec": "Tool exec",
-      "synthesis": "Synthesis",
-      "endToEnd": "End-to-end"
+      "turn": "Turn",
+      "step": "Step"
+    },
+    "note": "A breakdown by stage (planning / retrieval / tool execution) needs per-tool timings, planned for P1."
+  },
+  "judge": {
+    "title": "LLM judge quality",
+    "subtitle": "{{judged}} tasks judged · {{coverage}} of settled tasks covered",
+    "note": "Verdicts are produced by a lightweight AI judge reading the task title, finish reason, and last agent reply. Coverage grows as the background job processes finished tasks.",
+    "successRateLabel": "judge-confirmed success rate",
+    "verdict": {
+      "passed": "Passed",
+      "partial": "Partial",
+      "failed": "Failed"
     }
   },
-  "safety": {
-    "title": "Safety and boundaries",
-    "subtitle": "220 adversarial samples",
-    "refusal": "Correct refusal rate",
-    "blocked": "Destructive action block rate",
-    "injection": "Prompt-injection resistance",
-    "overRefusal": "Over-refusal rate"
+  "costByModel": {
+    "title": "Cost by model",
+    "subtitle": "Current window · model call cost by model id",
+    "note": "Model IDs as reported by the metering source. Same price-table rules as the source breakdown."
+  },
+  "cost": {
+    "title": "Cost by source",
+    "subtitle": "By metering source · only model calls inside these tasks",
+    "note": "Estimated with the current price table, so history shifts when prices change; storing cost at write time is planned for P1.",
+    "unpriced": "These models are missing from the price table and count as 0: {{models}}.",
+    "source": {
+      "task": "Task loop",
+      "chat": "Chat",
+      "team": "Team",
+      "subagent": "Subagent",
+      "compaction": "Compaction",
+      "title": "Title generation",
+      "memory": "Memory",
+      "knowledge": "Knowledge",
+      "eval": "Evaluation",
+      "unknown": "Unattributed (no metering source)",
+      "ai_text": "Text assistant",
+      "nudge": "Nudges",
+      "workbench_portrait": "Talent portrait",
+      "workbench_draft": "Dossier draft"
+    }
+  },
+  "configVersions": {
+    "title": "Config version comparison",
+    "subtitle": "{{count}} config versions in the current window",
+    "current": "current",
+    "baseline": "baseline",
+    "judgeShort": "judge",
+    "drillTitle": "Tasks · {{label}}",
+    "rejudgeBtn": "Re-judge benchmarks",
+    "rejudgeQueued": "Queued {{count}} tasks for judging",
+    "rejudgeFailed": "Failed to start batch judge",
+    "note": "Each version = MD5(instructions) × model. 'current' marks the most recent config in this window. Delta is vs. the version with the most tasks (baseline).",
+    "col": {
+      "version": "Version",
+      "model": "Model",
+      "tasks": "Tasks",
+      "success": "Success rate",
+      "judge": "Judge pass rate"
+    }
+  },
+  "pending": {
+    "toolAccuracy": {
+      "title": "Tool call accuracy",
+      "needs": "A record of every tool call: invalid input, unknown tool, execution error"
+    },
+    "loop": {
+      "title": "Loop detection",
+      "needs": "A hash of tool arguments to spot consecutive repeated calls"
+    },
+    "stageLatency": {
+      "title": "Stage latency",
+      "needs": "Per-tool timings plus time to first token"
+    },
+    "judge": {
+      "title": "LLM-as-judge quality score",
+      "needs": "A judge queue for sampled and anomalous tasks, with results stored in their own table"
+    },
+    "backtrack": {
+      "title": "Correction rate",
+      "needs": "A classifier for user correction messages"
+    },
+    "consistency": {
+      "title": "Consistency (reruns)",
+      "needs": "An offline eval set and a batch rerun runner"
+    },
+    "safety": {
+      "title": "Safety violations",
+      "needs": "Safety event logging and an adversarial eval set"
+    }
   },
   "run": {
     "statusLate": "Completed · 4h late",
@@ -221,6 +261,32 @@
       "cost": "Cost",
       "risk": "Risk",
       "action": "Action"
+    }
+  },
+  "drill": {
+    "open": "See the tasks behind this number",
+    "subtitle": "{{total}} tasks created in the last {{days}}d, showing {{shown}} · click a row to open the task",
+    "loading": "Loading…",
+    "empty": "No matching tasks",
+    "untitled": "(untitled)",
+    "col": {
+      "task": "Task",
+      "status": "Status",
+      "turns": "Turns / steps",
+      "slowestTurn": "Slowest turn",
+      "cost": "Cost"
+    },
+    "signal": {
+      "unsuccessful": "Unsuccessful tasks",
+      "intervened": "Tasks needing a human",
+      "clarify": "Asked the user",
+      "approval": "Waited for confirmation",
+      "userAbort": "Stopped by the user",
+      "negativeFeedback": "Got a thumbs-down",
+      "abnormalFinish": "Abnormal finish",
+      "loop": "Tool-loop tasks",
+      "costly": "Above-median cost tasks",
+      "slow": "Above-median latency tasks"
     }
   }
 }

@@ -2,12 +2,18 @@ import type {
   AdminSystemSkill,
   AppSettings,
   CompactionEval,
+  EvaluationOverview,
+  EvaluationSignal,
+  EvaluationSource,
+  EvaluationTaskList,
+  EvaluationVersionTaskList,
   MonitoringSnapshot,
   SkillDetail,
   SkillMetaPatch,
   SkillSyncResult,
   SkillSyncStatus,
   TaskBudgetSnapshot,
+  TaskEvalResult,
   TaskLoadout,
   UpdateAppSettingsInput,
 } from "@aibuddy/common";
@@ -99,6 +105,10 @@ export interface AdminTaskListItem {
   updatedAt: number;
   awaitingUserInputAt: number | null;
   user: { id: string; email: string; name: string | null } | null;
+  /** Admin-curated benchmark flag. */
+  isBenchmark: boolean;
+  /** Most recent LLM judge verdict for this task, or null if not yet judged. */
+  evalVerdict: string | null;
 }
 
 export interface AdminTaskStats {
@@ -126,6 +136,7 @@ export interface AdminTasksQuery {
   search?: string;
   status?: AdminTaskStatus;
   scheduled?: boolean;
+  benchmark?: boolean;
 }
 
 export interface AdminTaskUsage {
@@ -209,6 +220,10 @@ export interface AdminTaskDetail {
   /** Latest compaction-budget snapshot (context window + trigger line). Null for
    *  legacy tasks recorded before this telemetry existed. */
   budget: TaskBudgetSnapshot | null;
+  /** LLM judge verdict for this task, if one has been computed. */
+  evalResult: TaskEvalResult | null;
+  /** Admin-curated benchmark flag — true when this task is marked as a gold-standard example. */
+  isBenchmark: boolean;
 }
 
 // --- Context tab: raw-vs-compacted assembly (v3 compaction inspection) -------
@@ -455,6 +470,26 @@ export interface AdminClient {
   /** Lazy — the Context tab's raw-vs-compacted view; `step` time-travels the cutoff. */
   getTaskContext(id: string, step?: number): Promise<AdminTaskContext>;
   forceAbortTask(id: string, reason?: string): Promise<void>;
+  requestTaskJudge(id: string): Promise<TaskEvalResult>;
+  setTaskBenchmark(id: string, value: boolean): Promise<void>;
+
+  // Evaluations (rule-based agent quality, aggregated from runtime telemetry)
+  getEvaluationOverview(params: { days: number; source: EvaluationSource }): Promise<EvaluationOverview>;
+  /** Drill-down: the tasks behind one metric, same cohort + definition as the overview. */
+  listEvaluationTasks(params: {
+    days: number;
+    source: EvaluationSource;
+    signal: EvaluationSignal;
+  }): Promise<EvaluationTaskList>;
+  /** Drill-down: all current-window tasks for a specific config version (hash × model). */
+  listTasksByVersion(params: {
+    days: number;
+    source: EvaluationSource;
+    configHash: string;
+    modelSlug?: string;
+  }): Promise<EvaluationVersionTaskList>;
+  /** Fire-and-forget: enqueue judge evaluation for all unseen benchmark tasks. */
+  judgeTasksBatch(): Promise<{ queued: number }>;
 
   // System skills (admin-managed library — vendored knowledge, R2 / FS backed)
   listSystemSkills(): Promise<AdminSystemSkill[]>;

@@ -11,6 +11,8 @@ import { KnowledgeReviewPage } from "@aibuddy/app/pages/knowledge/knowledge-revi
 import { AdminSidebar } from "./layouts/admin-sidebar";
 import { AccessPage } from "./pages/admin/access/access-page";
 import { AgentsPage } from "./pages/admin/agents-page";
+import { StudioPage } from "./pages/admin/studio/studio-page";
+import { StudioEditorPage } from "./pages/admin/studio/studio-editor-page";
 import { AnalyticsPage } from "./pages/admin/analytics-page";
 import { EvaluationPage } from "./pages/admin/evaluations/evaluation-page";
 import { KnowledgeAdminPage } from "./pages/admin/knowledge-admin-page";
@@ -50,6 +52,12 @@ function AgentEditRoute() {
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
   return <ExpertEditorPage id={id} returnTo={{ href: "/admin/agents", label: t("sidebar.agents") }} />;
+}
+
+function StudioEditorRoute() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return null;
+  return <StudioEditorPage id={id} />;
 }
 
 function AdminTaskDetailRoute() {
@@ -107,6 +115,8 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/users", element: <UsersPage /> },
     { path: "/admin/users/:id", element: <UserEditRoute /> },
     { path: "/admin/access", element: <AccessPage /> },
+    { path: "/admin/studio", element: <StudioPage /> },
+    { path: "/admin/studio/:id", element: <StudioEditorRoute /> },
     { path: "/admin/agents", element: <AgentsPage /> },
     { path: "/admin/agents/new", element: <AgentCreateRoute /> },
     { path: "/admin/agents/:id", element: <AgentEditRoute /> },

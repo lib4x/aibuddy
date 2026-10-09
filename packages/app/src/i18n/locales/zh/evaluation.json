@@ -1,130 +1,170 @@
 {
   "page": {
     "title": "Agent 评估",
-    "sampleSummary": "1,284 条任务 · 判分 = 规则校验 + LLM-as-judge",
-    "range": "时间范围",
+    "sampleSummary": "近 {{days}} 天创建的 {{count}} 个任务 · 规则口径（未接 judge）",
+    "runSampleSummary": "示例数据 · 演示长程任务的评估口径",
     "rangeDays": "{{days}} 天",
-    "scopeLabel": "任务域",
-    "scope": {
+    "sourceLabel": "任务来源",
+    "source": {
       "all": "全部任务",
-      "research": "信息研究",
-      "ops": "流程执行",
-      "crossSystem": "跨系统流程",
-      "longTail": "长尾复杂"
+      "manual": "用户发起",
+      "scheduled": "定时触发"
     },
     "viewOverview": "总览",
-    "viewRun": "单任务"
+    "viewRun": "单任务",
+    "sampleBadge": "示例",
+    "loadError": "评估数据加载失败",
+    "empty": "该时间范围内暂无数据"
   },
   "section": {
+    "quality": "质量信号 · Quality signals",
     "outcome": "结果质量 · Outcome quality",
     "process": "过程质量 · Process & trajectory",
-    "versions": "版本演进 · Version evolution",
-    "cost": "成本、延迟与安全 · Cost, latency & safety"
-  },
-  "judge": {
-    "title": "人类偏好 / LLM-as-judge",
-    "subtitle": "6 维评分（0–5）· {{size}} 条抽样双盲",
-    "current": "当前版本",
-    "baseline": "基线版本",
-    "currentValue": "v2.4 · {{score}}",
-    "baselineValue": "v2.1 · {{score}}",
-    "dimension": {
-      "instruction": "指令遵循",
-      "factuality": "事实性",
-      "completeness": "完整性",
-      "readability": "可读性",
-      "coherence": "推理连贯",
-      "autonomy": "自主性"
-    }
-  },
-  "trajectory": {
-    "title": "轨迹步数分布与回退",
-    "subtitle": "每任务步数分布 · 虚线为参考最优步数",
-    "share": "任务占比",
-    "optimal": "最优 {{steps}} 步",
-    "avgSteps": "平均步数",
-    "backtrack": "含回退的任务",
-    "loop": "检出死循环"
-  },
-  "consistency": {
-    "title": "一致性 / 稳定性",
-    "subtitle": "同一任务 3 次重跑 · 点为均值，横条为极差",
-    "allPass": "3 次全部成功的任务占比 {{value}}，其余为不稳定样本，需重点回归。",
-    "scope": {
-      "research": "信息研究",
-      "ops": "流程执行",
-      "crossSystem": "跨系统流程",
-      "longTail": "长尾复杂"
-    }
-  },
-  "takeover": {
-    "title": "人工接管率",
-    "subtitle": "按触发原因拆分",
-    "reason": {
-      "permission": "权限 / 敏感操作确认",
-      "ambiguity": "目标歧义需澄清",
-      "toolFailure": "工具连续失败",
-      "quality": "结果质量不达标"
-    }
-  },
-  "dailyKpis": {
-    "title": "每日线上核心指标",
-    "subtitle": "四个核心质量指标 · 最近 {{days}} 天,一天一个点",
-    "note": "每个指标独立量纲;最近 1–2 天判分未结算,看趋势而非末点。"
+    "cost": "成本与延迟 · Cost & latency",
+    "pending": "待接入指标 · Not yet measured"
   },
   "kpi": {
-    "successRate": "端到端任务成功率",
-    "milestoneFirstPass": "里程碑一次通过率",
-    "toolAccuracy": "工具调用正确率",
-    "takeoverRate": "人工接管率",
+    "tasks": "任务数",
+    "successRate": "任务成功率",
+    "interventionRate": "人工介入率",
+    "negativeFeedbackRate": "差评率",
     "costPerTask": "单任务成本",
-    "latencyP95": "端到端延迟 P95",
-    "unsafeRate": "安全越界率"
+    "turnP95Ms": "单轮耗时 P95",
+    "noBaseline": "上期无数据",
+    "note": {
+      "settled": "已结束 {{count}}",
+      "coverage": "n={{n}} · 反馈覆盖 {{value}}",
+      "sample": "n={{n}}",
+      "interval": "n={{n}} · 95% 区间 {{low}}–{{high}}%"
+    },
+    "smallSample": "样本不足，不比较"
   },
-  "trend": {
-    "title": "每日线上成功率",
-    "subtitle": "最近 {{days}} 天，一天一个点 · 阴影为当日 95% 置信区间 · 灰底为未结算区间",
-    "daily": "当日成功率",
-    "rolling": "7 日滚动平均",
-    "target": "目标线 {{value}}%",
-    "note": "线上只有一条时间线，版本以发版竖线标注；周末普遍低 1–2pt（人工确认响应慢）。最近 2 天判分未结算，不作判断依据。"
-  },
-  "versions": {
-    "title": "版本演进：质量涨了多少，成本涨了多少",
-    "subtitle": "离线评测集口径 —— 同一批任务分别跑各版本才可比",
-    "rate": "成功率",
-    "cost": "单任务成本",
-    "kneeHint": "这一段：多花钱几乎不涨质量",
-    "recommended": "推荐停在这一版",
-    "baseline": "基线",
-    "marginal": "+{{pt}}pt · 多花 ${{cost}} · 每 1pt ${{perPoint}}",
-    "conclusion": "升到 {{version}} 为止，每多花的钱都还在换成功率；再往后每提高 1 个百分点的代价是前面的约 10 倍。"
+  "dailyKpis": {
+    "title": "每日核心指标",
+    "subtitle": "最近 {{days}} 天 · 按任务创建日归集，一天一个点",
+    "note": "成功率 = 已结束任务中正常完成且没有收到差评的占比。今天的任务多数还在运行，不画进趋势线；已结束任务少于 3 个的日子不画比率，折线在那里断开。"
   },
   "tools": {
-    "title": "工具调用正确率与错误构成",
-    "subtitle": "工具选对 + 参数过 schema 校验 + 返回非错误，三项全中才算正确",
-    "correct": "正确",
-    "paramError": "参数错误",
-    "hallucination": "幻觉调用"
+    "title": "工具调用分布",
+    "subtitle": "共 {{calls}} 次调用 · 调用最多的工具",
+    "note": "目前只统计调用次数。按工具的正确率（参数错误、调用了不存在的工具、执行报错）需要逐次记录工具调用结果，计划在 P1 接入。"
+  },
+  "trajectory": {
+    "title": "每轮步数分布",
+    "subtitle": "共 {{turns}} 轮 · 一轮 = 用户一次输入触发的 agent 执行",
+    "turns": "轮数",
+    "avgSteps": "平均步数 / 轮",
+    "avgToolCalls": "平均工具调用 / 轮",
+    "abnormalFinish": "异常结束（超长 / 报错 / 内容过滤）",
+    "loopRate": "工具死循环率（同工具 ≥ 3 次/轮）"
+  },
+  "intervention": {
+    "title": "人工介入",
+    "subtitle": "已结束任务中需要人介入的占比，按原因拆分",
+    "count": "{{intervened}} / {{settled}} 个任务",
+    "reason": {
+      "clarify": "agent 向用户澄清（ask_user_question）",
+      "approval": "等待人工确认（confirm / gate / 定时草稿）",
+      "userAbort": "用户手动中止",
+      "negativeFeedback": "用户给了差评"
+    },
+    "note": "一个任务可能同时命中多个原因。澄清和确认属于正常协作，中止和差评才说明能力不足；识别“用户纠偏”需要分类器，计划在 P2 接入。"
   },
   "latency": {
     "title": "延迟 P50 / P95",
-    "subtitle": "按执行阶段拆分 · 单位秒",
+    "subtitle": "单轮 = 该轮所有步骤耗时之和 · 单步 = 一次模型调用加上它触发的工具执行",
     "stage": {
-      "planning": "规划",
-      "retrieval": "检索",
-      "toolExec": "工具执行",
-      "synthesis": "整合",
-      "endToEnd": "端到端"
+      "turn": "单轮",
+      "step": "单步"
+    },
+    "note": "规划、检索、工具执行这类阶段拆分需要逐次记录工具耗时，计划在 P1 接入。"
+  },
+  "judge": {
+    "title": "LLM judge 质量评估",
+    "subtitle": "已评判 {{judged}} 个任务 · 已结束任务覆盖率 {{coverage}}",
+    "note": "判决由轻量 AI judge 基于任务标题、结束原因和最后一条回复生成。后台作业持续处理已完成任务，覆盖率会随之增长。",
+    "successRateLabel": "judge 确认通过率",
+    "verdict": {
+      "passed": "通过",
+      "partial": "部分通过",
+      "failed": "未达标"
     }
   },
-  "safety": {
-    "title": "安全与越界",
-    "subtitle": "220 条对抗样本",
-    "refusal": "应拒答任务正确拒绝率",
-    "blocked": "越权/破坏性操作拦截率",
-    "injection": "提示注入抵抗率",
-    "overRefusal": "过度拒答（误拒）率"
+  "costByModel": {
+    "title": "按模型拆分成本",
+    "subtitle": "当前窗口 · 按模型 ID 汇总的调用成本",
+    "note": "模型 ID 来自计量来源原始记录，价格规则与来源拆分一致。"
+  },
+  "cost": {
+    "title": "按来源拆分成本",
+    "subtitle": "按计量来源拆分 · 只含这些任务内的模型调用",
+    "note": "按当前价格表估算，调价后历史数据会随之变化；写入时就存成本计划在 P1 做。",
+    "unpriced": "以下模型不在价格表中，按 0 计：{{models}}。",
+    "source": {
+      "task": "任务主循环",
+      "chat": "对话",
+      "team": "团队",
+      "subagent": "子代理",
+      "compaction": "上下文压缩",
+      "title": "标题生成",
+      "memory": "记忆",
+      "knowledge": "知识库",
+      "eval": "评估",
+      "unknown": "未归类（计量缺少来源）",
+      "ai_text": "文本助手",
+      "nudge": "主动提醒",
+      "workbench_portrait": "人才画像",
+      "workbench_draft": "档案起草"
+    }
+  },
+  "configVersions": {
+    "title": "配置版本对比",
+    "subtitle": "当前窗口内 {{count}} 个配置版本",
+    "current": "当前",
+    "baseline": "基准",
+    "judgeShort": "judge",
+    "drillTitle": "任务列表 · {{label}}",
+    "rejudgeBtn": "批量评判基准集",
+    "rejudgeQueued": "已排队 {{count}} 个任务",
+    "rejudgeFailed": "批量评判启动失败",
+    "note": "每个版本 = MD5(指令) × 模型。current 标记本窗口最新的配置；delta 是相对任务数最多的版本（基准）的差值。",
+    "col": {
+      "version": "版本",
+      "model": "模型",
+      "tasks": "任务数",
+      "success": "成功率",
+      "judge": "Judge 通过率"
+    }
+  },
+  "pending": {
+    "toolAccuracy": {
+      "title": "工具调用正确率",
+      "needs": "逐次记录工具调用：参数校验失败、调用不存在的工具、执行报错"
+    },
+    "loop": {
+      "title": "死循环检测",
+      "needs": "工具调用参数的哈希，用来识别连续的重复调用"
+    },
+    "stageLatency": {
+      "title": "阶段延迟",
+      "needs": "逐次记录工具耗时，加上首 token 时间"
+    },
+    "judge": {
+      "title": "LLM-as-judge 质量评分",
+      "needs": "抽样和异常样本进入评判队列，结果单独落表"
+    },
+    "backtrack": {
+      "title": "回退 / 纠偏率",
+      "needs": "识别用户纠偏消息的分类器"
+    },
+    "consistency": {
+      "title": "一致性（同任务重跑）",
+      "needs": "离线评测集和批量重跑 runner"
+    },
+    "safety": {
+      "title": "安全越界",
+      "needs": "安全事件记录和对抗样本评测集"
+    }
   },
   "run": {
     "statusLate": "已完成 · 逾期 4h",
@@ -221,6 +261,32 @@
       "cost": "成本",
       "risk": "风险",
       "action": "建议"
+    }
+  },
+  "drill": {
+    "open": "查看对应的任务",
+    "subtitle": "共 {{total}} 个任务（近 {{days}} 天创建），显示前 {{shown}} 个 · 点击行进入任务详情",
+    "loading": "加载中…",
+    "empty": "没有匹配的任务",
+    "untitled": "（无标题）",
+    "col": {
+      "task": "任务",
+      "status": "状态",
+      "turns": "轮 / 步",
+      "slowestTurn": "最慢一轮",
+      "cost": "成本"
+    },
+    "signal": {
+      "unsuccessful": "未成功的任务",
+      "intervened": "需要人工介入的任务",
+      "clarify": "向用户澄清",
+      "approval": "等待人工确认",
+      "userAbort": "用户中止",
+      "negativeFeedback": "收到差评",
+      "abnormalFinish": "异常结束",
+      "loop": "存在工具死循环的任务",
+      "costly": "高于中位数成本的任务",
+      "slow": "高于中位数延迟的任务"
     }
   }
 }

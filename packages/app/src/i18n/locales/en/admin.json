@@ -3,6 +3,7 @@
     "title": "Admin",
     "users": "Users",
     "access": "Access",
+    "studio": "Studio",
     "agents": "Agents",
     "models": "Models",
     "mcp": "Connectors",
@@ -222,7 +223,13 @@
       "running": "Running",
       "awaiting": "Awaiting input",
       "failed": "Failed",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "benchmark": "Benchmarks"
+    },
+    "verdict": {
+      "passed": "Passed",
+      "partial": "Partial",
+      "failed": "Failed"
     },
     "stats": {
       "total": "Total",
@@ -262,6 +269,11 @@
       "notFound": "Task not found",
       "back": "Back",
       "copyId": "Copy ID",
+      "benchmark": {
+        "label": "Benchmark",
+        "set": "Mark as benchmark",
+        "unset": "Remove benchmark mark"
+      },
       "createdAt": "created {{time}}",
       "updatedAt": "updated {{time}}",
       "scheduled": "Scheduled",
@@ -362,10 +374,26 @@
         "observedTitle": "Run health",
         "runFacts": "Run facts",
         "suggestionPrefix": "Suggestion: ",
+        "viewInEvaluations": "Fleet overview",
+        "pendingJudge": {
+          "title": "Judge verdict pending",
+          "hint": "This task hasn't been sampled by the background job yet. Request a verdict now — one lightweight model call.",
+          "action": "Run AI judge",
+          "running": "Judging…",
+          "error": "Judge request failed — try again"
+        },
         "rootCauseTitle": "Diagnostic summary",
         "rootCauseSubtitle": "Does not duplicate the process views; it only names the key risk source behind the final evaluation. Use Steps / Context for details.",
+        "heuristicNote": "AI judge verdict above supersedes the heuristic estimates below.",
         "rubricTitle": "Output quality rubric",
-        "rubricSubtitle": "Core evaluation dimensions for a general-purpose agent. This uses mock judge results to show the full shape; server-side eval can replace them with real scores, reasoning, and suggestions.",
+        "rubricSubtitle": "Heuristic estimates computed from finish reasons and tool-call counts — not an LLM judge. Scores marked ~ are directional proxies; treat them as signals, not precise measurements.",
+        "judgeVerdict": {
+          "passed": "Passed — AI judge",
+          "partial": "Partial — AI judge",
+          "failed": "Failed — AI judge",
+          "source": "AI judge",
+          "confidence": "confidence"
+        },
         "metric": {
           "completion": "Completion",
           "budget": "Context budget",

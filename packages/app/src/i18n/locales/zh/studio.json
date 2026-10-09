@@ -1,0 +1,85 @@
+{
+  "sidebar": "Studio",
+  "page": {
+    "title": "Studio",
+    "subtitle": "设计、测试并发布 Agent",
+    "newAgent": "新建 Agent"
+  },
+  "agentCard": {
+    "tools": "{{count}} 个工具",
+    "toolsAll": "全部工具",
+    "noDescription": "暂无描述"
+  },
+  "editor": {
+    "loading": "加载 Agent 中…",
+    "notFound": "Agent 不存在",
+    "tabs": {
+      "build": "构建",
+      "versions": "版本"
+    },
+    "instructions": {
+      "label": "指令",
+      "placeholder": "描述这个 Agent 应该做什么、如何表现以及需要遵守的约束。平台基础指令（身份、安全、格式）始终在前面拼入 — 专注于写让这个 Agent 独一无二的部分。",
+      "saved": "已保存",
+      "saving": "保存中…",
+      "hint": "Cmd+S 保存"
+    },
+    "model": {
+      "label": "模型",
+      "default": "平台默认"
+    },
+    "tools": {
+      "label": "工具",
+      "allTools": "全部工具（按 Tier 默认）",
+      "customTools": "自定义选择",
+      "group": {
+        "core": "核心",
+        "system": "系统",
+        "advanced": "高级"
+      },
+      "risk": {
+        "high": "高风险"
+      }
+    }
+  },
+  "composition": {
+    "title": "组装后的提示词",
+    "subtitle": "模型看到的结构视图",
+    "section": {
+      "base": "平台基础",
+      "agentInstructions": "Agent 指令",
+      "toolInstructions": "工具指令",
+      "scenario": "场景",
+      "memory": "记忆索引",
+      "environment": "运行环境"
+    },
+    "cached": "已缓存",
+    "perTurn": "每轮注入",
+    "cacheNote": "此分界线以上的内容会被 Prompt Cache — 修改会使缓存前缀失效。",
+    "empty": "尚无指令 — 开始写内容后这里会显示预览。",
+    "toolCount": "{{count}} 个工具贡献了指令",
+    "noToolInstructions": "无工具指令 — 未选择工具",
+    "scenarioNone": "未设置",
+    "memoryNote": "开启「持久记忆」工具时自动注入",
+    "environmentNote": "当前日期 · 时区 · 沙箱摘要"
+  },
+  "versions": {
+    "title": "版本",
+    "empty": "暂无已发布版本 — 在「构建」页保存并发布版本。",
+    "col": {
+      "version": "版本",
+      "status": "状态",
+      "created": "创建时间",
+      "note": "备注"
+    },
+    "status": {
+      "draft": "草稿",
+      "published": "已发布",
+      "active": "当前激活"
+    },
+    "activate": "激活",
+    "activateConfirm": "将线上 Agent 切换为此版本？",
+    "activating": "激活中…",
+    "activated": "已激活版本"
+  }
+}

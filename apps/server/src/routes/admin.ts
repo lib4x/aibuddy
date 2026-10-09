@@ -7,8 +7,12 @@ import {
   adminCreateInvitationCodesSchema,
   adminCreateMcpServerSchema,
   adminCreateModelSchema,
+  adminEvaluationQuerySchema,
+  adminEvaluationTasksQuerySchema,
+  adminEvaluationVersionTasksQuerySchema,
   adminForceAbortTaskSchema,
   adminForceDisableScheduleSchema,
+  adminSetTaskBenchmarkSchema,
   adminModelLookupQuerySchema,
   adminRunsByDayQuerySchema,
   adminSchedulesQuerySchema,
@@ -46,6 +50,7 @@ import { wsHub } from "@/lib/ws-hub";
 import { requireAuth } from "@/middleware/auth";
 import { requireRoles } from "@/middleware/require-roles";
 import { serverServices } from "@/service-registry";
+import { judgeTaskById } from "@/services/task-eval-judge-service";
 
 // Multipart upload cap for system skill zips. Matches the user-upload cap on
 // /api/skills/upload — admin doesn't get a larger budget by virtue of role.
@@ -546,6 +551,30 @@ app.get(
   }),
 );
 
+// GET /api/admin/evaluations/overview?days=30&source=all — rule-based agent quality metrics
+app.get(
+  "/evaluations/overview",
+  h({ auth: ["admin"], query: adminEvaluationQuerySchema }, async ({ validQuery }) => {
+    return adminService.getEvaluationOverview(validQuery);
+  }),
+);
+
+// GET /api/admin/evaluations/tasks?days=30&source=all&signal=unsuccessful — tasks behind a metric
+app.get(
+  "/evaluations/tasks",
+  h({ auth: ["admin"], query: adminEvaluationTasksQuerySchema }, async ({ validQuery }) => {
+    return adminService.listEvaluationTasks(validQuery);
+  }),
+);
+
+// GET /api/admin/evaluations/tasks/by-version?days=30&source=all&configHash=abc123&modelSlug=... — tasks for a config version
+app.get(
+  "/evaluations/tasks/by-version",
+  h({ auth: ["admin"], query: adminEvaluationVersionTasksQuerySchema }, async ({ validQuery }) => {
+    return adminService.listTasksByVersion(validQuery);
+  }),
+);
+
 // GET /api/admin/tasks/:id — base metadata + usage tiles + step/subagent counts (no content)
 app.get(
   "/tasks/:id",
@@ -595,6 +624,32 @@ app.post("/tasks/:id/context/evaluate", requireAuth, requireRoles(["admin"]), as
   const result = await adminService.streamCompactionEval(c.req.param("id"), partKey);
   return result.toTextStreamResponse();
 });
+
+// POST /api/admin/tasks/:id/judge — on-demand LLM judge for a single finished task.
+// Idempotent: returns the existing verdict if the task has already been judged.
+app.post(
+  "/tasks/:id/judge",
+  h({ auth: ["admin"] }, async ({ params }) => {
+    return judgeTaskById(params.id);
+  }),
+);
+
+// POST /api/admin/tasks/:id/benchmark — set or clear the benchmark flag on a task.
+app.post(
+  "/tasks/:id/benchmark",
+  h({ auth: ["admin"], body: adminSetTaskBenchmarkSchema }, async ({ params, body }) => {
+    await adminService.setTaskBenchmark(params.id, body.benchmark);
+    return { ok: true };
+  }),
+);
+
+// POST /api/admin/tasks/judge-batch — fire-and-forget: enqueue judge eval for all unseen benchmark tasks.
+app.post(
+  "/tasks/judge-batch",
+  h({ auth: ["admin"] }, async () => {
+    return adminService.judgeTasksBatch();
+  }),
+);
 
 // POST /api/admin/tasks/:id/force-abort — emergency stop for a runaway task.
 // Service writes the durable verdict; here we additionally deliver the in-flight

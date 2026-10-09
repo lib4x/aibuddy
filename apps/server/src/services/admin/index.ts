@@ -1,5 +1,10 @@
 import type {
   AdminSystemSkill,
+  EvaluationOverview,
+  EvaluationSignal,
+  EvaluationSource,
+  EvaluationTaskList,
+  EvaluationVersionTaskList,
   SkillDetail,
   SkillFile,
   SkillMetaPatch,
@@ -28,6 +33,7 @@ import { createAdminActivityService } from "./admin-activity-service";
 import type { AdminActivitySummary } from "./admin-activity-service";
 import { createAdminCreditService } from "./admin-credit-service";
 import type { AdminUserCredits } from "./admin-credit-service";
+import { createAdminEvaluationService } from "./admin-evaluation-service";
 import { createAdminInvitationCodeService } from "./admin-invitation-code-service";
 import { createAdminMcpServerService } from "./admin-mcp-server-service";
 import { createAdminModelService } from "./admin-model-service";
@@ -171,6 +177,7 @@ export interface AdminService {
     search?: string;
     status?: AdminTaskStatus;
     scheduled?: boolean;
+    benchmark?: boolean;
   }): Promise<AdminPage<AdminTaskListItem>>;
   /** Running / awaiting-input / failed(24h) / scheduled / token(24h) totals. */
   getTaskStats(): Promise<AdminTaskStats>;
@@ -190,6 +197,27 @@ export interface AdminService {
   streamCompactionEval(id: string, partKey: string): Promise<CompactionEvalStream>;
   /** Force a task to terminal aborted state; returns the owner id for the route to notify. */
   forceAbortTask(id: string, reason?: string): Promise<{ ownerId: string | null }>;
+  /** Set or clear the benchmark flag on a task (admin-curated gold-standard marker). */
+  setTaskBenchmark(id: string, value: boolean): Promise<void>;
+
+  // ── Evaluations (admin-evaluation-service) ──
+  /** Rule-based agent quality overview for tasks created in the last `days` UTC days (+ prior window). */
+  getEvaluationOverview(query: { days: number; source: EvaluationSource }): Promise<EvaluationOverview>;
+  /** Drill-down: the current-window cohort tasks matching one metric's definition (capped, sorted per signal). */
+  listEvaluationTasks(query: {
+    days: number;
+    source: EvaluationSource;
+    signal: EvaluationSignal;
+  }): Promise<EvaluationTaskList>;
+  /** Drill-down: all current-window cohort tasks with a specific config version (hash × model). */
+  listTasksByVersion(query: {
+    days: number;
+    source: EvaluationSource;
+    configHash: string;
+    modelSlug?: string;
+  }): Promise<EvaluationVersionTaskList>;
+  /** Fire-and-forget: enqueue judge evaluation for all unseen benchmark tasks. Returns queued count. */
+  judgeTasksBatch(): Promise<{ queued: number }>;
 
   // ── Sessions (admin-session-service) ──
   /** Paginated auth sessions for one user (most-recently-seen first). */
@@ -244,6 +272,7 @@ export function createAdminService(db: Database): AdminService {
     ...createAdminMcpServerService(db),
     ...createAdminScheduleService(db),
     ...createAdminTaskService(db),
+    ...createAdminEvaluationService(db),
     ...createAdminSessionService(db),
     ...createAdminActivityService(db),
     // System skills — talks to skillRegistry (file IO) + SkillRepository

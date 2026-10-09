@@ -172,6 +172,32 @@ export const adminRunsByDayQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(90).default(7),
 });
 
+export const adminEvaluationQuerySchema = z.object({
+  /** Window length in UTC days (today included). */
+  days: z.coerce.number().int().min(7).max(90).default(30),
+  source: z.enum(["all", "manual", "scheduled"]).default("all"),
+});
+
+export const adminEvaluationTasksQuerySchema = adminEvaluationQuerySchema.extend({
+  signal: z.enum([
+    "unsuccessful",
+    "intervened",
+    "clarify",
+    "approval",
+    "userAbort",
+    "negativeFeedback",
+    "abnormalFinish",
+    "costly",
+    "slow",
+  ]),
+});
+
+export const adminEvaluationVersionTasksQuerySchema = adminEvaluationQuerySchema.extend({
+  /** First 12 hex chars of MD5(instructions) — identifies a config version. */
+  configHash: z.string().min(1).max(32),
+  modelSlug: z.string().optional(),
+});
+
 export const adminTaskContextQuerySchema = z.object({
   /** Chronological step ordinal (1-based) of the compaction round to select (highlights what that
    *  round changed). Omit for the latest/full state. Out-of-range values fall back to latest. */
@@ -191,10 +217,16 @@ export const adminTasksQuerySchema = z.object({
   status: z.enum(["running", "awaiting_input", "completed", "failed", "aborted", "interrupted"]).optional(),
   /** Only tasks born from a schedule fire (scheduleId is not null). */
   scheduled: z.coerce.boolean().optional(),
+  /** Only tasks marked as admin-curated benchmarks. */
+  benchmark: z.coerce.boolean().optional(),
 });
 
 export const adminForceAbortTaskSchema = z.object({
   reason: z.string().trim().max(500).optional(),
+});
+
+export const adminSetTaskBenchmarkSchema = z.object({
+  benchmark: z.boolean(),
 });
 
 // ============================================================================

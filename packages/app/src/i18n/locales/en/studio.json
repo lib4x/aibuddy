@@ -1,0 +1,85 @@
+{
+  "sidebar": "Studio",
+  "page": {
+    "title": "Studio",
+    "subtitle": "Design, test, and publish agents",
+    "newAgent": "New agent"
+  },
+  "agentCard": {
+    "tools": "{{count}} tools",
+    "toolsAll": "All tools",
+    "noDescription": "No description"
+  },
+  "editor": {
+    "loading": "Loading agent…",
+    "notFound": "Agent not found",
+    "tabs": {
+      "build": "Build",
+      "versions": "Versions"
+    },
+    "instructions": {
+      "label": "Instructions",
+      "placeholder": "Describe what this agent should do, how it should behave, and any constraints it must follow. The platform's base instructions (identity, safety, format) are always prepended — focus on what makes this agent unique.",
+      "saved": "Saved",
+      "saving": "Saving…",
+      "hint": "Cmd+S to save"
+    },
+    "model": {
+      "label": "Model",
+      "default": "Platform default"
+    },
+    "tools": {
+      "label": "Tools",
+      "allTools": "All tools (tier default)",
+      "customTools": "Custom selection",
+      "group": {
+        "core": "Core",
+        "system": "System",
+        "advanced": "Advanced"
+      },
+      "risk": {
+        "high": "High risk"
+      }
+    }
+  },
+  "composition": {
+    "title": "Assembled prompt",
+    "subtitle": "How the model sees this agent — structural view",
+    "section": {
+      "base": "Platform base",
+      "agentInstructions": "Agent instructions",
+      "toolInstructions": "Tool instructions",
+      "scenario": "Scenario",
+      "memory": "Memory index",
+      "environment": "Environment"
+    },
+    "cached": "cached",
+    "perTurn": "per-turn",
+    "cacheNote": "Sections above this line are prompt-cached — changes here invalidate the cache prefix.",
+    "empty": "No instructions yet — this section will show a preview once you start writing.",
+    "toolCount": "{{count}} tools with instructions",
+    "noToolInstructions": "No tool instructions — no tools selected",
+    "scenarioNone": "Not set",
+    "memoryNote": "Injected when the Persistent Memory tool is active",
+    "environmentNote": "Current date · timezone · sandbox summary"
+  },
+  "versions": {
+    "title": "Versions",
+    "empty": "No published versions yet — save and publish a version from the Build tab.",
+    "col": {
+      "version": "Version",
+      "status": "Status",
+      "created": "Created",
+      "note": "Note"
+    },
+    "status": {
+      "draft": "Draft",
+      "published": "Published",
+      "active": "Active"
+    },
+    "activate": "Activate",
+    "activateConfirm": "Switch the live agent to this version?",
+    "activating": "Activating…",
+    "activated": "Version activated"
+  }
+}

@@ -1,11 +1,17 @@
 import type {
   AdminSystemSkill,
   AppSettings,
+  EvaluationOverview,
+  EvaluationSignal,
+  EvaluationSource,
+  EvaluationTaskList,
+  EvaluationVersionTaskList,
   MonitoringSnapshot,
   SkillDetail,
   SkillMetaPatch,
   SkillSyncResult,
   SkillSyncStatus,
+  TaskEvalResult,
   TaskLoadout,
   UpdateAppSettingsInput,
 } from "@aibuddy/common";
@@ -176,6 +182,34 @@ export function createAdminModule(request: RequestFn) {
         method: "POST",
         body: JSON.stringify({ reason }),
       }),
+    requestTaskJudge: (id: string) =>
+      request<TaskEvalResult>(`/api/admin/tasks/${id}/judge`, { method: "POST" }),
+    setTaskBenchmark: (id: string, value: boolean) =>
+      request<void>(`/api/admin/tasks/${id}/benchmark`, { method: "POST", body: JSON.stringify({ benchmark: value }) }),
+
+    // Evaluations
+    getEvaluationOverview: (params: { days: number; source: EvaluationSource }) =>
+      request<EvaluationOverview>(`/api/admin/evaluations/overview?days=${params.days}&source=${params.source}`),
+    listEvaluationTasks: (params: { days: number; source: EvaluationSource; signal: EvaluationSignal }) =>
+      request<EvaluationTaskList>(
+        `/api/admin/evaluations/tasks?days=${params.days}&source=${params.source}&signal=${params.signal}`,
+      ),
+    listTasksByVersion: (params: {
+      days: number;
+      source: EvaluationSource;
+      configHash: string;
+      modelSlug?: string;
+    }) => {
+      const qs = new URLSearchParams({
+        days: String(params.days),
+        source: params.source,
+        configHash: params.configHash,
+        ...(params.modelSlug ? { modelSlug: params.modelSlug } : {}),
+      });
+      return request<EvaluationVersionTaskList>(`/api/admin/evaluations/tasks/by-version?${qs}`);
+    },
+    judgeTasksBatch: () =>
+      request<{ queued: number }>("/api/admin/tasks/judge-batch", { method: "POST" }),
 
     // System skills
     listSystemSkills: () => request<AdminSystemSkill[]>("/api/admin/skills"),

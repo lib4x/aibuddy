@@ -8,6 +8,7 @@ import enChat from "./locales/en/chat.json";
 import enCommon from "./locales/en/common.json";
 import enDeliverables from "./locales/en/deliverables.json";
 import enEvaluation from "./locales/en/evaluation.json";
+import enStudio from "./locales/en/studio.json";
 import enJob from "./locales/en/job.json";
 import enKnowledge from "./locales/en/knowledge.json";
 import enMemory from "./locales/en/memory.json";
@@ -29,6 +30,7 @@ import zhChat from "./locales/zh/chat.json";
 import zhCommon from "./locales/zh/common.json";
 import zhDeliverables from "./locales/zh/deliverables.json";
 import zhEvaluation from "./locales/zh/evaluation.json";
+import zhStudio from "./locales/zh/studio.json";
 import zhJob from "./locales/zh/job.json";
 import zhKnowledge from "./locales/zh/knowledge.json";
 import zhMemory from "./locales/zh/memory.json";
@@ -60,6 +62,7 @@ export const namespaces = [
   "memory",
   "deliverables",
   "evaluation",
+  "studio",
   "model",
   "schedule",
   "workbench",
@@ -87,6 +90,7 @@ const resources = {
     memory: enMemory,
     deliverables: enDeliverables,
     evaluation: enEvaluation,
+    studio: enStudio,
     model: enModel,
     schedule: enSchedule,
     workbench: enWorkbench,
@@ -110,6 +114,7 @@ const resources = {
     memory: zhMemory,
     deliverables: zhDeliverables,
     evaluation: zhEvaluation,
+    studio: zhStudio,
     model: zhModel,
     schedule: zhSchedule,
     workbench: zhWorkbench,
