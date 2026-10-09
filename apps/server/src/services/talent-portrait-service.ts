@@ -81,6 +81,7 @@ export function createTalentPortraitService(db: Database): TalentPortraitService
         `亮点:\n${highlights || "(无)"}\n关注点 / 风险:\n${risks}`;
 
       const { text } = await aiGenerateText({
+        usageSource: "workbench_portrait",
         modelId: await defaultModelId(),
         instructions,
         prompt,

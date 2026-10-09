@@ -22,7 +22,7 @@ import {
   type RefObject,
 } from "react";
 import type { ChatStatus, FileUIPart, SourceDocumentUIPart } from "ai";
-import { Image, Loader2, Plus, Send, Square, XCircle } from "lucide-react";
+import { ArrowUp, Image, Loader2, Plus, Square, XCircle } from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 
@@ -1061,7 +1061,7 @@ export const PromptInputSubmit = ({
     if (!isGenerating) setStopping(false);
   }, [isGenerating]);
 
-  let SubmitIcon = <Send className="size-3.5" />;
+  let SubmitIcon = <ArrowUp className="size-3.5" />;
 
   if (stopping || status === "submitted") {
     // 转圈表达"提交中/连接中"(已发起但尚无输出)与"停止中"(等 stream 关闭)。

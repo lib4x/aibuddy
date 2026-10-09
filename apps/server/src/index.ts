@@ -38,6 +38,7 @@ import memoriesRoute from "@/routes/memories";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
 import uploadRoute from "@/routes/upload";
 import usageRoute from "@/routes/usage";
+import { createVoiceWsHandler } from "@/routes/voice";
 import workbenchRoute from "@/routes/workbench";
 import { createWsHandler } from "@/routes/ws";
 import { serverRepos, serverServices } from "@/service-registry";
@@ -46,6 +47,7 @@ import { buildKnowledgeService } from "@/services/knowledge-wiring";
 import { buildNudgeSubsystem } from "@/services/nudge-wiring";
 import { buildScheduleSubsystem } from "@/services/schedule-wiring";
 import { createTaskReconciler } from "@/services/task-reconciliation";
+import { createTaskEvalJudgeJob } from "@/services/task-eval-judge-service";
 import { createTeamMemberReaper } from "@/services/team-member-reaper";
 import { installTeamWakeBridge } from "@/services/team-wake-bridge";
 import { ensureTeamServicesRegistered, recoverActiveMemberStreams } from "@/services/team-wiring";
@@ -106,6 +108,12 @@ void scheduleSubsystem.start();
 // Disabled silently when Redis is absent (chat works without nudge).
 const nudgeSubsystem = buildNudgeSubsystem({ chatExecutionService: chatOrchestrator });
 void nudgeSubsystem.start();
+
+// LLM-judge job — samples finished tasks and writes async quality verdicts to task_eval.
+// Starts 60s after boot, then every 5 min. Fire-and-forget; errors per task are logged
+// and don't stop the batch.
+const taskEvalJudgeJob = createTaskEvalJudgeJob();
+taskEvalJudgeJob.start();
 
 // Task reconciler —— 多实例环境下清理僵尸任务(进程死亡 / 滚动升级残留的 isActive=true 行)。
 // 60s 后跑首次,之后每 2 分钟扫一次。操作幂等,多实例并发跑无害。
@@ -205,6 +213,9 @@ const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 const wsService = createWsService({ taskOrchestrator, chatExecution: chatOrchestrator });
 const wsHandler = createWsHandler(upgradeWebSocket as any, wsService);
 app.get("/ws", wsHandler as any);
+
+// ASR proxy — proxies binary frames to Volcengine; API key stays server-side.
+app.get("/ws/asr", createVoiceWsHandler(upgradeWebSocket as any) as any);
 
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).

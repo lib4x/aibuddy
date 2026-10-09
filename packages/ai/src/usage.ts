@@ -36,6 +36,7 @@ export type UsageSource =
   | "workbench_draft"
   | "nudge"
   | "eval"
+  | "ai_text"
   | "unknown";
 
 /** Ambient attribution for a model call — injected at entry points via ALS. */

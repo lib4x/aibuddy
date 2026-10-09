@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { AdminTasksQuery } from "@aibuddy/web-admin/contracts/admin.contract";
+import type { AdminTaskDetail, AdminTasksQuery } from "@aibuddy/web-admin/contracts/admin.contract";
 
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
 
@@ -103,6 +103,36 @@ export function useAdminForceAbortTask() {
     mutationFn: ({ id, reason }: { id: string; reason?: string }) => admin.forceAbortTask(id, reason),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "tasks"] });
+    },
+  });
+}
+
+/** Toggle the benchmark flag on a task. Patches the task detail cache on success. */
+export function useSetTaskBenchmark() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, value }: { id: string; value: boolean }) => admin.setTaskBenchmark(id, value),
+    onSuccess: (_, { id, value }) => {
+      queryClient.setQueryData(
+        ["admin", "tasks", "detail", id],
+        (old: AdminTaskDetail | undefined) => (old ? { ...old, isBenchmark: value } : old),
+      );
+    },
+  });
+}
+
+/** On-demand LLM judge for a single finished task. Patches the task detail cache on success. */
+export function useRequestTaskJudge() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => admin.requestTaskJudge(id),
+    onSuccess: (evalResult, id) => {
+      queryClient.setQueryData(
+        ["admin", "tasks", "detail", id],
+        (old: AdminTaskDetail | undefined) => (old ? { ...old, evalResult } : old),
+      );
     },
   });
 }

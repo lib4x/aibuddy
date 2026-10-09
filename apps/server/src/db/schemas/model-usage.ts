@@ -1,11 +1,11 @@
-import { boolean, index, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 // ============================================================================
 // Model Usage — product-lane metering of every model interaction.
 // See docs/model-interaction-observability-design.md.
 //
 // Append-only; one row per ModelInteraction emitted at the @aibuddy/ai boundary
-// (and, later, the agent-loop step hook). `user_id` nullable = unattributed (the
+// and the agent-loop step hook. `user_id` nullable = unattributed (the
 // "bell"). No foreign keys on purpose: metering must never fail because a
 // referenced row was pruned or attribution is missing.
 // ============================================================================
@@ -33,6 +33,10 @@ export const modelUsage = pgTable(
     outcome: varchar("outcome", { length: 16 }).notNull(),
     errorKind: varchar("error_kind", { length: 64 }),
     durationMs: integer("duration_ms"),
+    // Model cost in USD, priced at write time from the `model` price table (so a later price
+    // change never rewrites history). Null = model missing from the price table, or a row
+    // written before this column existed.
+    costUsd: doublePrecision("cost_usd"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [

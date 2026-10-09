@@ -180,6 +180,7 @@ export function createNudgeExecutionService(
     let analysis: NudgeVerdictPayload | null;
     try {
       const result = await aiGenerateStructured({
+        usageSource: "nudge",
         modelId: nudgeAgent.modelId,
         instructions: systemPrompt,
         prompt: userPrompt,

@@ -1,5 +1,17 @@
 import type { LucideIcon } from "lucide-react";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Gauge, SearchCheck, ShieldCheck, Target } from "lucide-react";
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  ClipboardCheck,
+  ExternalLink,
+  Gauge,
+  Loader2,
+  SearchCheck,
+  ShieldCheck,
+  Target,
+  XCircle,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Bar,
@@ -18,9 +30,13 @@ import {
   YAxis,
 } from "recharts";
 
+import type { TaskEvalResult } from "@aibuddy/common";
+import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import { cn } from "@aibuddy/app/lib/utils";
+import { useRouter } from "@aibuddy/app/context/router-context";
 import type { AdminTaskDetail, AdminTaskStep } from "@aibuddy/web-admin/contracts/admin.contract";
+import { useRequestTaskJudge } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { formatTokens } from "../task-format";
 
@@ -665,11 +681,12 @@ function DecisionFact({ item }: { item: SummaryMetric }) {
   );
 }
 
-function RubricInsightCard({ metric }: { metric: EvalMetric }) {
+function RubricInsightCard({ metric, estimated }: { metric: EvalMetric; estimated?: boolean }) {
   const { t } = useTranslation("admin");
   const Icon = metric.icon;
   const style = toneClass[metric.tone];
-  const value = metric.score == null ? t("tasks.detail.eval.pending") : String(metric.score);
+  const value =
+    metric.score == null ? t("tasks.detail.eval.pending") : estimated ? `~${metric.score}` : String(metric.score);
   return (
     <div className={cn("rounded-lg border p-3.5", style.border)}>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -725,8 +742,97 @@ function RootCausePanel({ items }: { items: RootCauseItem[] }) {
   );
 }
 
+const VERDICT_STYLE = {
+  passed: {
+    bg: "bg-emerald-500/10",
+    border: "border-emerald-500/25",
+    text: "text-emerald-600 dark:text-emerald-400",
+    icon: CheckCircle2,
+  },
+  partial: {
+    bg: "bg-amber-500/10",
+    border: "border-amber-500/25",
+    text: "text-amber-600 dark:text-amber-400",
+    icon: AlertTriangle,
+  },
+  failed: {
+    bg: "bg-rose-500/10",
+    border: "border-rose-500/25",
+    text: "text-rose-600 dark:text-rose-400",
+    icon: XCircle,
+  },
+} as const;
+
+function JudgeVerdictBanner({ evalResult }: { evalResult: TaskEvalResult }) {
+  const { t } = useTranslation("admin");
+  const style = VERDICT_STYLE[evalResult.verdict];
+  const Icon = style.icon;
+  return (
+    <Card className={cn("border", style.border, style.bg)}>
+      <CardContent className="p-4">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="flex items-center gap-2">
+            <Icon className={cn("size-5 shrink-0", style.text)} />
+            <span className={cn("text-sm font-semibold", style.text)}>
+              {t(`tasks.detail.eval.judgeVerdict.${evalResult.verdict}`)}
+            </span>
+          </div>
+          <span className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs">
+            <Bot className="size-3.5" />
+            {t("tasks.detail.eval.judgeVerdict.source")} · {Math.round(evalResult.confidence * 100)}%{" "}
+            {t("tasks.detail.eval.judgeVerdict.confidence")}
+          </span>
+        </div>
+        {evalResult.reason && (
+          <p className="text-foreground/80 mt-2 text-sm leading-snug">{evalResult.reason}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function PendingJudgeCard({ taskId }: { taskId: string }) {
+  const { t } = useTranslation("admin");
+  const mutation = useRequestTaskJudge();
+  return (
+    <Card className="border-border/60">
+      <CardContent className="p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="bg-muted flex size-9 shrink-0 items-center justify-center rounded-md">
+            <Bot className="text-muted-foreground size-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">{t("tasks.detail.eval.pendingJudge.title")}</p>
+            <p className="text-muted-foreground text-xs">{t("tasks.detail.eval.pendingJudge.hint")}</p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={mutation.isPending}
+            className="shrink-0"
+            onClick={() => mutation.mutate(taskId)}
+          >
+            {mutation.isPending ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                {t("tasks.detail.eval.pendingJudge.running")}
+              </>
+            ) : (
+              t("tasks.detail.eval.pendingJudge.action")
+            )}
+          </Button>
+        </div>
+        {mutation.isError && (
+          <p className="text-destructive mt-2 text-xs">{t("tasks.detail.eval.pendingJudge.error")}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function EvalPanel({ task, steps }: { task: AdminTaskDetail; steps: AdminTaskStep[] | undefined }) {
   const { t } = useTranslation("admin");
+  const { navigate } = useRouter();
   const rows = steps ?? [];
   const { observed, judged } = buildMetrics(task, rows, t);
   const rootCauseItems = buildRootCauseItems(rows, t);
@@ -738,6 +844,22 @@ export function EvalPanel({ task, steps }: { task: AdminTaskDetail; steps: Admin
 
   return (
     <div className="space-y-5">
+      <div className="flex items-center justify-end">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground h-7 gap-1.5 text-xs"
+          onClick={() => navigate("/admin/evaluations")}
+        >
+          <ExternalLink className="size-3.5" />
+          {t("tasks.detail.eval.viewInEvaluations")}
+        </Button>
+      </div>
+      {task.evalResult ? (
+        <JudgeVerdictBanner evalResult={task.evalResult} />
+      ) : !task.isActive ? (
+        <PendingJudgeCard taskId={task.id} />
+      ) : null}
       <EvaluationHero
         score={score}
         verdict={verdict}
@@ -746,6 +868,12 @@ export function EvalPanel({ task, steps }: { task: AdminTaskDetail; steps: Admin
         observed={observed}
       />
 
+      {task.evalResult && (
+        <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          <Bot className="size-3.5 shrink-0" />
+          {t("tasks.detail.eval.heuristicNote")}
+        </p>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t("tasks.detail.eval.rubricTitle")}</CardTitle>
@@ -768,7 +896,7 @@ export function EvalPanel({ task, steps }: { task: AdminTaskDetail; steps: Admin
           </div>
           <div className="mt-4 grid gap-3 lg:grid-cols-3">
             {judged.map((metric) => (
-              <RubricInsightCard key={metric.key} metric={metric} />
+              <RubricInsightCard key={metric.key} metric={metric} estimated />
             ))}
           </div>
         </CardContent>

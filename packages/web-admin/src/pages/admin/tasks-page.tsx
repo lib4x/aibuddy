@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
-import { CalendarClock, Search } from "lucide-react";
+import { BookmarkCheck, CalendarClock, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
@@ -20,13 +20,14 @@ import { useAdminTasks, useAdminTaskStats } from "@aibuddy/web-admin/hooks/use-a
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { formatDateTime, formatTokens } from "./components/task-format";
 import { TaskStatusBadge } from "./components/task-status";
+import { Badge } from "@aibuddy/app/components/ui/badge";
 import { TasksByDayChart } from "./components/tasks-by-day-chart";
 
 // ---------------------------------------------------------------------------
 // Filter tabs
 // ---------------------------------------------------------------------------
 
-type FilterId = "all" | "running" | "awaiting" | "failed" | "scheduled";
+type FilterId = "all" | "running" | "awaiting" | "failed" | "scheduled" | "benchmark";
 
 interface FilterDef {
   id: FilterId;
@@ -50,6 +51,11 @@ const FILTERS: FilterDef[] = [
     i18nKey: "tasks.filter.scheduled",
     toQuery: (q) => ({ ...q, scheduled: true }),
     statKey: "scheduled",
+  },
+  {
+    id: "benchmark",
+    i18nKey: "tasks.filter.benchmark",
+    toQuery: (q) => ({ ...q, benchmark: true }),
   },
 ];
 
@@ -248,11 +254,25 @@ export function AdminTasksPage() {
                       onClick={() => navigate(`/admin/tasks/${task.id}`)}
                     >
                       <TableCell>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           {task.scheduleId && <CalendarClock className="size-3.5 shrink-0 text-violet-500" />}
+                          {task.isBenchmark && <BookmarkCheck className="size-3.5 shrink-0 text-amber-500" />}
                           <span className={cn("truncate font-medium", !task.title && "text-muted-foreground italic")}>
                             {task.title || t("tasks.untitled")}
                           </span>
+                          {task.evalVerdict && (
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "text-2xs shrink-0",
+                                task.evalVerdict === "passed" && "border-emerald-500/30 text-emerald-600 dark:text-emerald-400",
+                                task.evalVerdict === "partial" && "border-amber-500/30 text-amber-600 dark:text-amber-400",
+                                task.evalVerdict === "failed" && "border-rose-500/30 text-rose-500",
+                              )}
+                            >
+                              {t(`tasks.verdict.${task.evalVerdict}`, { defaultValue: task.evalVerdict })}
+                            </Badge>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>

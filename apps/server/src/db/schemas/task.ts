@@ -43,6 +43,9 @@ export const task = pgTable(
      *  Drives the sidebar "needs input" badge and (future) idle notifications.
      *  Cleared at next round start and at terminal states (abort/error/finish-without-HITL). */
     awaitingUserInputAt: timestamp("awaiting_user_input_at", { withTimezone: true }),
+    /** Admin-curated benchmark flag: marks this task as a gold-standard example for
+     *  evaluation calibration. Not set by the agent or user; admin-only write. */
+    isBenchmark: boolean("is_benchmark").default(false).notNull(),
     /** Terminal verdict (`completed` / `failed` / `aborted`) written by finalizeTurn
      *  when the task lands inactive. Null while active or for legacy rows. Lets the
      *  admin dashboard distinguish succeeded-vs-failed instead of collapsing every

@@ -653,11 +653,11 @@
   },
   "process": {
     "processed": "已处理",
-    "elapsed": "已用时 {{duration}}",
-    "unitHour": "小时",
-    "unitMin": "分钟",
-    "unitSec": "秒",
-    "numSep": " "
+    "elapsed": "工作了 {{duration}}",
+    "unitHour": "h",
+    "unitMin": "m",
+    "unitSec": "s",
+    "numSep": ""
   },
   "input": {
     "writeMessage": "输入消息...",

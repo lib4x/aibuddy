@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@aibuddy/app/lib/utils";
 
 import { MilestoneCostChart } from "./charts";
-import { MOCK_RUN, turnSeconds, turnToolCalls } from "./data";
+import { MOCK_RUN, turnSeconds, turnToolCalls } from "./run-sample";
 import { TurnTrace } from "./turn-trace";
 
 const LEVEL_TEXT = {

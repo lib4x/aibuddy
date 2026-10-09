@@ -117,7 +117,9 @@
     "searchMcp": "搜索连接器…",
     "knowledgeAll": "知识库：全部",
     "knowledgeEmpty": "暂无可用知识库",
-    "locked": "已锁定"
+    "locked": "已锁定",
+    "voice": "语音输入",
+    "voiceStop": "停止录音"
   },
   "planning": {
     "locked": "本任务规划方式已锁定",
@@ -221,7 +223,7 @@
     "uploadError": {
       "tooLarge": "文件过大，单个文件最大 {{max}} MB。",
       "tooMany": "文件过多，部分文件未添加。",
-      "badType": "不支持的文件类型。"
+      "badType": "不支持该文件类型。请改用 PDF、图片（PNG / JPG / GIF / WebP）、文本或代码文件，或 Office 文档（DOCX / XLSX）。"
     },
     "skillPicker": {
       "title": "技能",

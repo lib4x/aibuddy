@@ -4,8 +4,8 @@ import { modelUsage } from "@/db/schemas";
 
 type NewModelUsage = typeof modelUsage.$inferInsert;
 
-/** ModelInteraction event → `model_usage` insert row. */
-export function toNewModelUsage(event: ModelInteraction): NewModelUsage {
+/** ModelInteraction event (+ its cost priced at write time, null when unpriced) → `model_usage` insert row. */
+export function toNewModelUsage(event: ModelInteraction, costUsd: number | null): NewModelUsage {
   return {
     requestId: event.context.requestId ?? null,
     userId: event.context.userId ?? null,
@@ -24,5 +24,6 @@ export function toNewModelUsage(event: ModelInteraction): NewModelUsage {
     outcome: event.outcome,
     errorKind: event.errorKind ?? null,
     durationMs: event.durationMs,
+    costUsd,
   };
 }

@@ -8,7 +8,7 @@ import { getLogger } from "@aibuddy/logger";
 import { createModel, type ProviderKey } from "./model";
 import { DEFAULT_MAX_RETRIES, withProviderRetry, type ProviderRetryOptions } from "./retry";
 import { aiTelemetry } from "./telemetry";
-import { emitModelUsage, getUsageContext, type ModelUsageTokens } from "./usage";
+import { emitModelUsage, getUsageContext, type ModelUsageTokens, type UsageContext, type UsageSource } from "./usage";
 
 const log = getLogger("ai");
 
@@ -33,6 +33,12 @@ interface AIBaseParams {
   maxOutputTokens?: number;
   /** Groups the emitted OTel spans (operational tracing). Defaults per call kind. */
   functionId?: string;
+  /**
+   * Which subsystem issued the call, for model-usage metering. Overrides the ambient
+   * source while keeping its userId/taskId. Every one-shot caller should declare one —
+   * outside an ambient context the row would otherwise land as `unknown`.
+   */
+  usageSource?: UsageSource;
 }
 
 export type AIGenerateTextParams = AIBaseParams;
@@ -99,6 +105,11 @@ function modelMeta(params: AIBaseParams, resolvedModelId?: string) {
   return { provider, modelId, byok: Boolean(params.providerKey) };
 }
 
+/** Per-call source override for the metering event (ambient userId/taskId still merge in). */
+function usageOverride(params: AIBaseParams): { contextOverride?: Partial<UsageContext> } {
+  return params.usageSource ? { contextOverride: { source: params.usageSource } } : {};
+}
+
 function failureOutcome(params: AIBaseParams): "error" | "aborted" {
   return params.abortSignal?.aborted ? "aborted" : "error";
 }
@@ -138,6 +149,7 @@ export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGe
     );
 
     emitModelUsage({
+      ...usageOverride(params),
       ...modelMeta(params, result.finalStep?.response?.modelId),
       usage: toTokens(result.usage),
       outcome: "ok",
@@ -151,6 +163,7 @@ export async function aiGenerateText(params: AIGenerateTextParams): Promise<AIGe
     };
   } catch (err) {
     emitModelUsage({
+      ...usageOverride(params),
       ...modelMeta(params),
       usage: ZERO_TOKENS,
       outcome: failureOutcome(params),
@@ -189,6 +202,7 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
     );
 
     emitModelUsage({
+      ...usageOverride(params),
       ...modelMeta(params, result.finalStep?.response?.modelId),
       usage: toTokens(result.usage),
       outcome: "ok",
@@ -202,6 +216,7 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
     };
   } catch (err) {
     emitModelUsage({
+      ...usageOverride(params),
       ...modelMeta(params),
       usage: ZERO_TOKENS,
       outcome: failureOutcome(params),
@@ -221,7 +236,8 @@ export async function aiGenerateStructured<T>(params: AIStructuredParams<T>): Pr
  */
 export function aiStreamText(params: AIGenerateTextParams) {
   const startedAt = Date.now();
-  const context = getUsageContext();
+  // Captured now: the stream's callbacks fire outside the caller's async context.
+  const context = { ...getUsageContext(), ...(params.usageSource ? { source: params.usageSource } : {}) };
   const meta = modelMeta(params);
   return streamText({
     model: resolveModel(params),
@@ -263,7 +279,8 @@ export function aiStreamText(params: AIGenerateTextParams) {
  */
 export function aiStreamStructured<T>(params: AIStructuredParams<T>) {
   const startedAt = Date.now();
-  const context = getUsageContext();
+  // Captured now: the stream's callbacks fire outside the caller's async context.
+  const context = { ...getUsageContext(), ...(params.usageSource ? { source: params.usageSource } : {}) };
   const meta = modelMeta(params);
   return streamText({
     model: resolveModel(params),

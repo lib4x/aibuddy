@@ -1,0 +1,1 @@
+ALTER TABLE "task" ADD COLUMN "is_benchmark" boolean DEFAULT false NOT NULL;

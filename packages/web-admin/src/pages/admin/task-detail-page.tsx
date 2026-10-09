@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Ban, Check, Copy, Loader2 } from "lucide-react";
+import { Ban, Bookmark, BookmarkCheck, Check, Copy, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
@@ -11,6 +12,7 @@ import {
   useAdminTaskLoadout,
   useAdminTaskSteps,
   useAdminTaskSubagents,
+  useSetTaskBenchmark,
 } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
@@ -28,7 +30,11 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
   const { t } = useTranslation("admin");
   const { data: task, isLoading } = useAdminTask(id);
 
-  const [tab, setTab] = useState("overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") ?? "overview";
+  function setTab(value: string) {
+    setSearchParams(value === "overview" ? {} : { tab: value }, { replace: true });
+  }
 
   // Lazy per-tab data — only fetched once the tab opens (enabled), and kept live
   // (poll) only while that tab is open AND the task is still active.
@@ -45,6 +51,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
   });
   const [copied, setCopied] = useState(false);
   const [abortTarget, setAbortTarget] = useState<ForceAbortTarget | null>(null);
+  const benchmarkMutation = useSetTaskBenchmark();
 
   function copyId() {
     void navigator.clipboard.writeText(id).then(() => {
@@ -92,6 +99,21 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
         }
         right={
           <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8"
+              disabled={benchmarkMutation.isPending}
+              onClick={() => benchmarkMutation.mutate({ id: task.id, value: !task.isBenchmark })}
+              title={t(task.isBenchmark ? "tasks.detail.benchmark.unset" : "tasks.detail.benchmark.set")}
+            >
+              {task.isBenchmark ? (
+                <BookmarkCheck className="size-4 text-amber-500" />
+              ) : (
+                <Bookmark className="size-4" />
+              )}
+              {t("tasks.detail.benchmark.label")}
+            </Button>
             <Button variant="ghost" size="sm" className="h-8" onClick={copyId}>
               {copied ? <Check className="size-4 text-emerald-500" /> : <Copy className="size-4" />}
               {t("tasks.detail.copyId")}

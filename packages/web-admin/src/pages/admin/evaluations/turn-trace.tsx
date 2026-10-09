@@ -14,8 +14,8 @@ import {
 } from "@aibuddy/app/components/ui/timeline";
 import { cn } from "@aibuddy/app/lib/utils";
 
-import type { LongHorizonRun, MilestoneSpec, TurnRecord, Verdict } from "./data";
-import { turnSeconds, turnTokens, turnToolCalls } from "./data";
+import type { LongHorizonRun, MilestoneSpec, TurnRecord, Verdict } from "./run-sample";
+import { turnSeconds, turnTokens, turnToolCalls } from "./run-sample";
 
 const VERDICT_VARIANT: Record<Verdict, "secondary" | "outline" | "destructive"> = {
   pass: "secondary",

@@ -107,7 +107,7 @@ const adminService = memo(() => createAdminService(db));
 const agentService = memo(() => createAgentService(agentRepo()));
 const agentTeamService = memo(() => createAgentTeamService(agentTeamRepo(), agentRepo()));
 const featuredScenarioService = memo(() => createFeaturedScenarioService(featuredScenarioRepo()));
-const agentPromptService = memo(() => createAgentPromptService(agentPromptRepo()));
+const agentPromptService = memo(() => createAgentPromptService(agentPromptRepo(), agentService()));
 const aiService = memo(() => createAIService());
 const apiKeyService = memo(() => createApiKeyService(apiKeyRepo(), createPlaintextKeyEncryption()));
 const attachmentService = memo(() => createAttachmentService(uploadRepo(), stagedUploads));

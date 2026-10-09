@@ -20,6 +20,9 @@ import type {
   CompactionEval,
   LoadoutTool,
   TaskBudgetSnapshot,
+  TaskEvalResult,
+  TaskEvalSource,
+  TaskEvalVerdict,
   TaskFinishReason,
   TaskLoadout,
 } from "@aibuddy/common";
@@ -39,6 +42,7 @@ import {
   task,
   taskBudget,
   taskCompactionSnapshot,
+  taskEval,
   taskMessage,
   taskStepInfo,
   taskTokenUsage,
@@ -63,6 +67,7 @@ interface AdminTasksQuery {
   search?: string;
   status?: AdminTaskStatus;
   scheduled?: boolean;
+  benchmark?: boolean;
 }
 
 export interface AdminTaskListItem {
@@ -80,6 +85,10 @@ export interface AdminTaskListItem {
   awaitingUserInputAt: number | null;
   /** Joined owner summary — null if the user row was deleted. */
   user: { id: string; email: string; name: string | null } | null;
+  /** Admin-curated benchmark flag. */
+  isBenchmark: boolean;
+  /** Most recent LLM judge verdict for this task, or null if not yet judged. */
+  evalVerdict: string | null;
 }
 
 export interface AdminTaskStats {
@@ -198,6 +207,10 @@ export interface AdminTaskDetail {
   /** Latest compaction-budget snapshot (context window + trigger line). Null for
    *  legacy tasks that ran before the snapshot was recorded. */
   budget: TaskBudgetSnapshot | null;
+  /** LLM judge verdict for this task, if one has been computed. */
+  evalResult: TaskEvalResult | null;
+  /** Admin-curated benchmark flag — true when this task is marked as a gold-standard example. */
+  isBenchmark: boolean;
 }
 
 /**
@@ -283,13 +296,14 @@ export function createAdminTaskService(db: Database) {
       page: number;
       pageSize: number;
     }> {
-      const { page, pageSize, search, status, scheduled } = query;
+      const { page, pageSize, search, status, scheduled, benchmark } = query;
       const offset = (page - 1) * pageSize;
 
       const conds = [];
       if (search) conds.push(ilike(task.title, `%${search}%`));
       if (status) conds.push(statusCondition(status));
       if (scheduled) conds.push(isNotNull(task.scheduleId));
+      if (benchmark) conds.push(eq(task.isBenchmark, true));
       const where = conds.length ? and(...conds) : undefined;
 
       // List + total run in parallel to halve PG round-trips (same shape as schedules).
@@ -313,24 +327,32 @@ export function createAdminTaskService(db: Database) {
           .where(where),
       ]);
 
-      // Token totals for just this page — one grouped query keyed by the page's task ids,
-      // so the cost column never triggers a full-table aggregate.
+      // Token totals + latest eval verdict for just this page — two queries keyed by page ids.
       const ids = rows.map((r) => r.task.id);
       const tokenByTask = new Map<string, number>();
+      const verdictByTask = new Map<string, string>();
       if (ids.length) {
-        const usageRows = await db
-          .select({
-            taskId: taskTokenUsage.taskId,
-            total: sql<number>`coalesce(sum(${taskTokenUsage.totalTokens}), 0)::int`,
-          })
-          .from(taskTokenUsage)
-          .where(inArray(taskTokenUsage.taskId, ids))
-          .groupBy(taskTokenUsage.taskId);
+        const [usageRows, evalRows] = await Promise.all([
+          db
+            .select({
+              taskId: taskTokenUsage.taskId,
+              total: sql<number>`coalesce(sum(${taskTokenUsage.totalTokens}), 0)::int`,
+            })
+            .from(taskTokenUsage)
+            .where(inArray(taskTokenUsage.taskId, ids))
+            .groupBy(taskTokenUsage.taskId),
+          db.execute<{ task_id: string; verdict: string }>(sql`
+            SELECT DISTINCT ON (task_id) task_id, verdict
+            FROM task_eval
+            WHERE task_id = ANY(${ids})
+            ORDER BY task_id, judged_at DESC`),
+        ]);
         for (const u of usageRows) tokenByTask.set(u.taskId, u.total);
+        for (const e of evalRows) verdictByTask.set(e.task_id, e.verdict);
       }
 
       return {
-        items: rows.map((r) => toAdminTaskListItem(r, tokenByTask.get(r.task.id) ?? 0)),
+        items: rows.map((r) => toAdminTaskListItem(r, tokenByTask.get(r.task.id) ?? 0, verdictByTask.get(r.task.id) ?? null)),
         total,
         page,
         pageSize,
@@ -425,7 +447,7 @@ export function createAdminTaskService(db: Database) {
 
       // Base payload only — usage tiles + the two cheap counts for tab badges.
       // The step / subagent rows are NOT loaded here; their tabs fetch them lazily.
-      const [msgRows, [stepCountRow], [subagentCountRow], [budgetRow]] = await Promise.all([
+      const [msgRows, [stepCountRow], [subagentCountRow], [budgetRow], [evalRow]] = await Promise.all([
         db
           .select({ totalUsage: taskMessage.totalUsage })
           .from(taskMessage)
@@ -443,9 +465,20 @@ export function createAdminTaskService(db: Database) {
           .where(eq(taskStepInfo.taskId, id)),
         db.select({ c: count() }).from(agentExecution).where(eq(agentExecution.taskId, id)),
         db.select().from(taskBudget).where(eq(taskBudget.taskId, id)).orderBy(desc(taskBudget.measuredAt)).limit(1),
+        db.select().from(taskEval).where(eq(taskEval.taskId, id)).limit(1),
       ]);
 
       const budget = toBudgetSnapshot(budgetRow);
+      const evalResult: TaskEvalResult | null = evalRow
+        ? {
+            verdict: evalRow.verdict as TaskEvalVerdict,
+            confidence: evalRow.confidence,
+            reason: evalRow.reason,
+            modelId: evalRow.modelId,
+            judgedAt: evalRow.judgedAt.getTime(),
+            source: evalRow.source as TaskEvalSource,
+          }
+        : null;
 
       // Input/output/total aggregate from per-message total_usage (present for ALL
       // tasks, incl. those predating step telemetry). Cache read/write come from the
@@ -491,6 +524,8 @@ export function createAdminTaskService(db: Database) {
         stepCount: stepCountRow.c,
         subagentCount: subagentCountRow.c,
         budget,
+        evalResult,
+        isBenchmark: t.isBenchmark,
       };
     },
 
@@ -750,6 +785,13 @@ export function createAdminTaskService(db: Database) {
      *
      * Idempotent: a task that is already inactive returns `{ ownerId: null }`.
      */
+    async setTaskBenchmark(id: string, value: boolean): Promise<void> {
+      const [existing] = await db.select({ id: task.id }).from(task).where(eq(task.id, id)).limit(1);
+      if (!existing) throw AppError.notFound("Task not found");
+      await db.update(task).set({ isBenchmark: value, updatedAt: new Date() }).where(eq(task.id, id));
+      log.info("admin.task.benchmark.updated", { taskId: id, isBenchmark: value });
+    },
+
     async forceAbortTask(id: string, reason?: string): Promise<{ ownerId: string | null }> {
       const [existing] = await db.select().from(task).where(eq(task.id, id)).limit(1);
       if (!existing) {
@@ -861,7 +903,7 @@ function deriveStatus(row: typeof task.$inferSelect): AdminTaskStatus {
   return "completed";
 }
 
-function toAdminTaskListItem(r: JoinedRow, totalTokens: number): AdminTaskListItem {
+function toAdminTaskListItem(r: JoinedRow, totalTokens: number, evalVerdict: string | null): AdminTaskListItem {
   const t = r.task;
   return {
     id: t.id,
@@ -876,5 +918,7 @@ function toAdminTaskListItem(r: JoinedRow, totalTokens: number): AdminTaskListIt
     updatedAt: t.updatedAt.getTime(),
     awaitingUserInputAt: t.awaitingUserInputAt?.getTime() ?? null,
     user: r.userId ? { id: r.userId, email: r.userEmail ?? "", name: r.userName ?? null } : null,
+    isBenchmark: t.isBenchmark,
+    evalVerdict,
   };
 }

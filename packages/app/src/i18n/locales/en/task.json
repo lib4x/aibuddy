@@ -125,7 +125,9 @@
     "searchMcp": "Search MCP…",
     "knowledgeAll": "Knowledge: all",
     "knowledgeEmpty": "No knowledge bases available",
-    "locked": "Locked"
+    "locked": "Locked",
+    "voice": "Voice input",
+    "voiceStop": "Stop recording"
   },
   "planning": {
     "locked": "Planning mode is fixed for this task",
@@ -229,7 +231,7 @@
     "uploadError": {
       "tooLarge": "File too large. Maximum {{max}} MB per file.",
       "tooMany": "Too many files. Some were not added.",
-      "badType": "This file type is not supported."
+      "badType": "This file type is not supported. Try a PDF, image (PNG / JPG / GIF / WebP), text or code file, or Office document (DOCX / XLSX)."
     },
     "skillPicker": {
       "title": "Skills",

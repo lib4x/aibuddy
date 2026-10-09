@@ -13,16 +13,16 @@ export interface DailyTokens {
 }
 
 export interface ModelUsageRepository {
-  /** Persist one metered model interaction. */
-  record(event: ModelInteraction): Promise<void>;
+  /** Persist one metered model interaction with its write-time cost (null = unpriced). */
+  record(event: ModelInteraction, costUsd: number | null): Promise<void>;
   /** Per-day token totals for a user since `since`, bucketed in `tz`. Sparse (only days with rows). */
   dailyTokens(userId: string, since: Date, tz: string): Promise<DailyTokens[]>;
 }
 
 export function createModelUsageRepository(db: Database): ModelUsageRepository {
   return {
-    async record(event: ModelInteraction): Promise<void> {
-      await db.insert(modelUsage).values(toNewModelUsage(event));
+    async record(event: ModelInteraction, costUsd: number | null): Promise<void> {
+      await db.insert(modelUsage).values(toNewModelUsage(event, costUsd));
     },
 
     async dailyTokens(userId: string, since: Date, tz: string): Promise<DailyTokens[]> {

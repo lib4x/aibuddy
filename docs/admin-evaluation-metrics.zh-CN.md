@@ -1,6 +1,6 @@
 # Admin Evaluations 指标说明
 
-本文档对应 `packages/web-admin/src/pages/admin/evaluations` 模块。当前页面数据来自 mock，后续接真实接口时，建议把页面拆成三类指标源：
+本文档对应 `packages/web-admin/src/pages/admin/evaluations` 模块。总览视图已接真实数据（P0，规则口径，见文末「P0 实现口径」）；单任务视图仍是示例数据。指标源分三类：
 
 - 线上聚合指标：从任务、轮次、步骤、工具调用、成本、延迟、安全拦截日志按天聚合。
 - 离线评测指标：同一批固定 eval-set 在不同版本上重跑，比较质量和成本。
@@ -397,3 +397,19 @@
 4. 接入离线 eval runner。版本演进必须使用同一批任务，不能拿线上不同时间段直接比较。
 5. 接入 judge 和人工复核队列。先评抽样与异常样本，再根据预算扩大覆盖。
 6. 最后做原因归因和自动改进建议。先保证原始证据可信，再让系统给建议。
+
+## P0 实现口径（当前线上）
+
+接口：`GET /api/admin/evaluations/overview?days=7|30|90&source=all|manual|scheduled`，实现见
+`apps/server/src/services/admin/admin-evaluation-service.ts`。查询时直接从现有表聚合，不建汇总表、不调 judge。
+
+- **样本（cohort）**：窗口内**创建**的任务（UTC 日，含今天），按任务来源筛选（`schedule_id` 是否为空）。轮次、反馈、成本都归到所属任务的创建日，任务不会在不同日期之间移动。同一条 SQL 同时计算紧邻的上一个等长窗口，用作环比基线。
+- **任务成功率**：已结束任务（`is_active = false`）中，`last_finish_reason` 为 completed（或 legacy 空值），且没有任何一条回复被点踩的占比。
+- **人工介入率**：已结束任务中命中以下任一条件的占比：调用过 `ask_user_question`（澄清）、调用过 `confirm` / `gate` / `draft_schedule`（确认）、用户中止、收到差评。依据是 `task_step_info.tool_names` 和 `task.last_finish_reason`。
+- **差评率 / 反馈覆盖率**：assistant 消息里 `feedback = 'down'` 占已评价消息的比例，以及已评价消息占全部 assistant 消息的比例。
+- **轮次**：`task_step_info` 按 `(task_id, message_id)` 分组。单轮耗时 = 该轮各步 `duration_ms` 之和；异常结束 = 最后一步的 `finish_reason` 为 length / error / content-filter。
+- **成本**：`model_usage` 中 `task_id` 属于样本任务的记录。新记录写入时就按当时价格算好存进 `cost_usd`（迁移 0007），之后调价不会改写历史；更早的记录没有这一列，按当前价格表估算。查价规则在 `apps/server/src/services/model-price-table.ts`：去掉 provider 前缀，并把 `.` 统一成 `-`。不在价格表里的模型按 0 计，并在页面上列出。窗口内没有任何计量记录时，成本显示为空，不显示 $0。
+- **计量来源**：一次性模型调用通过 `aiGenerate*` / `aiStream*` 的 `usageSource` 参数声明来源（title / compaction / memory / knowledge / nudge / workbench_portrait / ai_text / eval）；子代理和团队成员的 agent 步骤分别记为 `subagent` / `team`。
+- **样本量**：任一窗口的样本少于 30 时不显示环比，改为提示“样本不足”；成功率和介入率附带 95% Wilson 区间；每日趋势里，已结束任务少于 3 个的日子不画比率。
+- **下钻**：`GET /api/admin/evaluations/tasks?signal=…` 列出某个数字背后的任务，信号包括 unsuccessful / intervened / clarify / approval / userAbort / negativeFeedback / abnormalFinish / costly / slow。它和 KPI 共用同一套样本定义与 SQL 谓词，所以列表总数一定等于被点击的那个数字。点任务行进入 admin 任务详情页。
+- **尚未接入**（页面「待接入指标」区块列出）：工具正确率、死循环检测、阶段延迟、版本对比（P1）；judge 评分、回退率（P2）；一致性、安全（P3）。

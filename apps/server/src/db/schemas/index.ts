@@ -24,3 +24,4 @@ export * from "./workbench";
 export * from "./talent";
 export * from "./model-usage";
 export * from "./setting";
+export * from "./task-eval";
