@@ -8,6 +8,10 @@ export const createAgentPromptSchema = z.object({
   /** Chinese reference translation (not sent to model) */
   contentZh: z.string().max(50000).optional(),
   note: z.string().max(500).optional(),
+  /** Model override to snapshot; null or omitted = platform default */
+  modelId: z.string().max(100).nullable().optional(),
+  /** Tool selection to snapshot; null or omitted = all tools (tier default) */
+  tools: z.array(z.string()).nullable().optional(),
   /** If true, set status to "published" immediately */
   publish: z.boolean().optional(),
   /** If true, also activate this prompt after creation (requires publish) */

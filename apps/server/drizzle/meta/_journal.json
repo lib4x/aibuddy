@@ -71,6 +71,13 @@
       "when": 1791515407759,
       "tag": "0009_eminent_human_robot",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791539695125,
+      "tag": "0010_wide_vertigo",
+      "breakpoints": true
     }
   ]
 }

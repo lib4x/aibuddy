@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, Loader2, MessageSquare } from "lucide-react";
+import { Bookmark, Check, ChevronsUpDown, Loader2, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -17,6 +17,7 @@ import { useRouter } from "@aibuddy/app/context/router-context";
 import {
   useActivateAgentPrompt,
   useAgentPromptList,
+  useCreateAgentPrompt,
 } from "@aibuddy/app/hooks/queries/use-agent-prompt";
 import { useAgent, useUpdateAgent } from "@aibuddy/app/hooks/queries/use-agent";
 import { useModelList } from "@aibuddy/app/hooks/queries/use-model";
@@ -102,7 +103,13 @@ function ModelPill({
   );
 }
 
-function VersionsTab({ agent }: { agent: AgentDetail }) {
+function VersionsTab({
+  agent,
+  allModels,
+}: {
+  agent: AgentDetail;
+  allModels: { id: string; name: string; slug?: string | null }[];
+}) {
   const { t, i18n } = useTranslation("studio");
   const list = useAgentPromptList(agent.id);
   const activateMutation = useActivateAgentPrompt();
@@ -135,10 +142,16 @@ function VersionsTab({ agent }: { agent: AgentDetail }) {
     <div className="flex flex-col divide-y">
       {prompts.map((prompt: AgentPrompt) => {
         const isActive = agent.activePromptId === prompt.id;
+        const modelLabel = prompt.modelId
+          ? allModels.find((m) => m.id === prompt.modelId || m.slug === prompt.modelId)?.name ?? prompt.modelId
+          : t("versions.model.default");
+        const toolsLabel = prompt.tools === null
+          ? t("versions.tools.all")
+          : t("versions.tools.count", { count: prompt.tools.length });
         return (
           <div key={prompt.id} className="flex items-start gap-3 px-4 py-3">
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm font-medium">v{prompt.version}</span>
                 <Badge
                   variant="outline"
@@ -153,6 +166,8 @@ function VersionsTab({ agent }: { agent: AgentDetail }) {
                 >
                   {isActive ? t("versions.status.active") : t(`versions.status.${prompt.status}`)}
                 </Badge>
+                <span className="text-muted-foreground text-2xs truncate max-w-[120px]">{modelLabel}</span>
+                <span className="text-muted-foreground text-2xs">{toolsLabel}</span>
               </div>
               {prompt.note && <p className="text-muted-foreground mt-0.5 text-xs">{prompt.note}</p>}
               <p className="text-muted-foreground text-xs tabular-nums">
@@ -185,6 +200,7 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
   const { t } = useTranslation("studio");
   const updateAgent = useUpdateAgent();
   const createPreview = useCreateStudioPreview();
+  const createVersion = useCreateAgentPrompt();
   const { data: modelData } = useModelList();
   const allModels = modelData ?? [];
 
@@ -192,8 +208,10 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
   const [tools, setTools] = useState<string[] | null>(agent.tools ?? null);
   const [modelId, setModelId] = useState<string | null>(agent.modelId ?? null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [versionState, setVersionState] = useState<"idle" | "saving" | "saved">("idle");
   const [previewConversationId, setPreviewConversationId] = useState<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const versionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** Sync if a different agent is loaded (e.g. navigating between studio agents) */
   useEffect(() => {
@@ -230,6 +248,28 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
     },
     [agent.id, updateAgent],
   );
+
+  function handleSaveVersion() {
+    if (versionTimerRef.current) clearTimeout(versionTimerRef.current);
+    setVersionState("saving");
+    createVersion.mutate(
+      {
+        agentId: agent.id,
+        data: { content: instructions, modelId, tools, publish: true },
+      },
+      {
+        onSuccess: () => {
+          setVersionState("saved");
+          versionTimerRef.current = setTimeout(() => setVersionState("idle"), 2000);
+          toast.success(t("versions.saved"));
+        },
+        onError: () => {
+          setVersionState("idle");
+          toast.error("Save version failed");
+        },
+      },
+    );
+  }
 
   function handleStartPreview() {
     // Auto-save current changes before opening preview so the chat sees the
@@ -333,20 +373,42 @@ function BuildTab({ agent }: { agent: AgentDetail }) {
           <>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-muted-foreground text-xs">{t("composition.title")}</span>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1.5 text-xs"
-                disabled={createPreview.isPending}
-                onClick={handleStartPreview}
-              >
-                {createPreview.isPending ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <MessageSquare className="size-3" />
-                )}
-                {createPreview.isPending ? t("preview.creating") : t("preview.tryIt")}
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs"
+                  disabled={versionState === "saving"}
+                  onClick={handleSaveVersion}
+                >
+                  {versionState === "saving" ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : versionState === "saved" ? (
+                    <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Bookmark className="size-3" />
+                  )}
+                  {versionState === "saving"
+                    ? t("versions.saving")
+                    : versionState === "saved"
+                      ? t("versions.saved")
+                      : t("versions.saveVersion")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs"
+                  disabled={createPreview.isPending}
+                  onClick={handleStartPreview}
+                >
+                  {createPreview.isPending ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <MessageSquare className="size-3" />
+                  )}
+                  {createPreview.isPending ? t("preview.creating") : t("preview.tryIt")}
+                </Button>
+              </div>
             </div>
             <CompositionInspector agent={{ ...agent, tools, modelId }} instructions={instructions} />
           </>
@@ -360,6 +422,7 @@ export function StudioEditorPage({ id }: { id: string }) {
   const { t } = useTranslation("studio");
   const [tab, setTab] = useState<Tab>("build");
   const { data: agent, isLoading, isError } = useAgent(id);
+  const { data: modelData } = useModelList();
 
   if (isLoading) {
     return (
@@ -430,7 +493,7 @@ export function StudioEditorPage({ id }: { id: string }) {
         {tab === "build" ? (
           <BuildTab agent={agent} />
         ) : (
-          <VersionsTab agent={agent} />
+          <VersionsTab agent={agent} allModels={modelData ?? []} />
         )}
       </ScrollAreaShadow>
     </div>

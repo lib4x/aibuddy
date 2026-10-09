@@ -6,7 +6,15 @@ export interface AgentPromptRepository {
   create(
     agentId: string,
     userId: string,
-    data: { content: string; contentZh?: string; note?: string; status: string; version: number },
+    data: {
+      content: string;
+      contentZh?: string;
+      note?: string;
+      modelId?: string | null;
+      tools?: string[] | null;
+      status: string;
+      version: number;
+    },
   ): Promise<AgentPrompt>;
   update(promptId: string, data: Record<string, unknown>): Promise<AgentPrompt>;
   publish(promptId: string): Promise<AgentPrompt>;

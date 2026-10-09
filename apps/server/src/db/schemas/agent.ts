@@ -77,6 +77,8 @@ export const agentPrompt = pgTable(
     score: integer("score"),
     status: varchar("status", { length: 20 }).notNull().default("draft"),
     note: text("note"),
+    modelId: varchar("model_id", { length: 100 }),
+    tools: jsonb("tools"),
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

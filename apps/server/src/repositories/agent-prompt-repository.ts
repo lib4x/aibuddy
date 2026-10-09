@@ -34,6 +34,8 @@ export function createAgentPromptRepository(db: Database): AgentPromptRepository
           contentZh: data.contentZh ?? null,
           status: data.status,
           note: data.note ?? null,
+          modelId: data.modelId ?? null,
+          tools: data.tools ?? null,
           createdBy: userId,
         })
         .returning();
@@ -73,7 +75,13 @@ export function createAgentPromptRepository(db: Database): AgentPromptRepository
       if (!prompt) return;
       await db
         .update(agent)
-        .set({ activePromptId: promptId, instructions: prompt.content, updatedAt: new Date() })
+        .set({
+          activePromptId: promptId,
+          instructions: prompt.content,
+          modelId: prompt.modelId ?? null,
+          tools: prompt.tools ?? null,
+          updatedAt: new Date(),
+        })
         .where(eq(agent.id, agentId));
     },
 

@@ -5,7 +5,15 @@ export interface AgentPromptClient {
   getPrompt(agentId: string, promptId: string): Promise<AgentPrompt>;
   createPrompt(
     agentId: string,
-    data: { content: string; contentZh?: string; note?: string; publish?: boolean; activate?: boolean },
+    data: {
+      content: string;
+      contentZh?: string;
+      note?: string;
+      modelId?: string | null;
+      tools?: string[] | null;
+      publish?: boolean;
+      activate?: boolean;
+    },
   ): Promise<AgentPrompt>;
   updatePrompt(
     agentId: string,

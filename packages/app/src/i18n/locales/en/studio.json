@@ -72,7 +72,17 @@
   },
   "versions": {
     "title": "Versions",
-    "empty": "No published versions yet — save and publish a version from the Build tab.",
+    "empty": "No versions yet — save a version from the Build tab.",
+    "saveVersion": "Save version",
+    "saving": "Saving…",
+    "saved": "Version saved",
+    "model": {
+      "default": "Default model"
+    },
+    "tools": {
+      "all": "All tools",
+      "count": "{{count}} tools"
+    },
     "col": {
       "version": "Version",
       "status": "Status",

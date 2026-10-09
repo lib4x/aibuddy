@@ -72,7 +72,17 @@
   },
   "versions": {
     "title": "版本",
-    "empty": "暂无已发布版本 — 在「构建」页保存并发布版本。",
+    "empty": "暂无版本 — 在「构建」页保存版本。",
+    "saveVersion": "Save version",
+    "saving": "保存中…",
+    "saved": "版本已保存",
+    "model": {
+      "default": "默认模型"
+    },
+    "tools": {
+      "all": "全部工具",
+      "count": "{{count}} 个工具"
+    },
     "col": {
       "version": "版本",
       "status": "状态",

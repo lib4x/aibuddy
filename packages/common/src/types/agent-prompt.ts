@@ -14,6 +14,10 @@ export interface AgentPrompt {
   score: number | null;
   status: AgentPromptStatus;
   note: string | null;
+  /** Model override snapshotted at save time; null = platform default */
+  modelId: string | null;
+  /** Tool selection snapshotted at save time; null = all tools (tier default) */
+  tools: string[] | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

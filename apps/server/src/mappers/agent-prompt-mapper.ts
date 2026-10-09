@@ -14,6 +14,8 @@ export function toAgentPrompt(row: AgentPromptRow): AgentPrompt {
     score: row.score,
     status: row.status as AgentPromptStatus,
     note: row.note,
+    modelId: row.modelId ?? null,
+    tools: Array.isArray(row.tools) ? (row.tools as string[]) : null,
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

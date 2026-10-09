@@ -20,7 +20,15 @@ export interface AgentPromptService {
     userId: string,
     isAdmin: boolean,
     agentIdOrSlug: string,
-    data: { content: string; contentZh?: string; note?: string; publish?: boolean; activate?: boolean },
+    data: {
+      content: string;
+      contentZh?: string;
+      note?: string;
+      modelId?: string | null;
+      tools?: string[] | null;
+      publish?: boolean;
+      activate?: boolean;
+    },
   ): Promise<AgentPrompt>;
   update(
     userId: string,
@@ -76,6 +84,8 @@ export function createAgentPromptService(
         content: data.content,
         contentZh: data.contentZh,
         note: data.note,
+        modelId: data.modelId,
+        tools: data.tools,
         status,
         version,
       });
