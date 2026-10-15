@@ -10,7 +10,75 @@
     "audit": "Audit log"
   },
   "overview": {
-    "placeholder": "Authorization overview — coming soon."
+    "placeholder": "Authorization overview — coming soon.",
+    "kpi": {
+      "users": "Active users",
+      "rules": "Onboarding rules",
+      "ruleGrants": "Rule grants",
+      "roles": "Roles",
+      "permissions": "Permissions",
+      "highRisk": "High-risk holders",
+      "manual": "Manual grants",
+      "noRoles": "Users with no roles"
+    },
+    "tree": {
+      "title": "Org tree",
+      "search": "Search people…",
+      "members": "{{count}} members",
+      "empty": "No org units."
+    },
+    "object": {
+      "selectHint": "Select an org unit or employee from the tree",
+      "employee": "Employee",
+      "dept": "Department",
+      "orgUnit": "Org unit",
+      "status": {
+        "active": "Active",
+        "disabled": "Disabled"
+      }
+    },
+    "roles": {
+      "title": "Roles",
+      "grantRole": "Grant role",
+      "source": {
+        "rule": "Rule",
+        "manual": "Manual"
+      },
+      "expires": "Expires {{date}}",
+      "noExpiry": "—",
+      "viaRule": "via {{name}}",
+      "empty": "No roles assigned."
+    },
+    "permissions": {
+      "title": "Effective permissions",
+      "count": "{{count}} permissions",
+      "allAccess": "All access (*:*)",
+      "empty": "No effective permissions."
+    },
+    "matrix": {
+      "title": "Role × permission matrix",
+      "empty": "No roles or permissions defined."
+    },
+    "checker": {
+      "title": "Permission checker",
+      "selectUser": "Select employee…",
+      "selectPerm": "Select permission…",
+      "check": "Check",
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "via": "via",
+      "candidateRoles": "Grant one of these roles to allow:",
+      "grantDirect": "Grant directly",
+      "noResult": "Enter an employee and permission to check."
+    },
+    "draft": {
+      "items": "{{count}} pending changes",
+      "affected": "{{count}} affected users",
+      "highRisk": "{{count}} high-risk",
+      "view": "View details",
+      "discard": "Discard all",
+      "submit": "Submit for review"
+    }
   },
   "subtitle": "Configure administrative capabilities through roles and review affected members. Effective access is the union of a user's roles.",
   "tabs": {

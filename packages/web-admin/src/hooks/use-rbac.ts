@@ -268,3 +268,41 @@ export function useWithdrawChangeRequest() {
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] }); },
   });
 }
+
+// ── overview read hooks ───────────────────────────────────────────────────────
+
+export function useRbacSummary() {
+  const rbac = useRbacClient();
+  return useQuery({ queryKey: ["rbac", "summary"], queryFn: () => rbac.getSummary() });
+}
+
+export function useUserAccess(userId: string | null) {
+  const rbac = useRbacClient();
+  return useQuery({
+    enabled: Boolean(userId),
+    queryKey: ["rbac", "user-access", userId],
+    queryFn: () => rbac.getUserAccess(userId!),
+  });
+}
+
+export function useRbacMatrix() {
+  const rbac = useRbacClient();
+  return useQuery({ queryKey: ["rbac", "matrix"], queryFn: () => rbac.getMatrix() });
+}
+
+export function useRbacOrgsTree(parentId?: string | null) {
+  const rbac = useRbacClient();
+  return useQuery({
+    queryKey: ["rbac", "orgs-tree", parentId ?? null],
+    queryFn: () => rbac.getOrgsTree(parentId),
+  });
+}
+
+export function useCheckPermission(userId: string | null, permissionId: string | null) {
+  const rbac = useRbacClient();
+  return useQuery({
+    enabled: Boolean(userId) && Boolean(permissionId),
+    queryKey: ["rbac", "check", userId, permissionId],
+    queryFn: () => rbac.checkPermission(userId!, permissionId!),
+  });
+}

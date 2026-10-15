@@ -7,10 +7,16 @@ import type {
   RbacAuditPage,
   RbacChangeRequestDetail,
   RbacChangeRequestPage,
+  RbacChangeSetPreview,
+  RbacCheckResult,
   RbacDraft,
+  RbacMatrix,
   RbacOrg,
+  RbacOrgTreeNode,
   RbacRule,
   RbacRuleView,
+  RbacSummary,
+  RbacUserAccess,
   RbacUserRoleView,
   Role,
   RoleUpdate,
@@ -61,4 +67,12 @@ export interface RbacClient {
   approveChangeRequest(id: number): Promise<void>;
   rejectChangeRequest(id: number): Promise<void>;
   withdrawChangeRequest(id: number): Promise<void>;
+
+  // ── Overview read APIs ───────────────────────────────────────────────────────
+  getSummary(): Promise<RbacSummary>;
+  getUserAccess(userId: string): Promise<RbacUserAccess>;
+  getMatrix(): Promise<RbacMatrix>;
+  checkPermission(userId: string, permissionId: string): Promise<RbacCheckResult>;
+  getOrgsTree(parentId?: string | null): Promise<RbacOrgTreeNode[]>;
+  previewChangeRequest(id: number): Promise<RbacChangeSetPreview>;
 }

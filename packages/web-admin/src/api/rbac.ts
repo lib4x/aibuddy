@@ -7,10 +7,16 @@ import type {
   RbacAuditPage,
   RbacChangeRequestDetail,
   RbacChangeRequestPage,
+  RbacChangeSetPreview,
+  RbacCheckResult,
   RbacDraft,
+  RbacMatrix,
   RbacOrg,
+  RbacOrgTreeNode,
   RbacRule,
   RbacRuleView,
+  RbacSummary,
+  RbacUserAccess,
   RbacUserRoleView,
   Role,
   RoleUpdate,
@@ -105,5 +111,21 @@ export function createRbacModule(request: RequestFn) {
       request<void>(`/api/admin/rbac/change-requests/${id}/reject`, { method: "POST" }),
     withdrawChangeRequest: (id: number) =>
       request<void>(`/api/admin/rbac/change-requests/${id}/withdraw`, { method: "POST" }),
+
+    // ── overview read APIs ─────────────────────────────────────────────────────
+    getSummary: () => request<RbacSummary>("/api/admin/rbac/summary"),
+    getUserAccess: (userId: string) =>
+      request<RbacUserAccess>(`/api/admin/rbac/users/${userId}/access`),
+    getMatrix: () => request<RbacMatrix>("/api/admin/rbac/matrix"),
+    checkPermission: (userId: string, permissionId: string) =>
+      request<RbacCheckResult>(
+        `/api/admin/rbac/check?userId=${encodeURIComponent(userId)}&permissionId=${encodeURIComponent(permissionId)}`,
+      ),
+    getOrgsTree: (parentId?: string | null) => {
+      const qs = parentId ? `?parentId=${encodeURIComponent(parentId)}` : "";
+      return request<RbacOrgTreeNode[]>(`/api/admin/rbac/orgs/tree${qs}`);
+    },
+    previewChangeRequest: (id: number) =>
+      request<RbacChangeSetPreview>(`/api/admin/rbac/change-requests/${id}/preview`),
   };
 }

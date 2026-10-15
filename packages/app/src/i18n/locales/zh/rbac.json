@@ -10,7 +10,75 @@
     "audit": "审计日志"
   },
   "overview": {
-    "placeholder": "授权总览功能正在开发中。"
+    "placeholder": "授权总览功能正在开发中。",
+    "kpi": {
+      "users": "启用员工",
+      "rules": "入职规则",
+      "ruleGrants": "规则授权",
+      "roles": "角色",
+      "permissions": "权限点",
+      "highRisk": "高危权限持有人",
+      "manual": "手动授权",
+      "noRoles": "无角色员工"
+    },
+    "tree": {
+      "title": "组织架构",
+      "search": "搜索人员…",
+      "members": "{{count}} 人",
+      "empty": "尚未定义任何部门。"
+    },
+    "object": {
+      "selectHint": "从左侧组织树选择部门或员工",
+      "employee": "员工",
+      "dept": "部门",
+      "orgUnit": "所在部门",
+      "status": {
+        "active": "启用",
+        "disabled": "停用"
+      }
+    },
+    "roles": {
+      "title": "角色",
+      "grantRole": "授予角色",
+      "source": {
+        "rule": "规则",
+        "manual": "手动"
+      },
+      "expires": "{{date}} 到期",
+      "noExpiry": "—",
+      "viaRule": "来自 {{name}}",
+      "empty": "暂无角色。"
+    },
+    "permissions": {
+      "title": "生效权限",
+      "count": "{{count}} 项权限",
+      "allAccess": "全部权限（*:*）",
+      "empty": "暂无生效权限。"
+    },
+    "matrix": {
+      "title": "角色 × 权限矩阵",
+      "empty": "尚未定义角色或权限。"
+    },
+    "checker": {
+      "title": "权限校验",
+      "selectUser": "选择员工…",
+      "selectPerm": "选择权限…",
+      "check": "校验",
+      "allowed": "允许",
+      "denied": "拒绝",
+      "via": "来自",
+      "candidateRoles": "授予以下角色之一可获得此权限：",
+      "grantDirect": "直接授予",
+      "noResult": "选择员工和权限进行校验。"
+    },
+    "draft": {
+      "items": "{{count}} 条待提交变更",
+      "affected": "影响 {{count}} 人",
+      "highRisk": "{{count}} 条高危",
+      "view": "查看明细",
+      "discard": "全部撤销",
+      "submit": "提交审核"
+    }
   },
   "subtitle": "通过角色配置后台功能权限，并查看受影响的成员。用户的有效权限取所有角色的并集。",
   "tabs": {
