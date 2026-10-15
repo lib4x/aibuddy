@@ -1,6 +1,17 @@
 {
   "adminTitle": "Admin",
   "title": "Roles & Permissions",
+  "nav": {
+    "title": "Access Center",
+    "overview": "Overview",
+    "roles": "Roles & permissions",
+    "rules": "Onboarding rules",
+    "changes": "Change requests",
+    "audit": "Audit log"
+  },
+  "overview": {
+    "placeholder": "Authorization overview — coming soon."
+  },
   "subtitle": "Configure administrative capabilities through roles and review affected members. Effective access is the union of a user's roles.",
   "tabs": {
     "roles": "Roles",

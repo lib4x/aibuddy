@@ -1,6 +1,17 @@
 {
   "adminTitle": "管理",
   "title": "角色与权限",
+  "nav": {
+    "title": "权限中心",
+    "overview": "授权总览",
+    "roles": "角色与权限点",
+    "rules": "入职规则",
+    "changes": "变更单",
+    "audit": "审计日志"
+  },
+  "overview": {
+    "placeholder": "授权总览功能正在开发中。"
+  },
   "subtitle": "通过角色配置后台功能权限，并查看受影响的成员。用户的有效权限取所有角色的并集。",
   "tabs": {
     "roles": "角色管理",
