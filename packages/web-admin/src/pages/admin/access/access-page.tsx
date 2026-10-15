@@ -6,12 +6,13 @@ import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
 import { FilterBar } from "@aibuddy/web-admin/components/filter-bar";
 
+import { AuditTab } from "./audit-tab";
 import { OrgsTab } from "./orgs-tab";
 import { PermissionsTab } from "./permissions-tab";
 import { RolesTab } from "./roles-tab";
 import { RulesTab } from "./rules-tab";
 
-type AccessTab = "roles" | "permissions" | "orgs" | "rules";
+type AccessTab = "roles" | "permissions" | "orgs" | "rules" | "audit";
 
 /**
  * "角色与权限" — one admin surface, two internal tabs (Roles / Permissions).
@@ -78,6 +79,7 @@ export function AccessPage() {
               { value: "permissions", label: t("tabs.permissions", "Permissions") },
               { value: "orgs", label: t("tabs.orgs", "Orgs") },
               { value: "rules", label: t("tabs.rules", "Rules") },
+              { value: "audit", label: t("tabs.audit", "Audit log") },
             ]}
           />
         </FilterBar>
@@ -86,6 +88,7 @@ export function AccessPage() {
           {tab === "permissions" && <PermissionsTab />}
           {tab === "orgs" && <OrgsTab />}
           {tab === "rules" && <RulesTab />}
+          {tab === "audit" && <AuditTab />}
         </div>
       </div>
     </div>

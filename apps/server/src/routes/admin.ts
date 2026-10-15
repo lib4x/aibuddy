@@ -34,6 +34,9 @@ import {
   adminUserSessionsQuerySchema,
   adminUsersQuerySchema,
   err,
+  hrDisableSchema,
+  hrJoinSchema,
+  hrMoveSchema,
   newOrgSchema,
   newPermissionGroupSchema,
   newPermissionSchema,
@@ -43,6 +46,7 @@ import {
   orgUpdateSchema,
   permissionGroupUpdateSchema,
   permissionUpdateSchema,
+  rbacAuditQuerySchema,
   roleUpdateSchema,
   ruleUpdateSchema,
   skillMetaPatchSchema,
@@ -1256,6 +1260,55 @@ app.delete(
     await rbacService.deleteRuleAdmin(params.id, user.id);
     return null;
   }),
+);
+
+// ── audit log ──
+// GET /api/admin/rbac/audit-log
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/audit-log"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/audit-log"].permissions }, query: rbacAuditQuerySchema },
+    async ({ validQuery }) => {
+      return rbacService.queryAuditLog(validQuery);
+    },
+  ),
+);
+
+// ── HR sync webhooks ──
+// POST /api/admin/rbac/hr-sync/join
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/hr-sync/join"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/hr-sync/join"].permissions }, body: hrJoinSchema },
+    async ({ body, user }) => {
+      await rbacService.onUserJoin(body.userId, user.id);
+      return null;
+    },
+  ),
+);
+
+// POST /api/admin/rbac/hr-sync/move
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/hr-sync/move"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/hr-sync/move"].permissions }, body: hrMoveSchema },
+    async ({ body, user }) => {
+      await rbacService.onUserMove(body.userId, body.newOrgId, user.id);
+      return null;
+    },
+  ),
+);
+
+// POST /api/admin/rbac/hr-sync/disable
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/hr-sync/disable"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/hr-sync/disable"].permissions }, body: hrDisableSchema },
+    async ({ body, user }) => {
+      const count = await rbacService.onUserDisable(body.userId, user.id);
+      return { revoked: count };
+    },
+  ),
 );
 
 // =========================================================================

@@ -190,3 +190,23 @@ export interface RbacRuleView extends RbacRule {
   /** Number of active grants produced by this rule. */
   grantCount: number;
 }
+
+/** One entry from the RBAC audit trail. */
+export interface RbacAuditEntry {
+  id: number;
+  actorId: string;
+  actorName: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  before: unknown;
+  after: unknown;
+  at: string;
+}
+
+export interface RbacAuditPage {
+  items: RbacAuditEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

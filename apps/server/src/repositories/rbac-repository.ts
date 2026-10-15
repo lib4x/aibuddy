@@ -1,6 +1,7 @@
-import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type {
+  RbacAuditEntryRow,
   RbacOrgRow,
   RbacPermissionRow,
   RbacRepository,
@@ -13,6 +14,7 @@ import type {
 
 import type { Database } from "@/db";
 import {
+  rbacAuditLog,
   rbacOrg,
   rbacPermission,
   rbacRole,
@@ -369,6 +371,63 @@ export function createRbacRepository(db: Database): RbacRepository {
         .where(eq(rbacVersion.id, 1))
         .returning({ version: rbacVersion.version });
       return row?.version ?? 0;
+    },
+
+    // ── Audit log ──────────────────────────────────────────────────────────
+    async writeAuditLog(entry) {
+      await db.insert(rbacAuditLog).values({
+        actorId: entry.actorId,
+        action: entry.action,
+        targetType: entry.targetType,
+        targetId: entry.targetId,
+        before: entry.before ?? null,
+        after: entry.after ?? null,
+      });
+    },
+
+    async queryAuditLog(params): Promise<{ items: RbacAuditEntryRow[]; total: number }> {
+      const conditions = [];
+      if (params.actorId) conditions.push(eq(rbacAuditLog.actorId, params.actorId));
+      if (params.targetType) conditions.push(eq(rbacAuditLog.targetType, params.targetType));
+      const where = conditions.length > 0 ? and(...conditions) : undefined;
+      const offset = (params.page - 1) * params.pageSize;
+
+      const [totalRows, rows] = await Promise.all([
+        db.select({ total: count() }).from(rbacAuditLog).where(where),
+        db
+          .select({
+            id: rbacAuditLog.id,
+            actorId: rbacAuditLog.actorId,
+            actorName: user.name,
+            action: rbacAuditLog.action,
+            targetType: rbacAuditLog.targetType,
+            targetId: rbacAuditLog.targetId,
+            before: rbacAuditLog.before,
+            after: rbacAuditLog.after,
+            at: rbacAuditLog.at,
+          })
+          .from(rbacAuditLog)
+          .leftJoin(user, eq(rbacAuditLog.actorId, user.id))
+          .where(where)
+          .orderBy(desc(rbacAuditLog.id))
+          .limit(params.pageSize)
+          .offset(offset),
+      ]);
+
+      return {
+        total: Number(totalRows[0]?.total ?? 0),
+        items: rows.map((r) => ({
+          id: r.id,
+          actorId: r.actorId,
+          actorName: r.actorName ?? null,
+          action: r.action,
+          targetType: r.targetType,
+          targetId: r.targetId,
+          before: r.before,
+          after: r.after,
+          at: r.at,
+        })),
+      };
     },
   };
 }

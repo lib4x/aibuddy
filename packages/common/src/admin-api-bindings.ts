@@ -467,6 +467,26 @@ export const ADMIN_API_BINDINGS = {
     path: "/rbac/rules/:id" as const,
     permissions: ["rbac:manage"],
   },
+  "GET /rbac/audit-log": {
+    method: "GET",
+    path: "/rbac/audit-log" as const,
+    permissions: ["rbac:read"],
+  },
+  "POST /rbac/hr-sync/join": {
+    method: "POST",
+    path: "/rbac/hr-sync/join" as const,
+    permissions: ["rbac:manage"],
+  },
+  "POST /rbac/hr-sync/move": {
+    method: "POST",
+    path: "/rbac/hr-sync/move" as const,
+    permissions: ["rbac:manage"],
+  },
+  "POST /rbac/hr-sync/disable": {
+    method: "POST",
+    path: "/rbac/hr-sync/disable" as const,
+    permissions: ["rbac:manage"],
+  },
   "GET /settings": {
     method: "GET",
     path: "/settings" as const,

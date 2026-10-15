@@ -15,6 +15,8 @@ import {
   type PermissionGroupUpdate,
   type PermissionGroupWithPermissions,
   type PermissionUpdate,
+  type RbacAuditPage,
+  type RbacAuditQuery,
   type RbacOrg,
   type RbacRole,
   type RbacRule,
@@ -102,6 +104,10 @@ export interface RbacService {
   onUserDisable(userId: string, actor?: string): Promise<number>;
   /** Periodic cleanup: removes expired manual grants. */
   expireManual(actor?: string): Promise<number>;
+
+  // ── Audit log ──
+  /** Paginated audit trail of RBAC mutations. */
+  queryAuditLog(params: RbacAuditQuery): Promise<RbacAuditPage>;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -158,6 +164,10 @@ export function createRbacService(repo: RbacRepository): RbacService {
 
   async function orgChainFor(orgId: string): Promise<string[]> {
     return orgAncestors(orgId);
+  }
+
+  function audit(entry: Parameters<typeof repo.writeAuditLog>[0]): void {
+    void repo.writeAuditLog(entry).catch((err) => log.error("rbac.audit.write.failed", { err }));
   }
 
   // ── Catalog mutations (all forbidden — catalog is code-owned) ──────────────
@@ -220,6 +230,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
       });
       if (expanded.length) await repo.setRolePermissions(row.id, expanded);
       log.info("rbac.role.created", { actorId, roleId: row.id, permissionCount: expanded.length });
+      audit({ actorId, action: "role.created", targetType: "role", targetId: row.id, after: { id: row.id, name: row.name } });
       return { ...toRbacRole(row), permissionIds: expanded, userCount: 0 };
     },
 
@@ -255,6 +266,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
       const deleted = await repo.deleteRole(id);
       if (!deleted) throw AppError.conflict("Role is in use or no longer exists");
       log.info("rbac.role.deleted", { actorId, roleId: id });
+      audit({ actorId, action: "role.deleted", targetType: "role", targetId: id, before: { id: row.id, name: row.name } });
     },
 
     // ── Manual grant management ──────────────────────────────────────────────
@@ -267,11 +279,13 @@ export function createRbacService(repo: RbacRepository): RbacService {
       if (!role) throw AppError.notFound(`Role "${roleId}" not found`);
       await repo.grantRoleManual({ userId, roleId, grantedBy: opts.grantedBy, expiresAt: opts.expiresAt ?? null, reason: opts.reason ?? null });
       log.info("rbac.grant.manual", { userId, roleId, grantedBy: opts.grantedBy });
+      audit({ actorId: opts.grantedBy ?? "unknown", action: "grant.created", targetType: "user_role", targetId: `${userId}:${roleId}`, after: { userId, roleId } });
     },
 
     async revokeRoleManual(userId, roleId, actor): Promise<void> {
       await repo.revokeRoleManual(userId, roleId);
       log.info("rbac.revoke.manual", { userId, roleId, actor });
+      audit({ actorId: actor, action: "grant.revoked", targetType: "user_role", targetId: `${userId}:${roleId}`, before: { userId, roleId } });
     },
 
     // ── Auth enforcement ─────────────────────────────────────────────────────
@@ -298,6 +312,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
       }
       const row = await repo.createOrg({ id: input.id, name: input.name, parentId: input.parentId ?? null, sort: input.sort ?? 0 });
       log.info("rbac.org.created", { actorId, orgId: row.id });
+      audit({ actorId, action: "org.created", targetType: "org", targetId: row.id, after: { id: row.id, name: row.name } });
       return { id: row.id, name: row.name, parentId: row.parentId ?? null, path: row.path, sort: row.sort };
     },
 
@@ -323,6 +338,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
       const deleted = await repo.deleteOrg(id);
       if (!deleted) throw AppError.conflict("Cannot delete an org that has members or child orgs");
       log.info("rbac.org.deleted", { actorId, orgId: id });
+      audit({ actorId, action: "org.deleted", targetType: "org", targetId: id, before: { id: row.id, name: row.name } });
     },
 
     // ── Rule management ──────────────────────────────────────────────────────
@@ -365,6 +381,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
       };
       await repo.upsertRule(ruleRow);
       log.info("rbac.rule.created", { actorId, ruleId: id });
+      audit({ actorId, action: "rule.created", targetType: "rule", targetId: id, after: { id, orgId: input.orgId, roleId: input.roleId } });
       return ruleRow;
     },
 
@@ -399,6 +416,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
       await repo.revokeRolesByRule(id);
       await repo.deleteRule(id);
       log.info("rbac.rule.deleted", { actorId, ruleId: id });
+      audit({ actorId, action: "rule.deleted", targetType: "rule", targetId: id, before: { id: existing.id, orgId: existing.orgId, roleId: existing.roleId } });
     },
 
     // ── Rule engine ─────────────────────────────────────────────────────────
@@ -488,6 +506,26 @@ export function createRbacService(repo: RbacRepository): RbacService {
       const count = await repo.expireManualGrants(new Date());
       if (count > 0) log.info("rbac.grants.expired", { actor, count });
       return count;
+    },
+
+    async queryAuditLog(params: RbacAuditQuery): Promise<RbacAuditPage> {
+      const { items, total } = await repo.queryAuditLog(params);
+      return {
+        items: items.map((r) => ({
+          id: r.id,
+          actorId: r.actorId,
+          actorName: r.actorName,
+          action: r.action,
+          targetType: r.targetType,
+          targetId: r.targetId,
+          before: r.before,
+          after: r.after,
+          at: r.at.toISOString(),
+        })),
+        total,
+        page: params.page,
+        pageSize: params.pageSize,
+      };
     },
   };
 }

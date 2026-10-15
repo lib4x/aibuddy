@@ -4,6 +4,7 @@ import type {
   NewRole,
   OrgUpdate,
   PermissionGroupWithPermissions,
+  RbacAuditPage,
   RbacOrg,
   RbacRule,
   RbacRuleView,
@@ -41,4 +42,7 @@ export interface RbacClient {
   createRule(input: NewRbacRule): Promise<RbacRule>;
   updateRule(id: string, input: RuleUpdate): Promise<void>;
   deleteRule(id: string): Promise<void>;
+
+  // ── Audit log ──────────────────────────────────────────────────────────────
+  listAuditLog(params?: { page?: number; pageSize?: number; targetType?: string }): Promise<RbacAuditPage>;
 }

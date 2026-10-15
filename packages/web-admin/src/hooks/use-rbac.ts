@@ -169,3 +169,14 @@ export function useDeleteRule() {
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: RULES_KEY }); },
   });
 }
+
+// ── audit log ─────────────────────────────────────────────────────────────────
+
+export function useAuditLog(params?: { page?: number; pageSize?: number; targetType?: string }) {
+  const rbac = useRbacClient();
+  return useQuery({
+    queryKey: ["rbac", "audit-log", params],
+    queryFn: () => rbac.listAuditLog(params),
+    placeholderData: (prev) => prev,
+  });
+}

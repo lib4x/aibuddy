@@ -101,6 +101,19 @@ export const ruleUpdateSchema = z.object({
   excludedUserIds: z.array(z.string()).optional(),
 });
 
+// ── audit log query ───────────────────────────────────────────────────────────
+export const rbacAuditQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+  actorId: z.string().optional(),
+  targetType: z.string().optional(),
+});
+
+// ── HR sync inputs ────────────────────────────────────────────────────────────
+export const hrJoinSchema = z.object({ userId: z.string().min(1) });
+export const hrMoveSchema = z.object({ userId: z.string().min(1), newOrgId: z.string().min(1) });
+export const hrDisableSchema = z.object({ userId: z.string().min(1) });
+
 // ── Inferred input types (shared by server validation and client code) ──────
 
 export type NewPermissionGroup = z.infer<typeof newPermissionGroupSchema>;
@@ -113,3 +126,4 @@ export type NewOrg = z.infer<typeof newOrgSchema>;
 export type OrgUpdate = z.infer<typeof orgUpdateSchema>;
 export type NewRbacRule = z.infer<typeof newRuleSchema>;
 export type RuleUpdate = z.infer<typeof ruleUpdateSchema>;
+export type RbacAuditQuery = z.infer<typeof rbacAuditQuerySchema>;

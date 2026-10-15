@@ -4,6 +4,7 @@ import type {
   NewRole,
   OrgUpdate,
   PermissionGroupWithPermissions,
+  RbacAuditPage,
   RbacOrg,
   RbacRule,
   RbacRuleView,
@@ -59,5 +60,15 @@ export function createRbacModule(request: RequestFn) {
       request<void>(`/api/admin/rbac/rules/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
     deleteRule: (id: string) =>
       request<void>(`/api/admin/rbac/rules/${id}`, { method: "DELETE" }),
+
+    // ── audit log ─────────────────────────────────────────────────────────────
+    listAuditLog: (params?: { page?: number; pageSize?: number; targetType?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set("page", String(params.page));
+      if (params?.pageSize) qs.set("pageSize", String(params.pageSize));
+      if (params?.targetType) qs.set("targetType", params.targetType);
+      const query = qs.toString();
+      return request<RbacAuditPage>(`/api/admin/rbac/audit-log${query ? `?${query}` : ""}`);
+    },
   };
 }

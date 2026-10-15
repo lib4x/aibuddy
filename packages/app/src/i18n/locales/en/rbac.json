@@ -6,7 +6,8 @@
     "roles": "Roles",
     "permissions": "Permission catalog",
     "orgs": "Org tree",
-    "rules": "Rules"
+    "rules": "Rules",
+    "audit": "Audit log"
   },
   "cat": {
     "access": "Access & identity",
@@ -225,6 +226,22 @@
     "empty": "No rules defined.",
     "noOrgs": "Create an org unit first before adding rules.",
     "confirmDelete": "Delete rule \"{{name}}\" and revoke its grants?"
+  },
+  "audit": {
+    "filterAll": "All types",
+    "empty": "No audit entries.",
+    "colTime": "Time",
+    "colActor": "Actor",
+    "colAction": "Action",
+    "colTarget": "Target",
+    "pageInfo": "Page {{page}} of {{total}}",
+    "type": {
+      "role": "Role",
+      "permission": "Permission",
+      "user_role": "Grant",
+      "org": "Org",
+      "rule": "Rule"
+    }
   },
   "action": {
     "users_update": "Edit / save user profile",

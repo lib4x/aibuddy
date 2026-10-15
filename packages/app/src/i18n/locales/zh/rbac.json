@@ -6,7 +6,8 @@
     "roles": "角色管理",
     "permissions": "权限目录",
     "orgs": "组织架构",
-    "rules": "规则"
+    "rules": "规则",
+    "audit": "操作日志"
   },
   "cat": {
     "access": "访问与身份",
@@ -225,6 +226,22 @@
     "empty": "尚未定义任何规则。",
     "noOrgs": "请先创建组织部门，再添加规则。",
     "confirmDelete": "删除规则「{{name}}」并撤销其产生的授权？"
+  },
+  "audit": {
+    "filterAll": "全部类型",
+    "empty": "暂无操作记录。",
+    "colTime": "时间",
+    "colActor": "操作人",
+    "colAction": "操作",
+    "colTarget": "目标",
+    "pageInfo": "第 {{page}} / {{total}} 页",
+    "type": {
+      "role": "角色",
+      "permission": "权限",
+      "user_role": "授权",
+      "org": "部门",
+      "rule": "规则"
+    }
   },
   "action": {
     "users_update": "编辑 / 保存用户资料",

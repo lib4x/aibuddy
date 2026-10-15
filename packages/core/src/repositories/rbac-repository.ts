@@ -68,6 +68,18 @@ export interface RbacUserSummaryRow {
   status: string;
 }
 
+export interface RbacAuditEntryRow {
+  id: number;
+  actorId: string;
+  actorName: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  before: unknown;
+  after: unknown;
+  at: Date;
+}
+
 // ── Repository interface ────────────────────────────────────────────────────
 
 export interface RbacRepository {
@@ -156,4 +168,20 @@ export interface RbacRepository {
   getVersion(): Promise<number>;
   /** Atomically increment + return new version. */
   bumpVersion(): Promise<number>;
+
+  // ── Audit log ──
+  writeAuditLog(entry: {
+    actorId: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+    before?: unknown;
+    after?: unknown;
+  }): Promise<void>;
+  queryAuditLog(params: {
+    page: number;
+    pageSize: number;
+    actorId?: string;
+    targetType?: string;
+  }): Promise<{ items: RbacAuditEntryRow[]; total: number }>;
 }

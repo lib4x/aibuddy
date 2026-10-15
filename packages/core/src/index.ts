@@ -63,6 +63,7 @@ export type { DeliveryRepository } from "./repositories/delivery-repository";
 export type {
   RbacRepository,
   RbacOrgRow,
+  RbacAuditEntryRow,
   RbacRoleRow,
   RbacPermissionRow,
   RbacRolePermissionRow,
