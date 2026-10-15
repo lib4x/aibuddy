@@ -9,10 +9,11 @@ import { FilterBar } from "@aibuddy/web-admin/components/filter-bar";
 import { AuditTab } from "./audit-tab";
 import { OrgsTab } from "./orgs-tab";
 import { PermissionsTab } from "./permissions-tab";
+import { RequestsTab } from "./requests-tab";
 import { RolesTab } from "./roles-tab";
 import { RulesTab } from "./rules-tab";
 
-type AccessTab = "roles" | "permissions" | "orgs" | "rules" | "audit";
+type AccessTab = "roles" | "permissions" | "orgs" | "rules" | "audit" | "requests";
 
 /**
  * "角色与权限" — one admin surface, two internal tabs (Roles / Permissions).
@@ -80,6 +81,7 @@ export function AccessPage() {
               { value: "orgs", label: t("tabs.orgs", "Orgs") },
               { value: "rules", label: t("tabs.rules", "Rules") },
               { value: "audit", label: t("tabs.audit", "Audit log") },
+              { value: "requests", label: t("tabs.requests", "Change requests") },
             ]}
           />
         </FilterBar>
@@ -89,6 +91,7 @@ export function AccessPage() {
           {tab === "orgs" && <OrgsTab />}
           {tab === "rules" && <RulesTab />}
           {tab === "audit" && <AuditTab />}
+          {tab === "requests" && <RequestsTab />}
         </div>
       </div>
     </div>

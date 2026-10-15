@@ -80,6 +80,35 @@ export interface RbacAuditEntryRow {
   at: Date;
 }
 
+export interface RbacDraftRow {
+  userId: string;
+  draft: unknown;
+  baseVersion: number;
+  updatedAt: Date;
+}
+
+export interface RbacChangeRequestRow {
+  id: number;
+  authorId: string;
+  authorName: string | null;
+  status: string;
+  baseVersion: number;
+  reason: string;
+  notifyUsers: boolean;
+  approverGroup: string | null;
+  itemCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RbacChangeItemRow {
+  id: number;
+  requestId: number;
+  type: string;
+  payload: unknown;
+  status: string;
+}
+
 // ── Repository interface ────────────────────────────────────────────────────
 
 export interface RbacRepository {
@@ -168,6 +197,27 @@ export interface RbacRepository {
   getVersion(): Promise<number>;
   /** Atomically increment + return new version. */
   bumpVersion(): Promise<number>;
+
+  // ── Draft ──
+  getDraft(userId: string): Promise<RbacDraftRow | null>;
+  upsertDraft(userId: string, draft: unknown, baseVersion: number): Promise<void>;
+  deleteDraft(userId: string): Promise<void>;
+
+  // ── Change requests ──
+  createChangeRequest(input: {
+    authorId: string;
+    baseVersion: number;
+    reason: string;
+    notifyUsers: boolean;
+  }): Promise<RbacChangeRequestRow>;
+  createChangeItems(items: { requestId: number; type: string; payload: unknown }[]): Promise<void>;
+  listChangeRequests(params: {
+    page: number;
+    pageSize: number;
+    status?: string;
+  }): Promise<{ items: RbacChangeRequestRow[]; total: number }>;
+  getChangeRequestWithItems(id: number): Promise<{ request: RbacChangeRequestRow; items: RbacChangeItemRow[] } | null>;
+  updateChangeRequestStatus(id: number, status: string): Promise<void>;
 
   // ── Audit log ──
   writeAuditLog(entry: {

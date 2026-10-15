@@ -7,7 +7,8 @@
     "permissions": "Permission catalog",
     "orgs": "Org tree",
     "rules": "Rules",
-    "audit": "Audit log"
+    "audit": "Audit log",
+    "requests": "Change requests"
   },
   "cat": {
     "access": "Access & identity",
@@ -241,6 +242,26 @@
       "user_role": "Grant",
       "org": "Org",
       "rule": "Rule"
+    }
+  },
+  "changeRequests": {
+    "filterAll": "All statuses",
+    "empty": "No change requests.",
+    "colId": "ID",
+    "colAuthor": "Author",
+    "colReason": "Reason",
+    "colStatus": "Status",
+    "colItems": "Items",
+    "colCreated": "Created",
+    "pageInfo": "Page {{page}} of {{total}}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "withdraw": "Withdraw",
+    "status": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn"
     }
   },
   "action": {

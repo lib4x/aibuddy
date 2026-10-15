@@ -5,6 +5,9 @@ import type {
   OrgUpdate,
   PermissionGroupWithPermissions,
   RbacAuditPage,
+  RbacChangeRequestDetail,
+  RbacChangeRequestPage,
+  RbacDraft,
   RbacOrg,
   RbacRule,
   RbacRuleView,
@@ -45,4 +48,17 @@ export interface RbacClient {
 
   // ── Audit log ──────────────────────────────────────────────────────────────
   listAuditLog(params?: { page?: number; pageSize?: number; targetType?: string }): Promise<RbacAuditPage>;
+
+  // ── Draft ───────────────────────────────────────────────────────────────────
+  getDraft(): Promise<RbacDraft | null>;
+  saveDraft(draft: unknown, baseVersion: number): Promise<void>;
+  clearDraft(): Promise<void>;
+  submitDraft(reason: string, notifyUsers?: boolean): Promise<RbacChangeRequestDetail>;
+
+  // ── Change requests ─────────────────────────────────────────────────────────
+  listChangeRequests(params?: { page?: number; pageSize?: number; status?: string }): Promise<RbacChangeRequestPage>;
+  getChangeRequest(id: number): Promise<RbacChangeRequestDetail>;
+  approveChangeRequest(id: number): Promise<void>;
+  rejectChangeRequest(id: number): Promise<void>;
+  withdrawChangeRequest(id: number): Promise<void>;
 }

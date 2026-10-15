@@ -114,6 +114,24 @@ export const hrJoinSchema = z.object({ userId: z.string().min(1) });
 export const hrMoveSchema = z.object({ userId: z.string().min(1), newOrgId: z.string().min(1) });
 export const hrDisableSchema = z.object({ userId: z.string().min(1) });
 
+// ── change request / draft ────────────────────────────────────────────────────
+export const rbacDraftSaveSchema = z.object({
+  draft: z.unknown(),
+  baseVersion: z.number().int().min(0),
+});
+export const rbacSubmitDraftSchema = z.object({
+  reason: z.string().min(1).max(500),
+  notifyUsers: z.boolean().optional(),
+});
+export const rbacChangeRequestQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  status: z.string().optional(),
+});
+export const rbacRejectSchema = z.object({
+  reason: z.string().max(500).optional(),
+});
+
 // ── Inferred input types (shared by server validation and client code) ──────
 
 export type NewPermissionGroup = z.infer<typeof newPermissionGroupSchema>;
@@ -127,3 +145,6 @@ export type OrgUpdate = z.infer<typeof orgUpdateSchema>;
 export type NewRbacRule = z.infer<typeof newRuleSchema>;
 export type RuleUpdate = z.infer<typeof ruleUpdateSchema>;
 export type RbacAuditQuery = z.infer<typeof rbacAuditQuerySchema>;
+export type RbacDraftSave = z.infer<typeof rbacDraftSaveSchema>;
+export type RbacSubmitDraft = z.infer<typeof rbacSubmitDraftSchema>;
+export type RbacChangeRequestQuery = z.infer<typeof rbacChangeRequestQuerySchema>;

@@ -210,3 +210,46 @@ export interface RbacAuditPage {
   page: number;
   pageSize: number;
 }
+
+/** Current draft belonging to one admin user. */
+export interface RbacDraft {
+  userId: string;
+  draft: RbacChangeSet;
+  baseVersion: number;
+  updatedAt: string;
+}
+
+/** Change request summary for list views. */
+export interface RbacChangeRequestSummary {
+  id: number;
+  authorId: string;
+  authorName: string | null;
+  status: RbacChangeRequestStatus;
+  baseVersion: number;
+  reason: string;
+  notifyUsers: boolean;
+  approverGroup: string | null;
+  itemCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One item within a change request. */
+export interface RbacChangeRequestItem {
+  id: number;
+  type: RbacChangeItemType;
+  payload: unknown;
+  status: string;
+}
+
+/** Full change request detail — summary + items. */
+export interface RbacChangeRequestDetail extends RbacChangeRequestSummary {
+  items: RbacChangeRequestItem[];
+}
+
+export interface RbacChangeRequestPage {
+  items: RbacChangeRequestSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

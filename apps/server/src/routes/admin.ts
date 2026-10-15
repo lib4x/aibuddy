@@ -47,6 +47,10 @@ import {
   permissionGroupUpdateSchema,
   permissionUpdateSchema,
   rbacAuditQuerySchema,
+  rbacChangeRequestQuerySchema,
+  rbacDraftSaveSchema,
+  rbacRejectSchema,
+  rbacSubmitDraftSchema,
   roleUpdateSchema,
   ruleUpdateSchema,
   skillMetaPatchSchema,
@@ -55,6 +59,7 @@ import {
   studioReviewSchema,
   studioSaveSchema,
   updateAppSettingsSchema,
+  type RbacChangeSet,
 } from "@aibuddy/common";
 import { createChatService } from "@aibuddy/core";
 import { UnzipError, unzipToSkillFiles } from "@aibuddy/skill";
@@ -1309,6 +1314,97 @@ app.post(
       return { revoked: count };
     },
   ),
+);
+
+// ── draft ──
+// GET /api/admin/rbac/draft
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/draft"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/draft"].permissions } }, async ({ user }) => {
+    return rbacService.getDraft(user.id);
+  }),
+);
+
+// PUT /api/admin/rbac/draft
+app.put(
+  ADMIN_API_BINDINGS["PUT /rbac/draft"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["PUT /rbac/draft"].permissions }, body: rbacDraftSaveSchema },
+    async ({ body, user }) => {
+      await rbacService.saveDraft(user.id, body.draft as RbacChangeSet, body.baseVersion as number);
+      return null;
+    },
+  ),
+);
+
+// DELETE /api/admin/rbac/draft
+app.delete(
+  ADMIN_API_BINDINGS["DELETE /rbac/draft"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["DELETE /rbac/draft"].permissions } }, async ({ user }) => {
+    await rbacService.clearDraft(user.id);
+    return null;
+  }),
+);
+
+// POST /api/admin/rbac/draft/submit
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/draft/submit"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/draft/submit"].permissions }, body: rbacSubmitDraftSchema, status: 201 },
+    async ({ body, user }) => {
+      return rbacService.submitDraft(user.id, body);
+    },
+  ),
+);
+
+// ── change requests ──
+// GET /api/admin/rbac/change-requests
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/change-requests"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/change-requests"].permissions }, query: rbacChangeRequestQuerySchema },
+    async ({ validQuery }) => {
+      return rbacService.listChangeRequests(validQuery);
+    },
+  ),
+);
+
+// GET /api/admin/rbac/change-requests/:id
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/change-requests/:id"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/change-requests/:id"].permissions } }, async ({ params }) => {
+    return rbacService.getChangeRequestDetail(Number(params.id));
+  }),
+);
+
+// POST /api/admin/rbac/change-requests/:id/approve
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/approve"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/approve"].permissions } }, async ({ params, user }) => {
+    await rbacService.approveChangeRequest(Number(params.id), user.id);
+    return null;
+  }),
+);
+
+// POST /api/admin/rbac/change-requests/:id/reject
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/reject"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/reject"].permissions }, body: rbacRejectSchema },
+    async ({ params, user }) => {
+      await rbacService.rejectChangeRequest(Number(params.id), user.id);
+      return null;
+    },
+  ),
+);
+
+// POST /api/admin/rbac/change-requests/:id/withdraw
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/withdraw"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/withdraw"].permissions } }, async ({ params, user }) => {
+    await rbacService.withdrawChangeRequest(Number(params.id), user.id);
+    return null;
+  }),
 );
 
 // =========================================================================

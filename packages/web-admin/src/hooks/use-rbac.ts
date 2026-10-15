@@ -180,3 +180,91 @@ export function useAuditLog(params?: { page?: number; pageSize?: number; targetT
     placeholderData: (prev) => prev,
   });
 }
+
+// ── draft ──────────────────────────────────────────────────────────────────────
+
+export function useDraft() {
+  const rbac = useRbacClient();
+  return useQuery({ queryKey: ["rbac", "draft"], queryFn: () => rbac.getDraft() });
+}
+
+export function useSaveDraft() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ draft, baseVersion }: { draft: unknown; baseVersion: number }) =>
+      rbac.saveDraft(draft, baseVersion),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "draft"] }); },
+  });
+}
+
+export function useClearDraft() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => rbac.clearDraft(),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "draft"] }); },
+  });
+}
+
+export function useSubmitDraft() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ reason, notifyUsers }: { reason: string; notifyUsers?: boolean }) =>
+      rbac.submitDraft(reason, notifyUsers),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "draft"] });
+      await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] });
+    },
+  });
+}
+
+// ── change requests ────────────────────────────────────────────────────────────
+
+export function useChangeRequests(params?: { page?: number; pageSize?: number; status?: string }) {
+  const rbac = useRbacClient();
+  return useQuery({
+    queryKey: ["rbac", "change-requests", params],
+    queryFn: () => rbac.listChangeRequests(params),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useChangeRequest(id: number) {
+  const rbac = useRbacClient();
+  return useQuery({
+    queryKey: ["rbac", "change-requests", id],
+    queryFn: () => rbac.getChangeRequest(id),
+  });
+}
+
+export function useApproveChangeRequest() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => rbac.approveChangeRequest(id),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] });
+      await qc.invalidateQueries({ queryKey: ["rbac"] });
+    },
+  });
+}
+
+export function useRejectChangeRequest() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => rbac.rejectChangeRequest(id),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] }); },
+  });
+}
+
+export function useWithdrawChangeRequest() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => rbac.withdrawChangeRequest(id),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] }); },
+  });
+}

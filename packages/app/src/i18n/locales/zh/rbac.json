@@ -7,7 +7,8 @@
     "permissions": "权限目录",
     "orgs": "组织架构",
     "rules": "规则",
-    "audit": "操作日志"
+    "audit": "操作日志",
+    "requests": "变更申请"
   },
   "cat": {
     "access": "访问与身份",
@@ -241,6 +242,26 @@
       "user_role": "授权",
       "org": "部门",
       "rule": "规则"
+    }
+  },
+  "changeRequests": {
+    "filterAll": "全部状态",
+    "empty": "暂无变更申请。",
+    "colId": "编号",
+    "colAuthor": "提交人",
+    "colReason": "原因",
+    "colStatus": "状态",
+    "colItems": "变更数",
+    "colCreated": "创建时间",
+    "pageInfo": "第 {{page}} / {{total}} 页",
+    "approve": "通过",
+    "reject": "拒绝",
+    "withdraw": "撤回",
+    "status": {
+      "pending": "待审核",
+      "approved": "已通过",
+      "rejected": "已拒绝",
+      "withdrawn": "已撤回"
     }
   },
   "action": {

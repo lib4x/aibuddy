@@ -487,6 +487,51 @@ export const ADMIN_API_BINDINGS = {
     path: "/rbac/hr-sync/disable" as const,
     permissions: ["rbac:manage"],
   },
+  "GET /rbac/draft": {
+    method: "GET",
+    path: "/rbac/draft" as const,
+    permissions: ["rbac:manage"],
+  },
+  "PUT /rbac/draft": {
+    method: "PUT",
+    path: "/rbac/draft" as const,
+    permissions: ["rbac:manage"],
+  },
+  "DELETE /rbac/draft": {
+    method: "DELETE",
+    path: "/rbac/draft" as const,
+    permissions: ["rbac:manage"],
+  },
+  "POST /rbac/draft/submit": {
+    method: "POST",
+    path: "/rbac/draft/submit" as const,
+    permissions: ["rbac:manage"],
+  },
+  "GET /rbac/change-requests": {
+    method: "GET",
+    path: "/rbac/change-requests" as const,
+    permissions: ["rbac:read"],
+  },
+  "GET /rbac/change-requests/:id": {
+    method: "GET",
+    path: "/rbac/change-requests/:id" as const,
+    permissions: ["rbac:read"],
+  },
+  "POST /rbac/change-requests/:id/approve": {
+    method: "POST",
+    path: "/rbac/change-requests/:id/approve" as const,
+    permissions: ["rbac:manage"],
+  },
+  "POST /rbac/change-requests/:id/reject": {
+    method: "POST",
+    path: "/rbac/change-requests/:id/reject" as const,
+    permissions: ["rbac:manage"],
+  },
+  "POST /rbac/change-requests/:id/withdraw": {
+    method: "POST",
+    path: "/rbac/change-requests/:id/withdraw" as const,
+    permissions: ["rbac:manage"],
+  },
   "GET /settings": {
     method: "GET",
     path: "/settings" as const,

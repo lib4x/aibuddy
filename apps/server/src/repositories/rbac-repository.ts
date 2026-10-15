@@ -2,6 +2,9 @@ import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type {
   RbacAuditEntryRow,
+  RbacChangeItemRow,
+  RbacChangeRequestRow,
+  RbacDraftRow,
   RbacOrgRow,
   RbacPermissionRow,
   RbacRepository,
@@ -15,6 +18,9 @@ import type {
 import type { Database } from "@/db";
 import {
   rbacAuditLog,
+  rbacChangeItem,
+  rbacChangeRequest,
+  rbacDraft,
   rbacOrg,
   rbacPermission,
   rbacRole,
@@ -371,6 +377,100 @@ export function createRbacRepository(db: Database): RbacRepository {
         .where(eq(rbacVersion.id, 1))
         .returning({ version: rbacVersion.version });
       return row?.version ?? 0;
+    },
+
+    // ── Draft ──────────────────────────────────────────────────────────────
+    async getDraft(userId): Promise<RbacDraftRow | null> {
+      const row = await db.query.rbacDraft.findFirst({ where: eq(rbacDraft.userId, userId) });
+      if (!row) return null;
+      return { userId: row.userId, draft: row.draft, baseVersion: Number(row.baseVersion), updatedAt: row.updatedAt };
+    },
+    async upsertDraft(userId, draft, baseVersion) {
+      await db
+        .insert(rbacDraft)
+        .values({ userId, draft, baseVersion })
+        .onConflictDoUpdate({ target: rbacDraft.userId, set: { draft, baseVersion, updatedAt: new Date() } });
+    },
+    async deleteDraft(userId) {
+      await db.delete(rbacDraft).where(eq(rbacDraft.userId, userId));
+    },
+
+    // ── Change requests ─────────────────────────────────────────────────────
+    async createChangeRequest(input): Promise<RbacChangeRequestRow> {
+      const [row] = await db
+        .insert(rbacChangeRequest)
+        .values({ authorId: input.authorId, baseVersion: input.baseVersion, reason: input.reason, notifyUsers: input.notifyUsers })
+        .returning();
+      return { id: row.id, authorId: row.authorId, authorName: null, status: row.status, baseVersion: Number(row.baseVersion), reason: row.reason, notifyUsers: row.notifyUsers, approverGroup: row.approverGroup ?? null, itemCount: 0, createdAt: row.createdAt, updatedAt: row.updatedAt };
+    },
+    async createChangeItems(items) {
+      if (!items.length) return;
+      await db.insert(rbacChangeItem).values(items.map((i) => ({ requestId: i.requestId, type: i.type, payload: i.payload })));
+    },
+    async listChangeRequests(params): Promise<{ items: RbacChangeRequestRow[]; total: number }> {
+      const conditions = [];
+      if (params.status) conditions.push(eq(rbacChangeRequest.status, params.status));
+      const where = conditions.length ? and(...conditions) : undefined;
+      const offset = (params.page - 1) * params.pageSize;
+
+      const [totalRows, rows] = await Promise.all([
+        db.select({ total: count() }).from(rbacChangeRequest).where(where),
+        db
+          .select({
+            id: rbacChangeRequest.id,
+            authorId: rbacChangeRequest.authorId,
+            authorName: user.name,
+            status: rbacChangeRequest.status,
+            baseVersion: rbacChangeRequest.baseVersion,
+            reason: rbacChangeRequest.reason,
+            notifyUsers: rbacChangeRequest.notifyUsers,
+            approverGroup: rbacChangeRequest.approverGroup,
+            itemCount: sql<number>`(select count(*) from rbac_change_item where request_id = ${rbacChangeRequest.id})`,
+            createdAt: rbacChangeRequest.createdAt,
+            updatedAt: rbacChangeRequest.updatedAt,
+          })
+          .from(rbacChangeRequest)
+          .leftJoin(user, eq(rbacChangeRequest.authorId, user.id))
+          .where(where)
+          .orderBy(desc(rbacChangeRequest.id))
+          .limit(params.pageSize)
+          .offset(offset),
+      ]);
+
+      return {
+        total: Number(totalRows[0]?.total ?? 0),
+        items: rows.map((r) => ({ ...r, authorName: r.authorName ?? null, approverGroup: r.approverGroup ?? null, baseVersion: Number(r.baseVersion), itemCount: Number(r.itemCount) })),
+      };
+    },
+    async getChangeRequestWithItems(id): Promise<{ request: RbacChangeRequestRow; items: RbacChangeItemRow[] } | null> {
+      const [requestRow] = await db
+        .select({
+          id: rbacChangeRequest.id,
+          authorId: rbacChangeRequest.authorId,
+          authorName: user.name,
+          status: rbacChangeRequest.status,
+          baseVersion: rbacChangeRequest.baseVersion,
+          reason: rbacChangeRequest.reason,
+          notifyUsers: rbacChangeRequest.notifyUsers,
+          approverGroup: rbacChangeRequest.approverGroup,
+          createdAt: rbacChangeRequest.createdAt,
+          updatedAt: rbacChangeRequest.updatedAt,
+        })
+        .from(rbacChangeRequest)
+        .leftJoin(user, eq(rbacChangeRequest.authorId, user.id))
+        .where(eq(rbacChangeRequest.id, id));
+      if (!requestRow) return null;
+
+      const itemRows = await db.select().from(rbacChangeItem).where(eq(rbacChangeItem.requestId, id)).orderBy(rbacChangeItem.id);
+      const items: RbacChangeItemRow[] = itemRows.map((r) => ({ id: r.id, requestId: r.requestId, type: r.type, payload: r.payload, status: r.status }));
+
+      return {
+        request: { ...requestRow, authorName: requestRow.authorName ?? null, approverGroup: requestRow.approverGroup ?? null, baseVersion: Number(requestRow.baseVersion), itemCount: items.length },
+        items,
+      };
+    },
+    async updateChangeRequestStatus(id, status) {
+      await db.update(rbacChangeRequest).set({ status, updatedAt: new Date() }).where(eq(rbacChangeRequest.id, id));
     },
 
     // ── Audit log ──────────────────────────────────────────────────────────

@@ -5,6 +5,9 @@ import type {
   OrgUpdate,
   PermissionGroupWithPermissions,
   RbacAuditPage,
+  RbacChangeRequestDetail,
+  RbacChangeRequestPage,
+  RbacDraft,
   RbacOrg,
   RbacRule,
   RbacRuleView,
@@ -70,5 +73,37 @@ export function createRbacModule(request: RequestFn) {
       const query = qs.toString();
       return request<RbacAuditPage>(`/api/admin/rbac/audit-log${query ? `?${query}` : ""}`);
     },
+
+    // ── draft ──────────────────────────────────────────────────────────────────
+    getDraft: () => request<RbacDraft | null>("/api/admin/rbac/draft"),
+    saveDraft: (draft: unknown, baseVersion: number) =>
+      request<void>("/api/admin/rbac/draft", {
+        method: "PUT",
+        body: JSON.stringify({ draft, baseVersion }),
+      }),
+    clearDraft: () => request<void>("/api/admin/rbac/draft", { method: "DELETE" }),
+    submitDraft: (reason: string, notifyUsers?: boolean) =>
+      request<RbacChangeRequestDetail>("/api/admin/rbac/draft/submit", {
+        method: "POST",
+        body: JSON.stringify({ reason, notifyUsers }),
+      }),
+
+    // ── change requests ────────────────────────────────────────────────────────
+    listChangeRequests: (params?: { page?: number; pageSize?: number; status?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set("page", String(params.page));
+      if (params?.pageSize) qs.set("pageSize", String(params.pageSize));
+      if (params?.status) qs.set("status", params.status);
+      const query = qs.toString();
+      return request<RbacChangeRequestPage>(`/api/admin/rbac/change-requests${query ? `?${query}` : ""}`);
+    },
+    getChangeRequest: (id: number) =>
+      request<RbacChangeRequestDetail>(`/api/admin/rbac/change-requests/${id}`),
+    approveChangeRequest: (id: number) =>
+      request<void>(`/api/admin/rbac/change-requests/${id}/approve`, { method: "POST" }),
+    rejectChangeRequest: (id: number) =>
+      request<void>(`/api/admin/rbac/change-requests/${id}/reject`, { method: "POST" }),
+    withdrawChangeRequest: (id: number) =>
+      request<void>(`/api/admin/rbac/change-requests/${id}/withdraw`, { method: "POST" }),
   };
 }

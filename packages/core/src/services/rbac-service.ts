@@ -17,10 +17,19 @@ import {
   type PermissionUpdate,
   type RbacAuditPage,
   type RbacAuditQuery,
+  type RbacChangeItemType,
+  type RbacChangeRequestDetail,
+  type RbacChangeRequestPage,
+  type RbacChangeRequestQuery,
+  type RbacChangeRequestStatus,
+  type RbacChangeRequestSummary,
+  type RbacChangeSet,
+  type RbacDraft,
   type RbacOrg,
   type RbacRole,
   type RbacRule,
   type RbacRuleView,
+  type RbacSubmitDraft,
   type RoleUpdate,
   type RuleUpdate,
 } from "@aibuddy/common";
@@ -108,6 +117,23 @@ export interface RbacService {
   // ── Audit log ──
   /** Paginated audit trail of RBAC mutations. */
   queryAuditLog(params: RbacAuditQuery): Promise<RbacAuditPage>;
+
+  // ── Draft management ──
+  getDraft(userId: string): Promise<RbacDraft | null>;
+  saveDraft(userId: string, draft: RbacChangeSet, baseVersion: number): Promise<void>;
+  clearDraft(userId: string): Promise<void>;
+  /** Convert the user's draft into a change request. Clears the draft on success. */
+  submitDraft(userId: string, opts: RbacSubmitDraft): Promise<RbacChangeRequestDetail>;
+
+  // ── Change request lifecycle ──
+  listChangeRequests(params: RbacChangeRequestQuery): Promise<RbacChangeRequestPage>;
+  getChangeRequestDetail(id: number): Promise<RbacChangeRequestDetail>;
+  /** Apply all items and mark as applied. Only valid when status is submitted or pending. */
+  approveChangeRequest(id: number, actorId: string): Promise<void>;
+  /** Mark as rejected. Only valid when status is submitted or pending. */
+  rejectChangeRequest(id: number, actorId: string): Promise<void>;
+  /** Withdraw. Only the author or an admin can do this. */
+  withdrawChangeRequest(id: number, actorId: string): Promise<void>;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -527,5 +553,181 @@ export function createRbacService(repo: RbacRepository): RbacService {
         pageSize: params.pageSize,
       };
     },
+
+    // ── Draft ────────────────────────────────────────────────────────────────
+    async getDraft(userId: string): Promise<RbacDraft | null> {
+      const row = await repo.getDraft(userId);
+      if (!row) return null;
+      return { userId: row.userId, draft: row.draft as RbacChangeSet, baseVersion: row.baseVersion, updatedAt: row.updatedAt.toISOString() };
+    },
+
+    async saveDraft(userId: string, draft: RbacChangeSet, baseVersion: number): Promise<void> {
+      await repo.upsertDraft(userId, draft, baseVersion);
+    },
+
+    async clearDraft(userId: string): Promise<void> {
+      await repo.deleteDraft(userId);
+    },
+
+    async submitDraft(userId: string, opts: RbacSubmitDraft): Promise<RbacChangeRequestDetail> {
+      const draftRow = await repo.getDraft(userId);
+      if (!draftRow) throw AppError.notFound("No draft to submit");
+      const changeSet = draftRow.draft as RbacChangeSet;
+      const items = changeSetToItems(changeSet);
+      if (!items.length) throw AppError.validation("Draft has no changes");
+      const request = await repo.createChangeRequest({
+        authorId: userId,
+        baseVersion: draftRow.baseVersion,
+        reason: opts.reason,
+        notifyUsers: opts.notifyUsers ?? false,
+      });
+      await repo.createChangeItems(items.map((item) => ({ requestId: request.id, type: item.type, payload: item.payload })));
+      await repo.deleteDraft(userId);
+      audit({ actorId: userId, action: "change_request.submitted", targetType: "change_request", targetId: String(request.id) });
+      const detail = await repo.getChangeRequestWithItems(request.id);
+      if (!detail) throw AppError.notFound("Change request not found after creation");
+      return {
+        ...toRequestSummary(request, detail.items.length),
+        items: detail.items.map((it) => ({ id: it.id, type: it.type as RbacChangeItemType, payload: it.payload, status: it.status })),
+      };
+    },
+
+    // ── Change requests ──────────────────────────────────────────────────────
+    async listChangeRequests(params: RbacChangeRequestQuery): Promise<RbacChangeRequestPage> {
+      const { items, total } = await repo.listChangeRequests(params);
+      return { items: items.map((r) => toRequestSummary(r, r.itemCount)), total, page: params.page, pageSize: params.pageSize };
+    },
+
+    async getChangeRequestDetail(id: number): Promise<RbacChangeRequestDetail> {
+      const result = await repo.getChangeRequestWithItems(id);
+      if (!result) throw AppError.notFound(`Change request ${id} not found`);
+      const { request, items } = result;
+      return {
+        ...toRequestSummary(request, items.length),
+        items: items.map((it) => ({ id: it.id, type: it.type as RbacChangeItemType, payload: it.payload, status: it.status })),
+      };
+    },
+
+    async approveChangeRequest(id: number, actorId: string): Promise<void> {
+      const result = await repo.getChangeRequestWithItems(id);
+      if (!result) throw AppError.notFound(`Change request ${id} not found`);
+      const { request, items } = result;
+      if (request.status !== "submitted" && request.status !== "pending") {
+        throw AppError.conflict(`Change request is ${request.status} and cannot be approved`);
+      }
+      // Apply items in order; errors on individual items are logged but don't abort the batch
+      for (const item of items) {
+        try {
+          await applyChangeItem(item.type, item.payload, actorId);
+        } catch (err) {
+          log.error("rbac.change_request.item.failed", { requestId: id, itemId: item.id, type: item.type, err });
+        }
+      }
+      await repo.updateChangeRequestStatus(id, "applied");
+      audit({ actorId, action: "change_request.approved", targetType: "change_request", targetId: String(id) });
+      log.info("rbac.change_request.approved", { actorId, requestId: id });
+    },
+
+    async rejectChangeRequest(id: number, actorId: string): Promise<void> {
+      const result = await repo.getChangeRequestWithItems(id);
+      if (!result) throw AppError.notFound(`Change request ${id} not found`);
+      if (result.request.status !== "submitted" && result.request.status !== "pending") {
+        throw AppError.conflict(`Change request is ${result.request.status} and cannot be rejected`);
+      }
+      await repo.updateChangeRequestStatus(id, "rejected");
+      audit({ actorId, action: "change_request.rejected", targetType: "change_request", targetId: String(id) });
+    },
+
+    async withdrawChangeRequest(id: number, actorId: string): Promise<void> {
+      const result = await repo.getChangeRequestWithItems(id);
+      if (!result) throw AppError.notFound(`Change request ${id} not found`);
+      const { request } = result;
+      const currentPerms = await repo.getEffectivePermissions(actorId);
+      const isAdmin = currentPerms.includes("*:*");
+      if (request.authorId !== actorId && !isAdmin) throw AppError.forbidden("Only the author or an admin can withdraw");
+      if (request.status !== "submitted" && request.status !== "pending") {
+        throw AppError.conflict(`Change request is ${request.status} and cannot be withdrawn`);
+      }
+      await repo.updateChangeRequestStatus(id, "withdrawn");
+      audit({ actorId, action: "change_request.withdrawn", targetType: "change_request", targetId: String(id) });
+    },
   };
+
+  // ── Module-level helpers ──────────────────────────────────────────────────
+
+  type ChangeItem = { type: string; payload: unknown };
+
+  function changeSetToItems(cs: RbacChangeSet): ChangeItem[] {
+    const items: ChangeItem[] = [];
+    for (const role of cs.createdRoles ?? []) items.push({ type: "create_role", payload: role });
+    for (const perm of cs.createdPermissions ?? []) items.push({ type: "create_permission", payload: perm });
+    for (const g of cs.rolePermissions?.grant ?? []) items.push({ type: "grant", payload: g });
+    for (const r of cs.rolePermissions?.revoke ?? []) items.push({ type: "revoke", payload: r });
+    for (const rule of cs.rules?.create ?? []) items.push({ type: "rule_create", payload: rule });
+    for (const rule of cs.rules?.update ?? []) items.push({ type: "rule_update", payload: rule });
+    for (const ruleId of cs.rules?.disable ?? []) items.push({ type: "rule_disable", payload: { ruleId } });
+    for (const g of cs.manualGrants?.assign ?? []) items.push({ type: "assign", payload: g });
+    for (const u of cs.manualGrants?.unassign ?? []) items.push({ type: "unassign", payload: u });
+    return items;
+  }
+
+  function toRequestSummary(row: { id: number; authorId: string; authorName: string | null; status: string; baseVersion: number; reason: string; notifyUsers: boolean; approverGroup: string | null; createdAt: Date; updatedAt: Date; itemCount: number }, itemCount: number): RbacChangeRequestSummary {
+    return {
+      id: row.id,
+      authorId: row.authorId,
+      authorName: row.authorName,
+      status: row.status as RbacChangeRequestStatus,
+      baseVersion: row.baseVersion,
+      reason: row.reason,
+      notifyUsers: row.notifyUsers,
+      approverGroup: row.approverGroup,
+      itemCount,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async function applyChangeItem(type: string, payload: unknown, actorId: string): Promise<void> {
+    const p = payload as Record<string, unknown>;
+    switch (type) {
+      case "create_role":
+        await repo.createRole({ id: String(p.id), name: String(p.name), description: String(p.description ?? "") });
+        break;
+      case "create_permission":
+        await repo.upsertPermissions([{ id: String(p.id), name: String(p.name), module: String(p.module), riskLevel: String(p.riskLevel ?? "low") }]);
+        break;
+      case "grant": {
+        const roleId = String(p.roleId), permId = String(p.permissionId);
+        const current = await repo.listPermissionsForRole(roleId);
+        if (!current.includes(permId)) await repo.setRolePermissions(roleId, [...current, permId]);
+        break;
+      }
+      case "revoke": {
+        const roleId = String(p.roleId), permId = String(p.permissionId);
+        const current = await repo.listPermissionsForRole(roleId);
+        await repo.setRolePermissions(roleId, current.filter((k) => k !== permId));
+        break;
+      }
+      case "rule_create":
+      case "rule_update": {
+        await repo.upsertRule({
+          id: String(p.id), name: String(p.name), orgId: String(p.orgId),
+          includeChildren: Boolean(p.includeChildren ?? true), roleId: String(p.roleId),
+          enabled: Boolean(p.enabled ?? true), excludedUserIds: (p.excludedUserIds as string[]) ?? [],
+        });
+        break;
+      }
+      case "rule_disable":
+        await repo.disableRule(String(p.ruleId));
+        break;
+      case "assign":
+        await repo.grantRoleManual({ userId: String(p.userId), roleId: String(p.roleId), grantedBy: actorId, reason: "change request" });
+        break;
+      case "unassign":
+        await repo.revokeRoleManual(String(p.userId), String(p.roleId));
+        break;
+      default:
+        log.warn("rbac.change_request.unknown_item_type", { type });
+    }
+  }
 }
