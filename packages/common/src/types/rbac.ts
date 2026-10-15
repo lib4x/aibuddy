@@ -253,3 +253,59 @@ export interface RbacChangeRequestPage {
   page: number;
   pageSize: number;
 }
+
+// ── New read endpoints (overview page + matrix + check + orgs tree) ─────────
+
+/** User role grant enriched with human-readable names for the access detail view. */
+export interface RbacUserRoleDetail {
+  id: number;
+  roleId: string;
+  roleName: string;
+  source: RbacUserRoleSource;
+  ruleId: string | null;
+  /** Display name of the rule that produced this grant, if source = rule. */
+  ruleName: string | null;
+  expiresAt: string | null;
+  reason: string | null;
+  grantedAt: string;
+  reviewStatus: RbacReviewStatus;
+}
+
+/** Full access picture for one user: their role grants + the effective permission set. */
+export interface RbacUserAccess {
+  roles: RbacUserRoleDetail[];
+  /** Effective permission code IDs (union of all roles, or ["*:*"] for admin). */
+  permissions: string[];
+}
+
+/** Role × permission matrix for the matrix view. */
+export interface RbacMatrix {
+  roles: Pick<RbacRole, "id" | "name" | "isSystem" | "description">[];
+  permissions: RbacPermission[];
+  grants: { roleId: string; permissionId: string }[];
+}
+
+/** One org node in the lazy-loaded tree. */
+export interface RbacOrgTreeNode {
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** Number of direct children (0 = leaf, >0 = expandable). */
+  childCount: number;
+  /** Number of directly-assigned active users. */
+  memberCount: number;
+}
+
+/** Permission check result — enriched for display (paths include names). */
+export interface RbacCheckResult {
+  allowed: boolean;
+  paths: Array<{
+    roleId: string;
+    roleName: string;
+    source: RbacUserRoleSource;
+    ruleId: string | null;
+    ruleName: string | null;
+  }>;
+  /** Roles that include the queried permission — populated when denied. */
+  candidateRoles: Array<{ id: string; name: string }>;
+}

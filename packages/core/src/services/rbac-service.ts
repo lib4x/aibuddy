@@ -24,12 +24,20 @@ import {
   type RbacChangeRequestStatus,
   type RbacChangeRequestSummary,
   type RbacChangeSet,
+  type RbacChangeSetPreview,
+  type RbacCheckResult,
   type RbacDraft,
+  type RbacMatrix,
   type RbacOrg,
+  type RbacOrgTreeNode,
   type RbacRole,
   type RbacRule,
   type RbacRuleView,
   type RbacSubmitDraft,
+  type RbacSummary,
+  type RbacUserAccess,
+  type RbacUserRoleSource,
+  type RbacReviewStatus,
   type RoleUpdate,
   type RuleUpdate,
 } from "@aibuddy/common";
@@ -134,6 +142,20 @@ export interface RbacService {
   rejectChangeRequest(id: number, actorId: string): Promise<void>;
   /** Withdraw. Only the author or an admin can do this. */
   withdrawChangeRequest(id: number, actorId: string): Promise<void>;
+
+  // ── Overview endpoints (Phase B) ──
+  /** KPI cards for the authorization overview page. */
+  getSummary(): Promise<RbacSummary>;
+  /** Full access picture for one user: role grants + effective permissions. */
+  getUserAccess(userId: string): Promise<RbacUserAccess>;
+  /** Full role × permission matrix for the matrix view. */
+  getMatrix(): Promise<RbacMatrix>;
+  /** Check whether a user holds a permission and explain how. */
+  checkPermission(userId: string, permissionId: string): Promise<RbacCheckResult>;
+  /** Lazy-loaded org tree nodes for the given parentId (top-level when absent). */
+  getOrgsTree(parentId?: string | null): Promise<RbacOrgTreeNode[]>;
+  /** Impact preview for a pending change request. */
+  previewChangeRequest(id: number): Promise<RbacChangeSetPreview>;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -650,6 +672,182 @@ export function createRbacService(repo: RbacRepository): RbacService {
       }
       await repo.updateChangeRequestStatus(id, "withdrawn");
       audit({ actorId, action: "change_request.withdrawn", targetType: "change_request", targetId: String(id) });
+    },
+
+    // ── Overview endpoints (Phase B) ─────────────────────────────────────────
+
+    async getSummary(): Promise<RbacSummary> {
+      const [users, roles, perms, rules, grants, rolePerms] = await Promise.all([
+        repo.listUserSummaries(),
+        repo.listRoles(),
+        repo.listPermissions(),
+        repo.listRules(),
+        repo.getAllUserRoles(),
+        repo.listRolePermissions(),
+      ]);
+
+      const activeUsers = users.filter((u) => u.status === "active");
+      const activeUserIds = new Set(activeUsers.map((u) => u.id));
+      const ruleGrants = grants.filter((g) => g.source === "rule").length;
+      const manualGrants = grants.filter((g) => g.source === "manual").length;
+
+      const highRiskPermIds = new Set(perms.filter((p) => p.riskLevel === "high").map((p) => p.id));
+      const rolesWithHighRisk = new Set(
+        rolePerms.filter((rp) => highRiskPermIds.has(rp.permissionId)).map((rp) => rp.roleId),
+      );
+      const highRiskUserIds = new Set(
+        grants.filter((g) => activeUserIds.has(g.userId) && rolesWithHighRisk.has(g.roleId)).map((g) => g.userId),
+      );
+
+      const userIdsWithRoles = new Set(grants.filter((g) => activeUserIds.has(g.userId)).map((g) => g.userId));
+      const activeWithoutRoles = activeUsers.filter((u) => !userIdsWithRoles.has(u.id)).length;
+
+      return {
+        users: users.length,
+        activeUsers: activeUsers.length,
+        rules: rules.length,
+        ruleGrants,
+        roles: roles.filter((r) => r.status === "active").length,
+        permissions: perms.length,
+        highRiskUsers: highRiskUserIds.size,
+        manualGrants,
+        activeWithoutRoles,
+      };
+    },
+
+    async getUserAccess(userId: string): Promise<RbacUserAccess> {
+      const [grants, permissions, roles, rules] = await Promise.all([
+        repo.listUserRoles(userId),
+        repo.getEffectivePermissions(userId),
+        repo.listRoles(),
+        repo.listRules(),
+      ]);
+      const roleMap = new Map(roles.map((r) => [r.id, r.name]));
+      const ruleMap = new Map(rules.map((r) => [r.id, r.name]));
+      return {
+        roles: grants.map((g) => ({
+          id: g.id,
+          roleId: g.roleId,
+          roleName: roleMap.get(g.roleId) ?? g.roleId,
+          source: g.source as RbacUserRoleSource,
+          ruleId: g.ruleId,
+          ruleName: g.ruleId ? (ruleMap.get(g.ruleId) ?? null) : null,
+          expiresAt: g.expiresAt?.toISOString() ?? null,
+          reason: g.reason,
+          grantedAt: g.grantedAt.toISOString(),
+          reviewStatus: g.reviewStatus as RbacReviewStatus,
+        })),
+        permissions,
+      };
+    },
+
+    async getMatrix(): Promise<RbacMatrix> {
+      const [roles, perms, grants] = await Promise.all([
+        repo.listRoles(),
+        repo.listPermissions(),
+        repo.listRolePermissions(),
+      ]);
+      return {
+        roles: roles.map((r) => ({ id: r.id, name: r.name, isSystem: r.isSystem, description: r.description })),
+        permissions: perms.map((p) => ({ id: p.id, name: p.name, module: p.module, riskLevel: p.riskLevel as "low" | "medium" | "high" })),
+        grants,
+      };
+    },
+
+    async checkPermission(userId: string, permissionId: string): Promise<RbacCheckResult> {
+      const userSummary = await repo.findUserSummary(userId);
+      if (!userSummary || userSummary.status !== "active") {
+        return { allowed: false, paths: [], candidateRoles: [] };
+      }
+
+      const [grants, roles, rolePerms, rules] = await Promise.all([
+        repo.listUserRoles(userId),
+        repo.listRoles(),
+        repo.listRolePermissions(),
+        repo.listRules(),
+      ]);
+
+      const roleMap = new Map(roles.map((r) => [r.id, r.name]));
+      const ruleMap = new Map(rules.map((r) => [r.id, r.name]));
+      const isAdmin = grants.some((g) => g.roleId === "admin");
+
+      if (isAdmin) {
+        const adminGrant = grants.find((g) => g.roleId === "admin")!;
+        return {
+          allowed: true,
+          paths: [{ roleId: "admin", roleName: roleMap.get("admin") ?? "admin", source: adminGrant.source as RbacUserRoleSource, ruleId: adminGrant.ruleId, ruleName: null }],
+          candidateRoles: [],
+        };
+      }
+
+      const rolesWithPerm = new Set(rolePerms.filter((rp) => rp.permissionId === permissionId).map((rp) => rp.roleId));
+      const paths = grants
+        .filter((g) => rolesWithPerm.has(g.roleId))
+        .map((g) => ({
+          roleId: g.roleId,
+          roleName: roleMap.get(g.roleId) ?? g.roleId,
+          source: g.source as RbacUserRoleSource,
+          ruleId: g.ruleId,
+          ruleName: g.ruleId ? (ruleMap.get(g.ruleId) ?? null) : null,
+        }));
+
+      if (paths.length > 0) return { allowed: true, paths, candidateRoles: [] };
+
+      return {
+        allowed: false,
+        paths: [],
+        candidateRoles: roles.filter((r) => rolesWithPerm.has(r.id)).map((r) => ({ id: r.id, name: r.name })),
+      };
+    },
+
+    async getOrgsTree(parentId?: string | null): Promise<RbacOrgTreeNode[]> {
+      const [orgs, users] = await Promise.all([repo.listOrgs(), repo.listUserSummaries()]);
+
+      const memberCounts: Record<string, number> = {};
+      for (const u of users) {
+        if (u.orgId && u.status === "active") memberCounts[u.orgId] = (memberCounts[u.orgId] ?? 0) + 1;
+      }
+      const childCounts: Record<string, number> = {};
+      for (const o of orgs) {
+        if (o.parentId) childCounts[o.parentId] = (childCounts[o.parentId] ?? 0) + 1;
+      }
+
+      const targetParentId = parentId === undefined ? null : parentId;
+      return orgs
+        .filter((o) => o.parentId === targetParentId)
+        .map((o) => ({ id: o.id, name: o.name, parentId: o.parentId, childCount: childCounts[o.id] ?? 0, memberCount: memberCounts[o.id] ?? 0 }));
+    },
+
+    async previewChangeRequest(id: number): Promise<RbacChangeSetPreview> {
+      const result = await repo.getChangeRequestWithItems(id);
+      if (!result) throw AppError.notFound(`Change request ${id} not found`);
+      const { items } = result;
+
+      const perms = await repo.listPermissions();
+      const highRiskPermIds = new Set(perms.filter((p) => p.riskLevel === "high").map((p) => p.id));
+
+      const affectedUserIds = new Set<string>();
+      let highRiskItems = 0;
+      let hasRuleChange = false;
+
+      for (const item of items) {
+        const p = item.payload as Record<string, unknown>;
+        if (item.type === "assign" || item.type === "unassign") {
+          affectedUserIds.add(String(p.userId));
+        } else if ((item.type === "grant" || item.type === "revoke") && highRiskPermIds.has(String(p.permissionId))) {
+          highRiskItems++;
+        } else if (item.type.startsWith("rule_")) {
+          hasRuleChange = true;
+        }
+      }
+
+      return {
+        items: items.length,
+        affectedUsers: affectedUserIds.size,
+        affectedUserIds: [...affectedUserIds],
+        highRiskItems,
+        approver: highRiskItems > 0 || hasRuleChange ? "security" : "org_admin",
+      };
     },
   };
 

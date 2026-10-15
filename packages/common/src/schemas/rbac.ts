@@ -132,6 +132,15 @@ export const rbacRejectSchema = z.object({
   reason: z.string().max(500).optional(),
 });
 
+// ── overview page query schemas ──────────────────────────────────────────────
+export const rbacCheckQuerySchema = z.object({
+  userId: z.string().min(1),
+  permissionId: z.string().min(1),
+});
+export const rbacOrgTreeQuerySchema = z.object({
+  parentId: z.string().optional(),
+});
+
 // ── Inferred input types (shared by server validation and client code) ──────
 
 export type NewPermissionGroup = z.infer<typeof newPermissionGroupSchema>;

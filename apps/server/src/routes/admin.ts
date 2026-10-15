@@ -48,7 +48,9 @@ import {
   permissionUpdateSchema,
   rbacAuditQuerySchema,
   rbacChangeRequestQuerySchema,
+  rbacCheckQuerySchema,
   rbacDraftSaveSchema,
+  rbacOrgTreeQuerySchema,
   rbacRejectSchema,
   rbacSubmitDraftSchema,
   roleUpdateSchema,
@@ -1265,6 +1267,64 @@ app.delete(
     await rbacService.deleteRuleAdmin(params.id, user.id);
     return null;
   }),
+);
+
+// ── overview / matrix / check / orgs-tree (Phase B) ──
+// GET /api/admin/rbac/summary
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/summary"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/summary"].permissions } }, async () => {
+    return rbacService.getSummary();
+  }),
+);
+
+// GET /api/admin/rbac/users/:userId/access
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/users/:userId/access"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/users/:userId/access"].permissions } }, async ({ params }) => {
+    return rbacService.getUserAccess(params.userId);
+  }),
+);
+
+// GET /api/admin/rbac/matrix
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/matrix"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/matrix"].permissions } }, async () => {
+    return rbacService.getMatrix();
+  }),
+);
+
+// GET /api/admin/rbac/check?userId=&permissionId=
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/check"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/check"].permissions }, query: rbacCheckQuerySchema },
+    async ({ validQuery }) => {
+      return rbacService.checkPermission(validQuery.userId, validQuery.permissionId);
+    },
+  ),
+);
+
+// GET /api/admin/rbac/orgs/tree?parentId=
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/orgs/tree"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/orgs/tree"].permissions }, query: rbacOrgTreeQuerySchema },
+    async ({ validQuery }) => {
+      return rbacService.getOrgsTree(validQuery.parentId ?? null);
+    },
+  ),
+);
+
+// GET /api/admin/rbac/change-requests/:id/preview
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/change-requests/:id/preview"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/change-requests/:id/preview"].permissions } },
+    async ({ params }) => {
+      return rbacService.previewChangeRequest(Number(params.id));
+    },
+  ),
 );
 
 // ── audit log ──

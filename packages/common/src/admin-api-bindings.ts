@@ -351,6 +351,37 @@ export const ADMIN_API_BINDINGS = {
     path: "/tasks/:id/force-abort" as const,
     permissions: ["tasks:abort"],
   },
+  // ── overview / matrix / check / orgs-tree (Phase B) ──
+  "GET /rbac/summary": {
+    method: "GET",
+    path: "/rbac/summary" as const,
+    permissions: ["rbac:read"],
+  },
+  "GET /rbac/users/:userId/access": {
+    method: "GET",
+    path: "/rbac/users/:userId/access" as const,
+    permissions: ["rbac:read"],
+  },
+  "GET /rbac/matrix": {
+    method: "GET",
+    path: "/rbac/matrix" as const,
+    permissions: ["rbac:read"],
+  },
+  "GET /rbac/check": {
+    method: "GET",
+    path: "/rbac/check" as const,
+    permissions: ["rbac:read"],
+  },
+  "GET /rbac/orgs/tree": {
+    method: "GET",
+    path: "/rbac/orgs/tree" as const,
+    permissions: ["rbac:read"],
+  },
+  "GET /rbac/change-requests/:id/preview": {
+    method: "GET",
+    path: "/rbac/change-requests/:id/preview" as const,
+    permissions: ["rbac:read"],
+  },
   "GET /rbac/permission-groups": {
     method: "GET",
     path: "/rbac/permission-groups" as const,
