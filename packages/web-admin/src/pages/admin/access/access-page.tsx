@@ -6,10 +6,12 @@ import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
 import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
 import { FilterBar } from "@aibuddy/web-admin/components/filter-bar";
 
+import { OrgsTab } from "./orgs-tab";
 import { PermissionsTab } from "./permissions-tab";
 import { RolesTab } from "./roles-tab";
+import { RulesTab } from "./rules-tab";
 
-type AccessTab = "roles" | "permissions";
+type AccessTab = "roles" | "permissions" | "orgs" | "rules";
 
 /**
  * "角色与权限" — one admin surface, two internal tabs (Roles / Permissions).
@@ -68,17 +70,22 @@ export function AccessPage() {
             onChange={(next) => {
               if (!dirty || window.confirm(t("roles.discardConfirm"))) {
                 setDirty(false);
-                setTab(next);
+                setTab(next as AccessTab);
               }
             }}
             options={[
               { value: "roles", label: t("tabs.roles", "Roles") },
               { value: "permissions", label: t("tabs.permissions", "Permissions") },
+              { value: "orgs", label: t("tabs.orgs", "Orgs") },
+              { value: "rules", label: t("tabs.rules", "Rules") },
             ]}
           />
         </FilterBar>
         <div className="bg-card mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
-          {tab === "roles" ? <RolesTab onDirtyChange={setDirty} /> : <PermissionsTab />}
+          {tab === "roles" && <RolesTab onDirtyChange={setDirty} />}
+          {tab === "permissions" && <PermissionsTab />}
+          {tab === "orgs" && <OrgsTab />}
+          {tab === "rules" && <RulesTab />}
         </div>
       </div>
     </div>

@@ -34,13 +34,17 @@ import {
   adminUserSessionsQuerySchema,
   adminUsersQuerySchema,
   err,
+  newOrgSchema,
   newPermissionGroupSchema,
   newPermissionSchema,
   newRoleSchema,
+  newRuleSchema,
   ok,
+  orgUpdateSchema,
   permissionGroupUpdateSchema,
   permissionUpdateSchema,
   roleUpdateSchema,
+  ruleUpdateSchema,
   skillMetaPatchSchema,
   studioPreviewSchema,
   studioPublishSchema,
@@ -1170,6 +1174,88 @@ app.delete(
       return null;
     },
   ),
+);
+
+// ── orgs ──
+// GET /api/admin/rbac/orgs
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/orgs"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/orgs"].permissions } }, async () => {
+    return rbacService.listOrgs();
+  }),
+);
+
+// POST /api/admin/rbac/orgs
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/orgs"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/orgs"].permissions }, body: newOrgSchema, status: 201 },
+    async ({ body, user }) => {
+      return rbacService.createOrg(body, user.id);
+    },
+  ),
+);
+
+// PATCH /api/admin/rbac/orgs/:id
+app.patch(
+  ADMIN_API_BINDINGS["PATCH /rbac/orgs/:id"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["PATCH /rbac/orgs/:id"].permissions }, body: orgUpdateSchema },
+    async ({ params, body, user }) => {
+      await rbacService.updateOrg(params.id, body, user.id);
+      return null;
+    },
+  ),
+);
+
+// DELETE /api/admin/rbac/orgs/:id
+app.delete(
+  ADMIN_API_BINDINGS["DELETE /rbac/orgs/:id"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["DELETE /rbac/orgs/:id"].permissions } }, async ({ params, user }) => {
+    await rbacService.deleteOrg(params.id, user.id);
+    return null;
+  }),
+);
+
+// ── rules ──
+// GET /api/admin/rbac/rules
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/rules"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/rules"].permissions } }, async () => {
+    return rbacService.listRulesAdmin();
+  }),
+);
+
+// POST /api/admin/rbac/rules
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/rules"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/rules"].permissions }, body: newRuleSchema, status: 201 },
+    async ({ body, user }) => {
+      return rbacService.createRuleAdmin(body, user.id);
+    },
+  ),
+);
+
+// PATCH /api/admin/rbac/rules/:id
+app.patch(
+  ADMIN_API_BINDINGS["PATCH /rbac/rules/:id"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["PATCH /rbac/rules/:id"].permissions }, body: ruleUpdateSchema },
+    async ({ params, body, user }) => {
+      await rbacService.updateRuleAdmin(params.id, body, user.id);
+      return null;
+    },
+  ),
+);
+
+// DELETE /api/admin/rbac/rules/:id
+app.delete(
+  ADMIN_API_BINDINGS["DELETE /rbac/rules/:id"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["DELETE /rbac/rules/:id"].permissions } }, async ({ params, user }) => {
+    await rbacService.deleteRuleAdmin(params.id, user.id);
+    return null;
+  }),
 );
 
 // =========================================================================

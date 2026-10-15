@@ -1,9 +1,16 @@
 import type {
+  NewOrg,
+  NewRbacRule,
   NewRole,
+  OrgUpdate,
   PermissionGroupWithPermissions,
+  RbacOrg,
+  RbacRule,
+  RbacRuleView,
   RbacUserRoleView,
   Role,
   RoleUpdate,
+  RuleUpdate,
 } from "@aibuddy/common";
 import type { RequestFn } from "@aibuddy/app/api/request";
 
@@ -34,5 +41,23 @@ export function createRbacModule(request: RequestFn) {
       }),
     revokeRole: (userId: string, roleId: string) =>
       request<void>(`/api/admin/rbac/users/${userId}/roles/${roleId}`, { method: "DELETE" }),
+
+    // ── org tree ─────────────────────────────────────────────────────────────
+    listOrgs: () => request<RbacOrg[]>("/api/admin/rbac/orgs"),
+    createOrg: (input: NewOrg) =>
+      request<RbacOrg>("/api/admin/rbac/orgs", { method: "POST", body: JSON.stringify(input) }),
+    updateOrg: (id: string, input: OrgUpdate) =>
+      request<void>(`/api/admin/rbac/orgs/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    deleteOrg: (id: string) =>
+      request<void>(`/api/admin/rbac/orgs/${id}`, { method: "DELETE" }),
+
+    // ── rules ─────────────────────────────────────────────────────────────────
+    listRules: () => request<RbacRuleView[]>("/api/admin/rbac/rules"),
+    createRule: (input: NewRbacRule) =>
+      request<RbacRule>("/api/admin/rbac/rules", { method: "POST", body: JSON.stringify(input) }),
+    updateRule: (id: string, input: RuleUpdate) =>
+      request<void>(`/api/admin/rbac/rules/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    deleteRule: (id: string) =>
+      request<void>(`/api/admin/rbac/rules/${id}`, { method: "DELETE" }),
   };
 }

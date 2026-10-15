@@ -68,6 +68,39 @@ export const roleUpdateSchema = z.object({
   permissionKeys: z.array(permissionKey).optional(),
 });
 
+// ── orgs ─────────────────────────────────────────────────────────────────────
+export const newOrgSchema = z.object({
+  id: keyToken,
+  name: z.string().min(1).max(120),
+  parentId: keyToken.nullish(),
+  sort: z.number().int().min(0).optional(),
+});
+
+export const orgUpdateSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  parentId: keyToken.nullish(),
+  sort: z.number().int().min(0).optional(),
+});
+
+// ── rules ─────────────────────────────────────────────────────────────────────
+export const newRuleSchema = z.object({
+  id: keyToken.optional(),
+  name: z.string().min(1).max(120),
+  orgId: z.string().min(1).max(64),
+  includeChildren: z.boolean().optional(),
+  roleId: z.string().min(1).max(64),
+  excludedUserIds: z.array(z.string()).optional(),
+});
+
+export const ruleUpdateSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  orgId: z.string().min(1).max(64).optional(),
+  includeChildren: z.boolean().optional(),
+  roleId: z.string().min(1).max(64).optional(),
+  enabled: z.boolean().optional(),
+  excludedUserIds: z.array(z.string()).optional(),
+});
+
 // ── Inferred input types (shared by server validation and client code) ──────
 
 export type NewPermissionGroup = z.infer<typeof newPermissionGroupSchema>;
@@ -76,3 +109,7 @@ export type NewPermission = z.infer<typeof newPermissionSchema>;
 export type PermissionUpdate = z.infer<typeof permissionUpdateSchema>;
 export type NewRole = z.infer<typeof newRoleSchema>;
 export type RoleUpdate = z.infer<typeof roleUpdateSchema>;
+export type NewOrg = z.infer<typeof newOrgSchema>;
+export type OrgUpdate = z.infer<typeof orgUpdateSchema>;
+export type NewRbacRule = z.infer<typeof newRuleSchema>;
+export type RuleUpdate = z.infer<typeof ruleUpdateSchema>;

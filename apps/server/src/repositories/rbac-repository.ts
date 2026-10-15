@@ -1,6 +1,7 @@
 import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type {
+  RbacOrgRow,
   RbacPermissionRow,
   RbacRepository,
   RbacRolePermissionRow,
@@ -12,6 +13,7 @@ import type {
 
 import type { Database } from "@/db";
 import {
+  rbacOrg,
   rbacPermission,
   rbacRole,
   rbacRolePermission,
@@ -27,6 +29,11 @@ type RoleDbRow = typeof rbacRole.$inferSelect;
 type PermDbRow = typeof rbacPermission.$inferSelect;
 type UserRoleDbRow = typeof rbacUserRole.$inferSelect;
 type RuleDbRow = typeof rbacRule.$inferSelect;
+type OrgDbRow = typeof rbacOrg.$inferSelect;
+
+function toOrgRow(r: OrgDbRow): RbacOrgRow {
+  return { id: r.id, name: r.name, parentId: r.parentId ?? null, path: r.path, sort: r.sort ?? 0 };
+}
 
 function toRoleRow(r: RoleDbRow): RbacRoleRow {
   return {
@@ -242,10 +249,53 @@ export function createRbacRepository(db: Database): RbacRepository {
       return rows.map((r) => r.roleId);
     },
 
+    // ── Orgs ───────────────────────────────────────────────────────────────
+    async listOrgs() {
+      const rows = await db.select().from(rbacOrg).orderBy(rbacOrg.sort, rbacOrg.id);
+      return rows.map(toOrgRow);
+    },
+    async findOrgById(id) {
+      const row = await db.query.rbacOrg.findFirst({ where: eq(rbacOrg.id, id) });
+      return row ? toOrgRow(row) : null;
+    },
+    async createOrg(input) {
+      // Compute path: parent.path + id + "/"
+      let path = `/${input.id}/`;
+      if (input.parentId) {
+        const parent = await db.query.rbacOrg.findFirst({ where: eq(rbacOrg.id, input.parentId) });
+        if (parent) path = `${parent.path}${input.id}/`;
+      }
+      const [row] = await db
+        .insert(rbacOrg)
+        .values({ id: input.id, name: input.name, parentId: input.parentId ?? null, path, sort: input.sort ?? 0 })
+        .returning();
+      return toOrgRow(row);
+    },
+    async updateOrg(id, patch) {
+      const updates: Record<string, unknown> = {};
+      if (patch.name !== undefined) updates.name = patch.name;
+      if (patch.parentId !== undefined) updates.parentId = patch.parentId;
+      if (patch.sort !== undefined) updates.sort = patch.sort;
+      if (Object.keys(updates).length) await db.update(rbacOrg).set(updates).where(eq(rbacOrg.id, id));
+    },
+    async deleteOrg(id) {
+      // Refuse if has children or has members (users with this orgId)
+      const [child] = await db.select({ id: rbacOrg.id }).from(rbacOrg).where(eq(rbacOrg.parentId, id)).limit(1);
+      if (child) return false;
+      const [member] = await db.select({ id: user.id }).from(user).where(eq(user.orgId, id)).limit(1);
+      if (member) return false;
+      await db.delete(rbacOrg).where(eq(rbacOrg.id, id));
+      return true;
+    },
+
     // ── Rules ──────────────────────────────────────────────────────────────
     async listRules() {
       const rows = await db.select().from(rbacRule);
       return rows.map(toRuleRow);
+    },
+    async findRuleById(id) {
+      const row = await db.query.rbacRule.findFirst({ where: eq(rbacRule.id, id) });
+      return row ? toRuleRow(row) : null;
     },
     async upsertRule(rule) {
       await db
@@ -273,6 +323,9 @@ export function createRbacRepository(db: Database): RbacRepository {
     },
     async disableRule(ruleId) {
       await db.update(rbacRule).set({ enabled: false }).where(eq(rbacRule.id, ruleId));
+    },
+    async deleteRule(id) {
+      await db.delete(rbacRule).where(eq(rbacRule.id, id));
     },
 
     // ── Users ──────────────────────────────────────────────────────────────

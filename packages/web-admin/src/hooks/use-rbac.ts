@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { NewRole, RoleUpdate } from "@aibuddy/common";
+import type { NewOrg, NewRbacRule, NewRole, OrgUpdate, RoleUpdate, RuleUpdate } from "@aibuddy/common";
 import { useRbacClient } from "@aibuddy/web-admin/context/admin-clients";
 
 const CATALOG_KEY = ["rbac", "catalog"];
@@ -92,5 +92,80 @@ export function useRevokeRole(userId: string) {
       await qc.invalidateQueries({ queryKey: ["rbac", "user-roles", userId] });
       await qc.invalidateQueries({ queryKey: ROLES_KEY });
     },
+  });
+}
+
+// ── orgs ─────────────────────────────────────────────────────────────────────
+
+const ORGS_KEY = ["rbac", "orgs"];
+
+export function useOrgs(enabled = true) {
+  const rbac = useRbacClient();
+  return useQuery({ enabled, queryKey: ORGS_KEY, queryFn: () => rbac.listOrgs() });
+}
+
+export function useCreateOrg() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewOrg) => rbac.createOrg(input),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ORGS_KEY }); },
+  });
+}
+
+export function useUpdateOrg() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: OrgUpdate }) => rbac.updateOrg(id, data),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ORGS_KEY }); },
+  });
+}
+
+export function useDeleteOrg() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => rbac.deleteOrg(id),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ORGS_KEY });
+      await qc.invalidateQueries({ queryKey: ["rbac", "rules"] });
+    },
+  });
+}
+
+// ── rules ─────────────────────────────────────────────────────────────────────
+
+const RULES_KEY = ["rbac", "rules"];
+
+export function useRules(enabled = true) {
+  const rbac = useRbacClient();
+  return useQuery({ enabled, queryKey: RULES_KEY, queryFn: () => rbac.listRules() });
+}
+
+export function useCreateRule() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewRbacRule) => rbac.createRule(input),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: RULES_KEY }); },
+  });
+}
+
+export function useUpdateRule() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: RuleUpdate }) => rbac.updateRule(id, data),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: RULES_KEY }); },
+  });
+}
+
+export function useDeleteRule() {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => rbac.deleteRule(id),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: RULES_KEY }); },
   });
 }

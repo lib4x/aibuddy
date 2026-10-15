@@ -62,6 +62,7 @@ export type { SettingRepository } from "./repositories/setting-repository";
 export type { DeliveryRepository } from "./repositories/delivery-repository";
 export type {
   RbacRepository,
+  RbacOrgRow,
   RbacRoleRow,
   RbacPermissionRow,
   RbacRolePermissionRow,

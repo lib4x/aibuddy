@@ -180,3 +180,13 @@ export interface RbacChangeSetPreview {
   highRiskItems: number;
   approver: "security" | "org_admin";
 }
+
+/** RbacRule enriched with display data for admin views. */
+export interface RbacRuleView extends RbacRule {
+  /** Display name of the org this rule applies to. */
+  orgName: string | null;
+  /** Display name of the role this rule grants. */
+  roleName: string;
+  /** Number of active grants produced by this rule. */
+  grantCount: number;
+}

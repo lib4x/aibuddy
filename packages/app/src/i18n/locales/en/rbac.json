@@ -4,7 +4,9 @@
   "subtitle": "Configure administrative capabilities through roles and review affected members. Effective access is the union of a user's roles.",
   "tabs": {
     "roles": "Roles",
-    "permissions": "Permission catalog"
+    "permissions": "Permission catalog",
+    "orgs": "Org tree",
+    "rules": "Rules"
   },
   "cat": {
     "access": "Access & identity",
@@ -189,6 +191,40 @@
     "adminPreview": "Built-in admin always retains the full admin entry and menus.",
     "scope": "This role only; actual member access is the union of all assigned roles.",
     "systemScope": "Shared resource API: this capability applies to system resources; personal resources retain ownership checks."
+  },
+  "orgs": {
+    "new": "New org",
+    "newTitle": "New org",
+    "editTitle": "Edit org",
+    "id": "ID (code key)",
+    "idPlaceholder": "e.g. engineering",
+    "idHint": "Lowercase letters, digits and hyphens. Immutable after creation.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Engineering",
+    "parentId": "Parent org",
+    "noParent": "— Top level —",
+    "parent": "Parent",
+    "hint": "Org units used by rules to automatically assign roles to members.",
+    "empty": "No org units defined.",
+    "confirmDelete": "Delete org unit \"{{name}}\"?"
+  },
+  "rules": {
+    "new": "New rule",
+    "newTitle": "New rule",
+    "name": "Rule name",
+    "namePlaceholder": "e.g. Engineering members → user",
+    "org": "Org unit",
+    "selectOrg": "Select org…",
+    "role": "Grants role",
+    "selectRole": "Select role…",
+    "includeChildren": "Include child orgs",
+    "disabled": "Disabled",
+    "andChildren": "(incl. children)",
+    "grants": "{{count}} grants",
+    "hint": "Rules automatically grant roles to members of an org unit.",
+    "empty": "No rules defined.",
+    "noOrgs": "Create an org unit first before adding rules.",
+    "confirmDelete": "Delete rule \"{{name}}\" and revoke its grants?"
   },
   "action": {
     "users_update": "Edit / save user profile",

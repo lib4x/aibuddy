@@ -42,6 +42,14 @@ export interface RbacUserRoleRow {
   reviewStatus: string;
 }
 
+export interface RbacOrgRow {
+  id: string;
+  name: string;
+  parentId: string | null;
+  path: string;
+  sort: number;
+}
+
 export interface RbacRuleRow {
   id: string;
   name: string;
@@ -122,10 +130,19 @@ export interface RbacRepository {
   /** Role IDs (codes) the user currently holds. */
   getUserRoleIds(userId: string): Promise<string[]>;
 
+  // ── Orgs ──
+  listOrgs(): Promise<RbacOrgRow[]>;
+  findOrgById(id: string): Promise<RbacOrgRow | null>;
+  createOrg(input: { id: string; name: string; parentId?: string | null; sort?: number }): Promise<RbacOrgRow>;
+  updateOrg(id: string, patch: { name?: string; parentId?: string | null; sort?: number }): Promise<void>;
+  deleteOrg(id: string): Promise<boolean>;
+
   // ── Rules ──
   listRules(): Promise<RbacRuleRow[]>;
+  findRuleById(id: string): Promise<RbacRuleRow | null>;
   upsertRule(rule: RbacRuleRow): Promise<void>;
   disableRule(ruleId: string): Promise<void>;
+  deleteRule(id: string): Promise<void>;
 
   // ── Users (minimal shape for rule engine and canManage) ──
   listUserSummaries(): Promise<RbacUserSummaryRow[]>;

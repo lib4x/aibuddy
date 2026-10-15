@@ -4,7 +4,9 @@
   "subtitle": "通过角色配置后台功能权限，并查看受影响的成员。用户的有效权限取所有角色的并集。",
   "tabs": {
     "roles": "角色管理",
-    "permissions": "权限目录"
+    "permissions": "权限目录",
+    "orgs": "组织架构",
+    "rules": "规则"
   },
   "cat": {
     "access": "访问与身份",
@@ -189,6 +191,40 @@
     "adminPreview": "内置 admin 始终保留完整后台入口与菜单。",
     "scope": "仅计算此角色；实际权限为成员所有角色的并集。",
     "systemScope": "共享资源接口：此授权仅用于系统资源；个人资源仍检查所有权。"
+  },
+  "orgs": {
+    "new": "新建部门",
+    "newTitle": "新建组织部门",
+    "editTitle": "编辑组织部门",
+    "id": "ID（代码标识）",
+    "idPlaceholder": "如 engineering",
+    "idHint": "小写字母、数字和连字符，创建后不可修改。",
+    "name": "名称",
+    "namePlaceholder": "如 工程部",
+    "parentId": "上级部门",
+    "noParent": "— 顶层 —",
+    "parent": "上级",
+    "hint": "组织架构中的部门，可被规则用来自动为成员分配角色。",
+    "empty": "尚未定义任何部门。",
+    "confirmDelete": "删除组织部门「{{name}}」？"
+  },
+  "rules": {
+    "new": "新建规则",
+    "newTitle": "新建规则",
+    "name": "规则名称",
+    "namePlaceholder": "如：工程部成员 → 用户角色",
+    "org": "适用部门",
+    "selectOrg": "选择部门…",
+    "role": "授予角色",
+    "selectRole": "选择角色…",
+    "includeChildren": "包含子部门",
+    "disabled": "已停用",
+    "andChildren": "（含子部门）",
+    "grants": "{{count}} 项授权",
+    "hint": "规则根据组织成员关系自动分配角色，无需手动逐人授权。",
+    "empty": "尚未定义任何规则。",
+    "noOrgs": "请先创建组织部门，再添加规则。",
+    "confirmDelete": "删除规则「{{name}}」并撤销其产生的授权？"
   },
   "action": {
     "users_update": "编辑 / 保存用户资料",

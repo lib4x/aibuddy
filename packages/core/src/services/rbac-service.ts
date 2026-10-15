@@ -5,16 +5,22 @@
 import {
   ADMIN_PERMISSION_CATALOG,
   expandAdminPermissions,
+  type NewOrg,
   type NewPermission,
   type NewPermissionGroup,
+  type NewRbacRule,
   type NewRole,
+  type OrgUpdate,
   type PermissionGroup,
   type PermissionGroupUpdate,
   type PermissionGroupWithPermissions,
   type PermissionUpdate,
+  type RbacOrg,
   type RbacRole,
   type RbacRule,
+  type RbacRuleView,
   type RoleUpdate,
+  type RuleUpdate,
 } from "@aibuddy/common";
 import type { Permission } from "@aibuddy/common";
 import { AppError } from "@aibuddy/errors";
@@ -68,6 +74,18 @@ export interface RbacService {
   ): Promise<void>;
   /** Revoke a manual role grant. */
   revokeRoleManual(userId: string, roleId: string, actor: string): Promise<void>;
+
+  // ── Org management ──
+  listOrgs(): Promise<RbacOrg[]>;
+  createOrg(input: NewOrg, actorId: string): Promise<RbacOrg>;
+  updateOrg(id: string, input: OrgUpdate, actorId: string): Promise<void>;
+  deleteOrg(id: string, actorId: string): Promise<void>;
+
+  // ── Rule management (admin CRUD — distinct from the rule engine ops below) ──
+  listRulesAdmin(): Promise<RbacRuleView[]>;
+  createRuleAdmin(input: NewRbacRule, actorId: string): Promise<RbacRule>;
+  updateRuleAdmin(id: string, input: RuleUpdate, actorId: string): Promise<void>;
+  deleteRuleAdmin(id: string, actorId: string): Promise<void>;
 
   // ── Rule engine ──
   /** Apply or re-enable a rule, granting the role to all matching users. */
@@ -263,6 +281,124 @@ export function createRbacService(repo: RbacRepository): RbacService {
 
     async getUserRoleIds(userId: string): Promise<string[]> {
       return repo.getUserRoleIds(userId);
+    },
+
+    // ── Org management ──────────────────────────────────────────────────────
+    async listOrgs(): Promise<RbacOrg[]> {
+      const rows = await repo.listOrgs();
+      return rows.map((r) => ({ id: r.id, name: r.name, parentId: r.parentId ?? null, path: r.path, sort: r.sort }));
+    },
+
+    async createOrg(input: NewOrg, actorId: string): Promise<RbacOrg> {
+      const existing = await repo.findOrgById(input.id);
+      if (existing) throw AppError.conflict(`Org id "${input.id}" already exists`);
+      if (input.parentId) {
+        const parent = await repo.findOrgById(input.parentId);
+        if (!parent) throw AppError.notFound(`Parent org "${input.parentId}" not found`);
+      }
+      const row = await repo.createOrg({ id: input.id, name: input.name, parentId: input.parentId ?? null, sort: input.sort ?? 0 });
+      log.info("rbac.org.created", { actorId, orgId: row.id });
+      return { id: row.id, name: row.name, parentId: row.parentId ?? null, path: row.path, sort: row.sort };
+    },
+
+    async updateOrg(id: string, input: OrgUpdate, actorId: string): Promise<void> {
+      const row = await repo.findOrgById(id);
+      if (!row) throw AppError.notFound(`Org "${id}" not found`);
+      if (input.parentId !== undefined && input.parentId !== null) {
+        const parent = await repo.findOrgById(input.parentId);
+        if (!parent) throw AppError.notFound(`Parent org "${input.parentId}" not found`);
+        if (input.parentId === id) throw AppError.validation("An org cannot be its own parent");
+      }
+      const patch: { name?: string; parentId?: string | null; sort?: number } = {};
+      if (input.name !== undefined) patch.name = input.name;
+      if (input.parentId !== undefined) patch.parentId = input.parentId ?? null;
+      if (input.sort !== undefined) patch.sort = input.sort;
+      await repo.updateOrg(id, patch);
+      log.info("rbac.org.updated", { actorId, orgId: id });
+    },
+
+    async deleteOrg(id: string, actorId: string): Promise<void> {
+      const row = await repo.findOrgById(id);
+      if (!row) throw AppError.notFound(`Org "${id}" not found`);
+      const deleted = await repo.deleteOrg(id);
+      if (!deleted) throw AppError.conflict("Cannot delete an org that has members or child orgs");
+      log.info("rbac.org.deleted", { actorId, orgId: id });
+    },
+
+    // ── Rule management ──────────────────────────────────────────────────────
+    async listRulesAdmin(): Promise<RbacRuleView[]> {
+      const [rules, roles, orgs, grantRows] = await Promise.all([
+        repo.listRules(),
+        repo.listRoles(),
+        repo.listOrgs(),
+        repo.getAllUserRoles(),
+      ]);
+      const roleMap = new Map(roles.map((r) => [r.id, r.name]));
+      const orgMap = new Map(orgs.map((o) => [o.id, o.name]));
+      const grantCounts: Record<string, number> = {};
+      for (const g of grantRows) {
+        if (g.source === "rule" && g.ruleId) grantCounts[g.ruleId] = (grantCounts[g.ruleId] ?? 0) + 1;
+      }
+      return rules.map((r) => ({
+        id: r.id, name: r.name, orgId: r.orgId, includeChildren: r.includeChildren,
+        roleId: r.roleId, enabled: r.enabled, excludedUserIds: r.excludedUserIds,
+        orgName: orgMap.get(r.orgId) ?? null,
+        roleName: roleMap.get(r.roleId) ?? r.roleId,
+        grantCount: grantCounts[r.id] ?? 0,
+      }));
+    },
+
+    async createRuleAdmin(input: NewRbacRule, actorId: string): Promise<RbacRule> {
+      const org = await repo.findOrgById(input.orgId);
+      if (!org) throw AppError.notFound(`Org "${input.orgId}" not found`);
+      const role = await repo.findRoleById(input.roleId);
+      if (!role) throw AppError.notFound(`Role "${input.roleId}" not found`);
+      const id = input.id ?? [input.orgId, input.roleId, Date.now()].join("-");
+      const ruleRow: Parameters<typeof repo.upsertRule>[0] = {
+        id,
+        name: input.name,
+        orgId: input.orgId,
+        includeChildren: input.includeChildren ?? true,
+        roleId: input.roleId,
+        enabled: true,
+        excludedUserIds: input.excludedUserIds ?? [],
+      };
+      await repo.upsertRule(ruleRow);
+      log.info("rbac.rule.created", { actorId, ruleId: id });
+      return ruleRow;
+    },
+
+    async updateRuleAdmin(id: string, input: RuleUpdate, actorId: string): Promise<void> {
+      const existing = await repo.findRuleById(id);
+      if (!existing) throw AppError.notFound(`Rule "${id}" not found`);
+      if (input.orgId !== undefined) {
+        const org = await repo.findOrgById(input.orgId);
+        if (!org) throw AppError.notFound(`Org "${input.orgId}" not found`);
+      }
+      if (input.roleId !== undefined) {
+        const role = await repo.findRoleById(input.roleId);
+        if (!role) throw AppError.notFound(`Role "${input.roleId}" not found`);
+      }
+      const updated: Parameters<typeof repo.upsertRule>[0] = {
+        ...existing,
+        name: input.name ?? existing.name,
+        orgId: input.orgId ?? existing.orgId,
+        includeChildren: input.includeChildren ?? existing.includeChildren,
+        roleId: input.roleId ?? existing.roleId,
+        enabled: input.enabled ?? existing.enabled,
+        excludedUserIds: input.excludedUserIds ?? existing.excludedUserIds,
+      };
+      await repo.upsertRule(updated);
+      log.info("rbac.rule.updated", { actorId, ruleId: id });
+    },
+
+    async deleteRuleAdmin(id: string, actorId: string): Promise<void> {
+      const existing = await repo.findRuleById(id);
+      if (!existing) throw AppError.notFound(`Rule "${id}" not found`);
+      // Revoke all grants produced by this rule before deleting it.
+      await repo.revokeRolesByRule(id);
+      await repo.deleteRule(id);
+      log.info("rbac.rule.deleted", { actorId, ruleId: id });
     },
 
     // ── Rule engine ─────────────────────────────────────────────────────────

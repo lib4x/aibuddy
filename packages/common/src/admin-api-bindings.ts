@@ -427,6 +427,46 @@ export const ADMIN_API_BINDINGS = {
     path: "/rbac/users/:userId/roles/:roleId" as const,
     permissions: ["rbac:manage"],
   },
+  "GET /rbac/orgs": {
+    method: "GET",
+    path: "/rbac/orgs" as const,
+    permissions: ["rbac:read"],
+  },
+  "POST /rbac/orgs": {
+    method: "POST",
+    path: "/rbac/orgs" as const,
+    permissions: ["rbac:manage"],
+  },
+  "PATCH /rbac/orgs/:id": {
+    method: "PATCH",
+    path: "/rbac/orgs/:id" as const,
+    permissions: ["rbac:manage"],
+  },
+  "DELETE /rbac/orgs/:id": {
+    method: "DELETE",
+    path: "/rbac/orgs/:id" as const,
+    permissions: ["rbac:manage"],
+  },
+  "GET /rbac/rules": {
+    method: "GET",
+    path: "/rbac/rules" as const,
+    permissions: ["rbac:read"],
+  },
+  "POST /rbac/rules": {
+    method: "POST",
+    path: "/rbac/rules" as const,
+    permissions: ["rbac:manage"],
+  },
+  "PATCH /rbac/rules/:id": {
+    method: "PATCH",
+    path: "/rbac/rules/:id" as const,
+    permissions: ["rbac:manage"],
+  },
+  "DELETE /rbac/rules/:id": {
+    method: "DELETE",
+    path: "/rbac/rules/:id" as const,
+    permissions: ["rbac:manage"],
+  },
   "GET /settings": {
     method: "GET",
     path: "/settings" as const,
