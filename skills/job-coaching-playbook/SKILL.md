@@ -11,9 +11,15 @@ description_zh: >-
 allowed-tools: ask_user_question matching career_coach suggest_actions
 category: [content, business]
 example_prompts:
-  - 帮我制定四周求职冲刺计划。
-  - 复盘上一次面试并给出改进建议。
-  - 分析这个岗位我该如何针对性准备。
+  - "Compare my resume with the target job and identify the strongest matches and evidence gaps."
+  - "Rewrite the project experience in my resume for this role without inventing achievements or metrics."
+  - "Prepare interview topics and an evidence-based story outline for the target job."
+  - "Review the feedback from my last interview and create a focused practice plan."
+example_prompts_zh:
+  - "对照目标岗位分析我的简历，列出匹配优势、能力差距和需要补充的证据。"
+  - "针对这个岗位优化我的简历项目经历，保留真实事实，不编造业绩或数据。"
+  - "为目标岗位梳理面试重点，并根据我的经历整理回答提纲。"
+  - "根据上次面试反馈复盘问题，制定下一轮面试前的专项练习计划。"
 ---
 
 # 求职教练 Playbook

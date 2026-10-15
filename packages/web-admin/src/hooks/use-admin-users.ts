@@ -1,22 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { AdminCreateUserInput, AdminUsersQuery } from "@aibuddy/common";
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
 
 // ---------------------------------------------------------------------------
 // Users
 // ---------------------------------------------------------------------------
 
-export function useAdminUsers(params?: {
-  page?: number;
-  pageSize?: number;
-  search?: string;
-  sortBy?: string;
-  sortOrder?: string;
-}) {
+export function useAdminUsers(params?: Partial<AdminUsersQuery>) {
   const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["admin", "users", params],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const page = await admin.listUsers(params);
       // Pre-warm individual-user cache so clicking a row hits cache instantly
@@ -41,6 +37,8 @@ export function useAdminUpdateUser() {
       data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string };
     }) => admin.updateUser(id, data),
     onSuccess: (_data, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ["rbac", "roles"] });
+      void queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "user", vars.id] });
     },
@@ -114,5 +112,17 @@ export function useAdminUserActivitySummary(id: string, page = 1, pageSize = 10)
   return useQuery({
     queryKey: ["admin", "user", id, "activity", page, pageSize],
     queryFn: () => admin.getUserActivitySummary(id, page, pageSize),
+  });
+}
+
+export function useAdminCreateUser() {
+  const admin = useAdminClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AdminCreateUserInput) => admin.createUser(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+    },
+    gcTime: 0,
   });
 }

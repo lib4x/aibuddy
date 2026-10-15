@@ -104,7 +104,7 @@ export function createAgentRepository(db: DesktopDatabase): AgentRepository {
           config: data.config ? JSON.stringify(data.config) : null,
           ownerId: data.ownerId ?? null,
           isBuiltin: 0,
-          isActive: 1,
+          isActive: (data.isActive ?? true) ? 1 : 0,
           createdAt: now,
           updatedAt: now,
         })

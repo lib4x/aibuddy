@@ -1,15 +1,16 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 
+import { ADMIN_RESOURCE_BINDINGS } from "@aibuddy/common";
 import type {
   AgentPromptService,
   AgentService,
   AgentTeamService,
   ApiKeyService,
-  FeaturedScenarioService,
   ChatRepository,
   CreditService,
   DeliveryService,
+  FeaturedScenarioService,
   McpService,
   ModelService,
   NudgeScheduler,
@@ -26,13 +27,13 @@ import { globalErrorHandler } from "./error-handler";
 import { makeH } from "./h";
 import { RequestContext } from "./request-context";
 import { makeRequireAuth } from "./require-auth";
-import { createAgentsRoute } from "./routes/agents";
 import { createAgentTeamsRoute } from "./routes/agent-teams";
-import { createFeaturedScenariosRoute } from "./routes/featured-scenarios";
+import { createAgentsRoute } from "./routes/agents";
 import { createApiKeysRoute } from "./routes/api-keys";
 import { createChatsRoute } from "./routes/chats";
 import { createCreditsRoute } from "./routes/credits";
 import { createDeliverablesRoute } from "./routes/deliverables";
+import { createFeaturedScenariosRoute } from "./routes/featured-scenarios";
 import { createKnowledgeRoute } from "./routes/knowledge";
 import { createMcpServersRoute, type McpClientBridge } from "./routes/mcp-servers";
 import { createModelsRoute } from "./routes/models";
@@ -81,6 +82,7 @@ export interface AppDeps {
   authenticate: Authenticate;
   /** Role lookup for role-gated routes. Omit on platforms that never hit them. */
   getUserRoles?: GetUserRoles;
+  getUserPermissions?: GetUserRoles;
   /**
    * Extra global middleware applied (in order) after the built-in request context —
    * e.g. the app's logger middleware and CORS.
@@ -107,7 +109,11 @@ const requestContext = createMiddleware<AppEnv>(async (c, next) => {
  */
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const h = makeH({ authenticate: deps.authenticate, getUserRoles: deps.getUserRoles });
+  const h = makeH({
+    authenticate: deps.authenticate,
+    getUserRoles: deps.getUserRoles,
+    getUserPermissions: deps.getUserPermissions,
+  });
   const requireAuth = makeRequireAuth(deps.authenticate);
 
   // Global middleware — request context first, then injected (logger, cors).
@@ -125,20 +131,26 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route("/api/api-keys", createApiKeysRoute({ h, service: r.apiKeyService }));
   app.route("/api/credits", createCreditsRoute({ h, service: r.creditService }));
   app.route(
-    "/api/agents",
+    ADMIN_RESOURCE_BINDINGS.agents.path,
     createAgentsRoute({
       h,
       service: r.agentService,
       promptService: r.agentPromptService,
       getUserRoles: deps.getUserRoles,
+      getUserPermissions: deps.getUserPermissions,
     }),
   );
   // Agent-team ("专家团") catalogue — optional (mounted only where a team
   // service is injected; current desktop omits it).
   if (r.agentTeamService) {
     app.route(
-      "/api/agent-teams",
-      createAgentTeamsRoute({ h, service: r.agentTeamService, getUserRoles: deps.getUserRoles }),
+      ADMIN_RESOURCE_BINDINGS.agentTeams.path,
+      createAgentTeamsRoute({
+        h,
+        service: r.agentTeamService,
+        getUserRoles: deps.getUserRoles,
+        getUserPermissions: deps.getUserPermissions,
+      }),
     );
   }
   if (r.featuredScenarioService) {
@@ -176,8 +188,14 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // platform provides both the service and a role source.
   if (r.knowledgeService && deps.getUserRoles) {
     app.route(
-      "/api/knowledge",
-      createKnowledgeRoute({ h, requireAuth, service: r.knowledgeService, getUserRoles: deps.getUserRoles }),
+      ADMIN_RESOURCE_BINDINGS.knowledge.path,
+      createKnowledgeRoute({
+        h,
+        requireAuth,
+        service: r.knowledgeService,
+        getUserRoles: deps.getUserRoles,
+        getUserPermissions: deps.getUserPermissions,
+      }),
     );
   }
 

@@ -79,6 +79,7 @@ export function createAgentRepository(db: Database): AgentRepository {
           config: data.config ?? null,
           ownerId: data.ownerId ?? null,
           isBuiltin: false,
+          isActive: data.isActive ?? true,
         })
         .returning();
       return toAgentDetail(row);

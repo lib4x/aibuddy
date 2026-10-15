@@ -1,97 +1,150 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
+import { Eye, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Pagination } from "@aibuddy/app/components/pagination";
-import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
-import { cn } from "@aibuddy/app/lib/utils";
+import { Button } from "@aibuddy/app/components/ui/button";
+import { useRouter } from "@aibuddy/app/context/router-context";
 import { useAdminUserActivitySummary } from "@aibuddy/web-admin/hooks/use-admin";
 
+import { TaskStatusBadge } from "../task-status";
 import { PanelLoadingCard } from "./panel-loading-card";
 
-const DEFAULT_PAGE_SIZE = 10;
-
 export function ActivityPanel({ userId }: { userId: string }) {
-  const { t } = useTranslation("admin");
-  const [tasksPage, setTasksPage] = useState(1);
-  const [tasksPageSize, setTasksPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const { data, isLoading } = useAdminUserActivitySummary(userId, tasksPage, tasksPageSize);
+  const { t, i18n } = useTranslation("admin");
+  const { navigate } = useRouter();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const { data, isLoading, isFetching, error, refetch } = useAdminUserActivitySummary(userId, page, pageSize);
+  const total = data?.tasks.total ?? 0;
+  const tasks = data?.tasks.items ?? [];
+  const number = (value: number) => value.toLocaleString(i18n.language);
 
-  if (isLoading) return <PanelLoadingCard />;
+  useEffect(() => {
+    if (data && !isFetching && !error) {
+      const lastPage = Math.max(1, Math.ceil(total / pageSize));
+      if (page > lastPage) setPage(lastPage);
+    }
+  }, [data, isFetching, error, total, pageSize, page]);
 
-  const counts = data?.counts;
-  const taskData = data?.tasks;
-  const tasks = taskData?.items ?? [];
-  const tasksTotal = taskData?.total ?? 0;
-
-  const handleTasksPageSizeChange = (s: number) => {
-    setTasksPageSize(s);
-    setTasksPage(1);
-  };
-
-  return (
-    <div className="space-y-4">
-      {/* Stat strip */}
-      <div className="border-border grid grid-cols-3 divide-x overflow-hidden rounded-lg border">
-        <StatCell value={counts?.tasks ?? 0} label={t("userDetail.activity.counts.tasks")} />
-        <StatCell value={counts?.schedules ?? 0} label={t("userDetail.activity.counts.schedules")} />
-        <StatCell value={counts?.chatsCreated ?? 0} label={t("userDetail.activity.counts.chats")} />
+  if (error)
+    return (
+      <div role="alert" className="card flex flex-col items-center gap-3 rounded-xl px-4 py-10">
+        <p className="text-sm">{t("userDetail.activity.loadError")}</p>
+        <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+          <RefreshCw className="size-3.5" />
+          {t("users.retry")}
+        </Button>
       </div>
+    );
+  if (isLoading || !data) return <PanelLoadingCard />;
 
-      {/* Tasks list */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold">{t("userDetail.activity.recentTasksTitle")}</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {tasks.length === 0 ? (
-            <p className="text-muted-foreground px-6 py-8 text-center text-sm">
-              {t("userDetail.activity.recentEmpty")}
-            </p>
-          ) : (
-            <>
-              <ul className="divide-border divide-y px-4">
-                {tasks.map((task) => (
-                  <li key={task.id} className="flex items-center gap-3 py-3">
-                    <span
-                      className={cn(
-                        "mt-0.5 size-1.5 shrink-0 rounded-full",
-                        task.isActive ? "bg-green-500" : "bg-muted-foreground/40",
-                      )}
-                    />
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="truncate text-sm font-medium">{task.title ?? t("userDetail.activity.untitled")}</p>
-                      <p className="text-muted-foreground text-xs">
-                        {dayjs(task.lastMessageAt ?? task.createdAt).format("YYYY-MM-DD HH:mm")} ·{" "}
-                        {t("userDetail.activity.messages", { count: task.messageCount })}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="border-border border-t px-4 py-3">
-                <Pagination
-                  page={tasksPage}
-                  pageSize={tasksPageSize}
-                  total={tasksTotal}
-                  onPageChange={setTasksPage}
-                  onPageSizeChange={handleTasksPageSizeChange}
-                />
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function StatCell({ value, label }: { value: number; label: string }) {
   return (
-    <div className="px-6 py-4 text-center">
-      <p className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
-      <p className="text-muted-foreground mt-0.5 text-xs">{label}</p>
+    <div className="space-y-4" aria-busy={isFetching}>
+      <div className="space-y-2">
+        <p className="text-muted-foreground text-xs">{t("userDetail.activity.summaryScope")}</p>
+        <div className="card divide-border/60 grid grid-cols-3 divide-x overflow-hidden rounded-xl">
+          {(
+            [
+              ["tasks", data.counts.tasks],
+              ["schedules", data.counts.schedules],
+              ["chats", data.counts.chatsCreated],
+            ] as const
+          ).map(([key, value]) => (
+            <div key={key} className="px-4 py-3">
+              <p className="text-muted-foreground text-xs">{t(`userDetail.activity.counts.${key}`)}</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">{number(value)}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="card overflow-hidden rounded-xl">
+        <div className="border-border/60 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-5 py-3">
+          <h2 className="text-sm font-medium">{t("userDetail.activity.recentTasksTitle")}</h2>
+          <p className="text-muted-foreground text-xs">{t("userDetail.activity.sortHint")}</p>
+        </div>
+        {tasks.length === 0 ? (
+          <p className="text-muted-foreground px-5 py-6 text-center text-sm">{t("userDetail.activity.recentEmpty")}</p>
+        ) : (
+          <>
+            <div
+              aria-hidden="true"
+              className="bg-muted text-muted-foreground border-border/60 hidden grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,1.2fr)_auto] gap-5 border-b px-5 py-3 text-xs font-medium lg:grid"
+            >
+              <span>{t("userDetail.activity.task")}</span>
+              <span>{t("userDetail.activity.status")}</span>
+              <span className="text-right">{t("userDetail.activity.messageCount")}</span>
+              <span>{t("userDetail.activity.lastMessage")}</span>
+              <span className="w-20 text-right">{t("users.columnActions")}</span>
+            </div>
+            <ul className="divide-border/60 divide-y" aria-label={t("userDetail.activity.recentTasksTitle")}>
+              {tasks.map((task) => (
+                <li
+                  key={task.id}
+                  className="hover:bg-muted/30 grid grid-cols-2 items-center gap-x-5 gap-y-3 px-5 py-3 transition-colors lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,1.2fr)_auto]"
+                >
+                  <div className="col-span-2 min-w-0 lg:col-span-1">
+                    <p className="truncate text-sm font-medium" title={task.title ?? undefined}>
+                      {task.title || t("userDetail.activity.untitled")}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="sr-only">{t("userDetail.activity.status")}</span>
+                    <TaskStatusBadge status={task.status} />
+                  </div>
+                  <div className="text-right">
+                    <p className="text-muted-foreground mb-1 text-xs lg:sr-only">
+                      {t("userDetail.activity.messageCount")}
+                    </p>
+                    <p className="text-sm tabular-nums">{number(task.messageCount)}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground mb-1 text-xs lg:sr-only">
+                      {t("userDetail.activity.lastMessage")}
+                    </p>
+                    <p
+                      className="text-muted-foreground text-xs tabular-nums"
+                      title={task.lastMessageAt ? dayjs(task.lastMessageAt).format("YYYY-MM-DD HH:mm:ss") : undefined}
+                    >
+                      {task.lastMessageAt
+                        ? dayjs(task.lastMessageAt).format("YYYY-MM-DD HH:mm")
+                        : t("userDetail.activity.noMessages")}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-20 justify-self-end"
+                    onClick={() => navigate("/admin/tasks/" + task.id)}
+                    aria-label={t("userDetail.activity.viewTask", {
+                      title: task.title || t("userDetail.activity.untitled"),
+                    })}
+                  >
+                    <Eye className="size-3.5" />
+                    {t("userDetail.activity.view")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {total > 0 && (
+          <div className="border-border/60 border-t px-5 py-3">
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              disabled={isFetching}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

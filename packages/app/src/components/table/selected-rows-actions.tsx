@@ -36,7 +36,7 @@ export function SelectedRowsActions<TData>({ table, actions, hideDelete = false 
   };
 
   return (
-    <div className="bg-foreground text-background z-30 flex h-10 shrink-0 items-center justify-between border-t px-4">
+    <div className="bg-foreground text-background z-30 flex min-h-12 shrink-0 items-center justify-between border-t px-4 py-2">
       <p className="text-sm font-medium">
         {selectedRows.length} Selected
         <span className="opacity-60 max-sm:hidden"> from {table.getCoreRowModel().rows.length}</span>

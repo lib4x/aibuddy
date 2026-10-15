@@ -14,18 +14,11 @@ export interface SkillGalleryProps<T extends Skill> {
   skills: T[];
   isLoading: boolean;
   /** Render one card. Receives the full item so callers keep their extra fields. */
-  renderCard: (skill: T) => ReactNode;
+  renderItem: (skill: T) => ReactNode;
 }
 
-/**
- * Shared skills gallery shell — search + category tabs + responsive card grid.
- * Owns the query/category filter state; the card itself is a render prop so
- * each caller (end-user library, admin manager) supplies its own footer and
- * click behavior while the layout, tabs, and empty/loading states stay one
- * implementation. Generic over `T extends Skill` so callers keep provenance /
- * admin fields on the item passed to `renderCard`.
- */
-export function SkillGallery<T extends Skill>({ skills, isLoading, renderCard }: SkillGalleryProps<T>) {
+/** Search and category navigation for the user-facing skill catalogue. */
+export function SkillGallery<T extends Skill>({ skills, isLoading, renderItem }: SkillGalleryProps<T>) {
   const { t } = useTranslation("toolkit");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<CategoryFilter>("all");
@@ -43,6 +36,7 @@ export function SkillGallery<T extends Skill>({ skills, isLoading, renderCard }:
       const okCat = category === "all" || (s.category?.includes(category) ?? false);
       const okQuery =
         !q ||
+        [s.displayName, s.displayNameZh, s.summary, s.summaryZh].some((value) => value?.toLowerCase().includes(q)) ||
         s.name.toLowerCase().includes(q) ||
         s.description.toLowerCase().includes(q) ||
         (s.descriptionZh?.toLowerCase().includes(q) ?? false);
@@ -75,11 +69,11 @@ export function SkillGallery<T extends Skill>({ skills, isLoading, renderCard }:
       </div>
 
       {isLoading ? (
-        <GridSkeleton />
+        <ListSkeleton />
       ) : filtered.length === 0 ? (
         <p className="text-muted-foreground py-16 text-center text-sm">{t("skills.noResults")}</p>
       ) : (
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{filtered.map(renderCard)}</div>
+        <div className="flex flex-col gap-2">{filtered.map(renderItem)}</div>
       )}
     </div>
   );
@@ -89,10 +83,11 @@ function CategoryTab({ active, onClick, children }: { active: boolean; onClick: 
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
         "rounded-full px-3.5 py-1.5 text-sm font-medium transition",
-        active ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       {children}
@@ -100,16 +95,16 @@ function CategoryTab({ active, onClick, children }: { active: boolean; onClick: 
   );
 }
 
-function GridSkeleton() {
+function ListSkeleton() {
   return (
-    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="card overflow-hidden rounded-xl p-0">
-          <Skeleton className="aspect-[16/9] w-full rounded-none" />
-          <div className="flex flex-col gap-2 p-3.5">
+    <div className="flex flex-col gap-2">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-6 p-4">
+          <Skeleton className="h-28 w-20 shrink-0 rounded-md" />
+          <div className="flex flex-1 flex-col gap-3">
+            <Skeleton className="h-4 w-1/3" />
             <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="mt-1 h-5 w-24" />
+            <Skeleton className="mt-3 h-3 w-24" />
           </div>
         </div>
       ))}

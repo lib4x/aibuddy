@@ -38,6 +38,7 @@ export function toMcpServer(
     minTier: row.minTier,
     authType: row.authType as McpAuthType,
     authSchema: row.authSchema as McpServer["authSchema"],
+    published: row.scope === "system" ? row.enabled : undefined,
     installed,
     authorized,
     enabled: enabled ?? row.enabled,

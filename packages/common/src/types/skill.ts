@@ -24,7 +24,18 @@ export const SKILL_CATEGORIES: readonly SkillCategory[] = [
   "content",
 ];
 
-export interface Skill {
+/** User-facing copy. Agent discovery continues to use name + description. */
+export interface SkillPresentation {
+  displayName?: string;
+  displayNameZh?: string;
+  summary?: string;
+  summaryZh?: string;
+  publisher?: string;
+  /** Content revision time; absent for legacy packages with no recorded date. */
+  updatedAt?: string;
+}
+
+export interface Skill extends SkillPresentation {
   name: string;
   description: string;
   descriptionZh?: string;
@@ -51,7 +62,7 @@ export interface Skill {
   usageCount?: number;
 }
 
-export interface SkillDetail {
+export interface SkillDetail extends SkillPresentation {
   name: string;
   description: string;
   descriptionZh?: string;
@@ -67,6 +78,7 @@ export interface SkillDetail {
    * as one-click task starters in the detail dialog. Capped at parse time.
    */
   examplePrompts?: string[];
+  examplePromptsZh?: string[];
   content: string;
   tree: SkillTreeNode[];
   metadata?: Record<string, string>;

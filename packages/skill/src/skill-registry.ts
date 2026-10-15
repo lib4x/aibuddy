@@ -23,14 +23,14 @@
 
 import type { SkillFile, SkillScope, SkillTreeNode } from "@aibuddy/common";
 import { sourceOfScope } from "@aibuddy/common";
+import type { Logger } from "@aibuddy/logger";
+import { noopLogger } from "@aibuddy/logger";
 
 import type { SkillMetaCache } from "./skill-meta-cache";
 import { createInMemorySkillMetaCache } from "./skill-meta-cache";
-import type { SkillRawEntry, SkillStorage } from "./skill-storage";
-import type { Logger } from "@aibuddy/logger";
-import { noopLogger } from "@aibuddy/logger";
 import type { SkillMetadata } from "./skill-parser";
-import { isValidSkillName, parseSkillFromRaw, stripFrontmatter } from "./skill-parser";
+import { isValidSkillName, parseSkillFromRaw, stripFrontmatter, updateSkillFrontmatter } from "./skill-parser";
+import type { SkillRawEntry, SkillStorage } from "./skill-storage";
 
 // ============================================================================
 // Types
@@ -304,7 +304,12 @@ export function createSkillRegistry(): SkillRegistry {
   async function writeSkillWithVersion(scope: SkillScope, name: string, files: SkillFile[]): Promise<string> {
     const prev = await readRawFile(scope, name, SKILL_VERSION_FILE);
     const version = nextSkillVersion(prev);
-    const withoutVersion = files.filter((f) => f.relPath !== SKILL_VERSION_FILE);
+    const updatedAt = new Date().toISOString();
+    const withoutVersion = files
+      .filter((f) => f.relPath !== SKILL_VERSION_FILE)
+      .map((file) =>
+        file.relPath === "SKILL.md" ? { ...file, content: updateSkillFrontmatter(file.content, { updatedAt }) } : file,
+      );
     await writeSkill(scope, name, [...withoutVersion, { relPath: SKILL_VERSION_FILE, content: version }]);
     return version;
   }

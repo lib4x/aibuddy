@@ -1,17 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { Bar, BarChart, XAxis, YAxis } from "recharts";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@aibuddy/app/components/ui/chart";
+import { Progress } from "@aibuddy/app/components/ui/progress";
 
 import type { AgentTypeUsage } from "../reports-data";
 
-const chartConfig = {
-  executions: { label: "Executions", color: "var(--color-chart-4)" },
-} satisfies ChartConfig;
-
 export function ReportsAgentUsage({ data }: { data: AgentTypeUsage[] }) {
   const { t } = useTranslation("admin");
+  const maxExec = Math.max(...data.map((d) => d.executions), 1);
 
   return (
     <Card>
@@ -19,14 +15,27 @@ export function ReportsAgentUsage({ data }: { data: AgentTypeUsage[] }) {
         <CardTitle className="text-base">{t("reports.agentUsage")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <ChartContainer config={chartConfig} className="aspect-auto h-[240px] w-full">
-          <BarChart data={data}>
-            <XAxis dataKey="agentType" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11 }} width={35} />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar dataKey="executions" fill="var(--color-executions)" radius={[4, 4, 0, 0]} barSize={32} />
-          </BarChart>
-        </ChartContainer>
+        {data.length === 0 ? (
+          <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
+            {t("reports.noData")}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {data.map((item) => (
+              <div key={item.agentType} className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-foreground truncate text-sm font-medium">{item.agentType}</span>
+                    <span className="text-muted-foreground ml-3 shrink-0 text-xs tabular-nums">
+                      {item.executions}
+                    </span>
+                  </div>
+                  <Progress value={(item.executions / maxExec) * 100} className="h-1.5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

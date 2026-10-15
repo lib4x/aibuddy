@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, ChevronRight, Clock, ClockAlert, ListTodo, Loader2, Pin, Plus } from "lucide-react";
+import { CalendarClock, ChevronRight, Clock, ClockAlert, ListTodo, Pin, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "@aibuddy/common";
@@ -15,6 +15,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useRouter } from "@/context/router-context";
 import { useTaskList } from "@/hooks/queries/use-task";
 
+import { TaskRunningIcon } from "./components/task-running-icon";
+
 function Dot() {
   return <span className="text-muted-foreground/40 select-none">·</span>;
 }
@@ -22,7 +24,7 @@ function Dot() {
 /** Leading icon reflects live activity, not pin state — pins get their own badge by the title. */
 function TaskLeadingIcon({ task }: { task: Task }) {
   if (task.awaitingUserInputAt) return <ClockAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />;
-  if (task.isRunning) return <Loader2 className="text-primary size-4 shrink-0 animate-spin" />;
+  if (task.isRunning) return <TaskRunningIcon />;
   if (task.scheduleId) return <CalendarClock className="text-muted-foreground size-4 shrink-0" />;
   return <Clock className="text-muted-foreground/70 size-4 shrink-0" />;
 }

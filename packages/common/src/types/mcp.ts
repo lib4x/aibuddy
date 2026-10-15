@@ -56,6 +56,8 @@ export interface McpServer {
   minTier: string;
   authType: McpAuthType;
   authSchema: McpAuthFieldDef[] | null;
+  /** System catalog visibility; independent of the user’s enabled state. */
+  published?: boolean;
   installed: boolean;
   authorized: boolean;
   enabled: boolean;
@@ -124,4 +126,25 @@ export interface McpDiscoveredTool {
   description: string;
   inputSchema: Record<string, unknown> | null;
   category: McpToolCategory | null;
+}
+
+/** Admin projection. Never includes user credentials or installed/authorized flags. */
+export interface AdminSystemMcpServer {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string;
+  icon: string;
+  author: string;
+  transport: McpTransportConfig;
+  authType: McpAuthType;
+  authSchema: McpAuthFieldDef[];
+  enabled: boolean;
+  sortOrder: number;
+  updatedAt: number;
+  oauth: { configured: boolean; scope: string; callbackPath: string };
+}
+export interface AdminMcpTestResult {
+  tools: string[];
+  testedAt: number;
 }

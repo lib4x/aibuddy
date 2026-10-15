@@ -1,22 +1,20 @@
 import { ShieldCheck } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Navigate, useParams, useSearchParams } from "react-router-dom";
 
+import { ADMIN_PERMISSION_CATALOG } from "@aibuddy/common";
 import type { ModuleConfig } from "@aibuddy/app";
+import { adminPagePermissions } from "@aibuddy/app/lib/admin-access";
 import { TeamDemoPage } from "@aibuddy/app/pages/dev/team-demo-page";
-import { ExpertEditorPage } from "@aibuddy/app/pages/experts/expert-editor-page";
 import { KnowledgeDetailPage } from "@aibuddy/app/pages/knowledge/knowledge-detail-page";
 import { KnowledgeReviewPage } from "@aibuddy/app/pages/knowledge/knowledge-review-page";
 
 import { AdminSidebar } from "./layouts/admin-sidebar";
 import { AccessPage } from "./pages/admin/access/access-page";
-import { AgentsPage } from "./pages/admin/agents-page";
-import { StudioPage } from "./pages/admin/studio/studio-page";
-import { StudioEditorPage } from "./pages/admin/studio/studio-editor-page";
 import { AnalyticsPage } from "./pages/admin/analytics-page";
 import { EvaluationPage } from "./pages/admin/evaluations/evaluation-page";
 import { KnowledgeAdminPage } from "./pages/admin/knowledge-admin-page";
 import { McpAdminPage } from "./pages/admin/mcp-admin-page";
+import { McpEditorPage } from "./pages/admin/mcp-editor-page";
 import { ModelsPage } from "./pages/admin/models-page";
 import { MonitoringPage } from "./pages/admin/monitoring-page";
 import { AdminSchedulesPage } from "./pages/admin/schedules-page";
@@ -25,6 +23,8 @@ import { SkillDetailAdminPage } from "./pages/admin/skill-detail-admin-page";
 import { SkillImportAdminPage } from "./pages/admin/skill-import-admin-page";
 import { SkillSyncAdminPage } from "./pages/admin/skill-sync-admin-page";
 import { SkillsAdminPage } from "./pages/admin/skills-admin-page";
+import { StudioEditorPage } from "./pages/admin/studio/studio-editor-page";
+import { StudioPage } from "./pages/admin/studio/studio-page";
 import { AdminTaskDetailPage } from "./pages/admin/task-detail-page";
 import { AdminTasksPage } from "./pages/admin/tasks-page";
 import { TiersPage } from "./pages/admin/tiers-page";
@@ -33,25 +33,22 @@ import { UsersPage } from "./pages/admin/users-page";
 
 // Route wrappers that pull `:id` from the URL — kept here (not in the pages) so the
 // page components stay prop-driven and testable.
+function McpEditorRoute() {
+  const { id } = useParams<{ id: string }>();
+  return id ? <McpEditorPage id={id} /> : null;
+}
+
 function UserEditRoute() {
   const { id } = useParams<{ id: string }>();
   if (!id) return null;
   return <UserEditPage id={id} />;
 }
 
-// Admin create AND edit both reuse the shared ExpertEditorPage — one wizard for
-// experts everywhere (user surface + admin). Admin creates system experts; the
-// server decides ownership by role.
-function AgentCreateRoute() {
-  const { t } = useTranslation("admin");
-  return <ExpertEditorPage returnTo={{ href: "/admin/agents", label: t("sidebar.agents") }} />;
-}
-
-function AgentEditRoute() {
-  const { t } = useTranslation("admin");
+// Redirect /admin/agents/:id → /admin/studio/:id so any saved links still resolve.
+function AgentToStudioRedirect() {
   const { id } = useParams<{ id: string }>();
-  if (!id) return null;
-  return <ExpertEditorPage id={id} returnTo={{ href: "/admin/agents", label: t("sidebar.agents") }} />;
+  if (!id) return <Navigate to="/admin/studio" replace />;
+  return <Navigate to={`/admin/studio/${id}`} replace />;
 }
 
 function StudioEditorRoute() {
@@ -106,10 +103,11 @@ export const ADMIN_MODULE: ModuleConfig = {
   // Admin's only nav entry is the avatar menu (see NavUserMenu), never the left
   // rail — so it stays out of the main nav.
   hideFromNav: true,
-  // Gates the whole admin surface: the (menu) entry is hidden for non-admins and
-  // direct navigation to any /admin/* route renders 403. Mirrors the server,
-  // which guards every /api/admin/* endpoint with `h({ auth: ["admin"] })`.
-  access: { roles: ["admin"] },
+  // Built-in admin always retains access. Delegated roles require registered
+  // capabilities; each page applies its explicit rule below.
+  access: {
+    permissions: ADMIN_PERMISSION_CATALOG.flatMap((group) => group.permissions.map((permission) => permission.key)),
+  },
   Sidebar: AdminSidebar,
   routes: [
     { path: "/admin/users", element: <UsersPage /> },
@@ -117,11 +115,12 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/access", element: <AccessPage /> },
     { path: "/admin/studio", element: <StudioPage /> },
     { path: "/admin/studio/:id", element: <StudioEditorRoute /> },
-    { path: "/admin/agents", element: <AgentsPage /> },
-    { path: "/admin/agents/new", element: <AgentCreateRoute /> },
-    { path: "/admin/agents/:id", element: <AgentEditRoute /> },
+    { path: "/admin/agents", element: <Navigate to="/admin/studio" replace /> },
+    { path: "/admin/agents/new", element: <Navigate to="/admin/studio/new" replace /> },
+    { path: "/admin/agents/:id", element: <AgentToStudioRedirect /> },
     { path: "/admin/models", element: <ModelsPage /> },
     { path: "/admin/mcp", element: <McpAdminPage /> },
+    { path: "/admin/mcp/:id", element: <McpEditorRoute /> },
     { path: "/admin/skills", element: <SkillsAdminPage /> },
     { path: "/admin/skills/import", element: <SkillImportRoute /> },
     { path: "/admin/skills/sync", element: <SkillSyncAdminPage /> },
@@ -138,5 +137,5 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/evaluations", element: <EvaluationPage /> },
     { path: "/admin/monitoring", element: <MonitoringPage /> },
     { path: "/admin/team-demo", element: <TeamDemoPage /> },
-  ],
+  ].map((route) => ({ ...route, access: { permissions: adminPagePermissions(route.path) } })),
 };

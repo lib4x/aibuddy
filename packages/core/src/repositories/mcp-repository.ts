@@ -40,7 +40,7 @@ export interface McpRepository {
   getServer(userId: string, id: string): Promise<McpServer | null>;
   addServer(
     userId: string,
-    input: { name: string; displayName: string; transport: McpTransportConfig },
+    input: { name: string; displayName: string; description?: string; icon?: string; transport: McpTransportConfig },
   ): Promise<McpServer>;
   updateServer(
     userId: string,
@@ -49,6 +49,7 @@ export interface McpRepository {
       name?: string;
       displayName?: string;
       description?: string;
+      icon?: string;
       command?: string;
       args?: string[];
       env?: Record<string, string>;

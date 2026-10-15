@@ -63,8 +63,11 @@ export type { DeliveryRepository } from "./repositories/delivery-repository";
 export type {
   RbacRepository,
   RbacRoleRow,
-  RbacPermissionGroupRow,
   RbacPermissionRow,
+  RbacRolePermissionRow,
+  RbacUserRoleRow,
+  RbacRuleRow,
+  RbacUserSummaryRow,
 } from "./repositories/rbac-repository";
 
 // ── Infrastructure interfaces ──
@@ -159,7 +162,7 @@ export {
 } from "./services/agent/run-chat-turn";
 export { createMcpService, type McpService } from "./services/mcp-service";
 export { createCreditService, type CreditService } from "./services/credit-service";
-export { createRbacService, type RbacService } from "./services/rbac-service";
+export { createRbacService, type RbacService, type RbacRoleView } from "./services/rbac-service";
 export { createSkillService, type SkillService } from "./services/skill-service";
 export { createAgentPromptService, type AgentPromptService } from "./services/agent/agent-prompt";
 export { createUploadService, type UploadService, type UploadResult } from "./services/upload-service";

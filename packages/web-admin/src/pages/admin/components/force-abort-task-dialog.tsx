@@ -13,6 +13,7 @@ import {
 } from "@aibuddy/app/components/ui/dialog";
 import { Textarea } from "@aibuddy/app/components/ui/textarea";
 import { useAdminForceAbortTask } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 /** Minimal shape both the list row and the detail page can supply. */
 export interface ForceAbortTarget {
@@ -29,9 +30,10 @@ export interface ForceAbortTarget {
 export function ForceAbortTaskDialog({ target, onClose }: { target: ForceAbortTarget | null; onClose: () => void }) {
   const { t } = useTranslation("admin");
   const force = useAdminForceAbortTask();
+  const canAbort = useAdminAction("tasks.abort");
   const [reason, setReason] = useState("");
 
-  if (!target) return null;
+  if (!target || !canAbort) return null;
 
   function submit() {
     if (!target) return;

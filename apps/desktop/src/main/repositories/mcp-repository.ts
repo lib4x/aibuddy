@@ -69,8 +69,8 @@ export function createMcpRepository(db: DesktopDatabase): McpRepository {
           id,
           name: input.name,
           displayName: input.displayName,
-          description: null,
-          icon: null,
+          description: input.description ?? null,
+          icon: input.icon ?? null,
           transportType: input.transport.type,
           transport: JSON.stringify(input.transport),
           scope: "user",
@@ -89,6 +89,8 @@ export function createMcpRepository(db: DesktopDatabase): McpRepository {
       const values: Record<string, unknown> = { updatedAt: now };
 
       if (updates.displayName !== undefined) values.displayName = updates.displayName;
+      if (updates.description !== undefined) values.description = updates.description;
+      if (updates.icon !== undefined) values.icon = updates.icon;
       if (updates.transport !== undefined) {
         values.transport = JSON.stringify(updates.transport);
         values.transportType = updates.transport.type;

@@ -14,6 +14,7 @@ import {
   useAdminTaskSubagents,
   useSetTaskBenchmark,
 } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { BudgetPanel } from "./components/task-detail/budget-panel";
@@ -51,6 +52,8 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
   });
   const [copied, setCopied] = useState(false);
   const [abortTarget, setAbortTarget] = useState<ForceAbortTarget | null>(null);
+  const canManage = useAdminAction("tasks.evaluate");
+  const canAbort = useAdminAction("tasks.abort");
   const benchmarkMutation = useSetTaskBenchmark();
 
   function copyId() {
@@ -103,22 +106,18 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
               variant="ghost"
               size="sm"
               className="h-8"
-              disabled={benchmarkMutation.isPending}
+              disabled={!canManage || benchmarkMutation.isPending}
               onClick={() => benchmarkMutation.mutate({ id: task.id, value: !task.isBenchmark })}
               title={t(task.isBenchmark ? "tasks.detail.benchmark.unset" : "tasks.detail.benchmark.set")}
             >
-              {task.isBenchmark ? (
-                <BookmarkCheck className="size-4 text-amber-500" />
-              ) : (
-                <Bookmark className="size-4" />
-              )}
+              {task.isBenchmark ? <BookmarkCheck className="size-4 text-amber-500" /> : <Bookmark className="size-4" />}
               {t("tasks.detail.benchmark.label")}
             </Button>
             <Button variant="ghost" size="sm" className="h-8" onClick={copyId}>
               {copied ? <Check className="size-4 text-emerald-500" /> : <Copy className="size-4" />}
               {t("tasks.detail.copyId")}
             </Button>
-            {task.isActive && (
+            {task.isActive && canAbort && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -133,93 +132,69 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <div className="font-prose flex h-full w-full flex-col gap-6 px-4 pt-0 pb-2">
-          <TaskHero task={task} />
-
-          <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-6">
-            <TabsList variant="pill" className="gap-2">
-              <TabsTrigger value="overview" className="px-4">
-                {t("tasks.detail.tabs.overview")}
-              </TabsTrigger>
-              <TabsTrigger value="context" className="px-4">
-                {t("tasks.detail.tabs.context")}
-              </TabsTrigger>
-              <TabsTrigger value="eval" className="px-4">
-                {t("tasks.detail.tabs.eval")}
-              </TabsTrigger>
-              <TabsTrigger value="steps" className="px-4">
-                {t("tasks.detail.tabs.steps")}
-                {task.stepCount > 0 && (
-                  <span className="bg-muted-foreground/20 text-2xs ml-1.5 rounded px-1 tabular-nums">
-                    {task.stepCount}
-                  </span>
+      <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
+        <div className="shrink-0 px-5 pt-1 pb-3">
+          <TabsList variant="line" className="gap-6 p-0">
+            {(
+              [
+                { value: "overview" },
+                { value: "context" },
+                { value: "eval" },
+                { value: "steps", count: task.stepCount },
+                { value: "subagents", count: task.subagentCount },
+                { value: "instructions" },
+                { value: "tools" },
+              ] as { value: string; count?: number }[]
+            ).map(({ value, count }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="data-[state=active]:text-foreground flex-none rounded-none px-0 text-sm after:bottom-[-4px]"
+              >
+                {t(`tasks.detail.tabs.${value}`)}
+                {count != null && count > 0 && (
+                  <span className="bg-muted-foreground/20 text-2xs ml-1.5 rounded px-1 tabular-nums">{count}</span>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="subagents" className="px-4">
-                {t("tasks.detail.tabs.subagents")}
-                {task.subagentCount > 0 && (
-                  <span className="bg-muted-foreground/20 text-2xs ml-1.5 rounded px-1 tabular-nums">
-                    {task.subagentCount}
-                  </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="instructions" className="px-4">
-                {t("tasks.detail.tabs.instructions")}
-              </TabsTrigger>
-              <TabsTrigger value="tools" className="px-4">
-                {t("tasks.detail.tabs.tools")}
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent
-              value="overview"
-              forceMount
-              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
-            >
-              <div className="space-y-6">
-                <OverviewPanel task={task} />
-                <BudgetPanel task={task} steps={steps.data} />
-                <TokenTrendChart steps={steps.data} loading={steps.isLoading} budget={task.budget} />
-              </div>
-            </TabsContent>
-            <TabsContent
-              value="context"
-              forceMount
-              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
-            >
-              <ContextPanel id={id} enabled={tab === "context"} poll={task.isActive} />
-            </TabsContent>
-            <TabsContent
-              value="eval"
-              forceMount
-              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
-            >
-              <EvalPanel task={task} steps={steps.data} />
-            </TabsContent>
-            <TabsContent
-              value="steps"
-              forceMount
-              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
-            >
-              <StepsPanel steps={steps.data} loading={steps.isLoading} />
-            </TabsContent>
-            <TabsContent
-              value="subagents"
-              forceMount
-              className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
-            >
-              <SubagentsPanel subagents={subagents.data} loading={subagents.isLoading} />
-            </TabsContent>
-            <TabsContent value="instructions" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
-              <InstructionsPanel loadout={loadout.data} loading={loadout.isLoading} />
-            </TabsContent>
-            <TabsContent value="tools" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
-              <ToolsPanel loadout={loadout.data} loading={loadout.isLoading} />
-            </TabsContent>
-          </Tabs>
+            ))}
+          </TabsList>
         </div>
-      </div>
+
+        <TabsContent
+          value="overview"
+          forceMount
+          className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+        >
+          <div className="space-y-6 px-4 pt-4 pb-6">
+            <TaskHero task={task} />
+            <OverviewPanel task={task} />
+            <BudgetPanel task={task} steps={steps.data} />
+            <TokenTrendChart steps={steps.data} loading={steps.isLoading} budget={task.budget} />
+          </div>
+        </TabsContent>
+        <TabsContent value="context" forceMount className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
+          <ContextPanel id={id} enabled={tab === "context"} poll={task.isActive} />
+        </TabsContent>
+        <TabsContent value="eval" forceMount className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
+          <EvalPanel task={task} steps={steps.data} />
+        </TabsContent>
+        <TabsContent value="steps" forceMount className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
+          <StepsPanel steps={steps.data} loading={steps.isLoading} />
+        </TabsContent>
+        <TabsContent
+          value="subagents"
+          forceMount
+          className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+        >
+          <SubagentsPanel subagents={subagents.data} loading={subagents.isLoading} />
+        </TabsContent>
+        <TabsContent value="instructions" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+          <InstructionsPanel loadout={loadout.data} loading={loadout.isLoading} />
+        </TabsContent>
+        <TabsContent value="tools" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+          <ToolsPanel loadout={loadout.data} loading={loadout.isLoading} />
+        </TabsContent>
+      </Tabs>
 
       <ForceAbortTaskDialog target={abortTarget} onClose={() => setAbortTarget(null)} />
     </div>

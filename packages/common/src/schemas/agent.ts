@@ -4,6 +4,7 @@ import { z } from "zod";
 const avatarValueSchema = z.string().trim().min(1).max(2048);
 
 export const createAgentSchema = z.object({
+  isActive: z.boolean().optional(),
   slug: z
     .string()
     .trim()

@@ -25,3 +25,5 @@ export * from "./talent";
 export * from "./model-usage";
 export * from "./setting";
 export * from "./task-eval";
+export * from "./task-run-eval";
+export * from "./studio";

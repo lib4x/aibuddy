@@ -25,7 +25,13 @@ export function useAddMcpServer() {
   const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; displayName: string; transport: McpTransportConfig }) => mcp.addServer(input),
+    mutationFn: (input: {
+      name: string;
+      displayName: string;
+      description?: string;
+      icon?: string;
+      transport: McpTransportConfig;
+    }) => mcp.addServer(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["mcp", "servers"] });
     },
@@ -36,8 +42,16 @@ export function useUpdateMcpServer() {
   const mcp = useMcpClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...updates }: { id: string; displayName?: string; transport?: McpTransportConfig }) =>
-      mcp.updateServer(id, updates),
+    mutationFn: ({
+      id,
+      ...updates
+    }: {
+      id: string;
+      displayName?: string;
+      description?: string;
+      icon?: string;
+      transport?: McpTransportConfig;
+    }) => mcp.updateServer(id, updates),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["mcp", "servers"] });
     },

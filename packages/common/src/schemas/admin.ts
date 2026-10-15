@@ -10,15 +10,30 @@ export const adminUsersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().optional(),
+  role: z.string().min(1).optional(),
   sortBy: z.enum(["createdAt", "email", "name", "lastLoginAt"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
+
+export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
+
+export const adminCreateUserSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(255),
+    name: z.string().trim().max(255).optional(),
+    password: z.string().min(8).max(128),
+    role: z.enum(["user", "admin"]).default("user"),
+    tier: z.enum(["free", "lite", "pro", "ultra"]).default("free"),
+  })
+  .strict();
+
+export type AdminCreateUserInput = z.infer<typeof adminCreateUserSchema>;
 
 export const adminUpdateUserSchema = z.object({
   name: z.string().trim().min(1).optional(),
   isVerified: z.boolean().optional(),
   roles: z.array(z.string()).optional(),
-  tier: z.string().optional(),
+  tier: z.enum(["free", "lite", "pro", "ultra"]).optional(),
 });
 
 export const adminUserSessionsQuerySchema = z.object({
@@ -233,30 +248,12 @@ export const adminSetTaskBenchmarkSchema = z.object({
 // MCP Servers (Admin)
 // ============================================================================
 
-export const adminCreateMcpServerSchema = z.object({
-  name: z.string().trim().min(1),
-  displayName: z.string().optional(),
-  description: z.string().optional(),
-  icon: z.string().optional(),
-  author: z.string().optional(),
-  transport: z.record(z.string(), z.unknown()),
-  minTier: z.string().optional(),
-  authType: z.string().optional(),
-  authSchema: z.unknown().optional(),
-  enabled: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
-});
+export { adminCreateMcpServerSchema, adminUpdateMcpServerSchema } from "./admin-mcp";
 
-export const adminUpdateMcpServerSchema = z.object({
-  name: z.string().trim().min(1).optional(),
-  displayName: z.string().optional(),
-  description: z.string().optional(),
-  icon: z.string().optional(),
-  author: z.string().optional(),
-  transport: z.record(z.string(), z.unknown()).optional(),
-  minTier: z.string().optional(),
-  authType: z.string().optional(),
-  authSchema: z.unknown().optional(),
-  enabled: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
+// ============================================================================
+// Analytics (Admin)
+// ============================================================================
+
+export const adminAnalyticsPeriodSchema = z.object({
+  period: z.enum(["today", "7d", "30d"]).default("today"),
 });

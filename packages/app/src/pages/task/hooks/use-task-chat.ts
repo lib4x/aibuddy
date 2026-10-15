@@ -222,12 +222,14 @@ export function useTaskChat({ taskId, historicMessages, streamStatus, autoStart 
     if (status === "streaming") clearPending(taskId);
   }, [status, taskId]);
 
-  // Reflect HITL enter/exit in the sidebar list — server already persisted awaitingUserInputAt;
-  // this just triggers the client re-fetch so the "等待回复" badge keeps up.
+  // Refresh on stream transitions as well as HITL enter/exit. A list fetched before
+  // the turn starts still has isRunning=false; turn-end notifications cannot fix it
+  // while streaming. Depend on status (not only isStreaming) so submitted → streaming
+  // refetches after the server has started the turn. Token chunks do not trigger this.
   const isAwaitingInput = Boolean(hitlToolPart);
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: ["task", "list"] });
-  }, [isAwaitingInput, queryClient]);
+  }, [taskId, status, isAwaitingInput, queryClient]);
 
   const stop = useCallback(() => {
     void abortTask.mutateAsync(taskId);

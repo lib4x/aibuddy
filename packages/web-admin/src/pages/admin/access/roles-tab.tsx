@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Copy, MoreVertical, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Copy, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { PERMISSION_CATEGORIES, type Role } from "@aibuddy/common";
+import { newRoleSchema, roleUpdateSchema, type PermissionGroupWithPermissions, type Role } from "@aibuddy/common";
 import { Button } from "@aibuddy/app/components/ui/button";
-import { Checkbox } from "@aibuddy/app/components/ui/checkbox";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@aibuddy/app/components/ui/dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@aibuddy/app/components/ui/dropdown-menu";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@aibuddy/app/components/ui/dialog";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
+import { SaveButton } from "@aibuddy/app/components/ui/save-button";
+import { useHasAnyPermission } from "@aibuddy/app/hooks/use-auth";
 import { cn } from "@aibuddy/app/lib/utils";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 import {
   useCreateRole,
   useDeleteRole,
@@ -24,455 +26,455 @@ import {
   useUpdateRole,
 } from "@aibuddy/web-admin/hooks/use-rbac";
 
+import { RoleAccessPreview } from "./permission-bindings";
+import { RoleMembers } from "./role-members";
+import { RolePermissions } from "./role-permissions";
+
 interface Draft {
-  displayName: string;
-  level: number;
+  name: string;
   description: string;
-  keys: Set<string>;
+  permissionIds: string[];
 }
-
-const levelGlyph = (level: number) => (level >= 100 ? "★" : level >= 20 ? "◑" : "○");
-
-function fromRole(r: Role): Draft {
+function fromRole(role: Role): Draft {
   return {
-    displayName: r.displayName,
-    level: r.level,
-    description: r.description ?? "",
-    keys: new Set(r.permissionKeys),
+    name: role.name,
+    description: role.description,
+    permissionIds: role.permissionIds,
   };
 }
 
-export function RolesTab() {
+export function RolesTab({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const { t } = useTranslation("rbac");
-  const rolesQ = useRoles();
-  const catalogQ = useRbacCatalog();
-  const updateRole = useUpdateRole();
-  const createRole = useCreateRole();
-  const deleteRole = useDeleteRole();
-
-  const roles = useMemo(() => rolesQ.data ?? [], [rolesQ.data]);
-  const catalog = catalogQ.data ?? [];
-  const totalPages = catalog.length;
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const roles = useRoles();
+  const catalog = useRbacCatalog();
+  const create = useCreateRole();
+  const canManage = useAdminAction("rbac.manage");
+  const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [dirty, setDirty] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDisplay, setNewDisplay] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [confirmMsg, setConfirmMsg] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<(() => void) | null>(null);
-
-  const role = roles.find((r) => r.id === selectedId) ?? null;
-
+  const [newKeys, setNewKeys] = useState<string[]>([]);
+  const [invalid, setInvalid] = useState(false);
+  const role = roles.data?.find((r) => r.id === selected) ?? roles.data?.[0];
   useEffect(() => {
-    if (!selectedId && roles.length > 0) {
-      setSelectedId(roles[0].id);
-      setDraft(fromRole(roles[0]));
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+
+  const leave = () => !dirty || window.confirm(t("roles.discardConfirm"));
+  function openCreate(copy?: Role) {
+    if (!leave()) return;
+    setNewName("");
+    setNewDisplay(copy ? t("roles.copyName", { name: copy.name }) : "");
+    setNewKeys(copy?.permissionIds ?? []);
+    setInvalid(false);
+    create.reset();
+    setNewOpen(true);
+  }
+  function submit() {
+    if (create.isPending) return;
+    const parsed = newRoleSchema.safeParse({
+      name: newName.trim(),
+      displayName: newDisplay.trim(),
+      permissionKeys: newKeys,
+    });
+    if (!parsed.success) {
+      setInvalid(true);
+      return;
     }
-  }, [roles, selectedId]);
-
-  function select(id: string) {
-    const r = roles.find((x) => x.id === id);
-    if (!r) return;
-    setSelectedId(id);
-    setDraft(fromRole(r));
-    setExpanded(new Set());
-  }
-
-  const dirty = useMemo(() => {
-    if (!role || !draft) return false;
-    return (
-      draft.displayName !== role.displayName ||
-      draft.level !== role.level ||
-      (draft.description ?? "") !== (role.description ?? "") ||
-      draft.keys.size !== role.permissionKeys.length ||
-      [...draft.keys].some((k) => !role.permissionKeys.includes(k))
-    );
-  }, [role, draft]);
-
-  const grantedCount = draft?.keys.size ?? 0;
-  const pagesCovered = draft ? catalog.filter((g) => g.permissions.some((p) => draft.keys.has(p.key))).length : 0;
-
-  const byCat = PERMISSION_CATEGORIES.map((cat) => ({
-    cat,
-    groups: catalog.filter((g) => g.category === cat),
-  })).filter((x) => x.groups.length > 0);
-
-  function patchDraft(fn: (d: Draft) => Draft) {
-    setDraft((prev) => (prev ? fn(prev) : prev));
-  }
-  function toggleGroup(keys: string[]) {
-    patchDraft((d) => {
-      const next = new Set(d.keys);
-      const allOn = keys.every((k) => next.has(k));
-      keys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
-      return { ...d, keys: next };
-    });
-  }
-  function toggleKey(key: string) {
-    patchDraft((d) => {
-      const next = new Set(d.keys);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return { ...d, keys: next };
-    });
-  }
-  function toggleExpand(id: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function save() {
-    if (!role || !draft) return;
-    updateRole.mutate({
-      id: role.id,
-      data: {
-        displayName: draft.displayName,
-        level: draft.level,
-        description: draft.description,
-        permissionKeys: [...draft.keys],
+    create.mutate(parsed.data, {
+      onSuccess: (created) => {
+        setDirty(false);
+        setSelected(created.id);
+        setNewOpen(false);
       },
     });
   }
-  async function duplicate(r: Role) {
-    const created = await createRole.mutateAsync({
-      name: `${r.name}-copy`,
-      displayName: t("roles.copyName", { name: r.displayName }),
-      description: r.description ?? undefined,
-      level: r.level,
-      permissionKeys: r.permissionKeys,
-    });
-    select(created.id);
-  }
-  function remove(r: Role) {
-    if (r.isBuiltin) return;
-    setConfirmMsg(t("roles.confirmDelete", { name: r.displayName }));
-    setPendingDelete(() => () => {
-      deleteRole.mutate(r.id, {
-        onSuccess: () => {
-          if (selectedId === r.id) setSelectedId(null);
-        },
-      });
-    });
-    setConfirmOpen(true);
-  }
-  async function createNew() {
-    if (!newName.trim() || !newDisplay.trim()) return;
-    const created = await createRole.mutateAsync({ name: newName.trim(), displayName: newDisplay.trim() });
-    setNewOpen(false);
-    setNewName("");
-    setNewDisplay("");
-    select(created.id);
-  }
-
-  const shownRoles = roles.filter(
-    (r) => !search.trim() || r.displayName.toLowerCase().includes(search.toLowerCase()) || r.name.includes(search),
-  );
-
-  return (
-    <div className="flex h-full min-h-0">
-      {/* ── left: role list ─────────────────────────────── */}
-      <div className="flex w-[316px] shrink-0 flex-col border-r">
-        <div className="flex gap-2 border-b p-3.5">
-          <div className="border-input flex h-9 flex-1 items-center gap-2 rounded-md border px-2.5">
-            <Search className="text-muted-foreground size-4 shrink-0" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("roles.search", "Search roles…")}
-              className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </div>
-          <Button size="icon" className="size-9" title={t("roles.new", "New role")} onClick={() => setNewOpen(true)}>
-            <Plus className="size-4" />
-          </Button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
-          {shownRoles.map((r) => {
-            const isSel = r.id === selectedId;
-            const keys = isSel && draft ? draft.keys : new Set(r.permissionKeys);
-            const meta =
-              keys.size === 0
-                ? t("roles.metaNone")
-                : keys.size >= catalog.reduce((n, g) => n + g.permissions.length, 0) && catalog.length > 0
-                  ? t("roles.metaAll", { total: totalPages })
-                  : t("roles.metaSome", {
-                      n: keys.size,
-                      pages: catalog.filter((g) => g.permissions.some((p) => keys.has(p.key))).length,
-                    });
-            const users = r.userCount >= 1000 ? `${(r.userCount / 1000).toFixed(1)}k` : r.userCount;
-            return (
-              <div
-                key={r.id}
-                className={cn(
-                  "group relative flex items-center rounded-md transition-colors",
-                  isSel ? "bg-accent" : "hover:bg-accent/50",
-                )}
-              >
-                <button
-                  onClick={() => select(r.id)}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pr-8 pl-2 text-left"
-                >
-                  <div
-                    className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-md text-xs",
-                      isSel ? "bg-primary text-primary-foreground" : "bg-accent text-muted-foreground",
-                    )}
-                  >
-                    {levelGlyph(r.level)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-medium">{r.displayName}</span>
-                      <span className="text-muted-foreground/60 text-2xs font-mono tabular-nums">L{r.level}</span>
-                    </div>
-                    <div className="text-muted-foreground text-2xs truncate leading-tight">
-                      {meta} · {users}
-                    </div>
-                  </div>
-                </button>
-                <div
-                  className={cn(
-                    "absolute right-1 transition-opacity",
-                    isSel ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-                  )}
-                >
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="text-muted-foreground size-7 hover:bg-transparent">
-                        <MoreVertical className="size-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => void duplicate(r)}>
-                        <Copy className="size-4" />
-                        {t("roles.duplicate", "Duplicate")}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" disabled={r.isBuiltin} onClick={() => remove(r)}>
-                        <Trash2 className="size-4" />
-                        {t("roles.delete", "Delete role")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+  if (roles.isPending || catalog.isPending)
+    return (
+      <p role="status" className="p-6">
+        {t("status.loading")}
+      </p>
+    );
+  if (roles.isError || catalog.isError)
+    return (
+      <div role="alert" className="p-6">
+        {t("status.failed")}{" "}
+        <Button
+          onClick={() => {
+            void roles.refetch();
+            void catalog.refetch();
+          }}
+        >
+          {t("actions.retry")}
+        </Button>
       </div>
-
-      {/* ── right: editor ───────────────────────────────── */}
-      {role && draft ? (
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
-            <div className="mx-auto max-w-3xl">
-              {/* basic info */}
-              <div className="text-muted-foreground mb-3 text-xs font-medium tracking-wide uppercase">
-                {t("roles.basicInfo", "Basic info")}
-              </div>
-              <div className="mb-6 flex flex-wrap gap-3.5">
-                <div className="flex flex-col gap-1.5">
-                  <Label className="text-muted-foreground text-xs">{t("roles.displayName", "Display name")}</Label>
-                  <Input
-                    id="rbac-role-display"
-                    value={draft.displayName}
-                    onChange={(e) => patchDraft((d) => ({ ...d, displayName: e.target.value }))}
-                    className="w-56"
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label className="text-muted-foreground text-xs">{t("roles.level", "Level")}</Label>
-                  <Input
-                    value={draft.level}
-                    onChange={(e) => patchDraft((d) => ({ ...d, level: parseInt(e.target.value, 10) || 0 }))}
-                    className="w-20 font-mono"
-                  />
-                </div>
-                <div className="flex min-w-56 flex-1 flex-col gap-1.5">
-                  <Label className="text-muted-foreground text-xs">{t("roles.description", "Description")}</Label>
-                  <Input
-                    value={draft.description}
-                    onChange={(e) => patchDraft((d) => ({ ...d, description: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <div className="bg-border my-6 h-px" />
-
-              {/* permissions */}
-              <div className="mb-1.5 flex items-baseline justify-between gap-3">
-                <div className="text-base font-semibold">
-                  {t("roles.permsTitle", "Permissions")}
-                  <span className="text-muted-foreground ml-2 text-xs font-normal">{t("roles.permsHint")}</span>
-                </div>
-                <div className="text-muted-foreground text-sm tabular-nums">
-                  {t("roles.summary", { n: grantedCount, pages: pagesCovered, total: totalPages })}
-                </div>
-              </div>
-              <div className="text-muted-foreground bg-muted/50 mt-3 mb-2 flex gap-2.5 rounded-lg border p-2.5 text-xs leading-relaxed">
-                {t("roles.note")}
-              </div>
-
-              {byCat.map(({ cat, groups }) => (
-                <div key={cat} className="mt-5">
-                  <div className="mb-2.5 flex items-center gap-3">
-                    <span className="text-muted-foreground/60 text-2xs shrink-0 font-mono font-medium tracking-[0.14em] uppercase">
-                      {t(`cat.${cat}`)}
-                    </span>
-                    <span aria-hidden className="bg-border h-px flex-1" />
-                    {(() => {
-                      const catPerms = groups.flatMap((g) => g.permissions);
-                      const on = catPerms.filter((p) => draft.keys.has(p.key)).length;
-                      return on > 0 ? (
-                        <span className="text-muted-foreground/50 text-2xs shrink-0 tabular-nums">
-                          {on}/{catPerms.length}
-                        </span>
-                      ) : null;
-                    })()}
-                  </div>
-                  <div className="space-y-1">
-                    {groups.map((g) => {
-                      const gKeys = g.permissions.map((p) => p.key);
-                      const on = gKeys.filter((k) => draft.keys.has(k)).length;
-                      const checkState: boolean | "indeterminate" =
-                        on === 0 ? false : on === gKeys.length ? true : "indeterminate";
-                      const isExp = expanded.has(g.id);
-                      return (
-                        <div key={g.id} className={cn("overflow-hidden rounded-lg border", on > 0 && "border-input")}>
-                          <div className="flex items-center gap-2.5 px-3 py-1.5">
-                            <button
-                              className="text-muted-foreground hover:bg-muted grid size-5 shrink-0 place-items-center rounded"
-                              onClick={() => toggleExpand(g.id)}
-                              aria-label="expand"
-                            >
-                              <ChevronRight className={cn("size-3.5 transition-transform", isExp && "rotate-90")} />
-                            </button>
-                            <Checkbox checked={checkState} onCheckedChange={() => toggleGroup(gKeys)} />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 text-sm font-medium">
-                                {g.name}
-                                <span className="text-muted-foreground/70 text-2xs font-mono font-normal">
-                                  {g.route}
-                                </span>
-                                {g.warn && (
-                                  <span className="text-2xs inline-flex items-center gap-1 text-amber-600 dark:text-amber-500">
-                                    <TriangleAlert className="size-3" />
-                                    {g.warn}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
-                              {t("roles.functions", { on, total: gKeys.length })}
-                            </span>
-                          </div>
-                          {isExp && (
-                            <div className="bg-muted/40 grid border-t py-0.5 pr-3 pl-[3.25rem]">
-                              {g.permissions.map((p) => (
-                                <label
-                                  key={p.key}
-                                  className="flex cursor-pointer items-center gap-3 border-b border-dashed py-1.5 last:border-b-0"
-                                >
-                                  <Checkbox checked={draft.keys.has(p.key)} onCheckedChange={() => toggleKey(p.key)} />
-                                  <span className="text-muted-foreground min-w-[7.5rem] font-mono text-xs">
-                                    {p.key}
-                                  </span>
-                                  <span className="text-xs font-medium">{p.name}</span>
-                                  {p.description && (
-                                    <span className="text-muted-foreground text-xs">{p.description}</span>
-                                  )}
-                                </label>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* footer */}
-          <div className="flex items-center justify-between gap-3 border-t px-7 py-1.5">
-            <div className="text-muted-foreground flex items-center gap-2 text-xs">
-              {dirty && <span className="size-1.5 rounded-full bg-amber-500" />}
-              {dirty ? t("roles.dirty") : t("roles.clean")}
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => role && setDraft(fromRole(role))} disabled={!dirty}>
-                {t("roles.revert", "Revert")}
-              </Button>
-              <Button size="sm" onClick={save} disabled={!dirty || updateRole.isPending}>
-                {t("roles.save", "Save role")}
-              </Button>
-            </div>
-          </div>
+    );
+  const shown = roles.data.filter((r) =>
+    [r.name, r.id].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  return (
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <aside className="flex max-h-60 shrink-0 flex-col border-b md:max-h-none md:w-64 md:border-r md:border-b-0">
+        <div className="flex gap-2 border-b p-3">
+          <Input
+            aria-label={t("roles.search")}
+            placeholder={t("roles.search")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {canManage && (
+            <Button size="icon" aria-label={t("roles.new")} onClick={() => openCreate()}>
+              <Plus className="size-4" />
+            </Button>
+          )}
         </div>
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+          {shown.length === 0 && <p className="text-muted-foreground p-4 text-sm">{t("status.noResults")}</p>}
+          {shown.map((r) => (
+            <button
+              key={r.id}
+              onClick={() => {
+                if (r.id !== role?.id && leave()) {
+                  setDirty(false);
+                  setSelected(r.id);
+                }
+              }}
+              className={cn("hover:bg-accent w-full rounded-md p-3 text-left", role?.id === r.id && "bg-accent")}
+              aria-pressed={role?.id === r.id}
+            >
+              <span className="flex items-center justify-between gap-2 text-sm font-medium">
+                {r.name}
+                {r.isSystem && <ShieldCheck className="size-4 shrink-0" />}
+              </span>
+              <span className="text-muted-foreground mt-1 block text-xs">
+                {t("roles.listMeta", { permissions: r.permissionIds.length, members: r.userCount })}
+              </span>
+            </button>
+          ))}
+        </div>
+      </aside>
+      {role ? (
+        <RoleEditor
+          key={role.id}
+          role={role}
+          catalog={catalog.data}
+          onDirtyChange={setDirty}
+          onDuplicate={() => openCreate(role)}
+          onDeleted={() => {
+            setSelected(null);
+            setDirty(false);
+          }}
+        />
       ) : (
-        <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{t("roles.empty")}</div>
+        <p className="p-6">{t("roles.empty")}</p>
       )}
-
-      {/* confirm delete dialog */}
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="sm:max-w-sm">
+      <Dialog
+        open={newOpen}
+        onOpenChange={(open) => {
+          if (!create.isPending) setNewOpen(open);
+        }}
+      >
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>{confirmMsg}</DialogTitle>
+            <DialogTitle>{t("roles.new")}</DialogTitle>
+            <DialogDescription>{t("roles.keyHint")}</DialogDescription>
           </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="new-role-name">{t("roles.newRoleName")}</Label>
+              <Input
+                id="new-role-name"
+                disabled={create.isPending}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+              <p className="text-muted-foreground text-xs">{t("roles.keyHint")}</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="new-role-display">{t("roles.displayName")}</Label>
+              <Input
+                id="new-role-display"
+                disabled={create.isPending}
+                value={newDisplay}
+                onChange={(e) => setNewDisplay(e.target.value)}
+              />
+            </div>
+            {(invalid || create.isError) && (
+              <p role="alert" className="text-destructive text-sm">
+                {create.error?.message ?? t("status.invalid")}
+              </p>
+            )}
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+            <Button variant="outline" disabled={create.isPending} onClick={() => setNewOpen(false)}>
               {t("actions.cancel")}
             </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                pendingDelete?.();
-                setConfirmOpen(false);
-              }}
-            >
-              {t("actions.delete")}
-            </Button>
+            <SaveButton pending={create.isPending} label={t("actions.create")} onClick={submit} />
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
 
-      {/* new role dialog */}
-      <Dialog open={newOpen} onOpenChange={setNewOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("roles.new", "New role")}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 py-1">
-            <div className="grid gap-1.5">
-              <Label className="text-muted-foreground text-xs">{t("roles.newRoleName", "Name (machine key)")}</Label>
-              <Input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="support"
-                className="font-mono"
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label className="text-muted-foreground text-xs">{t("roles.newRoleDisplay", "Display name")}</Label>
-              <Input value={newDisplay} onChange={(e) => setNewDisplay(e.target.value)} placeholder="Support Agent" />
-            </div>
+function RoleEditor({
+  role,
+  catalog,
+  onDirtyChange,
+  onDuplicate,
+  onDeleted,
+}: {
+  role: Role;
+  catalog: PermissionGroupWithPermissions[];
+  onDirtyChange: (dirty: boolean) => void;
+  onDuplicate: () => void;
+  onDeleted: () => void;
+}) {
+  const { t } = useTranslation("rbac");
+  const canManage = useAdminAction("rbac.manage");
+  const canViewMembers = useHasAnyPermission(["users:read"]);
+  const update = useUpdateRole();
+  const remove = useDeleteRole();
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [tab, setTab] = useState<"permissions" | "members" | "preview">("permissions");
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const form = draft ?? fromRole(role);
+  const added = form.permissionIds.filter((key) => !role.permissionIds.includes(key));
+  const removed = role.permissionIds.filter((key) => !form.permissionIds.includes(key));
+  const dirty =
+    form.name !== role.name ||
+    form.description !== role.description ||
+    added.length > 0 ||
+    removed.length > 0;
+  const editable = canManage && !role.isSystem;
+  const busy = update.isPending || remove.isPending;
+  useEffect(() => {
+    onDirtyChange(dirty || busy);
+    return () => onDirtyChange(false);
+  }, [dirty, busy, onDirtyChange]);
+  function save() {
+    const parsed = roleUpdateSchema.safeParse({ displayName: form.name.trim(), description: form.description, permissionKeys: form.permissionIds });
+    if (!parsed.success) {
+      setInvalid(true);
+      return;
+    }
+    update.mutate(
+      { id: role.id, data: parsed.data },
+      {
+        onSuccess: () => {
+          setDraft(null);
+          setInvalid(false);
+          setConfirmSave(false);
+        },
+      },
+    );
+  }
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="space-y-3 border-b p-4 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">
+              {role.name}
+              <span className="text-muted-foreground ml-3 text-xs font-normal">
+                {t(role.isSystem ? "roles.builtin" : "roles.custom")}
+              </span>
+            </h2>
+            <p className="text-muted-foreground mt-1 text-sm">{t("roles.usersUsing", { count: role.userCount })}</p>
           </div>
+          {canManage && (
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={busy} onClick={onDuplicate}>
+                <Copy className="size-4" />
+                {t("roles.duplicate")}
+              </Button>
+              {!role.isSystem && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("roles.delete")}
+                  disabled={busy || role.userCount > 0}
+                  title={t("roles.deleteHint")}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+        {role.isSystem && (
+          <p className="text-muted-foreground bg-muted rounded-md p-3 text-sm">
+            {t(role.id === "admin" ? "roles.adminProtected" : "roles.builtinProtected")}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button
+            variant={tab === "permissions" ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => setTab("permissions")}
+          >
+            {t("roles.permsTitle")}
+          </Button>
+          <Button variant={tab === "preview" ? "secondary" : "ghost"} size="sm" onClick={() => setTab("preview")}>
+            {t("bindings.viewPreview")}
+          </Button>
+          {canViewMembers && (
+            <Button variant={tab === "members" ? "secondary" : "ghost"} size="sm" onClick={() => setTab("members")}>
+              {t("roles.members")}
+            </Button>
+          )}
+        </div>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="mx-auto max-w-4xl space-y-6">
+          {tab === "preview" ? (
+            <RoleAccessPreview keys={form.permissionIds} admin={role.id === "admin"} />
+          ) : tab === "members" ? (
+            <RoleMembers role={role} />
+          ) : (
+            <>
+              <fieldset disabled={!editable || busy} className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="role-display">{t("roles.displayName")}</Label>
+                  <Input
+                    id="role-display"
+                    value={form.name}
+                    onChange={(e) => setDraft({ ...form, name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="role-description">{t("roles.description")}</Label>
+                  <Input
+                    id="role-description"
+                    value={form.description}
+                    onChange={(e) => setDraft({ ...form, description: e.target.value })}
+                  />
+                </div>
+              </fieldset>
+              <RolePermissions
+                catalog={catalog}
+                keys={form.permissionIds}
+                disabled={!editable || busy}
+                onChange={(permissionIds) => setDraft({ ...form, permissionIds })}
+              />
+            </>
+          )}
+        </div>
+      </div>
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">
+        <div className="min-w-0 text-xs" aria-live="polite">
+          {invalid || update.isError || remove.isError ? (
+            <p role="alert" className="text-destructive">
+              {update.error?.message ?? remove.error?.message ?? t("status.invalid")}
+            </p>
+          ) : (
+            <p className="text-muted-foreground">
+              {dirty
+                ? t("roles.changeSummary", { added: added.length, removed: removed.length, count: role.userCount })
+                : t(update.isSuccess ? "status.saved" : "roles.effectiveNote")}
+            </p>
+          )}
+          {dirty && (
+            <details className="mt-1">
+              <summary className="cursor-pointer">{t("roles.viewChanges")}</summary>
+              <p className="mt-1 break-words">
+                {[
+                  ...added.map((key) => "+ " + t(`capability.${key.replaceAll(":", "_")}`, key)),
+                  ...removed.map((key) => "− " + t(`capability.${key.replaceAll(":", "_")}`, key)),
+                ].join(" · ") || t("roles.basicInfo")}
+              </p>
+            </details>
+          )}
+        </div>
+        {editable && (
+          <div className="ml-auto flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!dirty || busy}
+              onClick={() => {
+                setDraft(null);
+                setInvalid(false);
+                update.reset();
+              }}
+            >
+              {t("roles.revert")}
+            </Button>
+            <SaveButton
+              size="sm"
+              icon={Save}
+              pending={update.isPending}
+              disabled={!dirty || busy}
+              label={t("roles.save")}
+              onClick={() => setConfirmSave(true)}
+            />
+          </div>
+        )}
+      </footer>
+      <Dialog
+        open={confirmSave}
+        onOpenChange={(open) => {
+          if (!busy) setConfirmSave(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("bindings.review")}</DialogTitle>
+            <DialogDescription>{t("bindings.reviewImpact", { count: role.userCount })}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 space-y-1 overflow-y-auto text-sm">
+            {added.map((key) => (
+              <p key={key}>+ {t(`capability.${key.replaceAll(":", "_")}`, key)}</p>
+            ))}
+            {removed.map((key) => (
+              <p key={key}>− {t(`capability.${key.replaceAll(":", "_")}`, key)}</p>
+            ))}
+            {!added.length && !removed.length && <p>{t("roles.basicInfo")}</p>}
+          </div>
+          {update.isError && (
+            <p className="text-destructive text-sm" role="alert">
+              {update.error.message}
+            </p>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setNewOpen(false)}>
-              {t("actions.cancel", "Cancel")}
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmSave(false)}>
+              {t("actions.cancel")}
             </Button>
-            <Button onClick={() => void createNew()} disabled={!newName.trim() || !newDisplay.trim()}>
-              {t("actions.create", "Create")}
+            <SaveButton label={t("bindings.confirmSave")} pending={update.isPending} disabled={busy} onClick={save} />
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={confirmDelete}
+        onOpenChange={(open) => {
+          if (!busy) setConfirmDelete(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("roles.confirmDelete", { name: role.name })}</DialogTitle>
+            <DialogDescription>{t("roles.deleteHint")}</DialogDescription>
+          </DialogHeader>
+          {remove.isError && (
+            <p role="alert" className="text-destructive">
+              {remove.error.message}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmDelete(false)}>
+              {t("actions.cancel")}
             </Button>
+            <SaveButton
+              pending={remove.isPending}
+              label={t("actions.delete")}
+              onClick={() => remove.mutate(role.id, { onSuccess: onDeleted })}
+            />
           </DialogFooter>
         </DialogContent>
       </Dialog>

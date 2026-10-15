@@ -28,6 +28,7 @@ import type {
   AdminContextSummaryGen,
 } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useAdminTaskContext } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { formatTokens } from "../task-format";
 
@@ -255,9 +256,7 @@ function PartRow({ part, open }: { part: AdminContextPart; open: boolean }) {
         {showPreview && (
           <span className="text-muted-foreground/70 min-w-0 flex-1 truncate text-xs">{firstLine(part.rawText)}</span>
         )}
-        <span
-          className={cn("text-muted-foreground/60 shrink-0 text-xs tabular-nums", !showPreview && "ml-auto")}
-        >
+        <span className={cn("text-muted-foreground/60 shrink-0 text-xs tabular-nums", !showPreview && "ml-auto")}>
           {changed
             ? `${formatTokens(part.rawTokens)} → ${formatTokens(part.compactedTokens)}`
             : formatTokens(part.rawTokens)}
@@ -299,6 +298,7 @@ function CompactionEvalBlock({
 }) {
   const { t } = useTranslation("admin");
   const queryClient = useQueryClient();
+  const canManage = useAdminAction("tasks.evaluate");
   const evalApi = useObject({
     api: `/api/admin/tasks/${taskId}/context/evaluate`,
     schema: compactionEvalSchema,
@@ -316,7 +316,9 @@ function CompactionEvalBlock({
     },
   });
 
-  const start = () => evalApi.submit({ partKey });
+  const start = () => {
+    if (canManage) evalApi.submit({ partKey });
+  };
   const isLoading = evalApi.isLoading;
   // Priority: live partial stream → (only when NOT streaming) session cache → persisted `initial`. Gating
   // the fallbacks on !isLoading means a re-run shows the "evaluating" state, not the stale prior verdict.
@@ -326,6 +328,7 @@ function CompactionEvalBlock({
     return (
       <button
         type="button"
+        disabled={!canManage}
         onClick={start}
         className="text-destructive hover:bg-destructive/10 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
       >
@@ -339,6 +342,7 @@ function CompactionEvalBlock({
     return (
       <button
         type="button"
+        disabled={!canManage}
         onClick={start}
         className="text-muted-foreground hover:text-foreground hover:bg-muted/50 border-border flex items-center gap-1.5 rounded-md border border-dashed px-2.5 py-1 text-xs"
       >
@@ -389,6 +393,7 @@ function CompactionEvalBlock({
         ) : (
           <button
             type="button"
+            disabled={!canManage}
             onClick={start}
             className="text-muted-foreground/60 hover:text-foreground ml-auto"
             title={t("tasks.detail.context.evalRetry")}
@@ -665,9 +670,7 @@ function FoldedSourceRow({ part }: { part: AdminContextPart }) {
     <div className="flex items-center gap-2 py-0.5 text-xs opacity-70">
       <span className="text-muted-foreground/70 shrink-0 text-xs">{partLabel(part)}</span>
       <span className="text-muted-foreground/60 min-w-0 flex-1 truncate line-through">{firstLine(part.rawText)}</span>
-      <span className="text-muted-foreground/50 text-2xs shrink-0 tabular-nums">
-        {formatTokens(part.rawTokens)}
-      </span>
+      <span className="text-muted-foreground/50 text-2xs shrink-0 tabular-nums">{formatTokens(part.rawTokens)}</span>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { adminEntry } from "@/lib/admin-access";
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import {
@@ -32,7 +33,7 @@ import usaFlag from "@/assets/flags/usa.svg";
 import { usePlatform } from "@/context/platform-context";
 import { useRouter } from "@/context/router-context";
 import { useSubscription } from "@/hooks/queries/use-credit";
-import { useIsAdmin, useLogout, useSession } from "@/hooks/use-auth";
+import { useLogout, useSession } from "@/hooks/use-auth";
 import { supportedLanguages, type Language } from "@/i18n/i18n";
 import { useTheme } from "@/theme/theme-provider";
 
@@ -58,12 +59,9 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
   const platform = usePlatform();
   const { themeMode, setThemeMode } = useTheme();
 
-  // Admin entry is web-only (the admin surface ships only in the web bundle) AND
-  // gated by the actual `admin` role — roles now ride on the session (server
-  // customSession plugin). Without the role check every web user saw it and only
-  // hit a 403 after clicking through.
-  const isAdmin = useIsAdmin();
-  const showAdmin = platform === "web" && isAdmin;
+  // Web-only: built-in admin retains the entry; delegated roles enter their first allowed page.
+  const adminHref = adminEntry(user);
+  const showAdmin = platform === "web" && Boolean(adminHref);
 
   if (!user) return null;
 
@@ -190,7 +188,7 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <Link to="/admin/users">
+                <Link to={adminHref ?? "/admin/users"}>
                   <ShieldCheck className="mr-2 size-4" />
                   {t("userMenu.admin", "Admin")}
                 </Link>

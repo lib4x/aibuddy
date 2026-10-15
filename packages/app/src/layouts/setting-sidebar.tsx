@@ -38,7 +38,7 @@ export function SettingSidebar({ onBack }: { onBack?: () => void }) {
           const items = visibleItems.filter((item) => (item.group ?? "account") === group);
           if (items.length === 0) return null;
           return (
-            <SidebarGroup key={group}>
+            <SidebarGroup key={group} className="pb-0 pt-1">
               <SidebarGroupLabel className="text-sidebar-foreground/60 cursor-default font-semibold tracking-wider uppercase select-none">
                 {t(`sidebar.groups.${group}`, group)}
               </SidebarGroupLabel>

@@ -1,4 +1,4 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 
 import type { McpToolPermission, McpTransportConfig } from "@aibuddy/common";
 import type { McpRepository, RawResolvedServer } from "@aibuddy/core";
@@ -43,10 +43,22 @@ export function createMcpRepository(db: Database): McpRepository {
       const [rows, credentials] = await Promise.all([
         db.query.mcpServer.findMany({
           where: or(
-            and(eq(mcpServer.scope, "system"), eq(mcpServer.enabled, true)),
+            and(
+              eq(mcpServer.scope, "system"),
+              or(
+                eq(mcpServer.enabled, true),
+                inArray(
+                  mcpServer.id,
+                  db
+                    .select({ id: mcpServerCredential.mcpServerId })
+                    .from(mcpServerCredential)
+                    .where(eq(mcpServerCredential.userId, userId)),
+                ),
+              ),
+            ),
             and(eq(mcpServer.scope, "user"), eq(mcpServer.userId, userId)),
           ),
-          orderBy: (s, { asc }) => asc(s.sortOrder),
+          orderBy: (s, { asc }) => [asc(s.sortOrder), asc(s.name)],
         }),
         listUserCredentials(userId),
       ]);
@@ -108,6 +120,8 @@ export function createMcpRepository(db: Database): McpRepository {
         .values({
           name: input.name.trim(),
           displayName: input.displayName.trim(),
+          description: input.description,
+          icon: input.icon,
           transport: input.transport,
           scope: "user",
           userId,
@@ -127,6 +141,7 @@ export function createMcpRepository(db: Database): McpRepository {
       if (updates.name !== undefined) values.name = updates.name;
       if (updates.displayName !== undefined) values.displayName = updates.displayName;
       if (updates.description !== undefined) values.description = updates.description;
+      if (updates.icon !== undefined) values.icon = updates.icon;
       if (updates.enabled !== undefined) values.enabled = updates.enabled;
 
       if (updates.transport !== undefined) {

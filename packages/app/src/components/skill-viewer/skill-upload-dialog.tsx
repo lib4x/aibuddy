@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { CloudUpload, Loader2 } from "lucide-react";
+import { CloudUpload } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SaveButton } from "@/components/ui/save-button";
 
 /**
  * Minimal structural shape of the upload mutation this dialog drives. Both
@@ -57,27 +59,34 @@ export interface SkillUploadDialogProps {
  * `onUploaded` follow-up, and `labels`.
  */
 export function SkillUploadDialog({ open, onOpenChange, upload, onUploaded, labels }: SkillUploadDialogProps) {
+  const { t } = useTranslation("toolkit");
+  const [fileError, setFileError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const reset = () => {
+    setFileError(null);
+    setDragging(false);
     setFile(null);
     upload.reset();
     if (inputRef.current) inputRef.current.value = "";
   };
 
   const acceptFile = (f: File | null | undefined) => {
-    if (!f) return;
-    // Ignore non-zip drops so a stray text/image file doesn't queue a doomed
-    // upload — the server rejects it, but failing here is faster feedback.
-    if (!/\.zip$/i.test(f.name)) return;
+    if (!f || upload.isPending) return;
+    // Reject non-ZIP drops before sending a request.
+    if (!/\.zip$/i.test(f.name)) {
+      setFileError(t("skills.upload.invalidFile"));
+      return;
+    }
+    setFileError(null);
     setFile(f);
     upload.reset();
   };
 
   const onSubmit = () => {
-    if (!file) return;
+    if (!file || upload.isPending || fileError) return;
     upload.mutate(file, {
       onSuccess: (result) => {
         reset();
@@ -93,11 +102,12 @@ export function SkillUploadDialog({ open, onOpenChange, upload, onUploaded, labe
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (upload.isPending) return;
         if (!next) reset();
         onOpenChange(next);
       }}
     >
-      <DialogContent>
+      <DialogContent showCloseButton={!upload.isPending} className="max-h-[85vh] overflow-y-auto [&_button]:rounded-sm">
         <DialogHeader>
           <DialogTitle>{labels.title}</DialogTitle>
           <DialogDescription>{labels.description}</DialogDescription>
@@ -106,6 +116,7 @@ export function SkillUploadDialog({ open, onOpenChange, upload, onUploaded, labe
         <div className="space-y-3">
           <button
             type="button"
+            disabled={upload.isPending}
             onClick={() => inputRef.current?.click()}
             onDragOver={(e) => {
               e.preventDefault();
@@ -133,11 +144,16 @@ export function SkillUploadDialog({ open, onOpenChange, upload, onUploaded, labe
             type="file"
             accept=".zip,application/zip,application/x-zip-compressed"
             className="hidden"
-            onChange={(e) => acceptFile(e.target.files?.[0])}
+            onChange={(e) => {
+              acceptFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
           />
 
-          {errorMessage && (
-            <p className="text-destructive bg-destructive/10 rounded-md px-3 py-2 text-xs">{errorMessage}</p>
+          {(fileError || errorMessage) && (
+            <p role="alert" className="text-destructive bg-destructive/10 rounded-md px-3 py-2 text-xs">
+              {fileError || errorMessage}
+            </p>
           )}
 
           {labels.hint && <p className="text-muted-foreground text-xs">{labels.hint}</p>}
@@ -147,6 +163,7 @@ export function SkillUploadDialog({ open, onOpenChange, upload, onUploaded, labe
           <Button
             variant="outline"
             size="sm"
+            disabled={upload.isPending}
             onClick={() => {
               reset();
               onOpenChange(false);
@@ -154,10 +171,14 @@ export function SkillUploadDialog({ open, onOpenChange, upload, onUploaded, labe
           >
             {labels.cancel}
           </Button>
-          <Button size="sm" onClick={onSubmit} disabled={!file || upload.isPending}>
-            {upload.isPending && <Loader2 className="size-3.5 animate-spin" />}
-            {upload.isPending ? labels.uploading : labels.submit}
-          </Button>
+          <SaveButton
+            size="sm"
+            onClick={onSubmit}
+            disabled={!file || !!fileError}
+            pending={upload.isPending}
+            label={labels.submit}
+            savingLabel={labels.uploading}
+          />
         </DialogFooter>
       </DialogContent>
     </Dialog>

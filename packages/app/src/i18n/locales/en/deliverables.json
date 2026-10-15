@@ -8,8 +8,24 @@
   },
   "page": {
     "title": "Delivery Center",
-    "heading": "Completed AI work",
-    "subtitle": "Review, reuse, and download the reports, code, images, and project files AI has delivered for you.",
+    "heading": "Your work, within reach.",
+    "subtitle": "Reports, designs, and code your AI has delivered, all in one place.",
+    "fileCount": "{{count}} files",
+    "sourceCount": "{{count}} sources",
+    "latestDelivery": "Last delivered {{time}}",
+    "viewMode": "Browse view",
+    "allResults": "All results · {{count}} {{unit}}",
+    "results": "Filtered results · {{count}} {{unit}}",
+    "sourceUnit": "sources",
+    "fileUnit": "files",
+    "clearSearch": "Clear search",
+    "clearFilters": "Clear filters",
+    "loading": "Loading deliverables",
+    "loadFailed": "Unable to load deliverables",
+    "retry": "Retry",
+    "emptyTitle": "Your work will find a home here",
+    "emptyHint": "Files delivered in tasks and team conversations will appear here automatically.",
+    "noResultsHint": "Try another keyword or clear the source and time filters.",
     "breadcrumbStorage": "Deliverables",
     "countSummary": "{{files}} files · {{deliveries}} deliveries",
     "viewSource": "By source",
@@ -33,7 +49,7 @@
     "all": "All",
     "inputs": "Inputs",
     "outputs": "Outputs",
-    "filterPlaceholder": "Filter files...",
+    "filterPlaceholder": "Search work, files, or sources…",
     "noFilesFound": "No files found."
   },
   "kpi": {
@@ -48,6 +64,8 @@
     "meta": "{{count}} files · {{size}}",
     "completed": "Completed",
     "previewResult": "Preview result",
+    "previewFile": "Preview {{name}}",
+    "collapse": "Show fewer files",
     "openSource": "Open source",
     "moreFiles": "+{{count}} files",
     "badgeTask": "Task",
@@ -68,6 +86,7 @@
     "prev": "Previous file",
     "next": "Next file",
     "download": "Download",
+    "downloadFile": "Download {{name}}",
     "downloadFailed": "Download failed",
     "close": "Close"
   },
@@ -80,7 +99,7 @@
   "fileList": {
     "name": "Name",
     "size": "Size",
-    "modified": "Modified",
+    "modified": "Delivered",
     "source": "Source"
   },
   "preview": {

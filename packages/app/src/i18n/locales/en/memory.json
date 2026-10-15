@@ -1,4 +1,11 @@
 {
+  "listResetFilters": "Reset filters",
+  "more": "More actions",
+  "details": "Memory details",
+  "retry": "Retry",
+  "copied": "Memory copied",
+  "overviewHint": "Review the facts and preferences your agent remembers, and remove anything no longer needed.",
+
   "title": "Memory",
   "subtitle": "Aibuddy remembers durable facts about you so every conversation fits you better. This is everything it remembers — you can review or delete any of it.",
   "hero": {

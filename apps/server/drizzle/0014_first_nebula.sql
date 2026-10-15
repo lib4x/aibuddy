@@ -1,0 +1,1 @@
+ALTER TABLE "mcp_server" ALTER COLUMN "icon" SET DATA TYPE text;

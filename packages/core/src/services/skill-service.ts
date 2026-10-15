@@ -1,12 +1,12 @@
 import {
   isTierAccessible,
-  type UserTier,
   type Skill,
   type SkillDetail,
   type SkillFile,
   type SkillListData,
   type SkillScope,
   type SkillSource,
+  type UserTier,
 } from "@aibuddy/common";
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
@@ -62,6 +62,12 @@ export function createSkillService(repo: SkillRepository): SkillService {
       name: meta.name,
       description: meta.description,
       descriptionZh: meta.descriptionZh,
+      displayName: meta.displayName,
+      displayNameZh: meta.displayNameZh,
+      summary: meta.summary,
+      summaryZh: meta.summaryZh,
+      publisher: meta.publisher,
+      updatedAt: meta.updatedAt,
       source,
       enabled,
       accessible,
@@ -117,13 +123,14 @@ export function createSkillService(repo: SkillRepository): SkillService {
     ): Promise<SkillDetail> {
       const scope = scopeOf(userId, source);
 
-      const [metas, records, content, tree] = await Promise.all([
+      const [metas, records, content, tree, covers] = await Promise.all([
         // User-facing detail also respects the global publishing flag — a skill
         // hidden by admin shouldn't be reachable via direct URL either.
         skillRegistry.listMetas(scope, source === "system" ? { excludeGloballyDisabled: true } : undefined),
         repo.listEnabled(userId),
         skillRegistry.readFile(scope, name, "SKILL.md"),
         skillRegistry.readTree(scope, name),
+        repo.listSystemSkillCovers(),
       ]);
 
       const meta = metas.find((m) => m.name === name);
@@ -136,13 +143,22 @@ export function createSkillService(repo: SkillRepository): SkillService {
         name: meta.name,
         description: meta.description,
         descriptionZh: meta.descriptionZh,
+        displayName: meta.displayName,
+        displayNameZh: meta.displayNameZh,
+        summary: meta.summary,
+        summaryZh: meta.summaryZh,
+        publisher: meta.publisher,
+        updatedAt: meta.updatedAt,
         source,
         enabled: enabledFlag,
         accessible,
         minTier: source !== "user" ? (meta.minTier ?? "free") : undefined,
         category: meta.category,
-        coverImage: meta.cover,
+        coverImage:
+          (source === "system" ? covers.find((c) => c.name === name)?.coverImageUrl : undefined) ?? meta.cover,
+        version: meta.version,
         examplePrompts: meta.examplePrompts,
+        examplePromptsZh: meta.examplePromptsZh,
         content: content.content,
         tree,
         metadata: meta.metadata,
@@ -166,6 +182,11 @@ export function createSkillService(repo: SkillRepository): SkillService {
      * DELETE-as-disable path.
      */
     async toggleEnabled(userId: string, name: string, source: SkillSource, enabled: boolean): Promise<void> {
+      const metas = await skillRegistry.listMetas(
+        scopeOf(userId, source),
+        source === "system" ? { excludeGloballyDisabled: true } : undefined,
+      );
+      if (!metas.some((m) => m.name === name)) throw AppError.notFound("Skill not found");
       await repo.toggleEnabled(userId, name, source, enabled);
       log.info("skill.toggled", { name, source, enabled, userId });
     },

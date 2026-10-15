@@ -1,18 +1,19 @@
-import { Loader2, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@aibuddy/app/components/ui/badge";
-import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
+import { Checkbox } from "@aibuddy/app/components/ui/checkbox";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
 import { Switch } from "@aibuddy/app/components/ui/switch";
+import { useIsAdmin } from "@aibuddy/app/hooks/use-auth";
 import type { AdminUserItem } from "@aibuddy/web-admin/contracts/admin.contract";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
+import { useAssignableRoles } from "@aibuddy/web-admin/hooks/use-rbac";
 
 export interface OverviewFormState {
   name: string;
-  role: string;
+  roles: string[];
   tier: string;
   isVerified: boolean;
 }
@@ -21,39 +22,40 @@ export function OverviewPanel({
   user,
   form,
   onChange,
-  onSave,
   isSaving,
-  dirty,
-  error,
 }: {
   user: AdminUserItem;
   form: OverviewFormState;
   onChange: (next: OverviewFormState) => void;
-  onSave: () => void;
   isSaving: boolean;
-  dirty: boolean;
-  error?: string;
 }) {
   const { t } = useTranslation("admin");
+  const { t: tRbac } = useTranslation("rbac");
+  const canWrite = useAdminAction("users.update");
+  const canAssign = useAdminAction("users.assignRoles");
+  const canBill = useAdminAction("billing.manage");
+  const isAdmin = useIsAdmin();
+  const roles = useAssignableRoles(canAssign);
 
   const set = <K extends keyof OverviewFormState>(key: K, value: OverviewFormState[K]) =>
     onChange({ ...form, [key]: value });
 
   return (
-    <div className="grid grid-cols-[1fr_296px] items-start gap-4">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_296px]">
       {/* ── Left: Profile ── */}
       <Card className="overflow-hidden">
         <CardHeader className="pb-4">
           <CardTitle className="text-sm font-semibold">{t("userDetail.profile.title")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="user-name" className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.profile.name")}
               </Label>
               <Input
                 id="user-name"
+                disabled={isSaving || !canWrite}
                 value={form.name}
                 onChange={(e) => set("name", e.target.value)}
                 placeholder={t("userDetail.profile.namePlaceholder")}
@@ -83,20 +85,6 @@ export function OverviewPanel({
           </div>
           <p className="text-muted-foreground text-xs">{t("userDetail.profile.readOnlyHint")}</p>
         </CardContent>
-
-        {/* Save footer — lives inside the card */}
-        <div className="border-border flex items-center gap-3 border-t px-6 py-3">
-          <Button size="sm" onClick={onSave} disabled={!dirty || isSaving}>
-            {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-            {isSaving ? t("userDetail.saving") : t("userDetail.save")}
-          </Button>
-          {dirty && (
-            <Badge variant="secondary" className="text-2xs">
-              {t("userDetail.unsaved")}
-            </Badge>
-          )}
-          {error && <p className="text-destructive text-xs">{error}</p>}
-        </div>
       </Card>
 
       {/* ── Right: Access + Verification ── */}
@@ -110,22 +98,42 @@ export function OverviewPanel({
               <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.access.role")}
               </Label>
-              <Select value={form.role} onValueChange={(v) => set("role", v)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent matchTriggerWidth>
-                  <SelectItem value="user">{t("users.roleUser")}</SelectItem>
-                  <SelectItem value="admin">{t("users.roleAdmin")}</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-muted-foreground text-xs">{t("userDetail.access.roleHint")}</p>
+              {canAssign ? (
+                <div className="space-y-2">
+                  {roles.isPending && <p role="status">{tRbac("status.loading")}</p>}
+                  {roles.isError && (
+                    <p role="alert" className="text-destructive">
+                      {tRbac("status.failed")}
+                    </p>
+                  )}
+                  {roles.data?.map((role) => (
+                    <label key={role.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        disabled={isSaving || (!isAdmin && (role.id === "admin" || user.roles.includes("admin")))}
+                        checked={form.roles.includes(role.id)}
+                        onCheckedChange={(checked) =>
+                          set(
+                            "roles",
+                            checked === true
+                              ? [...form.roles, role.id]
+                              : form.roles.filter((id) => id !== role.id),
+                          )
+                        }
+                      />
+                      {role.name}
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm">{form.roles.join("、") || "—"}</p>
+              )}
+              <p className="text-muted-foreground text-xs">{tRbac("roles.unionHint")}</p>
             </div>
             <div className="space-y-1.5">
               <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 {t("userDetail.access.tier")}
               </Label>
-              <Select value={form.tier} onValueChange={(v) => set("tier", v)}>
+              <Select disabled={isSaving || !canBill} value={form.tier} onValueChange={(v) => set("tier", v)}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -153,7 +161,12 @@ export function OverviewPanel({
                   {form.isVerified ? t("userDetail.verification.verified") : t("userDetail.verification.unverified")}
                 </p>
               </div>
-              <Switch checked={form.isVerified} onCheckedChange={(v) => set("isVerified", v)} />
+              <Switch
+                disabled={isSaving || !canWrite}
+                aria-label={t("userDetail.verification.label")}
+                checked={form.isVerified}
+                onCheckedChange={(v) => set("isVerified", v)}
+              />
             </div>
           </CardContent>
         </Card>

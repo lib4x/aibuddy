@@ -20,8 +20,17 @@ export interface McpServerToolsData {
 export interface McpClient {
   listServers(): Promise<McpServerListData>;
   getServer(id: string): Promise<McpServer>;
-  addServer(input: { name: string; displayName: string; transport: McpTransportConfig }): Promise<McpServer>;
-  updateServer(id: string, updates: { displayName?: string; transport?: McpTransportConfig }): Promise<McpServer>;
+  addServer(input: {
+    name: string;
+    displayName: string;
+    description?: string;
+    icon?: string;
+    transport: McpTransportConfig;
+  }): Promise<McpServer>;
+  updateServer(
+    id: string,
+    updates: { displayName?: string; description?: string; icon?: string; transport?: McpTransportConfig },
+  ): Promise<McpServer>;
   /** Toggle enabled state (non-destructive — credentials retained). Uninstall is a separate action. */
   setServerEnabled(id: string, enabled: boolean): Promise<McpServer>;
   removeServer(id: string): Promise<void>;

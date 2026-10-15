@@ -8,6 +8,7 @@ import type { Database } from "@/db";
 import {
   agent,
   chatConversation,
+  studioPreview,
   chatMember,
   chatMessage,
   taskCompactionSnapshot,
@@ -252,14 +253,16 @@ export function createChatRepository(db: Database): ChatRepository {
     },
 
     async getAgentMembers(conversationId) {
+      const [preview] = await db.select().from(studioPreview).where(eq(studioPreview.conversationId, conversationId));
       const members = await db.query.chatMember.findMany({
         where: and(eq(chatMember.conversationId, conversationId), eq(chatMember.memberType, "agent")),
         with: { agent: true },
       });
 
       return members.flatMap((m) => {
-        const a = m.agent;
-        if (!a) return [];
+        const live = m.agent;
+        if (!live) return [];
+        const a = preview?.agentId === live.id ? { ...live, ...preview.spec } : live;
         return [
           {
             id: a.id,

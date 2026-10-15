@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { createAgentSchema, updateAgentSchema } from "@aibuddy/common";
+import { ADMIN_RESOURCE_BINDINGS, createAgentSchema, permissionMatches, updateAgentSchema } from "@aibuddy/common";
 import type { AgentPromptService, AgentService } from "@aibuddy/core";
 
 import type { H } from "../h";
@@ -17,13 +17,24 @@ export interface AgentsRouteDeps {
    *  edit/delete any; everyone else owns what they make. Omitted → treated as
    *  non-admin (personal experts only). */
   getUserRoles?: GetUserRoles;
+  getUserPermissions?: GetUserRoles;
 }
 
-export function createAgentsRoute({ h, service, promptService, getUserRoles }: AgentsRouteDeps): Hono<AppEnv> {
+export function createAgentsRoute({
+  h,
+  service,
+  promptService,
+  getUserRoles,
+  getUserPermissions,
+}: AgentsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  const isAdmin = async (userId: string): Promise<boolean> =>
-    getUserRoles ? (await getUserRoles(userId)).includes("admin") : false;
+  const isAdmin = async (userId: string, targetId?: string): Promise<boolean> => {
+    if ((await getUserRoles?.(userId))?.includes("admin")) return true;
+    if (!permissionMatches((await getUserPermissions?.(userId)) ?? [], ADMIN_RESOURCE_BINDINGS.agents.permission))
+      return false;
+    return targetId ? (await service.get(targetId)).ownerId === null : true;
+  };
 
   // GET /api/agents — catalogue: system experts + the caller's own personal ones
   app.get(
@@ -54,7 +65,7 @@ export function createAgentsRoute({ h, service, promptService, getUserRoles }: A
   app.patch(
     "/:id",
     h({ auth: true, body: updateAgentSchema }, async ({ user, params, body }) => {
-      return service.update(user.id, await isAdmin(user.id), params.id, body);
+      return service.update(user.id, await isAdmin(user.id, params.id), params.id, body);
     }),
   );
 
@@ -62,7 +73,7 @@ export function createAgentsRoute({ h, service, promptService, getUserRoles }: A
   app.delete(
     "/:id",
     h({ auth: true }, async ({ user, params }) => {
-      return service.remove(user.id, await isAdmin(user.id), params.id);
+      return service.remove(user.id, await isAdmin(user.id, params.id), params.id);
     }),
   );
 

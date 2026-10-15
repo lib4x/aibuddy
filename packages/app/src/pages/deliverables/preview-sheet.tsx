@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useDeliverablesClient } from "@/context/service-context";
 import { ArtifactPreview, downloadDeliverable } from "@/tools/components/artifact-preview";
-import { artifactBasename, fileTypeIcon, formatArtifactSize, previewKind } from "@/tools/components/artifact-utils";
+import { artifactBasename, formatArtifactSize, previewKind } from "@/tools/components/artifact-utils";
+
+import { detectFileType, FILE_TYPE_CONFIG, hostPath } from "./data";
 
 /**
  * 全框预览 sheet —— /deliverables 的唯一预览入口(替代原常驻侧栏)。单击文件行/缩略图打开;
@@ -37,10 +39,11 @@ export function DeliverablePreviewSheet({ files, activeId, onNavigate, onClose }
   };
 
   const kind = selected ? previewKind(artifactBasename(selected.path)) : null;
-  const Icon = selected ? fileTypeIcon(artifactBasename(selected.path)) : null;
+  const Icon = selected ? FILE_TYPE_CONFIG[detectFileType(artifactBasename(selected.path))].icon : null;
+  const sourcePath = selected ? hostPath(selected.hostKind, selected.hostId) : null;
 
   return (
-    <Dialog open={Boolean(activeId)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
@@ -51,12 +54,13 @@ export function DeliverablePreviewSheet({ files, activeId, onNavigate, onClose }
             <div className="border-border/60 flex h-12 shrink-0 items-center gap-3 border-b pr-2 pl-4">
               <Icon className="text-muted-foreground size-4 shrink-0" />
               <DialogTitle className="truncate text-sm font-medium">{artifactBasename(selected.path)}</DialogTitle>
-              {selected.hostTitle && (
+              {selected.hostTitle && sourcePath && (
                 <>
                   <span className="text-muted-foreground/40">·</span>
                   <Link
-                    to={`/tasks/${selected.hostId}`}
-                    className="text-muted-foreground hover:text-foreground max-w-[240px] shrink-0 truncate text-xs transition-colors"
+                    to={sourcePath}
+                    onClick={onClose}
+                    className="text-muted-foreground hover:text-foreground hidden max-w-60 shrink-0 truncate text-xs transition-colors sm:block"
                   >
                     {selected.hostTitle}
                   </Link>

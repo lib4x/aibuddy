@@ -52,6 +52,34 @@ export function useAdminEvaluationTasksByVersion(
   });
 }
 
+/** Deep run eval for a single task. Polls every 4s while status = "pending". */
+export function useAdminTaskRunEval(taskId: string | null) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "evaluations", "run", taskId],
+    queryFn: () => admin.getTaskRunEval(taskId as string),
+    enabled: taskId != null,
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data || data.status === "pending") return 4000;
+      return false;
+    },
+  });
+}
+
+/** Trigger a deep run evaluation for a task; invalidates the run eval query on success. */
+export function useRequestTaskRunJudge() {
+  const admin = useAdminClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (taskId: string) => admin.requestTaskRunJudge(taskId),
+    onSuccess: (_data, taskId) => {
+      void qc.invalidateQueries({ queryKey: ["admin", "evaluations", "run", taskId] });
+    },
+  });
+}
+
 /** Fire-and-forget: enqueue judge eval for all unseen benchmark tasks. */
 export function useAdminJudgeBatch() {
   const admin = useAdminClient();

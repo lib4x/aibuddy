@@ -12,7 +12,7 @@ import {
   type UserTier,
 } from "@aibuddy/common";
 import { AppError, type FileStorage, type SkillRepository, type SystemSkillRecordInput } from "@aibuddy/core";
-import { skillRegistry, updateSkillFrontmatter } from "@aibuddy/skill";
+import { parseSkillFromRaw, skillRegistry, updateSkillFrontmatter } from "@aibuddy/skill";
 
 import { createLogger } from "@/lib/logger";
 
@@ -106,6 +106,12 @@ export function createAdminSkillService(repo: SkillRepository, storage: FileStor
         enabled: r.enabled,
         accessible: isTierAccessible(ADMIN_TIER, r.minTier ?? "free"),
         minTier: r.minTier ?? "free",
+        displayName: meta?.displayName,
+        displayNameZh: meta?.displayNameZh,
+        summary: meta?.summary,
+        summaryZh: meta?.summaryZh,
+        publisher: meta?.publisher,
+        updatedAt: meta?.updatedAt,
         category: meta?.category,
         version: meta?.version,
         // Admin-uploaded cover wins; else the frontmatter cover; else procedural.
@@ -149,6 +155,12 @@ export function createAdminSkillService(repo: SkillRepository, storage: FileStor
       name: meta.name,
       description: meta.description,
       descriptionZh: meta.descriptionZh,
+      displayName: meta.displayName,
+      displayNameZh: meta.displayNameZh,
+      summary: meta.summary,
+      summaryZh: meta.summaryZh,
+      publisher: meta.publisher,
+      updatedAt: meta.updatedAt,
       source: "system",
       enabled: row?.enabled ?? true,
       accessible: true,
@@ -156,6 +168,7 @@ export function createAdminSkillService(repo: SkillRepository, storage: FileStor
       category: meta.category,
       coverImage: row?.coverImageUrl ?? meta.cover,
       examplePrompts: meta.examplePrompts,
+      examplePromptsZh: meta.examplePromptsZh,
       content: content.content,
       tree,
       metadata: meta.metadata,
@@ -314,8 +327,10 @@ export function createAdminSkillService(repo: SkillRepository, storage: FileStor
     walk(tree);
     const files = await Promise.all(
       paths.map(async (relPath) => {
-        const r = await skillRegistry.readFile(SYSTEM_SCOPE, name, relPath);
-        return r ? { relPath, content: r.content } : null;
+        // Editing requires the original YAML too; readFile strips frontmatter
+        // for display and would discard name/description during the rewrite.
+        const content = await skillRegistry.readRawFile(SYSTEM_SCOPE, name, relPath);
+        return content !== null ? { relPath, content } : null;
       }),
     );
     return files.filter((f): f is SkillFile => f !== null);
@@ -332,7 +347,22 @@ export function createAdminSkillService(repo: SkillRepository, storage: FileStor
     const files = await readAllSkillFiles(name);
     const skillMd = files.find((f) => f.relPath === "SKILL.md");
     if (!skillMd) throw AppError.notFound("System skill not found");
+    const original = parseSkillFromRaw(name, skillMd.content, "system");
+    if ("reason" in original) {
+      throw new AppError("SKILL_SOURCE_INVALID", `SKILL.md: ${original.reason}`, 422);
+    }
     skillMd.content = updateSkillFrontmatter(skillMd.content, patch);
+    const parsed = parseSkillFromRaw(name, skillMd.content, "system");
+    if ("reason" in parsed) {
+      throw new AppError("SKILL_METADATA_REWRITE_FAILED", "Failed to preserve SKILL.md metadata while saving", 500);
+    }
+    const examples = [parsed.meta.examplePrompts ?? [], parsed.meta.examplePromptsZh ?? []];
+    if (
+      !examples.some((items) => items.length >= 3) ||
+      examples.some((items) => items.length > 0 && (items.length < 3 || items.length > 5))
+    ) {
+      throw AppError.validation("Provide 3–5 use cases in at least one language; the other language may be empty.");
+    }
     try {
       await skillRegistry.writeSkillWithVersion(SYSTEM_SCOPE, name, files);
     } catch (err) {

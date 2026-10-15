@@ -1,4 +1,4 @@
-import type { User } from "@aibuddy/common";
+import { expandAdminPermissions, permissionMatches, type User } from "@aibuddy/common";
 
 /**
  * A route/module access requirement — declarative gate data attached to
@@ -16,6 +16,7 @@ export interface AccessRule {
   roles?: string[];
   /** Access granted if the user holds this permission key (or a wildcard covering it). */
   permission?: string;
+  permissions?: string[];
 }
 
 /** True when the user carries a role named `name`. */
@@ -23,33 +24,13 @@ export function hasRole(user: User | null | undefined, name: string): boolean {
   return user?.roles?.some((r) => r.name === name) ?? false;
 }
 
-/**
- * True when the user holds `key` (or a wildcard covering it): an exact match,
- * its group wildcard (`users:*`), or superadmin (`*:*`). Falls back to
- * "admin role ⇒ allowed" until the session carries effective `permissions`.
- */
+/** Built-in admin has full access, including sessions predating effective permissions.
+ * Custom roles must carry explicit server grants. API authorization remains server-side. */
 export function hasPermission(user: User | null | undefined, key: string): boolean {
-  if (!user) return false;
-  const perms = user.permissions;
-  if (perms && perms.length > 0) {
-    const group = key.split(":")[0];
-    return perms.includes(key) || perms.includes(`${group}:*`) || perms.includes("*:*");
-  }
-  return hasRole(user, "admin");
+  return permissionMatches(hasRole(user, "admin") ? ["*:*"] : expandAdminPermissions(user?.permissions ?? []), key);
 }
-
-/** True when the user holds any of the given permission keys. */
-export function hasAnyPermission(user: User | null | undefined, keys: string[]): boolean {
-  if (!user) return false;
-  const perms = user.permissions;
-  if (perms && perms.length > 0) {
-    if (perms.includes("*:*")) return true;
-    return keys.some((key) => {
-      const group = key.split(":")[0];
-      return perms.includes(key) || perms.includes(`${group}:*`);
-    });
-  }
-  return hasRole(user, "admin");
+export function hasAnyPermission(user: User | null | undefined, keys: readonly string[]): boolean {
+  return keys.some((key) => hasPermission(user, key));
 }
 
 /**
@@ -61,6 +42,7 @@ export function canAccess(user: User | null | undefined, rule: AccessRule | unde
   if (!rule) return true;
   const checks: boolean[] = [];
   if (rule.roles) checks.push(rule.roles.some((name) => hasRole(user, name)));
+  if (rule.permissions) checks.push(hasAnyPermission(user, rule.permissions));
   if (rule.permission) checks.push(hasPermission(user, rule.permission));
   if (checks.length === 0) return true; // no constraints declared ⇒ open
   return checks.some(Boolean);

@@ -15,13 +15,22 @@ export function createMcpModule(request: RequestFn) {
 
     getServer: (id: string) => request<McpServer>(`/api/mcp-servers/${id}`),
 
-    addServer: (input: { name: string; displayName: string; transport: McpTransportConfig }) =>
+    addServer: (input: {
+      name: string;
+      displayName: string;
+      description?: string;
+      icon?: string;
+      transport: McpTransportConfig;
+    }) =>
       request<McpServer>("/api/mcp-servers", {
         method: "POST",
         body: JSON.stringify(input),
       }),
 
-    updateServer: (id: string, updates: { displayName?: string; transport?: McpTransportConfig }) =>
+    updateServer: (
+      id: string,
+      updates: { displayName?: string; description?: string; icon?: string; transport?: McpTransportConfig },
+    ) =>
       request<McpServer>(`/api/mcp-servers/${id}`, {
         method: "PATCH",
         body: JSON.stringify(updates),

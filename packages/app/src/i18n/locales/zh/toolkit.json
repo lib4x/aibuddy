@@ -12,6 +12,15 @@
     "noServersConfigured": "暂无已配置的服务器"
   },
   "apiKeys": {
+    "replaceKeyHint": "重新输入密钥并验证后保存。保存后将启用此供应商，已有模型会保留。",
+    "search": "搜索供应商",
+    "addProvider": "添加供应商",
+    "providerDetails": "供应商详情",
+    "editConnection": "更换密钥 / 编辑连接",
+    "saved": "密钥已保存",
+    "retry": "重试",
+    "empty": "还没有配置供应商，添加 API 密钥以使用自己的模型。",
+    "noResults": "没有找到匹配的供应商",
     "title": "密钥",
     "breadcrumbToolkit": "工具箱",
     "description": "添加你自己的 API 密钥来直接使用模型，不消耗积分。",
@@ -234,6 +243,7 @@
       "description": "上传包含 SKILL.md 的 .zip,把新的领域知识教给 agent。"
     },
     "upload": {
+      "invalidFile": "请选择 ZIP 格式的技能文件",
       "action": "上传",
       "title": "上传技能",
       "description": "上传包含 SKILL.md 与可选 reference 文件的 .zip 包。最大 1 MB。",
@@ -250,6 +260,68 @@
       "cancel": "取消",
       "confirm": "删除",
       "deleting": "删除中…"
+    },
+    "personal": {
+      "explore": "探索技能",
+      "sourceFilter": "技能来源",
+      "toggle": "启用或停用 {{name}}",
+      "enabled": "技能已启用",
+      "disabled": "技能已停用",
+      "sources": {
+        "all": "全部",
+        "user": "个人",
+        "system": "官方",
+        "marketplace": "第三方"
+      }
+    },
+    "catalog": {
+      "browse": "浏览技能",
+      "mine": "我的技能",
+      "add": "添加",
+      "added": "已添加",
+      "remove": "从我的技能移出",
+      "updated": "更新于 {{date}}",
+      "details": "查看详情",
+      "detailTitle": "技能详情",
+      "back": "返回技能介绍",
+      "actionFailed": "操作失败，请重试",
+      "close": "关闭技能详情",
+      "addSuccess": "已添加到我的技能",
+      "removeSuccess": "已从我的技能移出",
+      "loadFailed": "技能加载失败",
+      "retry": "重试",
+      "addToUse": "添加技能后，即可选择示例开始任务",
+      "useCases": "使用案例",
+      "noUseCases": "此技能尚未配置使用案例。"
     }
+  },
+  "connectors": {
+    "title": "连接器",
+    "create": "创建",
+    "browse": "浏览连接器",
+    "search": "搜索连接器",
+    "all": "全部",
+    "available": "未添加",
+    "added": "已添加",
+    "custom": "自定义",
+    "enabled": "已启用",
+    "disabled": "已停用",
+    "needsAuth": "待授权",
+    "add": "添加连接器",
+    "empty": "还没有连接器，添加连接器以扩展 AI 的能力。",
+    "noResults": "没有找到匹配的连接器",
+    "configuration": "MCP 配置",
+    "details": "连接器详情",
+    "customDescription": "自定义 MCP 连接器",
+    "systemDescription": "连接外部工具与服务",
+    "icon": "图标",
+    "iconHint": "PNG 或 JPG，最大 1 MB，推荐尺寸 256 × 256。",
+    "iconError": "请选择不超过 1 MB 的 PNG 或 JPG 图片。",
+    "removeIcon": "移除",
+    "description": "描述（可选）",
+    "descriptionHint": "简要说明这个连接器的用途",
+    "serverName": "服务器名称",
+    "transport": "传输类型",
+    "importJson": "从 JSON 导入"
   }
 }

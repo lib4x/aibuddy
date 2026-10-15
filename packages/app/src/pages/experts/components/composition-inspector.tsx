@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 
 import type { AgentDetail } from "@aibuddy/common";
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES, TOOL_NAME_MEMORY } from "@aibuddy/common";
-import { Badge } from "@aibuddy/app/components/ui/badge";
-import { Button } from "@aibuddy/app/components/ui/button";
-import { cn } from "@aibuddy/app/lib/utils";
+
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 // ── Linting ──────────────────────────────────────────────────────────────────
 
@@ -18,7 +19,6 @@ function escapeRegex(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** All configurable tool names (config keys + action names) mapped to their config key. */
 const CONFIGURABLE_TOOL_NAME_PAIRS: Array<{ name: string; configKey: string }> = (() => {
   const pairs: Array<{ name: string; configKey: string }> = [];
   for (const meta of TOOL_CONFIG_METAS) {
@@ -38,12 +38,10 @@ function lintInstructions(
   if (!instructions.trim()) return [];
   const warnings: LintWarning[] = [];
 
-  // Identity re-declaration: "You are", "I am", "你是", "我是" at start of any line.
   if (/^(you are\b|i am\b|你是|我是)/im.test(instructions)) {
     warnings.push({ type: "identity" });
   }
 
-  // Tool-not-enabled: only meaningful when tools are explicitly restricted (not null/all).
   const isAllTools = !tools || tools.includes("*");
   if (!isAllTools) {
     const enabledSet = new Set(effectiveTools);
@@ -64,7 +62,6 @@ function lintInstructions(
 
 // ── Composition sections ─────────────────────────────────────────────────────
 
-/** Tools that contribute non-trivial instructions to the prompt assembly. */
 const TOOLS_WITH_INSTRUCTIONS = new Set([
   "ask_user_question",
   "write_todos",
@@ -109,7 +106,11 @@ function Section({
         className="flex w-full items-center gap-2 px-3 py-2 text-left"
         onClick={() => setCollapsed((c) => !c)}
       >
-        {collapsed ? <ChevronRight className="text-muted-foreground size-3.5 shrink-0" /> : <ChevronDown className="text-muted-foreground size-3.5 shrink-0" />}
+        {collapsed ? (
+          <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
+        ) : (
+          <ChevronDown className="text-muted-foreground size-3.5 shrink-0" />
+        )}
         <span className="flex-1 text-xs font-medium">{label}</span>
         {locked && <Lock className="text-muted-foreground size-3 shrink-0" />}
         {badge}
@@ -160,27 +161,24 @@ export function CompositionInspector({
         <p className="text-muted-foreground text-xs">{t("composition.subtitle")}</p>
       </div>
 
-      {/* Lint warnings */}
       {warnings.length > 0 && (
-        <div className="border-amber-500/30 bg-amber-500/5 rounded-md border px-3 py-2 flex flex-col gap-1.5">
+        <div className="border-amber-500/30 bg-amber-500/5 flex flex-col gap-1.5 rounded-md border px-3 py-2">
           <div className="flex items-center gap-1.5">
-            <AlertTriangle className="text-amber-500 size-3 shrink-0" />
-            <span className="text-amber-600 dark:text-amber-400 text-xs font-medium">
+            <AlertTriangle className="size-3 shrink-0 text-amber-500" />
+            <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
               {t("lint.issues", { count: warnings.length })}
             </span>
           </div>
           {warnings.map((w, i) => (
             <div key={i} className="flex items-start gap-1.5 pl-4">
-              <span className="text-muted-foreground text-xs leading-snug flex-1">
-                {w.type === "identity"
-                  ? t("lint.identity")
-                  : t("lint.toolDisabled", { label: w.label })}
+              <span className="text-muted-foreground flex-1 text-xs leading-snug">
+                {w.type === "identity" ? t("lint.identity") : t("lint.toolDisabled", { label: w.label })}
               </span>
               {w.type === "tool-disabled" && onEnableTool && (
                 <Button
                   variant="link"
                   size="sm"
-                  className="text-amber-600 dark:text-amber-400 h-auto p-0 text-xs font-normal"
+                  className="h-auto p-0 text-xs font-normal text-amber-600 dark:text-amber-400"
                   onClick={() => onEnableTool(w.configKey)}
                 >
                   {t("lint.enable")}
@@ -191,23 +189,30 @@ export function CompositionInspector({
         </div>
       )}
 
-      {/* Static prefix — cached */}
       <Section
         label={t("composition.section.base")}
         locked
-        badge={<Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">{t("composition.cached")}</Badge>}
+        badge={
+          <Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">
+            {t("composition.cached")}
+          </Badge>
+        }
       >
-        <p className="text-muted-foreground text-xs">MAIN_INSTRUCTIONS — platform identity, safety, format rules (always present, not editable here)</p>
+        <p className="text-muted-foreground text-xs">
+          MAIN_INSTRUCTIONS — platform identity, safety, format rules (always present, not editable here)
+        </p>
       </Section>
 
       <Section
         label={t("composition.section.agentInstructions")}
-        badge={<Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">{t("composition.cached")}</Badge>}
+        badge={
+          <Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">
+            {t("composition.cached")}
+          </Badge>
+        }
       >
         {instructions.trim() ? (
-          <p className="text-muted-foreground line-clamp-4 whitespace-pre-wrap text-xs">
-            {instructions.trim()}
-          </p>
+          <p className="text-muted-foreground line-clamp-4 whitespace-pre-wrap text-xs">{instructions.trim()}</p>
         ) : (
           <p className="text-muted-foreground/60 text-xs italic">{t("composition.empty")}</p>
         )}
@@ -215,12 +220,18 @@ export function CompositionInspector({
 
       <Section
         label={t("composition.section.toolInstructions")}
-        badge={<Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">{t("composition.cached")}</Badge>}
+        badge={
+          <Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">
+            {t("composition.cached")}
+          </Badge>
+        }
         collapsed={toolsWithInstructions.length > 3}
       >
         {toolsWithInstructions.length > 0 ? (
           <div className="flex flex-col gap-1">
-            <p className="text-muted-foreground mb-1 text-xs">{t("composition.toolCount", { count: toolsWithInstructions.length })}</p>
+            <p className="text-muted-foreground mb-1 text-xs">
+              {t("composition.toolCount", { count: toolsWithInstructions.length })}
+            </p>
             {toolsWithInstructions.map((key) => {
               const meta = TOOL_CONFIG_METAS.find((m) => m.key === key);
               return (
@@ -238,7 +249,11 @@ export function CompositionInspector({
 
       <Section
         label={t("composition.section.scenario")}
-        badge={<Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">{t("composition.cached")}</Badge>}
+        badge={
+          <Badge variant="outline" className="text-2xs border-blue-500/40 text-blue-600 dark:text-blue-400">
+            {t("composition.cached")}
+          </Badge>
+        }
         collapsed
       >
         <p className="text-muted-foreground text-xs italic">{t("composition.scenarioNone")}</p>
@@ -246,7 +261,6 @@ export function CompositionInspector({
 
       <CacheBoundary note={`① ${t("composition.cacheNote")}`} />
 
-      {/* Dynamic tail — per-turn */}
       <Section
         label={t("composition.section.memory")}
         badge={
@@ -269,7 +283,11 @@ export function CompositionInspector({
 
       <Section
         label={t("composition.section.environment")}
-        badge={<Badge variant="outline" className="text-2xs text-muted-foreground">{t("composition.perTurn")}</Badge>}
+        badge={
+          <Badge variant="outline" className="text-2xs text-muted-foreground">
+            {t("composition.perTurn")}
+          </Badge>
+        }
         collapsed
       >
         <p className="text-muted-foreground text-xs">{t("composition.environmentNote")}</p>

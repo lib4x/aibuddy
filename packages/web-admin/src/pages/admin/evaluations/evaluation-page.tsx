@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 
 import type { ConfigVersionBreakdown, EvaluationSignal, EvaluationSource } from "@aibuddy/common";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
-import { Badge } from "@aibuddy/app/components/ui/badge";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
 import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
@@ -15,6 +14,7 @@ import { useAdminEvaluationOverview } from "@aibuddy/web-admin/hooks/use-admin";
 import type { DrillTarget } from "./evaluation-task-sheet";
 import { EvaluationTaskSheet } from "./evaluation-task-sheet";
 import { OverviewView } from "./overview-view";
+import { RunTaskPicker } from "./run-task-picker";
 import { RunView } from "./run-view";
 
 type ViewMode = "overview" | "run";
@@ -25,7 +25,7 @@ const SOURCES: EvaluationSource[] = ["all", "manual", "scheduled"];
 /**
  * Agent 评估页 —— 两个视图：
  *  overview  线上聚合（规则口径，按任务创建日归集）—— 真实数据
- *  run       单个长程任务的轮/步轨迹与里程碑判定 —— 示例数据（里程碑/judge 尚未落库）
+ *  run       单个长程任务的轮/步轨迹与里程碑判定 —— 真实评估（on-demand LLM judge）
  */
 export function EvaluationPage() {
   const { t } = useTranslation("evaluation");
@@ -33,6 +33,7 @@ export function EvaluationPage() {
   const [range, setRange] = useState<RangeValue>("30");
   const [source, setSource] = useState<EvaluationSource>("all");
   const [drill, setDrill] = useState<DrillTarget | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   const handleDrillSignal = (signal: EvaluationSignal) => setDrill({ kind: "signal", signal });
   const handleDrillVersion = (v: ConfigVersionBreakdown) =>
@@ -51,7 +52,7 @@ export function EvaluationPage() {
       ? overview.data
         ? t("page.sampleSummary", { count: overview.data.current.tasks, days: overview.data.days })
         : null
-      : t("page.runSampleSummary");
+      : null;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -80,11 +81,8 @@ export function EvaluationPage() {
                 <TabsTrigger value="overview" className="px-2.5">
                   {t("page.viewOverview")}
                 </TabsTrigger>
-                <TabsTrigger value="run" className="gap-1.5 px-2.5">
+                <TabsTrigger value="run" className="px-2.5">
                   {t("page.viewRun")}
-                  <Badge variant="outline" className="text-2xs font-normal">
-                    {t("page.sampleBadge")}
-                  </Badge>
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -113,7 +111,10 @@ export function EvaluationPage() {
             </FilterBar>
           )}
           {view === "run" ? (
-            <RunView />
+            <div className="flex flex-col gap-4 pt-2">
+              <RunTaskPicker selectedTaskId={selectedTaskId} onSelect={setSelectedTaskId} />
+              {selectedTaskId && <RunView taskId={selectedTaskId} />}
+            </div>
           ) : overview.data ? (
             <OverviewView overview={overview.data} onDrill={handleDrillSignal} onDrillVersion={handleDrillVersion} />
           ) : overview.isError ? (

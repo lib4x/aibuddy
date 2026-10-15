@@ -45,6 +45,7 @@ function mapUser(u: {
   email: string;
   name: string | null;
   image?: string | null;
+  permissions?: string[];
   roles?: { id: string; name: string; displayName?: string | null; level: number }[];
 }): User {
   return {
@@ -61,6 +62,7 @@ function mapUser(u: {
       displayName: r.displayName ?? r.name,
       level: r.level,
     })),
+    permissions: u.permissions ?? [],
     primaryAuthMethod: "credentials",
   };
 }

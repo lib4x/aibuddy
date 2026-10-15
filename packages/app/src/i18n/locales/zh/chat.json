@@ -2,6 +2,12 @@
   "experts": {
     "navLabel": "AI 专家",
     "title": "认识你的 AI 专家",
+    "catalogueIntro": "找到擅长这件事的专家，或选择一支专家团，让想法成为成果。",
+    "viewExpert": "了解专家",
+    "viewTeam": "了解专家团",
+    "searchTeams": "搜索专家团…",
+    "emptyTeams": "没有匹配的专家团。",
+    "noTeams": "还没有专家团，创建一支团队开始协作。",
     "teamsInUse": "{{count}} 团队在用",
     "eyebrow": "AI 专家团",
     "roster": "共 {{count}} 位专家随时待命",
@@ -9,6 +15,8 @@
     "search": "搜索专家…",
     "join": "加入团队",
     "featured": "精选场景",
+    "previousScenarios": "上一组场景",
+    "nextScenarios": "下一组场景",
     "tabExperts": "专家",
     "tabTeams": "专家团",
     "sort": {
@@ -78,57 +86,21 @@
       "savedToast": "已保存"
     },
     "editor": {
-      "newTitle": "新建子专家",
+      "newTitle": "新建专家",
       "editTitle": "编辑专家",
       "notFound": "找不到该专家。",
       "loading": "正在加载专家…",
-      "back": "上一步",
-      "next": "下一步",
       "create": "创建专家",
       "save": "保存",
       "saving": "保存中…",
-      "stepCounter": "第 {{current}} / {{total}} 步",
-      "createdToast": "已创建 {{name}}",
       "savedToast": "已保存",
-      "slugFallback": "this-expert",
-      "blockTerminator": "。",
       "step": {
-        "identity": {
-          "title": "名称与描述",
-          "sub": "主 agent 靠它选择",
-          "eyebrow": "01 — 名称与描述",
-          "lead": "主 agent 看到的是什么",
-          "body": "主 agent 只加载调用标识和描述，并据此路由——描述要写成匹配条件，不是简介。"
-        },
         "instructions": {
-          "title": "指令",
-          "sub": "它的 system prompt",
-          "eyebrow": "02 — 指令",
-          "lead": "它该如何行事",
-          "body": "它的 system prompt，也是唯一决定行为的部分。下面的面板只指出缺什么，措辞归你。"
+          "title": "指令"
         },
         "capabilities": {
-          "title": "工具",
-          "sub": "它能调用什么",
-          "eyebrow": "03 — 工具",
-          "lead": "它能触及什么",
-          "body": "只开指令里真正用到的工具。名称、描述、风险由系统定义，你只做勾选。"
-        },
-        "preflight": {
-          "title": "试跑前检查",
-          "sub": "它会做什么",
-          "eyebrow": "04 — 试跑前检查",
-          "lead": "这份配置会做什么",
-          "body": "对配置做一次静态检查，不调用模型；仍有缺口的会链回对应步骤。"
+          "title": "工具"
         }
-      },
-      "rail": {
-        "label": "配置步骤",
-        "done": "已完成",
-        "completion": "完成度",
-        "ready": "三部分都齐了，做一次试跑前检查。",
-        "missing": "还缺：{{parts}}",
-        "separator": "、"
       },
       "group": {
         "human": "只给人看，不会发给模型",
@@ -160,7 +132,9 @@
         "descriptionPlaceholder": "按 JD 筛选后端与基础架构岗位的候选人：读一批简历，逐份评估，交回带证据的短名单。适用于收到一组简历、需要收敛成可面试名单时。",
         "descriptionCount": "{{count}} 字 · 建议不超过 {{max}}",
         "skills": "技能",
-        "mcp": "MCP 服务器"
+        "mcp": "MCP 服务器",
+        "active": "启用",
+        "activeHint": "停用的专家不会显示在目录中。"
       },
       "descCheck": {
         "listLabel": "描述检查",
@@ -347,7 +321,9 @@
       "mcp": {
         "hint": "空间里已接入的服务器",
         "empty": "还没有接入 MCP 服务器。"
-      }
+      },
+      "createError": "创建专家失败",
+      "saveError": "保存专家失败"
     }
   },
   "newChat": "新对话",

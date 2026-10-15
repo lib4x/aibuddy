@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CircleSlash,
+  EllipsisVertical,
   Eye,
+  FileText,
   ListChecks,
   ListTree,
   Loader2,
@@ -12,14 +14,18 @@ import {
   SquarePen,
   Trash2,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import type { KnowledgeSection } from "@aibuddy/common";
 
 import { formatTokens, isProcessing } from "@/lib/knowledge";
+import { cn } from "@/lib/utils";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { CapabilityIcon } from "@/components/capability-icon";
 import { RevisionHistory } from "@/components/knowledge/revision-history";
 import { StatusBadge } from "@/components/knowledge/status-badge";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
@@ -27,14 +33,22 @@ import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SaveButton } from "@/components/ui/save-button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,27 +61,44 @@ import {
 } from "@/hooks/queries/use-knowledge";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
-export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; variant?: "settings" | "admin" }) {
+export function KnowledgeDetailPage({
+  id,
+  variant = "settings",
+  embedded = false,
+  onDeleted,
+}: {
+  id: string;
+  variant?: "settings" | "admin";
+  embedded?: boolean;
+  onDeleted?: () => void;
+}) {
   const { t } = useTranslation("knowledge");
   const { t: ts } = useTranslation("settings");
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const backHref = variant === "admin" ? "/admin/knowledge" : "/settings/knowledge";
 
-  const { data: document, isLoading } = useKnowledgeDocument(id);
+  const { data: document, isLoading, error, refetch } = useKnowledgeDocument(id);
   // Review (edit + publish / reject): admins on the admin route; owners of personal
   // docs on the settings route — only they see those docs (the server enforces both).
   const canReview = variant === "admin" || document?.scope === "personal";
   // The review workbench (source ↔ text, supersede confirmation) is an admin page.
   const hasWorkbench = variant === "admin";
   // Revision history applies to controlled (numbered) documents only.
-  const tab = document?.docNumber && searchParams.get("tab") === "versions" ? "versions" : "content";
-  const setTab = (next: string) =>
+  const [embeddedTab, setEmbeddedTab] = useState("content");
+  const tab =
+    document?.docNumber && (embedded ? embeddedTab : searchParams.get("tab")) === "versions" ? "versions" : "content";
+  const setTab = (next: string) => {
+    if (embedded) {
+      setEmbeddedTab(next);
+      return;
+    }
     setSearchParams((p) => {
       if (next === "versions") p.set("tab", "versions");
       else p.delete("tab");
       return p;
     });
+  };
   const reviewHref = `/admin/knowledge/${id}/review`;
   // Converting / failed / superseded are system-driven states — no review actions on them.
   const reviewable = document?.status === "pending" || document?.status === "rejected" || document?.status === "ready";
@@ -92,7 +123,12 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
   const dirty = Boolean(document) && (markdown !== document?.markdown || summary !== (document?.summary ?? ""));
   const saving = reviewDoc.isPending;
   const save = (status?: "ready" | "rejected") =>
-    reviewDoc.mutateAsync({ id, input: { markdown, summary: summary.trim() || undefined, status } });
+    reviewDoc
+      .mutateAsync({ id, input: { markdown, summary: summary.trim() || undefined, status } })
+      .then(() => {
+        if (embedded) setEditing(false);
+      })
+      .catch((error: Error) => toast.error(error.message));
 
   // Rendered-prose headings get index ids so the outline / grep hits can scroll to them.
   const proseRef = useRef<HTMLDivElement>(null);
@@ -118,104 +154,234 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
   );
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <NavPanelHeader
-        left={
-          <div className="flex min-w-0 items-center gap-3">
-            <PageBreadcrumb
-              items={
-                variant === "admin"
-                  ? [{ label: t("admin.title"), href: backHref }, { label: document?.title ?? "…" }]
-                  : [
-                      { label: ts("sidebar.title", "Settings"), href: "/settings" },
-                      { label: t("page.title"), href: backHref },
-                      { label: document?.title ?? "…" },
-                    ]
-              }
-            />
-            {document?.docNumber && (
-              <Tabs value={tab} onValueChange={setTab}>
-                <TabsList>
-                  <TabsTrigger value="content">{t("versions.content")}</TabsTrigger>
-                  <TabsTrigger value="versions">{t("versions.tab")}</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            )}
-          </div>
-        }
-        right={
-          <div className="flex items-center gap-2">
-            {canReview && reviewable && (
-              <>
-                {hasWorkbench && document?.status !== "ready" && (
-                  <Button variant="outline" size="sm" onClick={() => navigate(reviewHref)}>
-                    <ListChecks className="size-4" />
-                    {t("admin.review")}
-                  </Button>
-                )}
-                <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
-                  {editing ? <Eye className="size-4" /> : <SquarePen className="size-4" />}
-                  {editing ? t("detail.preview") : t("detail.edit")}
-                </Button>
-                {editing && (
-                  <Button variant="outline" size="sm" disabled={!dirty || saving} onClick={() => void save()}>
-                    {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                    {t("detail.save")}
-                  </Button>
-                )}
-                {document?.status !== "ready" && (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {embedded ? (
+        <>
+          <div className="flex shrink-0 items-center gap-2 border-b pb-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="hidden sm:block">
+                <CapabilityIcon>
+                  <FileText className="size-5" />
+                </CapabilityIcon>
+              </span>
+              <DialogTitle className="truncate text-base" title={document?.title}>
+                {document?.title || t("layout.details")}
+              </DialogTitle>
+              <DialogDescription className="sr-only">{t("layout.details")}</DialogDescription>
+            </div>
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              {canReview &&
+                reviewable &&
+                (editing ? (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() => {
+                        setMarkdown(document?.markdown ?? "");
+                        setSummary(document?.summary ?? "");
+                        setEditing(false);
+                      }}
+                    >
+                      {t("actions.cancel")}
+                    </Button>
+                    <SaveButton
+                      size="sm"
+                      pending={saving}
+                      disabled={!dirty}
+                      label={t("detail.save")}
+                      icon={Save}
+                      onClick={() => void save()}
+                    />
+                  </>
+                ) : (
                   <Button
+                    variant="outline"
                     size="sm"
-                    disabled={saving}
-                    // A numbered document publishes through the review workbench, where the
-                    // supersede of its current revision is confirmed explicitly.
-                    onClick={() => (hasWorkbench && document?.docNumber ? navigate(reviewHref) : void save("ready"))}
+                    onClick={() => {
+                      setTab("content");
+                      setEditing(true);
+                    }}
                   >
-                    <Send className="size-4" />
-                    {t("detail.publish")}
+                    <SquarePen className="size-4" />
+                    {t("detail.edit")}
                   </Button>
-                )}
-                {document?.status !== "rejected" && (
+                ))}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground"
-                    disabled={saving}
-                    onClick={() => void save("rejected")}
+                    size="icon"
+                    className="size-8"
+                    disabled={!document || saving}
+                    aria-label={t("layout.more")}
                   >
-                    <CircleSlash className="size-4" />
-                    {t("detail.reject")}
+                    <EllipsisVertical className="size-4" />
                   </Button>
-                )}
-              </>
-            )}
-            <Button variant="outline" size="sm" onClick={() => setShowReingest(true)}>
-              <RefreshCw className="size-4" />
-              {t("detail.reingest")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-muted-foreground hover:text-destructive size-8"
-              aria-label={t("detail.delete")}
-              onClick={() => setShowDelete(true)}
-            >
-              <Trash2 className="size-4" />
-            </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setShowReingest(true)}>
+                    <RefreshCw className="size-4" />
+                    {t("detail.reingest")}
+                  </DropdownMenuItem>
+                  {canReview && reviewable && document?.status !== "ready" && (
+                    <DropdownMenuItem onSelect={() => void save("ready")}>
+                      <Send className="size-4" />
+                      {t("detail.publish")}
+                    </DropdownMenuItem>
+                  )}
+                  {canReview && reviewable && document?.status !== "rejected" && (
+                    <DropdownMenuItem onSelect={() => void save("rejected")}>
+                      <CircleSlash className="size-4" />
+                      {t("detail.reject")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem className="text-destructive" onSelect={() => setShowDelete(true)}>
+                    <Trash2 className="size-4" />
+                    {t("detail.delete")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DialogClose asChild>
+                <Button variant="ghost" size="icon" className="size-8" disabled={saving} aria-label={t("layout.close")}>
+                  <X className="size-4" />
+                </Button>
+              </DialogClose>
+            </div>
           </div>
-        }
-      />
+          {document?.docNumber && (
+            <Tabs value={tab} onValueChange={setTab} className="shrink-0 pt-3">
+              <TabsList>
+                <TabsTrigger value="content">{t("versions.content")}</TabsTrigger>
+                <TabsTrigger value="versions" disabled={editing}>
+                  {t("versions.tab")}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
+        </>
+      ) : (
+        <NavPanelHeader
+          left={
+            <div className="flex min-w-0 items-center gap-3">
+              {!embedded && (
+                <PageBreadcrumb
+                  items={
+                    variant === "admin"
+                      ? [{ label: t("admin.title"), href: backHref }, { label: document?.title ?? "…" }]
+                      : [
+                          { label: ts("sidebar.title", "Settings"), href: "/settings" },
+                          { label: t("page.title"), href: backHref },
+                          { label: document?.title ?? "…" },
+                        ]
+                  }
+                />
+              )}
+              {document?.docNumber && (
+                <Tabs value={tab} onValueChange={setTab}>
+                  <TabsList>
+                    <TabsTrigger value="content">{t("versions.content")}</TabsTrigger>
+                    <TabsTrigger value="versions">{t("versions.tab")}</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              )}
+            </div>
+          }
+          right={
+            <div className="flex flex-wrap items-center gap-2">
+              {canReview && reviewable && (
+                <>
+                  {hasWorkbench && document?.status !== "ready" && (
+                    <Button variant="outline" size="sm" onClick={() => navigate(reviewHref)}>
+                      <ListChecks className="size-4" />
+                      {t("admin.review")}
+                    </Button>
+                  )}
+                  <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
+                    {editing ? <Eye className="size-4" /> : <SquarePen className="size-4" />}
+                    {editing ? t("detail.preview") : t("detail.edit")}
+                  </Button>
+                  {editing && !embedded && (
+                    <Button variant="outline" size="sm" disabled={!dirty || saving} onClick={() => void save()}>
+                      {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                      {t("detail.save")}
+                    </Button>
+                  )}
+                  {document?.status !== "ready" && (
+                    <Button
+                      size="sm"
+                      disabled={saving}
+                      // A numbered document publishes through the review workbench, where the
+                      // supersede of its current revision is confirmed explicitly.
+                      onClick={() => (hasWorkbench && document?.docNumber ? navigate(reviewHref) : void save("ready"))}
+                    >
+                      <Send className="size-4" />
+                      {t("detail.publish")}
+                    </Button>
+                  )}
+                  {document?.status !== "rejected" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground"
+                      disabled={saving}
+                      onClick={() => void save("rejected")}
+                    >
+                      <CircleSlash className="size-4" />
+                      {t("detail.reject")}
+                    </Button>
+                  )}
+                </>
+              )}
+              <Button variant="outline" size="sm" onClick={() => setShowReingest(true)}>
+                <RefreshCw className="size-4" />
+                {t("detail.reingest")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-destructive size-8"
+                aria-label={t("detail.delete")}
+                onClick={() => setShowDelete(true)}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            </div>
+          }
+        />
+      )}
 
       {tab === "versions" && document ? (
-        <RevisionHistory document={document} basePath={backHref} />
+        <RevisionHistory document={document} basePath={backHref} compact={embedded} />
       ) : (
-        <ScrollArea className="flex-1">
-          {isLoading || !document ? (
+        <ScrollArea className="min-h-0 flex-1">
+          {error ? (
+            <div role="alert" className="space-y-3 p-6">
+              <p className="text-destructive text-sm">{error.message}</p>
+              <Button variant="outline" onClick={() => void refetch()}>
+                {t("layout.retry")}
+              </Button>
+            </div>
+          ) : isLoading || !document ? (
             <div className="flex h-40 items-center justify-center">
               <Loader2 className="text-muted-foreground size-6 animate-spin" />
             </div>
           ) : (
-            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,1fr)_236px]">
+            <div
+              className={cn(
+                "mx-auto grid max-w-6xl grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,1fr)_236px]",
+                embedded && "gap-6 px-0 py-4 md:grid-cols-[minmax(0,1fr)_200px]",
+              )}
+            >
+              {embedded && (
+                <details className="rounded-md border p-3 md:hidden">
+                  <summary className="cursor-pointer text-sm font-medium">{t("layout.chapters")}</summary>
+                  <div className="mt-3 max-h-64 overflow-y-auto">
+                    <RetrievalPanel documentTitle={document.title} outline={document.outline} onJump={jumpTo} />
+                  </div>
+                </details>
+              )}
               <main className="min-w-0">
                 {/* header: meta + title + map entry */}
                 <header className="border-border border-b pb-6">
@@ -237,7 +403,14 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
                     <span>{new Date(document.updatedAt).toLocaleDateString()}</span>
                     <StatusBadge status={document.status} processing={isProcessing(document)} />
                   </div>
-                  <h1 className="mt-3 text-2xl font-semibold tracking-tight">{document.title}</h1>
+                  {!embedded && (
+                    <div className="mt-3 flex items-center gap-3">
+                      <CapabilityIcon detail>
+                        <FileText className="size-6" />
+                      </CapabilityIcon>
+                      <h1 className="min-w-0 text-xl font-semibold break-words">{document.title}</h1>
+                    </div>
+                  )}
 
                   <div className="bg-muted/50 mt-4 rounded-xl p-4">
                     <div className="text-muted-foreground/70 mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
@@ -297,7 +470,9 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
                 )}
               </main>
 
-              <RetrievalPanel documentTitle={document.title} outline={document.outline} onJump={jumpTo} />
+              <div className={embedded ? "hidden md:block" : undefined}>
+                <RetrievalPanel documentTitle={document.title} outline={document.outline} onJump={jumpTo} />
+              </div>
             </div>
           )}
         </ScrollArea>
@@ -327,8 +502,14 @@ export function KnowledgeDetailPage({ id, variant = "settings" }: { id: string; 
               variant="destructive"
               disabled={removeDoc.isPending}
               onClick={async () => {
-                await removeDoc.mutateAsync(id);
-                navigate(backHref);
+                try {
+                  await removeDoc.mutateAsync(id);
+                  setShowDelete(false);
+                  if (onDeleted) onDeleted();
+                  else navigate(backHref);
+                } catch (error) {
+                  if (error instanceof Error) toast.error(error.message);
+                }
               }}
             >
               {removeDoc.isPending ? <Loader2 className="size-4 animate-spin" /> : t("detail.delete")}
@@ -449,16 +630,24 @@ function ReingestDialog({
 }) {
   const { t } = useTranslation("knowledge");
   const [text, setText] = useState("");
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      setText("");
+      setSubmitError(null);
+    }
+  }, [open]);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (isSubmitting) return;
         onOpenChange(next);
         if (!next) setText("");
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="flex h-[90dvh] flex-col gap-3 overflow-hidden pb-3 sm:h-[80dvh] sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{t("detail.reingestTitle")}</DialogTitle>
           <DialogDescription>{t("detail.reingestDescription")}</DialogDescription>
@@ -467,15 +656,31 @@ function ReingestDialog({
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("import.textPlaceholder")}
-          className="min-h-40 font-mono text-xs"
+          disabled={isSubmitting}
+          aria-label={t("detail.markdownLabel")}
+          className="min-h-0 flex-1 resize-none font-mono text-xs"
         />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        {submitError && (
+          <p role="alert" className="text-destructive text-sm">
+            {submitError}
+          </p>
+        )}
+        <DialogFooter className="shrink-0 border-t pt-3">
+          <Button variant="outline" disabled={isSubmitting} onClick={() => onOpenChange(false)}>
             {t("actions.cancel")}
           </Button>
-          <Button disabled={text.trim().length === 0 || isSubmitting} onClick={() => void onSubmit(text.trim())}>
-            {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : t("detail.reingest")}
-          </Button>
+          <SaveButton
+            disabled={!text.trim()}
+            pending={isSubmitting}
+            label={t("detail.reingest")}
+            icon={RefreshCw}
+            onClick={() => {
+              setSubmitError(null);
+              void onSubmit(text.trim()).catch((error: unknown) =>
+                setSubmitError(error instanceof Error ? error.message : t("layout.failed")),
+              );
+            }}
+          />
         </DialogFooter>
       </DialogContent>
     </Dialog>

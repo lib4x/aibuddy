@@ -167,6 +167,29 @@
     }
   },
   "run": {
+    "picker": {
+      "placeholder": "Search for a task to evaluate…",
+      "hint": "Type to search by title",
+      "recent": "Recent tasks",
+      "empty": "No tasks found",
+      "searching": "Searching…"
+    },
+    "empty": {
+      "title": "No deep evaluation yet",
+      "subtitle": "{{turns}} turns · {{steps}} steps · ${{cost}} total cost",
+      "subtitleNoCost": "{{turns}} turns · {{steps}} steps",
+      "trigger": "Run deep evaluation",
+      "note": "Analyzes every conversation turn, infers milestones, and produces a 5-dim quality rubric. Takes ~30–60 seconds."
+    },
+    "pending": {
+      "title": "Evaluation in progress…",
+      "subtitle": "Classifying turns, then scoring the full run. Usually done in ~30 seconds.",
+      "retry": "Retry"
+    },
+    "error": {
+      "title": "Evaluation failed",
+      "retry": "Retry"
+    },
     "statusLate": "Completed · 4h late",
     "meta": "Long-horizon task · {{turns}} turns / {{steps}} steps / {{calls}} tool calls",
     "spanValue": "{{days}}d",
@@ -249,6 +272,9 @@
       "implementation": "Implementation",
       "result": "Result"
     },
+    "reeval": "Re-evaluate",
+    "reevalTitle": "Re-evaluate — task has continued since last eval",
+    "judgedAtLabel": "Evaluated",
     "achieved": "Reached",
     "achievedLate": "Late",
     "rollbackRule": "Rollback rule: if a later turn invalidates a reached milestone (conclusion rejected, data rolled back, follow-up cancelled), the step line drops one level and a milestone rollback is recorded — so \"claimed done\" cannot game the metric.",

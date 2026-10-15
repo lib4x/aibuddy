@@ -1,8 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-
-import type { AdminTaskDetail, AdminTasksQuery } from "@aibuddy/web-admin/contracts/admin.contract";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
+import type { AdminTaskDetail, AdminTasksQuery } from "@aibuddy/web-admin/contracts/admin.contract";
 
 // ---------------------------------------------------------------------------
 // Tasks (oversight)
@@ -12,6 +11,7 @@ export function useAdminTasks(params?: AdminTasksQuery) {
   const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "tasks", params],
+    placeholderData: keepPreviousData,
     queryFn: () => admin.listTasks(params),
   });
 }
@@ -114,9 +114,8 @@ export function useSetTaskBenchmark() {
   return useMutation({
     mutationFn: ({ id, value }: { id: string; value: boolean }) => admin.setTaskBenchmark(id, value),
     onSuccess: (_, { id, value }) => {
-      queryClient.setQueryData(
-        ["admin", "tasks", "detail", id],
-        (old: AdminTaskDetail | undefined) => (old ? { ...old, isBenchmark: value } : old),
+      queryClient.setQueryData(["admin", "tasks", "detail", id], (old: AdminTaskDetail | undefined) =>
+        old ? { ...old, isBenchmark: value } : old,
       );
     },
   });
@@ -129,9 +128,8 @@ export function useRequestTaskJudge() {
   return useMutation({
     mutationFn: (id: string) => admin.requestTaskJudge(id),
     onSuccess: (evalResult, id) => {
-      queryClient.setQueryData(
-        ["admin", "tasks", "detail", id],
-        (old: AdminTaskDetail | undefined) => (old ? { ...old, evalResult } : old),
+      queryClient.setQueryData(["admin", "tasks", "detail", id], (old: AdminTaskDetail | undefined) =>
+        old ? { ...old, evalResult } : old,
       );
     },
   });

@@ -1,89 +1,142 @@
-// RBAC data access. Row types are the DB shape; the service assembles them into
-// the domain objects (Role / PermissionGroupWithPermissions). No FK in the DB —
-// delete cascades are done transactionally inside the repository implementation.
+// RBAC data access — SPEC v2 (person-centric). Row types mirror the DB shape;
+// the service assembles them into domain objects. No FK in the DB — service
+// layer enforces integrity (cascades happen in repository transactions).
+
+// ── Row types ──────────────────────────────────────────────────────────────
 
 export interface RbacRoleRow {
+  /** Code key, e.g. "admin" */
   id: string;
+  /** Human-readable display name */
   name: string;
-  displayName: string | null;
-  description: string | null;
-  level: number;
-  isBuiltin: boolean;
-}
-
-export interface RbacPermissionGroupRow {
-  id: string;
-  name: string;
-  route: string;
-  category: string;
-  description: string | null;
-  warn: string | null;
-  sort: number;
+  description: string;
+  status: string;
+  isSystem: boolean;
+  updatedAt: Date;
 }
 
 export interface RbacPermissionRow {
+  /** Code key, e.g. "users:read" */
   id: string;
-  groupId: string;
-  key: string;
   name: string;
-  description: string | null;
-  sort: number;
+  /** First segment of id */
+  module: string;
+  riskLevel: string;
 }
 
+export interface RbacRolePermissionRow {
+  roleId: string;
+  permissionId: string;
+}
+
+export interface RbacUserRoleRow {
+  id: number;
+  userId: string;
+  roleId: string;
+  source: string;
+  ruleId: string | null;
+  expiresAt: Date | null;
+  reason: string | null;
+  grantedBy: string | null;
+  grantedAt: Date;
+  reviewStatus: string;
+}
+
+export interface RbacRuleRow {
+  id: string;
+  name: string;
+  orgId: string;
+  includeChildren: boolean;
+  roleId: string;
+  enabled: boolean;
+  excludedUserIds: string[];
+}
+
+export interface RbacUserSummaryRow {
+  id: string;
+  name: string;
+  orgId: string | null;
+  /** "active" | "disabled" */
+  status: string;
+}
+
+// ── Repository interface ────────────────────────────────────────────────────
+
 export interface RbacRepository {
-  // ── permission groups (routes) ────────────────────────────────────────────
-  listGroups(): Promise<RbacPermissionGroupRow[]>;
-  createGroup(input: {
-    id: string;
-    name: string;
-    route: string;
-    category: string;
-    description: string | null;
-    warn: string | null;
-  }): Promise<RbacPermissionGroupRow>;
-  updateGroup(
-    id: string,
-    patch: { name?: string; route?: string; category?: string; description?: string | null; warn?: string | null },
-  ): Promise<void>;
-  /** Removes the group + its permissions + any role grants for those keys (one transaction). */
-  deleteGroup(id: string): Promise<void>;
-
-  // ── permissions (functions) ─────────────────────────────────────────────────
-  listPermissions(): Promise<RbacPermissionRow[]>;
-  findPermissionByKey(key: string): Promise<RbacPermissionRow | null>;
-  createPermission(input: {
-    groupId: string;
-    key: string;
-    name: string;
-    description: string | null;
-    sort: number;
-  }): Promise<RbacPermissionRow>;
-  updatePermission(key: string, patch: { name?: string; description?: string | null }): Promise<void>;
-  /** Removes the permission + any role grants for its key. */
-  deletePermission(key: string): Promise<void>;
-
-  // ── roles ────────────────────────────────────────────────────────────────────
+  // ── Roles ──
   listRoles(): Promise<RbacRoleRow[]>;
   findRoleById(id: string): Promise<RbacRoleRow | null>;
   createRole(input: {
+    id: string;
     name: string;
-    displayName: string;
-    description: string | null;
-    level: number;
-    isBuiltin: boolean;
+    description: string;
+    isSystem?: boolean;
   }): Promise<RbacRoleRow>;
-  updateRole(id: string, patch: { displayName?: string; description?: string | null; level?: number }): Promise<void>;
-  /** Removes the role + its permission grants + its user mappings. */
-  deleteRole(id: string): Promise<void>;
+  updateRole(id: string, patch: { name?: string; description?: string; status?: string }): Promise<void>;
+  /** Returns false if role is protected (isSystem) or has members. */
+  deleteRole(id: string): Promise<boolean>;
 
-  // ── role ↔ permission grants ───────────────────────────────────────────────
-  listRolePermissions(): Promise<{ roleId: string; permissionKey: string }[]>;
-  /** Replace the whole grant set for one role. */
-  setRolePermissions(roleId: string, permissionKeys: string[]): Promise<void>;
+  // ── Permissions ──
+  listPermissions(): Promise<RbacPermissionRow[]>;
+  /**
+   * Idempotent bulk upsert — inserts rows or updates name/riskLevel on conflict.
+   * Used by bootstrap seed to synchronize the static catalog.
+   */
+  upsertPermissions(permissions: RbacPermissionRow[]): Promise<void>;
 
-  // ── rollups ────────────────────────────────────────────────────────────────
-  /** roleId → number of users holding it (from user_role). */
+  // ── Role ↔ permission grants ──
+  listRolePermissions(): Promise<RbacRolePermissionRow[]>;
+  listPermissionsForRole(roleId: string): Promise<string[]>;
+  /** Replace the full grant set for a role in one transaction. */
+  setRolePermissions(roleId: string, permissionIds: string[]): Promise<void>;
+
+  // ── User roles ──
+  listUserRoles(userId: string): Promise<RbacUserRoleRow[]>;
+  getAllUserRoles(): Promise<RbacUserRoleRow[]>;
+  /** Insert a manual grant; silently no-ops on duplicate. */
+  grantRoleManual(input: {
+    userId: string;
+    roleId: string;
+    grantedBy?: string;
+    expiresAt?: Date | null;
+    reason?: string | null;
+  }): Promise<void>;
+  revokeRoleManual(userId: string, roleId: string): Promise<void>;
+  /** Insert a rule grant; silently no-ops on duplicate. */
+  grantRoleByRule(userId: string, roleId: string, ruleId: string): Promise<void>;
+  /** Remove all user_role rows produced by this rule. Returns removed count. */
+  revokeRolesByRule(ruleId: string): Promise<number>;
+  /** Remove all grants for a user (used when disabling a user). Returns count. */
+  revokeAllUserRoles(userId: string): Promise<number>;
+  /** Mark all manual grants for a user as needs_review (called on org move). */
+  markManualGrantsNeedsReview(userId: string): Promise<void>;
+  /** Delete expired manual grants. Returns removed count. */
+  expireManualGrants(now: Date): Promise<number>;
+
+  // ── Auth check (critical path — called on every authenticated request) ──
+  /**
+   * Returns the effective permission IDs for the user: union of all non-expired
+   * role grants. Returns ["*:*"] if the user holds the "admin" system role.
+   */
+  getEffectivePermissions(userId: string): Promise<string[]>;
+  /** Role IDs (codes) the user currently holds. */
+  getUserRoleIds(userId: string): Promise<string[]>;
+
+  // ── Rules ──
+  listRules(): Promise<RbacRuleRow[]>;
+  upsertRule(rule: RbacRuleRow): Promise<void>;
+  disableRule(ruleId: string): Promise<void>;
+
+  // ── Users (minimal shape for rule engine and canManage) ──
+  listUserSummaries(): Promise<RbacUserSummaryRow[]>;
+  findUserSummary(userId: string): Promise<RbacUserSummaryRow | null>;
+
+  // ── Rollups ──
+  /** roleId → member count (from non-expired rbac_user_role). */
   roleUserCounts(): Promise<Record<string, number>>;
-  /** Effective permission keys for a user = union across their roles. */
-  permissionKeysForUser(userId: string): Promise<string[]>;
+
+  // ── Version (optimistic concurrency) ──
+  getVersion(): Promise<number>;
+  /** Atomically increment + return new version. */
+  bumpVersion(): Promise<number>;
 }

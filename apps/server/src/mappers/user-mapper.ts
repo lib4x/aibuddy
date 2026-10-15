@@ -1,18 +1,18 @@
 import type { UserProfile, UserRole } from "@aibuddy/common";
 
-import type { role, user } from "@/db/schemas";
+import type { rbacRole, user } from "@/db/schemas";
 
 type UserRow = typeof user.$inferSelect;
-type RoleRow = typeof role.$inferSelect;
+type RoleRow = typeof rbacRole.$inferSelect;
 
 // ---- DB -> API ----
 
 export function toUserRole(row: RoleRow): UserRole {
   return {
     id: row.id,
-    name: row.name,
-    displayName: row.displayName ?? row.name,
-    level: row.level,
+    name: row.id,      // role code doubles as the name key
+    displayName: row.name,
+    level: 0,          // level removed in SPEC v2; default to 0 for API compat
   };
 }
 

@@ -34,7 +34,15 @@ function effectiveRange(revisions: KnowledgeDocument[], i: number): { from: stri
  * section-level changes against the one before it. Superseded revisions stay
  * readable for audit; only the current one is agent-visible.
  */
-export function RevisionHistory({ document: doc, basePath }: { document: KnowledgeDocument; basePath: string }) {
+export function RevisionHistory({
+  document: doc,
+  basePath,
+  compact = false,
+}: {
+  document: KnowledgeDocument;
+  basePath: string;
+  compact?: boolean;
+}) {
   const { t } = useTranslation("knowledge");
   const navigate = useNavigate();
   const { data: revisions = [], isLoading } = useKnowledgeRevisions(doc.id, Boolean(doc.docNumber));
@@ -68,8 +76,13 @@ export function RevisionHistory({ document: doc, basePath }: { document: Knowled
   const range = effectiveRange(revisions, index);
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="w-80 shrink-0 overflow-y-auto border-r px-4 py-5">
+    <div className={cn("flex min-h-0 flex-1", compact && "flex-col overflow-y-auto sm:flex-row sm:overflow-hidden")}>
+      <aside
+        className={cn(
+          "w-80 shrink-0 overflow-y-auto border-r px-4 py-5",
+          compact && "max-h-52 w-full border-r-0 border-b px-0 sm:max-h-none sm:w-52 sm:border-r sm:border-b-0 sm:px-3",
+        )}
+      >
         <div className="mb-4 flex flex-col gap-1 px-1">
           <span className="font-mono text-sm font-medium">{doc.docNumber}</span>
           <span className="text-muted-foreground text-xs">{t("review.docNumberHint")}</span>
@@ -122,7 +135,7 @@ export function RevisionHistory({ document: doc, basePath }: { document: Knowled
         </ol>
       </aside>
 
-      <div className="min-w-0 flex-1 overflow-y-auto">
+      <div className={cn("min-w-0 flex-1 overflow-y-auto", compact && "shrink-0 overflow-visible sm:overflow-y-auto")}>
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-8 py-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">

@@ -10,7 +10,9 @@ export function useSession() {
   return useQuery({
     queryKey: ["auth", "session"],
     queryFn: () => auth.getSession(),
-    staleTime: 1000 * 60 * 5,
+    staleTime: 0,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
     retry: false,
   });
 }
@@ -24,8 +26,7 @@ export function useIsAdmin(): boolean {
 /**
  * True when the signed-in user holds `key` (or a wildcard covering it).
  * Matches an exact key, its group wildcard (`users:*`), or superadmin (`*:*`).
- * Falls back to "admin role → allowed" until the session carries effective
- * `permissions` from the backend.
+ * Built-in admin retains full access; other roles require backend-supplied permissions.
  */
 export function usePermission(key: string): boolean {
   const { data: user } = useSession();

@@ -1,5 +1,12 @@
 import type {
+  AdminCreateMcpServerInput,
+  AdminCreateUserInput,
+  AdminMcpTestResult,
+  AdminSystemMcpServer,
   AdminSystemSkill,
+  AdminTestMcpServerInput,
+  AdminUpdateMcpServerInput,
+  AdminUsersQuery,
   AppSettings,
   EvaluationOverview,
   EvaluationSignal,
@@ -11,13 +18,23 @@ import type {
   SkillMetaPatch,
   SkillSyncResult,
   SkillSyncStatus,
+  StudioDocument,
+  StudioPreviewResult,
   TaskEvalResult,
   TaskLoadout,
+  TaskRunEvalDetail,
   UpdateAppSettingsInput,
 } from "@aibuddy/common";
 import type { RequestFn } from "@aibuddy/app/api/request";
 import type {
   AdminActivitySummary,
+  AdminAnalyticsAgentUsage,
+  AdminAnalyticsDailyTrend,
+  AdminAnalyticsModelDistribution,
+  AdminAnalyticsPeriod,
+  AdminAnalyticsSummary,
+  AdminAnalyticsTokenPoint,
+  AdminAnalyticsTopUser,
   AdminInvitationCode,
   AdminScheduleListItem,
   AdminScheduleRunsByDay,
@@ -37,20 +54,19 @@ import type {
   PaginatedResult,
 } from "@aibuddy/web-admin/contracts/admin.contract";
 
+import type { AdminClient } from "../contracts/admin.contract";
+
 export function createAdminModule(request: RequestFn) {
   return {
     // Users
-    listUsers: (params?: {
-      page?: number;
-      pageSize?: number;
-      search?: string;
-      sortBy?: string;
-      sortOrder?: string;
-    }) => {
+    createUser: (data: AdminCreateUserInput) =>
+      request<{ id: string }>("/api/admin/users", { method: "POST", body: JSON.stringify(data) }),
+    listUsers: (params?: Partial<AdminUsersQuery>) => {
       const qs = new URLSearchParams();
       if (params?.page) qs.set("page", String(params.page));
       if (params?.pageSize) qs.set("pageSize", String(params.pageSize));
       if (params?.search) qs.set("search", params.search);
+      if (params?.role) qs.set("role", params.role);
       if (params?.sortBy) qs.set("sortBy", params.sortBy);
       if (params?.sortOrder) qs.set("sortOrder", params.sortOrder);
       const query = qs.toString() ? `?${qs}` : "";
@@ -127,13 +143,15 @@ export function createAdminModule(request: RequestFn) {
       request<void>("/api/admin/subscriptions", { method: "PATCH", body: JSON.stringify(data) }),
 
     // MCP Servers (system)
-    listSystemMcpServers: () => request<unknown[]>("/api/admin/mcp-servers"),
-    createSystemMcpServer: (data: Record<string, unknown>) =>
+    testSystemMcpServer: (data: AdminTestMcpServerInput) =>
+      request<AdminMcpTestResult>("/api/admin/mcp-servers/test", { method: "POST", body: JSON.stringify(data) }),
+    listSystemMcpServers: () => request<AdminSystemMcpServer[]>("/api/admin/mcp-servers"),
+    createSystemMcpServer: (data: AdminCreateMcpServerInput) =>
       request<{ id: string; name: string }>("/api/admin/mcp-servers", {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    updateSystemMcpServer: (id: string, data: Record<string, unknown>) =>
+    updateSystemMcpServer: (id: string, data: AdminUpdateMcpServerInput) =>
       request<void>(`/api/admin/mcp-servers/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
 
     // Schedules (oversight)
@@ -182,8 +200,7 @@ export function createAdminModule(request: RequestFn) {
         method: "POST",
         body: JSON.stringify({ reason }),
       }),
-    requestTaskJudge: (id: string) =>
-      request<TaskEvalResult>(`/api/admin/tasks/${id}/judge`, { method: "POST" }),
+    requestTaskJudge: (id: string) => request<TaskEvalResult>(`/api/admin/tasks/${id}/judge`, { method: "POST" }),
     setTaskBenchmark: (id: string, value: boolean) =>
       request<void>(`/api/admin/tasks/${id}/benchmark`, { method: "POST", body: JSON.stringify({ benchmark: value }) }),
 
@@ -208,8 +225,10 @@ export function createAdminModule(request: RequestFn) {
       });
       return request<EvaluationVersionTaskList>(`/api/admin/evaluations/tasks/by-version?${qs}`);
     },
-    judgeTasksBatch: () =>
-      request<{ queued: number }>("/api/admin/tasks/judge-batch", { method: "POST" }),
+    judgeTasksBatch: () => request<{ queued: number }>("/api/admin/tasks/judge-batch", { method: "POST" }),
+    getTaskRunEval: (taskId: string) => request<TaskRunEvalDetail | null>(`/api/admin/tasks/${taskId}/run-eval`),
+    requestTaskRunJudge: (taskId: string) =>
+      request<{ status: "queued" | "pending" | "exists" }>(`/api/admin/tasks/${taskId}/run-eval`, { method: "POST" }),
 
     // System skills
     listSystemSkills: () => request<AdminSystemSkill[]>("/api/admin/skills"),
@@ -249,10 +268,31 @@ export function createAdminModule(request: RequestFn) {
         body: JSON.stringify(patch),
       }),
 
+    // Analytics
+    getAnalyticsSummary: (period: AdminAnalyticsPeriod = "today") =>
+      request<AdminAnalyticsSummary>(`/api/admin/analytics/summary?period=${period}`),
+    getAnalyticsTokenTrend: (period: AdminAnalyticsPeriod = "today") =>
+      request<AdminAnalyticsTokenPoint[]>(`/api/admin/analytics/token-trend?period=${period}`),
+    getAnalyticsModelDistribution: (period: AdminAnalyticsPeriod = "today") =>
+      request<AdminAnalyticsModelDistribution[]>(`/api/admin/analytics/model-distribution?period=${period}`),
+    getAnalyticsTopUsers: (period: AdminAnalyticsPeriod = "today") =>
+      request<AdminAnalyticsTopUser[]>(`/api/admin/analytics/top-users?period=${period}`),
+    getAnalyticsDailyTrend: (period: AdminAnalyticsPeriod = "today") =>
+      request<AdminAnalyticsDailyTrend[]>(`/api/admin/analytics/daily-trend?period=${period}`),
+    getAnalyticsAgentUsage: (period: AdminAnalyticsPeriod = "today") =>
+      request<AdminAnalyticsAgentUsage[]>(`/api/admin/analytics/agent-usage?period=${period}`),
+
     getMonitoringSnapshot: () => request<MonitoringSnapshot>("/api/admin/monitoring"),
 
     // Studio
-    createStudioPreview: (agentId: string) =>
-      request<{ conversationId: string }>(`/api/admin/studio/${agentId}/preview-chat`, { method: "POST" }),
+    getStudio: (id: string) => request<StudioDocument>(`/api/admin/studio/${id}`),
+    saveStudio: (id: string, input: Parameters<AdminClient["saveStudio"]>[1]) =>
+      request<StudioDocument>(`/api/admin/studio/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    previewStudio: (id: string, input: Parameters<AdminClient["previewStudio"]>[1]) =>
+      request<StudioPreviewResult>(`/api/admin/studio/${id}/preview`, { method: "POST", body: JSON.stringify(input) }),
+    reviewStudio: (id: string, input: Parameters<AdminClient["reviewStudio"]>[1]) =>
+      request<StudioDocument>(`/api/admin/studio/${id}/review`, { method: "POST", body: JSON.stringify(input) }),
+    publishStudio: (id: string, input: Parameters<AdminClient["publishStudio"]>[1]) =>
+      request<StudioDocument>(`/api/admin/studio/${id}/publish`, { method: "POST", body: JSON.stringify(input) }),
   };
 }

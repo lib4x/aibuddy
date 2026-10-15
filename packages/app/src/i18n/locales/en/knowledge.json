@@ -1,4 +1,16 @@
 {
+  "listResetFilters": "Reset filters",
+  "layout": {
+    "more": "More actions",
+    "close": "Close document details",
+    "chapters": "Chapters and search",
+    "retrieve": "Search contents",
+    "retrievalScope": "Search all accessible, ready documents, independently of the list filters.",
+    "details": "Document details",
+    "retry": "Retry",
+    "failed": "Operation failed. Please try again."
+  },
+
   "nav": { "title": "Knowledge" },
   "page": {
     "title": "Knowledge Base",

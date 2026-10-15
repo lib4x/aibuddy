@@ -1,38 +1,37 @@
-import { eq } from "drizzle-orm";
+import { createRbacRepository } from "@/repositories/rbac-repository";
 
 import type { UserRole } from "@aibuddy/common";
 
 import { db } from "@/db";
-import { userRole } from "@/db/schemas";
 
 /**
- * Resolve a user's role names from the DB. Injected into `@aibuddy/http`'s
- * `makeH` / `makeRequireRoles` so the role query stays in the app that owns
- * the DB (the package is DB-agnostic).
+ * Resolve a user's role IDs (code strings) from the DB. Injected into
+ * `@aibuddy/http`'s `makeH` / `makeRequireRoles` so the role query stays in
+ * the app that owns the DB (the package is DB-agnostic).
  */
 export async function getUserRoles(userId: string): Promise<string[]> {
-  const rows = await db.query.userRole.findMany({
-    where: eq(userRole.userId, userId),
-    with: { role: true },
-  });
-  return rows.map((m) => m.role.name);
+  return createRbacRepository(db).getUserRoleIds(userId);
 }
 
 /**
- * Full role objects for a user — the shape the client `User.roles` carries, so
- * the session response can drive role-gated UI (e.g. the admin menu). A new
- * OAuth signup with no `user_role` rows resolves to `[]` (non-admin), which is
- * exactly what the admin gate should see.
+ * Full role objects for a user — the shape `User.roles` carries so the session
+ * response can drive role-gated UI (e.g. the admin menu). Resolves to `[]` for
+ * users with no grants (e.g. fresh OAuth signups before the default rule fires).
+ *
+ * level is no longer stored; defaults to 0 for API compatibility.
  */
 export async function getUserRolesDetailed(userId: string): Promise<UserRole[]> {
-  const rows = await db.query.userRole.findMany({
-    where: eq(userRole.userId, userId),
-    with: { role: true },
+  const repo = createRbacRepository(db);
+  const [roleIds, roles] = await Promise.all([repo.getUserRoleIds(userId), repo.listRoles()]);
+  const roleMap = new Map(roles.map((r) => [r.id, r]));
+  return roleIds.flatMap((id) => {
+    const r = roleMap.get(id);
+    if (!r) return [];
+    return [{ id: r.id, name: r.id, displayName: r.name, level: 0 }];
   });
-  return rows.map((m) => ({
-    id: m.role.id,
-    name: m.role.name,
-    displayName: m.role.displayName ?? m.role.name,
-    level: m.role.level,
-  }));
+}
+
+/** Effective permission keys for a user — read on every request. */
+export async function getUserPermissions(userId: string): Promise<string[]> {
+  return createRbacRepository(db).getEffectivePermissions(userId);
 }

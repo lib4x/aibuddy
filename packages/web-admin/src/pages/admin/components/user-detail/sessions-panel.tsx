@@ -1,210 +1,288 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
-import { Laptop, Loader2, Monitor, Smartphone, Trash2 } from "lucide-react";
+import { Laptop, LogOut, Monitor, RefreshCw, Smartphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Pagination } from "@aibuddy/app/components/pagination";
 import { Button } from "@aibuddy/app/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@aibuddy/app/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@aibuddy/app/components/ui/dialog";
+import { SaveButton } from "@aibuddy/app/components/ui/save-button";
+import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import type { AdminSessionItem } from "@aibuddy/web-admin/contracts/admin.contract";
 import {
   useAdminRevokeAllUserSessions,
   useAdminRevokeUserSession,
   useAdminUserSessions,
 } from "@aibuddy/web-admin/hooks/use-admin";
-
-const DEFAULT_PAGE_SIZE = 10;
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 const BROWSER_PATTERNS: ReadonlyArray<[RegExp, string]> = [
-  [/Edg\//, "Edge"],
-  [/Chrome\//, "Chrome"],
-  [/Firefox\//, "Firefox"],
+  [/Edg(?:e|A|iOS)?\//, "Edge"],
+  [/OPR\//, "Opera"],
+  [/Chrome\/|CriOS\//, "Chrome"],
+  [/Firefox\/|FxiOS\//, "Firefox"],
   [/Safari\//, "Safari"],
 ];
-
 const OS_PATTERNS: ReadonlyArray<[RegExp, string]> = [
+  [/iPhone|iPad|iPod|iOS/, "iOS"],
+  [/Android/, "Android"],
   [/Windows NT/, "Windows"],
   [/Mac OS X/, "macOS"],
-  [/Android/, "Android"],
-  [/iPhone|iPad|iOS/, "iOS"],
   [/Linux/, "Linux"],
 ];
 
-function matchFirst(ua: string, patterns: ReadonlyArray<[RegExp, string]>) {
-  return patterns.find(([re]) => re.test(ua))?.[1] ?? null;
-}
-
 function parseUserAgent(ua: string | null) {
-  if (!ua) return { label: null, os: null };
-  const browser = matchFirst(ua, BROWSER_PATTERNS);
-  const os = matchFirst(ua, OS_PATTERNS);
-  const label = [browser, os].filter(Boolean).join(" on ") || null;
-  return { label, os };
+  return {
+    browser: BROWSER_PATTERNS.find(([pattern]) => pattern.test(ua ?? ""))?.[1] ?? null,
+    os: OS_PATTERNS.find(([pattern]) => pattern.test(ua ?? ""))?.[1] ?? null,
+  };
 }
 
 function DeviceIcon({ os }: { os: string | null }) {
-  if (os === "iOS" || os === "Android") return <Smartphone className="size-4" />;
-  if (os === "macOS" || os === "Windows" || os === "Linux") return <Laptop className="size-4" />;
-  return <Monitor className="size-4" />;
+  if (os === "iOS" || os === "Android") return <Smartphone className="size-4" aria-hidden="true" />;
+  if (os) return <Laptop className="size-4" aria-hidden="true" />;
+  return <Monitor className="size-4" aria-hidden="true" />;
 }
 
+type RevokeTarget = { kind: "single"; session: AdminSessionItem } | { kind: "all" };
+
 export function SessionsPanel({ userId }: { userId: string }) {
+  const canRevoke = useAdminAction("users.sessions.revoke");
   const { t } = useTranslation("admin");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const { data, isLoading } = useAdminUserSessions(userId, page, pageSize);
+  const [pageSize, setPageSize] = useState(10);
+  const { data, isLoading, isFetching, error, refetch } = useAdminUserSessions(userId, page, pageSize);
   const revoke = useAdminRevokeUserSession();
   const revokeAll = useAdminRevokeAllUserSessions();
-  const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
+  const [target, setTarget] = useState<RevokeTarget | null>(null);
+  const [completed, setCompleted] = useState(false);
   const sessions = data?.items ?? [];
   const total = data?.total ?? 0;
+  const pending = revoke.isPending || revokeAll.isPending;
+  const mutationError = revoke.isError || revokeAll.isError;
 
-  const handleRevoke = (sessionId: string) => {
-    setRevokingId(sessionId);
-    revoke.mutate(
-      { id: userId, sessionId },
-      {
-        onSettled: () => setRevokingId(null),
-        onSuccess: () => {
-          if (sessions.length === 1 && page > 1) setPage((p) => p - 1);
-        },
-      },
-    );
-  };
+  useEffect(() => {
+    if (data && !isFetching && !error) {
+      const lastPage = Math.max(1, Math.ceil(data.total / pageSize));
+      if (page > lastPage) setPage(lastPage);
+    }
+  }, [data, isFetching, error, page, pageSize]);
 
-  const handleRevokeAll = () => {
-    revokeAll.mutate(userId, {
-      onSuccess: () => {
-        setConfirmOpen(false);
-        setPage(1);
-      },
-    });
+  const openConfirmation = (next: RevokeTarget) => {
+    if (pending || isFetching) return;
+    revoke.reset();
+    revokeAll.reset();
+    setCompleted(false);
+    setTarget(next);
   };
-
-  const handlePageSizeChange = (s: number) => {
-    setPageSize(s);
-    setPage(1);
+  const confirmRevoke = () => {
+    if (!target || pending) return;
+    const onSuccess = () => {
+      setTarget(null);
+      setCompleted(true);
+      if (target.kind === "all") setPage(1);
+      else if (sessions.length === 1 && page > 1) setPage(page - 1);
+    };
+    if (target.kind === "all") revokeAll.mutate(userId, { onSuccess });
+    else revoke.mutate({ id: userId, sessionId: target.session.id }, { onSuccess });
   };
+  const selectedDevice = target?.kind === "single" ? parseUserAgent(target.session.userAgent) : null;
 
   return (
-    <>
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-0">
-          <div>
-            <CardTitle className="text-sm font-semibold">{t("userDetail.sessions.title")}</CardTitle>
-            <p className="text-muted-foreground mt-0.5 text-xs">{t("userDetail.sessions.description")}</p>
-          </div>
-          {total > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmOpen(true)}
-              disabled={revokeAll.isPending}
-              className="text-destructive hover:text-destructive hover:border-destructive/40 shrink-0"
-            >
-              <Trash2 className="size-3.5" />
-              {t("userDetail.sessions.revokeAll")}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground text-xs leading-relaxed">{t("userDetail.sessions.description")}</p>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!canRevoke || pending || isFetching || Boolean(error) || total === 0}
+          onClick={() => openConfirmation({ kind: "all" })}
+        >
+          <LogOut className="size-3.5" />
+          {t("userDetail.sessions.revokeAll")}
+        </Button>
+      </div>
+      {completed && (
+        <p role="status" className="text-muted-foreground text-xs">
+          {t("userDetail.sessions.revoked")}
+        </p>
+      )}
+      <div className="card overflow-hidden rounded-xl" aria-busy={isFetching}>
+        {error ? (
+          <div role="alert" className="flex flex-col items-center gap-3 px-4 py-10">
+            <p className="text-sm">{t("userDetail.sessions.loadError")}</p>
+            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+              <RefreshCw className="size-3.5" />
+              {t("users.retry")}
             </Button>
-          )}
-        </CardHeader>
-        <CardContent className="pt-4">
-          {isLoading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="text-muted-foreground size-5 animate-spin" />
-            </div>
-          ) : sessions.length === 0 ? (
-            <p className="text-muted-foreground py-6 text-center text-sm">{t("userDetail.sessions.empty")}</p>
-          ) : (
-            <>
-              <ul className="divide-border divide-y">
-                {sessions.map((s) => (
-                  <SessionRow
-                    key={s.id}
-                    session={s}
-                    onRevoke={() => handleRevoke(s.id)}
-                    isRevoking={revokingId === s.id}
-                  />
-                ))}
-              </ul>
-
-              <div className="border-border mt-3 border-t pt-3">
-                <Pagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  onPageChange={setPage}
-                  onPageSizeChange={handlePageSizeChange}
-                />
+          </div>
+        ) : isLoading ? (
+          <div role="status" aria-label={t("userDetail.loading")} className="divide-border/60 divide-y">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex items-center gap-4 px-5 py-5">
+                <Skeleton className="size-9 shrink-0" />
+                <Skeleton className="h-10 w-48" />
+                <Skeleton className="ml-auto h-8 w-20" />
               </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+            ))}
+          </div>
+        ) : sessions.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-12">
+            <Monitor className="text-muted-foreground size-6" aria-hidden="true" />
+            <p className="text-muted-foreground text-sm">{t("userDetail.sessions.empty")}</p>
+          </div>
+        ) : (
+          <>
+            <div
+              aria-hidden="true"
+              className="bg-muted text-muted-foreground border-border/60 hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-5 border-b px-5 py-3 text-xs font-medium lg:grid"
+            >
+              <span>{t("userDetail.sessions.device")}</span>
+              <span>{t("userDetail.sessions.ip")}</span>
+              <span>{t("userDetail.sessions.lastSeen")}</span>
+              <span>{t("userDetail.sessions.expiresAt")}</span>
+              <span className="w-20 text-right">{t("users.columnActions")}</span>
+            </div>
+            <ul className="divide-border/60 divide-y" aria-label={t("userDetail.sessions.title")}>
+              {sessions.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  session={session}
+                  disabled={!canRevoke || pending || isFetching}
+                  onRevoke={() => openConfirmation({ kind: "single", session })}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+        {!error && data && total > 0 && (
+          <div className="border-border/60 border-t px-5 py-3">
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              disabled={!canRevoke || pending || isFetching}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
+      </div>
+      <Dialog
+        open={target !== null}
+        onOpenChange={(open) => {
+          if (!open && !pending) setTarget(null);
+        }}
+      >
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>{t("userDetail.sessions.confirmRevokeAll")}</DialogTitle>
+            <DialogTitle>
+              {t(target?.kind === "all" ? "userDetail.sessions.confirmRevokeAll" : "userDetail.sessions.confirmRevoke")}
+            </DialogTitle>
+            <DialogDescription>
+              {t(target?.kind === "all" ? "userDetail.sessions.revokeAllHint" : "userDetail.sessions.revokeHint")}
+            </DialogDescription>
           </DialogHeader>
+          {target?.kind === "single" && (
+            <div className="bg-muted space-y-1 rounded-md p-3 text-sm">
+              <p>
+                {[selectedDevice?.browser, selectedDevice?.os].filter(Boolean).join(" · ") ||
+                  t("userDetail.sessions.unknownDevice")}
+              </p>
+              <p className="text-muted-foreground font-mono text-xs break-all">{target.session.ipAddress ?? "—"}</p>
+              <p className="text-muted-foreground text-xs">
+                {t("userDetail.sessions.createdAt")} · {dayjs(target.session.createdAt).format("YYYY-MM-DD HH:mm")}
+              </p>
+            </div>
+          )}
+          {mutationError && (
+            <p role="alert" className="text-destructive text-xs">
+              {t("userDetail.sessions.revokeError")}
+            </p>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+            <Button variant="outline" disabled={pending} onClick={() => setTarget(null)}>
               {t("actions.cancel")}
             </Button>
-            <Button variant="destructive" onClick={handleRevokeAll} disabled={revokeAll.isPending}>
-              {revokeAll.isPending && <Loader2 className="size-3.5 animate-spin" />}
-              {t("userDetail.sessions.revokeAll")}
-            </Button>
+            <SaveButton
+              icon={LogOut}
+              pending={pending}
+              onClick={confirmRevoke}
+              label={t(target?.kind === "all" ? "userDetail.sessions.revokeAll" : "userDetail.sessions.revoke")}
+              className="bg-destructive hover:bg-destructive/90 text-white"
+            />
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 
 function SessionRow({
   session,
   onRevoke,
-  isRevoking,
+  disabled,
 }: {
   session: AdminSessionItem;
   onRevoke: () => void;
-  isRevoking: boolean;
+  disabled: boolean;
 }) {
   const { t } = useTranslation("admin");
-  const { label, os } = parseUserAgent(session.userAgent);
-  const device = label ?? t("userDetail.sessions.unknownDevice");
-
+  const { browser, os } = parseUserAgent(session.userAgent);
   return (
-    <li className="flex items-center gap-4 py-3">
-      <div className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-md">
-        <DeviceIcon os={os} />
+    <li className="hover:bg-muted/30 grid grid-cols-2 items-center gap-x-5 gap-y-3 px-5 py-4 transition-colors lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+      <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
+        <div className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-md">
+          <DeviceIcon os={os} />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{browser ?? os ?? t("userDetail.sessions.unknownDevice")}</p>
+          {browser && os && <p className="text-muted-foreground mt-0.5 text-xs">{os}</p>}
+        </div>
       </div>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-sm font-medium">{device}</p>
-        <p className="text-muted-foreground text-xs">
-          {session.ipAddress && (
-            <>
-              {t("userDetail.sessions.ip")} {session.ipAddress} ·{" "}
-            </>
-          )}
-          {t("userDetail.sessions.lastSeen")} {dayjs(session.lastSeenAt).format("YYYY-MM-DD HH:mm")}
+      <div className="min-w-0">
+        <p className="text-muted-foreground mb-1 text-xs lg:sr-only">{t("userDetail.sessions.ip")}</p>
+        <p className="truncate font-mono text-xs" title={session.ipAddress ?? undefined}>
+          {session.ipAddress || "—"}
         </p>
-        <p className="text-muted-foreground/60 text-xs">
-          {t("userDetail.sessions.createdAt")} {dayjs(session.createdAt).format("YYYY-MM-DD HH:mm")} ·{" "}
-          {t("userDetail.sessions.expiresAt")} {dayjs(session.expiresAt).format("YYYY-MM-DD HH:mm")}
+      </div>
+      <div>
+        <p className="text-muted-foreground mb-1 text-xs lg:sr-only">{t("userDetail.sessions.lastSeen")}</p>
+        <p className="text-xs tabular-nums" title={dayjs(session.lastSeenAt).format("YYYY-MM-DD HH:mm:ss")}>
+          {dayjs(session.lastSeenAt).format("YYYY-MM-DD HH:mm")}
+        </p>
+      </div>
+      <div>
+        <p className="text-muted-foreground mb-1 text-xs lg:sr-only">{t("userDetail.sessions.expiresAt")}</p>
+        <p
+          className="text-muted-foreground text-xs tabular-nums"
+          title={dayjs(session.expiresAt).format("YYYY-MM-DD HH:mm:ss")}
+        >
+          {dayjs(session.expiresAt).format("YYYY-MM-DD HH:mm")}
         </p>
       </div>
       <Button
         variant="ghost"
         size="sm"
+        className="w-20 justify-self-end"
+        disabled={disabled}
         onClick={onRevoke}
-        disabled={isRevoking}
-        className="text-muted-foreground hover:text-destructive shrink-0"
+        aria-label={t("userDetail.sessions.revokeDevice", {
+          device:
+            [browser, os, session.ipAddress].filter(Boolean).join(" · ") || t("userDetail.sessions.unknownDevice"),
+        })}
       >
-        {isRevoking ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+        <LogOut className="size-3.5" />
         {t("userDetail.sessions.revoke")}
       </Button>
     </li>

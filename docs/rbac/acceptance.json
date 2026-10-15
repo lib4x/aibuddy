@@ -1,0 +1,83 @@
+{
+  "_说明": "SPEC §10 的机器可读版本。数据来自 sample-data/。参考实现 reference/rbac-core.mjs 已通过全部用例；正式实现要写出等价的自动化测试。service_level 中的条目需在服务层/集成测试中验证。",
+  "summary": {
+    "users": 118,
+    "active_users": 113,
+    "rules": 7,
+    "rule_grants": 104,
+    "roles": 9,
+    "permissions": 18,
+    "high_risk_users": 23,
+    "manual_grants": 10,
+    "active_without_roles": 6
+  },
+  "users": [
+    {
+      "id": "u043",
+      "name": "杨悦",
+      "roles": [
+        { "role_id": "developer", "source": "rule", "rule_id": "R1" },
+        { "role_id": "admin", "source": "manual" }
+      ],
+      "permission_count": 9,
+      "high_risk_permissions": ["user.delete", "role.assign", "sys.config"]
+    },
+    { "id": "u002", "name": "马敏", "permission_count": 18, "high_risk_count": 7 }
+  ],
+  "checks": [
+    { "user": "u021", "name": "刘晓东", "permission": "order.refund", "allowed": false, "candidates": ["super_admin", "finance"] },
+    { "user": "u043", "name": "杨悦", "permission": "user.delete", "allowed": true },
+    { "user": "u042", "name": "（停用员工）", "permission": "user.view", "allowed": false }
+  ],
+  "role_owners": [
+    { "role": "developer", "total": 46, "manual": 0, "rules": { "R1": 46 } },
+    { "role": "ops", "total": 14, "manual": 2, "rules": { "R2": 12 } },
+    { "role": "cs", "total": 18, "manual": 1, "rules": { "R4": 17 } }
+  ],
+  "disabled_users_have_no_roles": ["u042", "u088", "u089", "u090", "u112"],
+  "permissions_do_not_read_org_tree": { "user": "u043", "permission_count": 9 },
+  "move": {
+    "user": "u043",
+    "to_org": "o6",
+    "expect_roles": [{ "role_id": "admin", "source": "manual", "review_status": "needs_review" }]
+  },
+  "scope": [
+    { "admin": "u002", "user": "u043", "can_manage": true, "_注": "马敏管辖技术中心，杨悦在技术中心/运维部" },
+    { "admin": "u002", "user": "u091", "can_manage": false, "_注": "u091 在财务部" }
+  ],
+  "changeset": {
+    "input": {
+      "base_version": 0,
+      "reason": "Q4 经营分析需要，平台研发部只读查看订单与财务报表；运营协助处理退款",
+      "created_roles": [{ "id": "data_analyst", "name": "数据分析师", "description": "查看经营数据，不能修改" }],
+      "created_permissions": [],
+      "role_permissions": {
+        "grant": [
+          { "role_id": "data_analyst", "permission_id": "user.view" },
+          { "role_id": "data_analyst", "permission_id": "order.view" },
+          { "role_id": "data_analyst", "permission_id": "fin.view" },
+          { "role_id": "ops", "permission_id": "order.refund" }
+        ],
+        "revoke": []
+      },
+      "rules": {
+        "create": [{ "name": "平台研发部 · 默认数据分析师", "org_id": "o21", "include_children": true, "role_id": "data_analyst", "excluded_user_ids": [] }],
+        "update": [],
+        "disable": []
+      },
+      "manual_grants": { "assign": [], "unassign": [] }
+    },
+    "preview": { "items": 6, "affected_users": 32, "high_risk_items": 1, "approver": "security" },
+    "after": [
+      { "users_in_org": "o21", "count": 18, "permission": "fin.view", "allowed": true, "role_source": { "role_id": "data_analyst", "source": "rule", "rule_id": "R8" } },
+      { "users_with_role": "ops", "count": 14, "permission": "order.refund", "allowed": true }
+    ],
+    "new_hire": { "user": { "id": "u999", "name": "新员工", "org_id": "o21", "status": "启用" }, "expect_role": "data_analyst", "expect_source": "rule" }
+  },
+  "service_level": [
+    "冲突检测：两人基于同一 base_version 修改「运营」的权限，后提交者收到冲突提示",
+    "审批：含高危、规则变更或影响 > 200 人时审批人为安全团队；驳回退回草稿",
+    "事务：变更单生效在一个事务内完成，审计日志关联同一变更单",
+    "草稿：保存在服务端，刷新后可继续"
+  ]
+}

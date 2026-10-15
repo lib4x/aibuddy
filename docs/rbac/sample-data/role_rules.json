@@ -1,0 +1,58 @@
+[
+  {
+    "id": "R1",
+    "name": "技术中心 · 默认研发",
+    "org_id": "o2",
+    "include_children": true,
+    "role_id": "developer",
+    "enabled": true
+  },
+  {
+    "id": "R2",
+    "name": "用户运营部 · 默认运营",
+    "org_id": "o31",
+    "include_children": true,
+    "role_id": "ops",
+    "enabled": true
+  },
+  {
+    "id": "R3",
+    "name": "内容部 · 默认内容编辑",
+    "org_id": "o32",
+    "include_children": true,
+    "role_id": "editor",
+    "enabled": true
+  },
+  {
+    "id": "R4",
+    "name": "客服部 · 默认客服",
+    "org_id": "o33",
+    "include_children": true,
+    "role_id": "cs",
+    "enabled": true
+  },
+  {
+    "id": "R5",
+    "name": "财务部 · 默认财务",
+    "org_id": "o4",
+    "include_children": true,
+    "role_id": "finance",
+    "enabled": true
+  },
+  {
+    "id": "R6",
+    "name": "风控审计部 · 默认审计员",
+    "org_id": "o5",
+    "include_children": true,
+    "role_id": "auditor",
+    "enabled": true
+  },
+  {
+    "id": "R7",
+    "name": "人力行政部 · 默认人力",
+    "org_id": "o7",
+    "include_children": true,
+    "role_id": "hr",
+    "enabled": true
+  }
+]

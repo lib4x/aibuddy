@@ -1,5 +1,16 @@
 import { useMemo, useState } from "react";
-import { Lightbulb, MessageSquareText, Plus, Search, Send, Shield, SquarePen, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  Lightbulb,
+  MessageSquareText,
+  Plus,
+  Search,
+  Send,
+  Shield,
+  Sparkles,
+  SquarePen,
+  Users,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -16,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
 import { Button } from "@/components/ui/button";
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useRouter } from "@/context/router-context";
 import { useAgent, useAgentList } from "@/hooks/queries/use-agent";
@@ -25,14 +37,15 @@ import { useFeaturedScenarioList } from "@/hooks/queries/use-featured-scenario";
 import { useIsAdmin, useSession } from "@/hooks/use-auth";
 import { usePendingComposeStore } from "@/stores/pending-compose-store";
 
+import { CreateExpertDialog } from "./components/create-expert-dialog";
+
 /**
  * "Meet your AI experts" — a user-facing catalogue of the workspace's AI experts.
  *
  * The catalogue speaks the user's language, not the system's: an expert is presented
  * by WHAT it solves and HOW to use it (value description + highlight tags + example
  * prompts), never by its internal makeup (tools / skills / MCP / model — those stay in
- * the admin editor). A `专家 / 专家团` tab pair sits above the grid; 专家团 (curated
- * teams) is a follow-up milestone and shows a coming-soon state for now.
+ * the admin editor). Experts and curated teams share a searchable catalogue.
  */
 
 type SortKey = "overall" | "hot" | "new";
@@ -50,6 +63,7 @@ export function ExpertsPage() {
   const [category, setCategory] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [teamDetailId, setTeamDetailId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const summon = useSummonExpert();
   const summonTeam = useSummonTeam();
 
@@ -64,9 +78,9 @@ export function ExpertsPage() {
   const teamBySlug = useMemo(() => new Map(teams.map((tm) => [tm.slug, tm])), [teams]);
 
   const presentCategories = useMemo(() => {
-    const set = new Set(agents.map((a) => a.category ?? "general"));
+    const set = new Set((tab === "experts" ? agents : teams).map((a) => a.category ?? "general"));
     return AGENT_CATEGORIES.filter((c) => set.has(c));
-  }, [agents]);
+  }, [agents, teams, tab]);
 
   const filtered = useMemo(() => {
     const matched = agents.filter((a) => {
@@ -101,7 +115,9 @@ export function ExpertsPage() {
         right={
           <Button
             size="sm"
-            onClick={() => navigate(tab === "teams" ? "/teams/experts/team/new" : "/teams/experts/new")}
+            onClick={() =>
+              tab === "teams" ? navigate("/teams/experts/team/new") : setCreateOpen(true)
+            }
           >
             <Plus className="size-4" />
             {tab === "teams" ? t("experts.newTeam") : t("experts.new")}
@@ -109,8 +125,16 @@ export function ExpertsPage() {
         }
       />
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="flex w-full flex-col gap-5">
+      <div className="flex-1 overflow-y-auto px-4 py-8 sm:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8">
+          <div className="flex flex-col gap-3">
+            <span className="text-primary flex items-center gap-2 text-xs font-medium">
+              <Sparkles className="size-4" aria-hidden />
+              {t("experts.eyebrow")}
+            </span>
+            <h1 className="text-foreground text-3xl font-semibold tracking-tight">{t("experts.title")}</h1>
+            <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">{t("experts.catalogueIntro")}</p>
+          </div>
           {scenarios.length > 0 && (
             <FeaturedRow
               scenarios={scenarios}
@@ -122,13 +146,27 @@ export function ExpertsPage() {
           )}
 
           {/* Tab pair (专家 / 专家团) left, sort right — the catalogue's primary axis. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-baseline gap-4">
-              <TabButton active={tab === "experts"} onClick={() => setTab("experts")}>
+          <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+            <div className="bg-muted/60 flex items-center gap-1 rounded-lg p-1">
+              <TabButton
+                active={tab === "experts"}
+                onClick={() => {
+                  setTab("experts");
+                  setCategory(null);
+                }}
+              >
                 {t("experts.tabExperts")}
+                <span className="text-muted-foreground text-xs tabular-nums">{agents.length}</span>
               </TabButton>
-              <TabButton active={tab === "teams"} onClick={() => setTab("teams")}>
+              <TabButton
+                active={tab === "teams"}
+                onClick={() => {
+                  setTab("teams");
+                  setCategory(null);
+                }}
+              >
                 {t("experts.tabTeams")}
+                <span className="text-muted-foreground text-xs tabular-nums">{teams.length}</span>
               </TabButton>
             </div>
             {tab === "experts" && (
@@ -154,12 +192,13 @@ export function ExpertsPage() {
                 </CategoryChip>
               ))}
             </div>
-            <div className="border-border focus-within:border-foreground/30 flex min-w-56 items-center gap-2 rounded-lg border px-3 transition-colors">
+            <div className="border-border bg-muted/30 focus-within:border-foreground/30 flex w-full items-center gap-2 rounded-md border px-3 transition-colors sm:w-64">
               <Search className="text-muted-foreground size-4 shrink-0" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={t("experts.search")}
+                placeholder={t(tab === "teams" ? "experts.searchTeams" : "experts.search")}
+                aria-label={t(tab === "teams" ? "experts.searchTeams" : "experts.search")}
                 className="placeholder:text-muted-foreground h-9 w-full bg-transparent text-sm outline-none"
               />
             </div>
@@ -169,7 +208,7 @@ export function ExpertsPage() {
             filtered.length === 0 ? (
               <p className="text-muted-foreground py-16 text-center text-sm">{t("experts.empty")}</p>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {filtered.map((a) => (
                   <ExpertCard
                     key={a.id}
@@ -184,12 +223,12 @@ export function ExpertsPage() {
           ) : teams.length === 0 ? (
             <div className="border-border/70 text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed py-20 text-center">
               <Users className="size-6 opacity-60" />
-              <p className="text-sm">{t("experts.teamsComingSoon")}</p>
+              <p className="text-sm">{t("experts.noTeams")}</p>
             </div>
           ) : filteredTeams.length === 0 ? (
-            <p className="text-muted-foreground py-16 text-center text-sm">{t("experts.empty")}</p>
+            <p className="text-muted-foreground py-16 text-center text-sm">{t("experts.emptyTeams")}</p>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {filteredTeams.map((tm) => (
                 <TeamCard key={tm.id} team={tm} onOpen={() => setTeamDetailId(tm.id)} />
               ))}
@@ -198,6 +237,11 @@ export function ExpertsPage() {
         </div>
       </div>
 
+      <CreateExpertDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSuccess={(id) => navigate(`/teams/experts/${id}/edit`)}
+      />
       <ExpertDetailDialog agentId={detailId} onOpenChange={(open) => !open && setDetailId(null)} onSummon={summon} />
       <TeamDetailDialog
         teamId={teamDetailId}
@@ -279,29 +323,31 @@ function useSummonTeam() {
 function TeamCard({ team, onOpen }: { team: AgentTeam; onOpen: () => void }) {
   const { t } = useTranslation("chat");
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       onClick={onOpen}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onOpen()}
-      className="group surface-elevated bg-card flex h-full cursor-pointer flex-col rounded-xl p-4 transition-transform hover:-translate-y-0.5"
+      className="card group hover:bg-muted/35 focus-visible:ring-ring flex h-full min-w-0 cursor-pointer flex-col rounded-xl p-5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none sm:p-6"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex w-full min-w-0 items-start gap-3">
         <AgentAvatar size="lg" name={team.name} avatar={team.avatar} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-foreground truncate text-sm font-semibold">{team.name}</span>
+          <span className="text-foreground line-clamp-2 text-base font-semibold">{team.name}</span>
           <span className="text-muted-foreground text-xs">{t("experts.teamMembers", { count: team.memberCount })}</span>
         </div>
       </div>
 
-      <p className="text-muted-foreground mt-3 line-clamp-2 min-h-8 text-xs leading-snug">{team.description ?? ""}</p>
+      <p className="text-muted-foreground mt-4 line-clamp-2 min-h-10 text-sm leading-5">{team.description ?? ""}</p>
 
       <div className="mt-auto flex min-h-6 flex-wrap items-end gap-1.5 pt-3">
         {team.highlights.map((h) => (
           <HighlightTag key={h}>{h}</HighlightTag>
         ))}
       </div>
-    </div>
+      <span className="border-border/60 text-muted-foreground mt-5 flex w-full items-center justify-between border-t pt-4 text-xs">
+        {t("experts.viewTeam")}
+        <ArrowUpRight className="group-hover:text-primary size-4" aria-hidden />
+      </span>
+    </button>
   );
 }
 
@@ -440,40 +486,70 @@ function FeaturedRow({
 }) {
   const { t } = useTranslation("chat");
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-foreground text-sm font-semibold">{t("experts.featured")}</h2>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
-        {scenarios.map((s) => (
-          <div key={s.id} className="border-border bg-card flex h-full flex-col overflow-hidden rounded-xl border">
-            <div
-              className="from-primary/20 to-primary/5 relative flex h-20 items-end bg-gradient-to-br bg-cover bg-center"
-              style={s.coverImage ? { backgroundImage: `url(${s.coverImage})` } : undefined}
-            >
-              <span className="text-foreground bg-card/70 m-2 rounded-md px-2 py-0.5 text-sm font-semibold backdrop-blur-sm">
-                {s.title}
-              </span>
-            </div>
-            <div className="flex flex-1 flex-col gap-0.5 p-2">
-              {s.items.map((it, i) => {
-                const resolved = it.kind === "agent" ? agentBySlug.get(it.slug) : teamBySlug.get(it.slug);
-                if (!resolved) return null;
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => (it.kind === "agent" ? onOpenAgent(resolved.id) : onOpenTeam(resolved.id))}
-                    className="hover:bg-muted/60 flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors"
-                  >
-                    <AgentAvatar size="sm" name={resolved.name} avatar={resolved.avatar} />
-                    <span className="text-foreground truncate text-xs font-medium">{resolved.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+    <Carousel opts={{ align: "start", slidesToScroll: "auto" }} className="min-w-0" aria-label={t("experts.featured")}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-foreground text-sm font-semibold">{t("experts.featured")}</h2>
+        <div className="flex items-center gap-1">
+          <CarouselPrevious
+            variant="ghost"
+            aria-label={t("experts.previousScenarios")}
+            className="text-muted-foreground static translate-y-0 disabled:opacity-25"
+          />
+          <CarouselNext
+            variant="ghost"
+            aria-label={t("experts.nextScenarios")}
+            className="text-muted-foreground static translate-y-0 disabled:opacity-25"
+          />
+        </div>
       </div>
-    </section>
+      {/* Slide padding keeps card shadows inside the clipped viewport at every scroll position. */}
+      <CarouselContent className="ml-0 py-3">
+        {scenarios.map((s) => (
+          <CarouselItem key={s.id} className="grow basis-[85%] px-2 sm:basis-[280px]">
+            <div className="card flex h-full flex-col overflow-hidden rounded-xl">
+              <div className="bg-muted relative isolate flex min-h-28 items-end overflow-hidden p-5">
+                {s.coverImage ? (
+                  <img src={s.coverImage} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
+                ) : (
+                  <div
+                    aria-hidden
+                    className="text-muted-foreground/15 absolute -top-12 -right-6 -z-10 flex size-48 items-center justify-center rounded-full border border-current"
+                  >
+                    <div className="flex size-32 items-center justify-center rounded-full border border-current">
+                      <div className="size-16 rounded-full border border-current" />
+                    </div>
+                  </div>
+                )}
+                <h3 className="text-foreground bg-card/90 rounded-md px-2.5 py-1 text-base font-semibold backdrop-blur-sm">
+                  {s.title}
+                </h3>
+              </div>
+              <div className="flex flex-1 flex-col gap-1 p-3">
+                {s.items.map((it, i) => {
+                  const resolved = it.kind === "agent" ? agentBySlug.get(it.slug) : teamBySlug.get(it.slug);
+                  if (!resolved) return null;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => (it.kind === "agent" ? onOpenAgent(resolved.id) : onOpenTeam(resolved.id))}
+                      className="group hover:bg-muted/60 focus-visible:ring-ring flex items-center gap-3 rounded-md p-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                      <AgentAvatar size="sm" name={resolved.name} avatar={resolved.avatar} />
+                      <span className="text-foreground flex-1 truncate text-sm font-medium">{resolved.name}</span>
+                      <ArrowUpRight
+                        className="text-muted-foreground/50 group-hover:text-primary size-3.5 shrink-0"
+                        aria-hidden
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </CarouselItem>
+        ))}
+      </CarouselContent>
+    </Carousel>
   );
 }
 
@@ -483,9 +559,10 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        "cursor-pointer text-lg font-semibold tracking-tight transition-colors",
-        active ? "text-foreground" : "text-muted-foreground/60 hover:text-muted-foreground",
+        "focus-visible:ring-ring flex cursor-pointer items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
+        active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
       )}
     >
       {children}
@@ -507,6 +584,7 @@ function SortButton({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
         "cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
         active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
@@ -531,6 +609,7 @@ function CategoryChip({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
         "cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors",
         active
@@ -575,20 +654,18 @@ function ExpertCard({
   const subtitle = agent.persona ?? categoryLabel;
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       onClick={onOpen}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onOpen()}
-      className="group surface-elevated bg-card flex h-full cursor-pointer flex-col rounded-xl p-4 transition-transform hover:-translate-y-0.5"
+      className="card group hover:bg-muted/35 focus-visible:ring-ring flex h-full min-w-0 cursor-pointer flex-col rounded-xl p-5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none sm:p-6"
     >
-      {/* Identity + adoption signal */}
-      <div className="flex items-start gap-3">
+      {/* Identity; adoption signal lives in the footer. */}
+      <div className="flex w-full min-w-0 items-start gap-3">
         <AgentAvatar size="lg" name={agent.name} avatar={agent.avatar} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-foreground truncate text-sm font-semibold">{agent.name}</span>
+          <span className="text-foreground line-clamp-2 text-base font-semibold">{agent.name}</span>
           <span className="text-muted-foreground flex items-center gap-1.5 truncate text-xs">
-            {subtitle}
+            <span className="truncate">{subtitle}</span>
             {isMine && (
               <span className="border-primary/30 bg-primary/5 text-primary text-2xs shrink-0 rounded-full border px-1.5 py-px">
                 {t("experts.personal")}
@@ -596,17 +673,11 @@ function ExpertCard({
             )}
           </span>
         </div>
-        {agent.teamCount > 0 && (
-          <span className="border-border bg-muted/50 text-muted-foreground text-2xs inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5">
-            <Users className="size-3" />
-            {t("experts.teamsInUse", { count: agent.teamCount })}
-          </span>
-        )}
       </div>
 
       {/* Description — always reserves 2 lines so every card is the same height,
           even when short or absent. */}
-      <p className="text-muted-foreground mt-3 line-clamp-2 min-h-8 text-xs leading-snug">{agent.description ?? ""}</p>
+      <p className="text-muted-foreground mt-4 line-clamp-2 min-h-10 text-sm leading-5">{agent.description ?? ""}</p>
 
       {/* Highlights — the row is always rendered (min-height reserved) so cards
           with no tags keep the same footprint and everything lines up. */}
@@ -615,7 +686,23 @@ function ExpertCard({
           <HighlightTag key={h}>{h}</HighlightTag>
         ))}
       </div>
-    </div>
+      <span className="border-border/60 text-muted-foreground mt-5 flex w-full flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs">
+        <span className="inline-flex items-center gap-1.5">
+          {agent.teamCount > 0 ? (
+            <>
+              <Users className="size-3.5" aria-hidden />
+              {t("experts.teamsInUse", { count: agent.teamCount })}
+            </>
+          ) : (
+            categoryLabel
+          )}
+        </span>
+        <span className="group-hover:text-primary inline-flex items-center gap-1.5">
+          {t("experts.viewExpert")}
+          <ArrowUpRight className="size-4" aria-hidden />
+        </span>
+      </span>
+    </button>
   );
 }
 

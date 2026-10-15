@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>审批变更单</title>
+<!-- 静态导出：字体用 Noto Sans SC（可从 Google Fonts 加载）或系统中文字体 -->
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.card{background:#FFFFFF;border:1px solid #E3E6EB;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.h{font-size:15px;font-weight:600;margin:0}
+.btn{font-family:inherit;font-size:13px;border:1px solid #D4D8DE;background:#FFFFFF;color:#1B1F24;border-radius:8px;padding:0 16px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:#15803D;border-color:#15803D;color:#FFFFFF}
+.btn.bad{color:#B91C1C;border-color:#FCA5A5}
+.rowc{display:grid;grid-template-columns:20px 150px minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:13px;padding:9px 0;border-top:1px solid #EEF0F3}
+.rowc .s{color:#15803D;font-weight:700}
+.rowc .im{font-size:12px;color:#5B6470;text-align:right}
+.hi{font-size:11px;color:#DC2626;border:1px solid #DC2626;border-radius:4px;padding:0 4px;line-height:16px;margin-left:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #DADDE3;border-radius:999px;padding:2px 10px;font-size:12px;background:#FFFFFF;line-height:18px}
+.sw{width:8px;height:8px;border-radius:2px;display:inline-block}
+.tl{display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.tl .d{width:12px;height:12px;border-radius:50%;margin-top:4px;flex:none}
+.tl small{display:block;font-size:12px;color:#5B6470}
+</style>
+</head>
+<body>
+<div style="width: 1440px; height: 940px; box-sizing: border-box; background: #F6F7F9; display: flex; font-family: 'Noto Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #1B1F24">
+  <nav aria-label="主导航" style="width: 200px; flex: none; background: #FFFFFF; border-right: 1px solid #E3E6EB; padding: 16px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 4px 8px 16px"><div style="width: 28px; height: 28px; border-radius: 8px; background: #1B1F24; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">权</div><div style="font-size: 15px; font-weight: 600">权限中心</div></div>
+    <a href="Main.dc.html" style="display: flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; color: #4A525C; font-size: 14px; text-decoration: none">授权总览</a>
+    <a href="#" style="display: flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; color: #4A525C; font-size: 14px; text-decoration: none">角色与权限点</a>
+    <a href="Rules.dc.html" style="display: flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; color: #4A525C; font-size: 14px; text-decoration: none">入职规则</a>
+    <a href="#" style="display: flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; background: #F1F3F6; color: #1B1F24; font-size: 14px; font-weight: 600; text-decoration: none">变更单<span style="margin-left: auto; font-size: 11px; background: #DC2626; color: #FFFFFF; border-radius: 999px; padding: 0 7px; line-height: 18px">2</span></a>
+    <a href="#" style="display: flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; color: #4A525C; font-size: 14px; text-decoration: none">审计日志</a>
+  </nav>
+  <main style="flex: 1; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px; min-width: 0">
+    <div style="font-size: 13px; color: #5B6470"><a href="#">变更单</a> / CR-1015-03</div>
+    <div style="display: flex; align-items: flex-start; gap: 16px">
+      <div style="flex: 1">
+        <div style="display: flex; align-items: center; gap: 10px"><h1 style="font-size: 22px; font-weight: 600; margin: 0">新增「数据分析师」并开通给平台研发部；运营增加订单退款</h1><span style="font-size: 12px; background: #FFF8E6; color: #92400E; border: 1px solid #F3D58A; border-radius: 999px; padding: 2px 10px">待审批</span></div>
+        <div style="font-size: 13px; color: #5B6470; margin-top: 6px">提交人 运营中心管理员 · 10 月 15 日 10:46 · 审批人 安全团队 · 6 项变更 · 影响 32 人 · 含 1 项高危</div>
+      </div>
+    </div>
+    <div style="font-size: 13px; color: #4A525C; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 10px; padding: 12px 16px; line-height: 20px"><b style="font-weight: 600; color: #1B1F24">理由：</b>Q4 经营分析需要，平台研发部数据组只读查看订单与财务报表；运营在大促期间协助处理退款。</div>
+    <div style="display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start">
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <div class="card">
+          <h2 class="h">变更内容 · 6</h2>
+          <div class="rowc" style="border-top: 0; color: #5B6470; font-size: 12px"><span></span><span>对象</span><span>改动</span><span style="text-align: right">影响</span></div>
+          <div class="rowc"><span class="s">＋</span><span>新建角色</span><span>数据分析师（data_analyst）</span><span class="im">—</span></div>
+          <div class="rowc"><span class="s">＋</span><span>角色 · 数据分析师</span><span>查看用户、查看订单、查看财务报表（0 → 3 项）</span><span class="im">随规则生效</span></div>
+          <div class="rowc"><span class="s">＋</span><span>入职规则</span><span>平台研发部（含下级）→ 数据分析师；立即授予现有成员</span><span class="im">18 人</span></div>
+          <div class="rowc" style="background: #FEF6F6"><span class="s">＋</span><span>角色 · 运营</span><span>订单退款<span class="hi">高危</span>（5 → 6 项）</span><span class="im">14 人</span></div>
+        </div>
+        <div class="card">
+          <h2 class="h">影响的员工 · 32</h2>
+          <div style="font-size: 13px; color: #4A525C">平台研发部 18 人 将通过新规则获得「数据分析师」：查看用户、查看订单、查看财务报表 · <a href="#">查看名单</a></div>
+          <div style="font-size: 13px; color: #4A525C">拥有「运营」的 14 人 将获得：订单退款</div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <span class="chip"><span class="sw" style="background: #2563EB"></span>徐婷</span>
+            <span class="chip"><span class="sw" style="background: #2563EB"></span>高一鸣</span>
+            <span class="chip"><span class="sw" style="background: #2563EB"></span>罗佳</span>
+            <span class="chip"><span class="sw" style="background: #2563EB"></span>张磊</span>
+            <span class="chip"><span class="sw" style="background: #2563EB"></span>孙杰<span style="color: #5B6470">手动</span></span>
+            <span class="chip"><span class="sw" style="background: #2563EB"></span>邓勇<span style="color: #5B6470">手动</span></span>
+            <span class="chip" style="color: #5B6470">另 8 人</span>
+          </div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <div class="card">
+          <h2 class="h">审批</h2>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #5B6470">审批意见（驳回时必填）
+            <textarea style="font-family: inherit; font-size: 13px; border: 1px solid #D4D8DE; border-radius: 8px; padding: 10px 12px; height: 80px; resize: none; color: #1B1F24">订单退款建议加有效期至 12 月 31 日。</textarea>
+          </label>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+            <button class="btn bad">驳回</button>
+            <button class="btn pri">通过并生效</button>
+          </div>
+          <div style="font-size: 12px; color: #5B6470; line-height: 18px">通过后在一个事务内执行全部 6 项：建角色、改权限、建规则并为 18 人写入「规则」来源的授权；写审计日志，刷新 32 人的鉴权缓存。可逐项驳回，未通过的条目退回提交人草稿。</div>
+        </div>
+        <div class="card">
+          <h2 class="h">进度</h2>
+          <div class="tl"><span class="d" style="background: #15803D"></span><div>已提交<small>运营中心管理员 · 10:46</small></div></div>
+          <div class="tl"><span class="d" style="background: #CA8A04"></span><div>安全团队审批中<small>因含高危权限</small></div></div>
+          <div class="tl"><span class="d" style="background: #D4D8DE"></span><div style="color: #5B6470">生效并通知员工</div></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件与状态规范</title>
+<!-- 静态导出：字体用 Noto Sans SC（可从 Google Fonts 加载）或系统中文字体 -->
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.card{background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.card h2{font-size:17px;font-weight:600;margin:0}
+.card .d{font-size:12.5px;color:#5B6470;margin:-8px 0 0;line-height:19px}
+.lab{font-size:12px;color:#5B6470;width:110px;flex:none}
+.r{display:flex;align-items:center;gap:12px;min-height:30px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #DADDE3;border-radius:999px;padding:3px 10px;font-size:12px;background:#FFFFFF;color:#1B1F24;line-height:18px;white-space:nowrap}
+.sw{width:8px;height:8px;border-radius:2px;display:inline-block;flex:none}
+.rd{width:6px;height:6px;border-radius:50%;background:#DC2626;display:inline-block;flex:none}
+.new{font-size:10px;line-height:14px;color:#15803D;border:1px solid #15803D;border-radius:4px;padding:0 3px}
+.tg{display:inline-flex;align-items:center;gap:6px;border:1px dashed #D4D8DE;border-radius:999px;padding:3px 10px;font-size:12px;color:#5B6470;background:#FFFFFF;line-height:18px}
+.tg::before{content:"";width:10px;height:10px;border-radius:3px;border:1px solid #9AA1AA;box-sizing:border-box}
+.tg.on{border-style:solid;border-color:#7C3AED;background:#F5F1FE;color:#1B1F24}
+.tg.on::before{background:#7C3AED;border-color:#7C3AED}
+.tg.chg{box-shadow:0 0 0 1.5px #CA8A04}
+.cell{width:34px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid #EEF0F3;border-radius:6px;flex:none}
+.cell i{width:14px;height:14px;border-radius:4px;display:block}
+.sk{height:10px;border-radius:999px;background:#E6E9EE}
+.node{height:26px;border-radius:6px;display:inline-flex;align-items:center;padding:0 10px;font-size:12px;color:#1B1F24;gap:6px;width:150px;box-sizing:border-box}
+.bar{background:#FFFFFF;border:1px solid #E3E6EB;border-radius:8px;padding:8px 12px;font-size:12.5px;display:flex;align-items:center;gap:8px;flex:1}
+.hex{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:#5B6470}
+.btn{font-family:inherit;font-size:12px;border:1px solid #D4D8DE;background:#FFFFFF;color:#1B1F24;border-radius:6px;padding:0 10px;height:26px;display:inline-flex;align-items:center}
+</style>
+</head>
+<body>
+<div style="width: 1680px; height: 1000px; box-sizing: border-box; padding: 44px 48px; background: #EBEDF0; display: flex; flex-direction: column; gap: 24px; font-family: 'Noto Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #1B1F24">
+  <div>
+    <div style="font-size: 26px; font-weight: 700">05 组件与状态规范</div>
+    <div style="font-size: 14px; color: #4A525C; margin-top: 6px">颜色只表达两件事：对象类型和风险 / 改动状态。同一对象在树、链路、矩阵、清单里外观一致。</div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start">
+
+    <div class="card">
+      <h2>颜色</h2>
+      <p class="d">四种对象色只用于色块、连线、节点描边；文字一律用正文色。</p>
+      <div class="r"><span class="sw" style="width: 28px; height: 28px; border-radius: 6px; background: #0F766E"></span><div><div style="font-size: 13px; font-weight: 500">组织 / 规则</div><div class="hex">#0F766E · 规则授予连线与徽标</div></div></div>
+      <div class="r"><span class="sw" style="width: 28px; height: 28px; border-radius: 6px; background: #2563EB"></span><div><div style="font-size: 13px; font-weight: 500">员工 / 手动</div><div class="hex">#2563EB · 手动授予连线与徽标</div></div></div>
+      <div class="r"><span class="sw" style="width: 28px; height: 28px; border-radius: 6px; background: #7C3AED"></span><div><div style="font-size: 13px; font-weight: 500">角色</div><div class="hex">#7C3AED · 矩阵已授予、勾选态</div></div></div>
+      <div class="r"><span class="sw" style="width: 28px; height: 28px; border-radius: 6px; background: #B45309"></span><div><div style="font-size: 13px; font-weight: 500">权限</div><div class="hex">#B45309 · 链路权限节点</div></div></div>
+      <div style="border-top: 1px solid #EEF0F3; padding-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <div class="r"><span class="sw" style="width: 18px; height: 18px; border-radius: 50%; background: #DC2626"></span><div><div style="font-size: 12.5px">高危 / 错误</div><div class="hex">#DC2626</div></div></div>
+        <div class="r"><span class="sw" style="width: 18px; height: 18px; border-radius: 4px; background: #15803D"></span><div><div style="font-size: 12.5px">新增 / 通过</div><div class="hex">#15803D</div></div></div>
+        <div class="r"><span class="sw" style="width: 18px; height: 18px; border-radius: 4px; background: #CA8A04"></span><div><div style="font-size: 12.5px">草稿 / 待审批</div><div class="hex">#CA8A04</div></div></div>
+        <div class="r"><span class="sw" style="width: 18px; height: 18px; border-radius: 4px; background: #E11D74"></span><div><div style="font-size: 12.5px">仅设计标注</div><div class="hex">#E11D74 不进产品</div></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>对象标签</h2>
+      <p class="d">点击任何标签都会选中该对象；可编辑场景带 ×，只读场景带来源。</p>
+      <div class="r"><span class="lab">普通</span><span class="chip"><span class="sw" style="background: #7C3AED"></span>系统管理员</span><span class="chip"><span class="sw" style="background: #0F766E"></span>运维部<span style="color: #5B6470">6 人</span></span></div>
+      <div class="r"><span class="lab">可移除</span><span class="chip"><span class="sw" style="background: #7C3AED"></span>系统管理员<span style="color: #8A929C">×</span></span></div>
+      <div class="r"><span class="lab">来源徽标</span><span style="font-size: 11px; color: #0F766E; border: 1px solid #0F766E; border-radius: 4px; padding: 0 5px; line-height: 17px">规则</span><span style="font-size: 11px; color: #1D4ED8; border: 1px solid #2563EB; border-radius: 4px; padding: 0 5px; line-height: 17px">手动</span><span style="font-size: 12px; color: #5B6470">规则授予不可单独移除</span></div>
+      <div class="r"><span class="lab">添加入口</span><span class="chip" style="border-style: dashed; color: #4A525C">＋ 直接授予角色 ▾</span></div>
+      <div class="r"><span class="lab">停用员工</span><span class="chip" style="border-style: dashed; color: #8A929C"><span class="sw" style="background: #2563EB"></span>冯雪</span></div>
+      <div class="r"><span class="lab">新建未提交</span><span class="chip"><span class="sw" style="background: #7C3AED"></span>数据分析师<span class="new">新</span></span></div>
+      <div class="r"><span class="lab">高危权限</span><span class="chip"><span class="sw" style="background: #B45309"></span>订单退款<span class="rd"></span></span></div>
+      <div class="r"><span class="lab">勾选</span><span class="tg">未选</span><span class="tg on">已选</span><span class="tg on chg">本次改动</span></div>
+    </div>
+
+    <div class="card">
+      <h2>矩阵格子</h2>
+      <p class="d">只读态点格子 = 选中角色；编辑态点格子 = 授予或移除。</p>
+      <div class="r"><span class="cell"></span><span style="font-size: 13px">未授予</span></div>
+      <div class="r"><span class="cell"><i style="background: #7C3AED"></i></span><span style="font-size: 13px">已授予</span></div>
+      <div class="r"><span class="cell"><i style="background: #7C3AED; box-shadow: inset 0 0 0 2px #FFFFFF, 0 0 0 1.5px #DC2626"></i></span><span style="font-size: 13px">已授予 · 高危</span></div>
+      <div class="r"><span class="cell"><i style="background: #7C3AED; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px #15803D"></i></span><span style="font-size: 13px">本次新增</span></div>
+      <div class="r"><span class="cell"><i style="border: 1.5px dashed #DC2626; box-sizing: border-box"></i></span><span style="font-size: 13px">本次将移除</span></div>
+      <div class="r"><span class="cell" style="background: #F1F3F6; color: #8A929C; font-size: 14px">+</span><span style="font-size: 13px">编辑态悬停空格子</span></div>
+      <div class="r"><span class="cell" style="background: #F5F1FE"><i style="background: #7C3AED"></i></span><span style="font-size: 13px">所在列为当前选中对象的角色</span></div>
+    </div>
+
+    <div class="card">
+      <h2>链路节点</h2>
+      <p class="d">三层：员工 → 角色 → 权限。组织不出现在链路中；角色节点右侧标来源。悬停时上下游高亮，其余降到 25% 不透明。</p>
+            <div class="r"><span class="lab">员工</span><span class="node" style="background: rgba(37,99,235,.12); border: 1px solid #2563EB; font-weight: 600">杨悦</span></div>
+      <div class="r"><span class="lab">员工 · 已停用</span><span class="node" style="background: rgba(37,99,235,.06); border: 1px dashed #2563EB; color: #8A929C">冯雪</span><span style="font-size: 12px; color: #5B6470">角色已自动撤销</span></div>
+      <div class="r"><span class="lab">角色 · 规则授予</span><span class="node" style="background: rgba(124,58,237,.12); border: 1px solid #7C3AED">研发<span style="margin-left: auto; font-size: 10.5px; color: #0F766E">规则</span></span></div>
+      <div class="r"><span class="lab">角色 · 手动授予</span><span class="node" style="background: rgba(124,58,237,.12); border: 1px solid #7C3AED">系统管理员<span style="margin-left: auto; font-size: 10.5px; color: #1D4ED8">手动</span></span></div>
+      <div class="r"><span class="lab">权限 · 高危</span><span class="node" style="background: rgba(180,83,9,.08); border: 1px solid rgba(180,83,9,.5)">删除用户<span class="rd" style="margin-left: auto"></span></span></div>
+    </div>
+
+    <div class="card">
+      <h2>区域状态</h2>
+      <p class="d">每个区域独立加载和失败，互不阻塞；高度保持不变，下方内容不跳动。</p>
+      <div class="r" style="align-items: flex-start"><span class="lab">加载中</span><div style="flex: 1; display: flex; flex-direction: column; gap: 8px; padding-top: 4px"><div class="sk" style="width: 80%"></div><div class="sk" style="width: 60%"></div><div class="sk" style="width: 70%"></div></div></div>
+      <div class="r"><span class="lab">加载失败</span><div style="flex: 1; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #5B6470"><span class="rd"></span>加载失败<button class="btn">重试</button></div></div>
+      <div class="r"><span class="lab">未选中对象</span><span style="font-size: 12.5px; color: #5B6470; line-height: 19px">在左侧选择部门，或搜索员工、角色</span></div>
+      <div class="r"><span class="lab">超出管辖范围</span><span class="chip" style="color: #9AA1AA; border-color: #E6E9EE">＋ 授予角色 ▾</span><span style="font-size: 12px; color: #5B6470">只能给你管辖部门的人授权</span></div>
+      <div class="r"><span class="lab">空列表</span><span style="font-size: 12.5px; color: #5B6470">没有匹配的成员</span></div>
+    </div>
+
+    <div class="card">
+      <h2>变更栏状态</h2>
+      <p class="d">变更栏是唯一的写入出口，四个状态依次出现。</p>
+      <div class="r"><span class="lab">无改动</span><span style="font-size: 12.5px; color: #5B6470">不显示</span></div>
+      <div class="r"><span class="lab">草稿</span><div class="bar" style="border-left: 4px solid #CA8A04"><b style="font-weight: 600">6 项待提交</b><span style="color: #5B6470">影响 32 人 · 1 项高危</span></div></div>
+      <div class="r"><span class="lab">待审批</span><div class="bar" style="border-left: 4px solid #CA8A04; background: #FFFBEF"><b style="font-weight: 600">CR-1015-03 待审批</b><span style="color: #5B6470">安全团队</span><a href="#" style="margin-left: auto; font-size: 12px">撤回</a></div></div>
+      <div class="r"><span class="lab">冲突</span><div class="bar" style="border-left: 4px solid #DC2626"><b style="font-weight: 600">1 项已被他人修改</b><a href="#" style="margin-left: auto; font-size: 12px">重新预览</a></div></div>
+      <div class="r"><span class="lab">已生效</span><div class="bar" style="border-left: 4px solid #15803D"><b style="font-weight: 600">已生效</b><span style="color: #5B6470">3 秒后收起 · <a href="#">查看审计记录</a></span></div></div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

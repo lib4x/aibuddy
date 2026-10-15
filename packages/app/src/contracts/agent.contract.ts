@@ -5,6 +5,7 @@ export interface AgentClient {
   listAllAgents(): Promise<Agent[]>;
   getAgent(idOrSlug: string): Promise<AgentDetail>;
   createAgent(data: {
+    isActive?: boolean;
     slug: string;
     name: string;
     persona?: string;

@@ -1,0 +1,110 @@
+[
+  {
+    "id": "user.view",
+    "name": "查看用户",
+    "module": "用户管理",
+    "risk": "低"
+  },
+  {
+    "id": "user.create",
+    "name": "创建用户",
+    "module": "用户管理",
+    "risk": "中"
+  },
+  {
+    "id": "user.edit",
+    "name": "编辑用户",
+    "module": "用户管理",
+    "risk": "中"
+  },
+  {
+    "id": "user.delete",
+    "name": "删除用户",
+    "module": "用户管理",
+    "risk": "高"
+  },
+  {
+    "id": "role.view",
+    "name": "查看角色",
+    "module": "角色权限",
+    "risk": "低"
+  },
+  {
+    "id": "role.assign",
+    "name": "分配角色",
+    "module": "角色权限",
+    "risk": "高"
+  },
+  {
+    "id": "role.edit",
+    "name": "编辑角色权限",
+    "module": "角色权限",
+    "risk": "高"
+  },
+  {
+    "id": "order.view",
+    "name": "查看订单",
+    "module": "订单",
+    "risk": "低"
+  },
+  {
+    "id": "order.edit",
+    "name": "修改订单",
+    "module": "订单",
+    "risk": "中"
+  },
+  {
+    "id": "order.refund",
+    "name": "订单退款",
+    "module": "订单",
+    "risk": "高"
+  },
+  {
+    "id": "fin.view",
+    "name": "查看财务报表",
+    "module": "财务",
+    "risk": "低"
+  },
+  {
+    "id": "fin.export",
+    "name": "导出财务数据",
+    "module": "财务",
+    "risk": "中"
+  },
+  {
+    "id": "fin.approve",
+    "name": "审批付款",
+    "module": "财务",
+    "risk": "高"
+  },
+  {
+    "id": "content.view",
+    "name": "查看内容",
+    "module": "内容",
+    "risk": "低"
+  },
+  {
+    "id": "content.publish",
+    "name": "发布内容",
+    "module": "内容",
+    "risk": "中"
+  },
+  {
+    "id": "content.delete",
+    "name": "删除内容",
+    "module": "内容",
+    "risk": "高"
+  },
+  {
+    "id": "sys.audit",
+    "name": "查看审计日志",
+    "module": "系统",
+    "risk": "低"
+  },
+  {
+    "id": "sys.config",
+    "name": "系统配置",
+    "module": "系统",
+    "risk": "高"
+  }
+]

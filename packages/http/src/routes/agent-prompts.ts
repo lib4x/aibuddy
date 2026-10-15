@@ -10,7 +10,7 @@ export interface AgentPromptsRouteDeps {
   h: H;
   service: AgentPromptService;
   /** Same admin check the parent agents route uses — owner-or-admin is enforced in the service. */
-  isAdmin: (userId: string) => Promise<boolean>;
+  isAdmin: (userId: string, targetId?: string) => Promise<boolean>;
 }
 
 /** Mounted at /api/agents/:agentId/prompts by the agents route. Owner or admin only (enforced in the service). */
@@ -21,7 +21,7 @@ export function createAgentPromptsRoute({ h, service, isAdmin }: AgentPromptsRou
   app.get(
     "/",
     h({ auth: true }, async ({ user, params }) => {
-      return service.list(user.id, await isAdmin(user.id), params.agentId);
+      return service.list(user.id, await isAdmin(user.id, params.agentId), params.agentId);
     }),
   );
 
@@ -29,7 +29,7 @@ export function createAgentPromptsRoute({ h, service, isAdmin }: AgentPromptsRou
   app.get(
     "/:id",
     h({ auth: true }, async ({ user, params }) => {
-      return service.get(user.id, await isAdmin(user.id), params.agentId, params.id);
+      return service.get(user.id, await isAdmin(user.id, params.agentId), params.agentId, params.id);
     }),
   );
 
@@ -37,7 +37,7 @@ export function createAgentPromptsRoute({ h, service, isAdmin }: AgentPromptsRou
   app.post(
     "/",
     h({ auth: true, body: createAgentPromptSchema, status: 201 }, async ({ user, params, body }) => {
-      return service.create(user.id, await isAdmin(user.id), params.agentId, body);
+      return service.create(user.id, await isAdmin(user.id, params.agentId), params.agentId, body);
     }),
   );
 
@@ -45,7 +45,7 @@ export function createAgentPromptsRoute({ h, service, isAdmin }: AgentPromptsRou
   app.patch(
     "/:id",
     h({ auth: true, body: updateAgentPromptSchema }, async ({ user, params, body }) => {
-      return service.update(user.id, await isAdmin(user.id), params.agentId, params.id, body);
+      return service.update(user.id, await isAdmin(user.id, params.agentId), params.agentId, params.id, body);
     }),
   );
 
@@ -53,7 +53,7 @@ export function createAgentPromptsRoute({ h, service, isAdmin }: AgentPromptsRou
   app.post(
     "/:id/publish",
     h({ auth: true, body: publishAgentPromptSchema }, async ({ user, params, body }) => {
-      return service.publish(user.id, await isAdmin(user.id), params.agentId, params.id, body.activate);
+      return service.publish(user.id, await isAdmin(user.id, params.agentId), params.agentId, params.id, body.activate);
     }),
   );
 
@@ -61,7 +61,7 @@ export function createAgentPromptsRoute({ h, service, isAdmin }: AgentPromptsRou
   app.post(
     "/:id/activate",
     h({ auth: true }, async ({ user, params }) => {
-      return service.activate(user.id, await isAdmin(user.id), params.agentId, params.id);
+      return service.activate(user.id, await isAdmin(user.id, params.agentId), params.agentId, params.id);
     }),
   );
 
@@ -69,7 +69,7 @@ export function createAgentPromptsRoute({ h, service, isAdmin }: AgentPromptsRou
   app.delete(
     "/:id",
     h({ auth: true }, async ({ user, params }) => {
-      return service.remove(user.id, await isAdmin(user.id), params.agentId, params.id);
+      return service.remove(user.id, await isAdmin(user.id, params.agentId), params.agentId, params.id);
     }),
   );
 

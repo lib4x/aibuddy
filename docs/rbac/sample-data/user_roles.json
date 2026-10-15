@@ -1,0 +1,686 @@
+[
+  {
+    "user_id": "u001",
+    "role_id": "auditor",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u002",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u002",
+    "role_id": "super_admin",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u003",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u004",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u005",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u006",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u007",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u008",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u009",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u010",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u011",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u012",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u013",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u014",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u015",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u016",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u017",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u018",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u019",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u020",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u021",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u021",
+    "role_id": "cs",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u022",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u023",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u024",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u025",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u026",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u027",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u028",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u029",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u030",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u031",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u032",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u033",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u034",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u035",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u036",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u037",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u038",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u039",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u040",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u041",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u043",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u043",
+    "role_id": "admin",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u044",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u044",
+    "role_id": "admin",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u045",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u046",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u047",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u048",
+    "role_id": "developer",
+    "source": "rule",
+    "rule_id": "R1"
+  },
+  {
+    "user_id": "u049",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u050",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u051",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u052",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u053",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u054",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u055",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u056",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u057",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u058",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u059",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u060",
+    "role_id": "ops",
+    "source": "rule",
+    "rule_id": "R2"
+  },
+  {
+    "user_id": "u061",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u061",
+    "role_id": "ops",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u062",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u063",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u064",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u065",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u066",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u067",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u068",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u069",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u070",
+    "role_id": "editor",
+    "source": "rule",
+    "rule_id": "R3"
+  },
+  {
+    "user_id": "u071",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u071",
+    "role_id": "ops",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u072",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u073",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u074",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u075",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u076",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u077",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u078",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u079",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u080",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u081",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u082",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u083",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u084",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u085",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u086",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u087",
+    "role_id": "cs",
+    "source": "rule",
+    "rule_id": "R4"
+  },
+  {
+    "user_id": "u091",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u091",
+    "role_id": "auditor",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u092",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u093",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u094",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u095",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u096",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u097",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u098",
+    "role_id": "finance",
+    "source": "rule",
+    "rule_id": "R5"
+  },
+  {
+    "user_id": "u099",
+    "role_id": "auditor",
+    "source": "rule",
+    "rule_id": "R6"
+  },
+  {
+    "user_id": "u100",
+    "role_id": "auditor",
+    "source": "rule",
+    "rule_id": "R6"
+  },
+  {
+    "user_id": "u101",
+    "role_id": "auditor",
+    "source": "rule",
+    "rule_id": "R6"
+  },
+  {
+    "user_id": "u102",
+    "role_id": "auditor",
+    "source": "rule",
+    "rule_id": "R6"
+  },
+  {
+    "user_id": "u103",
+    "role_id": "auditor",
+    "source": "rule",
+    "rule_id": "R6"
+  },
+  {
+    "user_id": "u104",
+    "role_id": "editor",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u105",
+    "role_id": "editor",
+    "source": "manual",
+    "rule_id": null
+  },
+  {
+    "user_id": "u113",
+    "role_id": "hr",
+    "source": "rule",
+    "rule_id": "R7"
+  },
+  {
+    "user_id": "u114",
+    "role_id": "hr",
+    "source": "rule",
+    "rule_id": "R7"
+  },
+  {
+    "user_id": "u115",
+    "role_id": "hr",
+    "source": "rule",
+    "rule_id": "R7"
+  },
+  {
+    "user_id": "u116",
+    "role_id": "hr",
+    "source": "rule",
+    "rule_id": "R7"
+  },
+  {
+    "user_id": "u117",
+    "role_id": "hr",
+    "source": "rule",
+    "rule_id": "R7"
+  },
+  {
+    "user_id": "u118",
+    "role_id": "hr",
+    "source": "rule",
+    "rule_id": "R7"
+  }
+]

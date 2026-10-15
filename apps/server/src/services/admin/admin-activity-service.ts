@@ -4,6 +4,7 @@ import { AppError } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import { chatConversation, schedule, task, user } from "@/db/schemas";
+import { deriveAdminTaskStatus, type AdminTaskStatus } from "@/mappers/admin-task-status";
 
 export interface AdminActivityCounts {
   tasks: number;
@@ -17,6 +18,7 @@ export interface AdminRecentTask {
   id: string;
   title: string | null;
   isActive: boolean;
+  status: AdminTaskStatus;
   messageCount: number;
   createdAt: string;
   lastMessageAt: string | null;
@@ -37,6 +39,7 @@ function toRecentTask(row: typeof task.$inferSelect): AdminRecentTask {
     id: row.id,
     title: row.title,
     isActive: row.isActive,
+    status: deriveAdminTaskStatus(row),
     messageCount: row.messageCount,
     createdAt: row.createdAt.toISOString(),
     lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
@@ -45,7 +48,10 @@ function toRecentTask(row: typeof task.$inferSelect): AdminRecentTask {
 
 export function createAdminActivityService(db: Database) {
   return {
-    async getUserActivitySummary(userId: string, params: { page: number; pageSize: number }): Promise<AdminActivitySummary> {
+    async getUserActivitySummary(
+      userId: string,
+      params: { page: number; pageSize: number },
+    ): Promise<AdminActivitySummary> {
       const existing = await db.query.user.findFirst({ where: eq(user.id, userId) });
       if (!existing) throw AppError.notFound("User not found");
 
@@ -83,7 +89,7 @@ export function createAdminActivityService(db: Database) {
         db.select({ total: count() }).from(task).where(eq(task.userId, userId)),
         db.query.task.findMany({
           where: eq(task.userId, userId),
-          orderBy: desc(task.updatedAt),
+          orderBy: [sql`coalesce(${task.lastMessageAt}, ${task.createdAt}) desc`, desc(task.id)],
           limit: pageSize,
           offset: (page - 1) * pageSize,
         }),

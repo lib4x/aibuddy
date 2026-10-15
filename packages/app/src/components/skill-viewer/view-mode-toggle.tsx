@@ -12,6 +12,7 @@ export interface ViewModeToggleProps {
 export function ViewModeToggle({ value, onChange }: ViewModeToggleProps) {
   return (
     <SegmentedControl
+      className="rounded-sm"
       size="sm"
       value={value}
       onChange={onChange}

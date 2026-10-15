@@ -1,5 +1,7 @@
 import { relations } from "drizzle-orm";
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+
+import { rbacRole, rbacUserRole } from "./rbac";
 
 // ============================================================================
 // better-auth core tables (must match better-auth expected schemas)
@@ -19,8 +21,17 @@ export const user = pgTable(
     username: varchar("username", { length: 100 }).unique(),
     isInvited: boolean("is_invited").default(false).notNull(),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    // RBAC extensions
+    /** Org membership — links user into the org tree for rule-based role grants. */
+    orgId: varchar("org_id", { length: 64 }),
+    /** "active" | "disabled" — mirrors rbac_user_role engine status. */
+    rbacStatus: varchar("rbac_status", { length: 20 }).notNull().default("active"),
   },
-  (t) => [index("user_email_idx").on(t.email), index("user_username_idx").on(t.username)],
+  (t) => [
+    index("user_email_idx").on(t.email),
+    index("user_username_idx").on(t.username),
+    index("user_org_idx").on(t.orgId),
+  ],
 );
 
 export const account = pgTable(
@@ -79,39 +90,8 @@ export const jwks = pgTable("jwks", {
 });
 
 // ============================================================================
-// App-specific tables (role, subscription — not managed by better-auth)
+// App-specific tables (subscription — not managed by better-auth)
 // ============================================================================
-
-export const role = pgTable(
-  "role",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    name: varchar("name", { length: 50 }).notNull().unique(),
-    displayName: varchar("display_name", { length: 100 }),
-    description: text("description"),
-    level: integer("level").default(0).notNull(),
-    // Built-in roles (admin / user) cannot be deleted via the RBAC admin UI.
-    isBuiltin: boolean("is_builtin").default(false).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (t) => [index("role_name_idx").on(t.name)],
-);
-
-export const userRole = pgTable(
-  "user_role",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    roleId: uuid("role_id")
-      .notNull()
-      .references(() => role.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (t) => [index("user_role_user_id_idx").on(t.userId), uniqueIndex("user_role_unique_idx").on(t.userId, t.roleId)],
-);
 
 export const userSubscription = pgTable(
   "user_subscription",
@@ -138,7 +118,8 @@ export const userSubscription = pgTable(
 export const userRelations = relations(user, ({ many, one }) => ({
   accounts: many(account),
   sessions: many(session),
-  roleMappings: many(userRole),
+  /** RBAC role assignments (replaces legacy role_mappings). */
+  roleGrants: many(rbacUserRole, { relationName: "userRoleGrants" }),
   subscription: one(userSubscription, { fields: [user.id], references: [userSubscription.userId] }),
 }));
 
@@ -150,15 +131,12 @@ export const sessionRelations = relations(session, ({ one }) => ({
   user: one(user, { fields: [session.userId], references: [user.id] }),
 }));
 
-export const roleRelations = relations(role, ({ many }) => ({
-  userMappings: many(userRole),
-}));
-
-export const userRoleRelations = relations(userRole, ({ one }) => ({
-  user: one(user, { fields: [userRole.userId], references: [user.id] }),
-  role: one(role, { fields: [userRole.roleId], references: [role.id] }),
-}));
-
 export const userSubscriptionRelations = relations(userSubscription, ({ one }) => ({
   user: one(user, { fields: [userSubscription.userId], references: [user.id] }),
+}));
+
+// Defined here (not in rbac.ts) to avoid circular imports — user.ts already imports rbacUserRole.
+export const rbacUserRoleRelations = relations(rbacUserRole, ({ one }) => ({
+  role: one(rbacRole, { fields: [rbacUserRole.roleId], references: [rbacRole.id] }),
+  user: one(user, { relationName: "userRoleGrants", fields: [rbacUserRole.userId], references: [user.id] }),
 }));

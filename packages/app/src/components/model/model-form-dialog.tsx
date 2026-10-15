@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 
-import type { UserTier, ReasoningEffort } from "@aibuddy/common";
+import type { ReasoningEffort, UserTier } from "@aibuddy/common";
 
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -302,6 +303,8 @@ function ModelFormFields({ form, set, mode }: ModelFormFieldsProps) {
 // ============================================================================
 
 export interface ModelFormDialogProps {
+  /** Match the surrounding resource dialog when used in a multi-step flow. */
+  contentClassName?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mode: ModelFormMode;
@@ -326,6 +329,7 @@ export interface ModelFormDialogProps {
 }
 
 export function ModelFormDialog({
+  contentClassName,
   open,
   onOpenChange,
   mode,
@@ -409,7 +413,7 @@ export function ModelFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[85vh] grid-rows-[auto_1fr_auto] sm:max-w-3xl">
+      <DialogContent className={cn("max-h-[85vh] grid-rows-[auto_1fr_auto] sm:max-w-3xl", contentClassName)}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

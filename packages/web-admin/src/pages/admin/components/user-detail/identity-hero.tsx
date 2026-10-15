@@ -40,16 +40,18 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
   const lastActive = user.lastLoginAt ? dayjs(user.lastLoginAt).fromNow() : null;
 
   return (
-    <div className="border-border flex items-start gap-5 border-b pt-6 pb-6">
-      <Avatar size="lg" className="size-[52px] shrink-0 rounded-[8px]">
+    <div className="flex items-start gap-3 py-2">
+      <Avatar size="lg">
         {user.avatar && <AvatarImage src={user.avatar} alt={displayName} />}
-        <AvatarFallback className="rounded-[8px] text-base">{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
+        <AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
       </Avatar>
 
       <div className="min-w-0 flex-1">
         {/* Name + badges */}
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight">{displayName}</h1>
+          <h1 className="max-w-full truncate text-lg font-semibold tracking-tight" title={displayName}>
+            {displayName}
+          </h1>
           {user.roles.map((role) => (
             <RoleBadge key={role} role={role} />
           ))}
@@ -58,18 +60,22 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
         </div>
 
         {/* Email · username */}
-        <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-          <span>{user.email}</span>
+        <div className="text-muted-foreground mt-1 flex min-w-0 items-center gap-x-2 text-xs">
+          <span className="truncate" title={user.email}>
+            {user.email}
+          </span>
           {user.username && (
             <>
               <span className="text-border">·</span>
-              <span>@{user.username}</span>
+              <span className="truncate" title={user.username}>
+                @{user.username}
+              </span>
             </>
           )}
         </div>
 
         {/* Stats strip */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <StatItem value={user.taskCount} label={t("userDetail.statTasks")} />
           <StatItem value={dayjs(user.createdAt).format("MMM D, YYYY")} label={t("userDetail.statJoined")} />
           {lastActive ? (
@@ -79,7 +85,14 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
           )}
           <span className="text-muted-foreground/50 flex items-center gap-1.5 text-xs">
             <span className="font-mono">{user.id.slice(0, 8)}…</span>
-            <Button variant="ghost" size="icon-sm" className="size-5" onClick={() => void copyId()}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="size-5"
+              aria-label={t(copied ? "userDetail.copied" : "userDetail.copyId")}
+              title={t("userDetail.copyId")}
+              onClick={() => void copyId()}
+            >
               {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
             </Button>
           </span>
@@ -92,7 +105,7 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
 function StatItem({ value, label }: { value: string | number; label: string }) {
   return (
     <div className="flex items-baseline gap-1.5">
-      <span className="text-base leading-none font-semibold tabular-nums">{value}</span>
+      <span className="text-xs font-medium tabular-nums">{value}</span>
       <span className="text-muted-foreground text-xs">{label}</span>
     </div>
   );

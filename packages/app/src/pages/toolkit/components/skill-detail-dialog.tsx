@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Loader2, Lock, MessageSquarePlus, Trash2 } from "lucide-react";
+import { Loader2, MessageSquarePlus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { SkillDetail } from "@aibuddy/common";
 
+import { skillExamplePrompts } from "@/lib/skill-presentation";
 import { SkillDetailDialog as SharedSkillDetailDialog } from "@/components/skill-gallery";
 import { FileContentView, SkillMdView, type SkillViewMode } from "@/components/skill-viewer";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,12 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Switch } from "@/components/ui/switch";
 import { useRouter } from "@/context/router-context";
-import { useRemoveSkill, useSkillDetail, useSkillFile, useToggleSkill } from "@/hooks/queries/use-skill";
+import { useRemoveSkill, useSkillDetail, useSkillFile } from "@/hooks/queries/use-skill";
 import { useTaskUIActions } from "@/stores/task-ui-store";
 
 import { useSkillStore } from "../store/skill-store";
+import { SkillMembershipButton } from "./skill-membership-button";
 
 /**
  * End-user skill detail — wraps the shared {@link SharedSkillDetailDialog} with
@@ -55,11 +55,11 @@ export function SkillDetailDialog() {
 // ============================================================================
 
 function PromptStrip({ detail, onStart }: { detail: SkillDetail; onStart: () => void }) {
-  const { t } = useTranslation("toolkit");
+  const { t, i18n } = useTranslation("toolkit");
   const { navigate } = useRouter();
   const { setInputText, setCurrentTaskId } = useTaskUIActions();
 
-  if (!detail.examplePrompts || detail.examplePrompts.length === 0) return null;
+  const prompts = skillExamplePrompts(detail, i18n.language);
 
   // Seed the composer with `/<skill> <prompt>` and jump to the new-task page.
   // Order matters: null the task identity FIRST so the new-task page's mount
@@ -72,21 +72,30 @@ function PromptStrip({ detail, onStart }: { detail: SkillDetail; onStart: () => 
   };
 
   return (
-    <div className="border-b px-5 py-4">
-      <p className="text-muted-foreground mb-2.5 text-xs">{t("skills.startTask")}</p>
-      <div className="grid gap-2 sm:grid-cols-3">
-        {detail.examplePrompts.map((prompt, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => startTask(prompt)}
-            className="bg-muted/40 hover:bg-muted flex flex-col gap-2 rounded-lg border p-3 text-left transition"
-          >
-            <MessageSquarePlus className="text-primary size-4 shrink-0" />
-            <span className="text-muted-foreground line-clamp-3 text-sm leading-snug">{prompt}</span>
-          </button>
-        ))}
-      </div>
+    <div className="mt-6">
+      <h3 className="mb-2 text-sm font-semibold">{t("skills.catalog.useCases")}</h3>
+      {prompts.length === 0 && <p className="text-muted-foreground text-sm">{t("skills.catalog.noUseCases")}</p>}
+      {prompts.length > 0 && (
+        <>
+          <p className="text-muted-foreground mb-2.5 text-xs">
+            {t(detail.enabled && detail.accessible ? "skills.startTask" : "skills.catalog.addToUse")}
+          </p>
+          <div className="flex flex-col gap-3">
+            {prompts.map((prompt, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => startTask(prompt)}
+                disabled={!detail.enabled || !detail.accessible}
+                className="bg-muted/40 enabled:hover:bg-muted flex items-center gap-3 rounded-md p-4 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+              >
+                <MessageSquarePlus className="text-primary size-4 shrink-0" />
+                <span className="text-muted-foreground line-clamp-3 text-sm leading-snug">{prompt}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -97,35 +106,12 @@ function PromptStrip({ detail, onStart }: { detail: SkillDetail; onStart: () => 
 
 function UserControls({ detail }: { detail: SkillDetail }) {
   const { t } = useTranslation("toolkit");
-  const toggleMutation = useToggleSkill();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canDelete = detail.source === "user";
 
   return (
     <>
-      <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5">
-        {detail.source === "user" ? t("skills.user") : t("skills.systemSource")}
-      </span>
-      {detail.minTier && (
-        <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5 capitalize">
-          {detail.minTier}
-        </span>
-      )}
-
-      {detail.accessible ? (
-        <Switch
-          checked={detail.enabled}
-          onCheckedChange={(checked) =>
-            toggleMutation.mutate({ name: detail.name, source: detail.source, enabled: checked })
-          }
-          disabled={toggleMutation.isPending}
-        />
-      ) : (
-        <Badge variant="outline" className="shrink-0 gap-1 text-xs font-normal">
-          <Lock className="size-3" />
-          {t("skills.upgrade")}
-        </Badge>
-      )}
+      <SkillMembershipButton skill={detail} />
 
       {canDelete && (
         <Button

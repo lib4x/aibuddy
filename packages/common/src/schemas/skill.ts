@@ -5,14 +5,28 @@ import { SKILL_CATEGORIES } from "../types/skill";
 
 export const skillCategorySchema = z.enum(SKILL_CATEGORIES as unknown as [SkillCategory, ...SkillCategory[]]);
 
+const skillExamplesSchema = z
+  .array(z.string().trim().min(1).max(300))
+  .max(5)
+  .refine(
+    (examples) => examples.length === 0 || examples.length >= 3,
+    "Provide 3–5 use cases, or clear this language to use the fallback.",
+  );
+
 /**
  * Admin-editable skill metadata patch (writes back to SKILL.md frontmatter).
  * Scoped to presentational fields — category + example prompts. Absent keys are
  * left unchanged; an empty array clears the field.
  */
 export const skillMetaPatchSchema = z.object({
+  displayName: z.string().trim().max(100).optional(),
+  displayNameZh: z.string().trim().max(100).optional(),
+  summary: z.string().trim().max(500).optional(),
+  summaryZh: z.string().trim().max(500).optional(),
+  publisher: z.string().trim().max(100).optional(),
   category: z.array(skillCategorySchema).max(7).optional(),
-  examplePrompts: z.array(z.string().trim().min(1).max(300)).max(6).optional(),
+  examplePrompts: skillExamplesSchema.optional(),
+  examplePromptsZh: skillExamplesSchema.optional(),
 });
 
 export type SkillMetaPatch = z.infer<typeof skillMetaPatchSchema>;

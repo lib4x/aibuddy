@@ -17,7 +17,7 @@ import { mcpClientManager } from "@/lib/mcp-client-manager";
 import { initOtel, shutdownOtel } from "@/lib/otel";
 import { getQueues } from "@/lib/queues";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
-import { getUserRoles } from "@/lib/user-roles";
+import { getUserRoles, getUserPermissions } from "@/lib/user-roles";
 import { webOrigins } from "@/lib/web-origins";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { ensureDefaultModelConfigured } from "@/bootstrap/app-settings";
@@ -170,6 +170,7 @@ const knowledgeService = buildKnowledgeService();
 const app = createApp({
   authenticate: verifyJwt,
   getUserRoles,
+  getUserPermissions,
   // Applied after createApp's built-in request-context: logger → cors.
   middleware: [
     pinoLogger(),

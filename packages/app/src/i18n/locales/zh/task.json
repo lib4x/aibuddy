@@ -156,6 +156,7 @@
     "viewAllInPanel": "在成果面板查看全部 {{count}} 个",
     "skippedTitle_one": "{{count}} 项未交付",
     "skippedTitle_other": "{{count}} 项未交付",
+    "suggestions": "接下来",
     "error": "交付过程中发生错误",
     "denied": "交付被拒绝",
     "empty": "返回数据为空",

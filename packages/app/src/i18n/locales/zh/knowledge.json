@@ -1,4 +1,16 @@
 {
+  "listResetFilters": "重置筛选",
+  "layout": {
+    "more": "更多操作",
+    "close": "关闭文档详情",
+    "chapters": "章节与检索",
+    "retrieve": "检索内容",
+    "retrievalScope": "检索全部可访问且已就绪的文档内容，不受列表筛选条件限制。",
+    "details": "文档详情",
+    "retry": "重试",
+    "failed": "操作失败，请重试。"
+  },
+
   "nav": { "title": "知识库" },
   "page": {
     "title": "知识库",

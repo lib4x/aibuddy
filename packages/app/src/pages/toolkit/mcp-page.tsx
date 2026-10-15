@@ -1,16 +1,14 @@
 import { useState, useTransition } from "react";
-import { Icon as IconifyIcon } from "@iconify/react";
-import { AlertCircle, Loader2, Plus, Puzzle, Server, Settings, Trash2 } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Loader2, Plus, Puzzle, Search, Server, Settings, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import type { McpServer, McpTransportConfig } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
+import { CapabilityIcon } from "@/components/capability-icon";
 import { NavPanelHeader } from "@/components/layout/nav-panel-header";
-import { RailGroup, RailItem } from "@/components/layout/nav-rail";
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb";
-import { PanelCard } from "@/components/layout/panel-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +18,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -35,18 +39,10 @@ import {
 
 import { McpAddServerForm } from "./components/mcp-add-server-form";
 import { McpCredentialDialog } from "./components/mcp-credential-dialog";
+import { McpIcon } from "./components/mcp-icon";
 import { McpServerDetail } from "./components/mcp-server-detail";
 import { useToolkitStore } from "./store/toolkit-store";
 
-/**
- * MCP settings — split layout (server list left, detail right), mirroring
- * `/settings/skills`. Selection lives in {@link useToolkitStore} (`activeServerId`).
- * Installed / custom servers open a detail pane whose header carries every
- * management control (enable / edit / authorize / delete / uninstall); the
- * add-edit form takes over the right pane. Uninstalled system servers are not
- * selectable — they install inline from the list (install needs the credential
- * flow and an uninstalled server has no tools to show).
- */
 export function McpPage() {
   const { t } = useTranslation("toolkit");
   const { t: ts } = useTranslation("settings");
@@ -61,13 +57,19 @@ export function McpPage() {
   const installServer = useInstallMcpServer();
   const deleteCredential = useDeleteMcpCredential();
 
+  const [browsing, setBrowsing] = useState(false);
+  const [search, setSearch] = useState("");
+  const [gallerySearch, setGallerySearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [initialMode, setInitialMode] = useState<"form" | "json">("form");
   const [formState, setFormState] = useState<null | "add" | McpServer>(null);
   const [, startTransition] = useTransition();
   const [installingId, setInstallingId] = useState<string | null>(null);
 
   const notifyError = (e: Error) => toast.error(e.message || t("mcp.toast.failed"));
 
-  const showAddForm = () => {
+  const showAddForm = (mode: "form" | "json") => {
+    setInitialMode(mode);
     setActiveServerId(null);
     startTransition(() => setFormState("add"));
   };
@@ -126,78 +128,139 @@ export function McpPage() {
             items={[{ label: ts("sidebar.title", "Settings"), href: "/settings" }, { label: ts("sidebar.mcp") }]}
           />
         }
-        right={
-          <Button size="sm" variant="outline" onClick={showAddForm}>
-            <Plus className="size-3.5" />
-            {t("mcp.addServer")}
-          </Button>
-        }
       />
-      <PanelCard>
-        <div className="flex w-60 shrink-0 flex-col border-r">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-8">
+        <div className="mx-auto max-w-6xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <ConnectorSearch value={search} onChange={setSearch} />
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setBrowsing(true)}>
+                {t("connectors.browse")}
+              </Button>
+              <CreateConnectorMenu onCreate={showAddForm} />
+            </div>
+          </div>
           <McpServerList
             data={data}
             isLoading={isLoading}
             error={error}
-            activeServerId={activeServerId}
+            search={search}
+            gallery={false}
+            filter="added"
             installingId={installingId}
-            onSelect={(id) => {
-              setFormState(null);
-              setActiveServerId(id);
-            }}
+            onSelect={setActiveServerId}
             onInstall={handleInstall}
           />
         </div>
-        <div className="min-w-0 flex-1">
-          {formState !== null ? (
-            <FormPane
-              editingServer={formState === "add" ? undefined : formState}
-              onBack={() => setFormState(null)}
-              onSave={(d) =>
-                createServer.mutate(d, {
-                  onSuccess: () => {
-                    toast.success(t("mcp.toast.added", { name: d.displayName }));
-                    setFormState(null);
-                  },
-                  onError: notifyError,
-                })
-              }
-              onUpdate={(d) =>
-                updateServer.mutate(d, {
-                  onSuccess: () => {
-                    toast.success(t("mcp.toast.updated", { name: d.displayName }));
-                    setFormState(null);
-                  },
-                  onError: notifyError,
-                })
-              }
-              saving={createServer.isPending || updateServer.isPending}
+      </div>
+      <Dialog open={browsing && !activeServer && formState === null} onOpenChange={setBrowsing}>
+        <DialogContent className="flex h-[85dvh] flex-col gap-5 p-5 sm:max-w-5xl sm:p-8" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle className="text-xl">{t("connectors.title")}</DialogTitle>
+          </DialogHeader>
+          <div className="flex gap-3">
+            <ConnectorSearch value={gallerySearch} onChange={setGallerySearch} expanded />
+            <CreateConnectorMenu onCreate={showAddForm} />
+          </div>
+          <div className="flex gap-1 overflow-x-auto">
+            {["all", "available", "added", "custom"].map((value) => (
+              <Button
+                key={value}
+                variant={filter === value ? "secondary" : "ghost"}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+              >
+                {t(`connectors.${value}`)}
+              </Button>
+            ))}
+          </div>
+          {/* Keep card shadows and focus rings inside the scroll viewport's clipping bounds. */}
+          <div className="-m-2 min-h-0 flex-1 overflow-y-auto p-2">
+            <McpServerList
+              data={data}
+              isLoading={isLoading}
+              error={error}
+              search={gallerySearch}
+              gallery
+              filter={filter}
+              installingId={installingId}
+              onSelect={setActiveServerId}
+              onInstall={handleInstall}
             />
-          ) : activeServer ? (
-            <McpServerDetail
-              serverId={activeServer.id}
-              actions={
-                <ServerActions
-                  server={activeServer}
-                  onEdit={() => showEditForm(activeServer)}
-                  onToggleEnabled={(enabled) => handleToggleEnabled(activeServer, enabled)}
-                  onDelete={() => handleDelete(activeServer)}
-                  onReauthorize={(credentials) => handleInstall(activeServer, credentials)}
-                  onUninstall={() => handleUninstall(activeServer)}
-                  toggling={setServerEnabled.isPending}
-                  deleting={deleteServer.isPending}
-                  uninstalling={deleteCredential.isPending}
-                  installing={installingId === activeServer.id}
-                />
-              }
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center">
-              <p className="text-muted-foreground text-sm">{t("mcp.selectServer")}</p>
-            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={formState !== null || Boolean(activeServer)}
+        onOpenChange={(open) => {
+          if (!open && !createServer.isPending && !updateServer.isPending) {
+            setFormState(null);
+            setActiveServerId(null);
+          }
+        }}
+      >
+        <DialogContent
+          className={cn(
+            "flex max-h-[90dvh] flex-col overflow-hidden",
+            formState !== null ? "sm:max-w-2xl" : "h-[80dvh] sm:max-w-4xl",
           )}
-        </div>
-      </PanelCard>
+          aria-describedby={undefined}
+        >
+          <DialogHeader>
+            <DialogTitle>{t(formState !== null ? "connectors.configuration" : "connectors.details")}</DialogTitle>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {formState !== null ? (
+              <FormPane
+                initialMode={initialMode}
+                editingServer={formState === "add" ? undefined : formState}
+                onBack={() => setFormState(null)}
+                onSave={(d) =>
+                  createServer.mutate(d, {
+                    onSuccess: () => {
+                      toast.success(t("mcp.toast.added", { name: d.displayName }));
+                      setFormState(null);
+                    },
+                    onError: notifyError,
+                  })
+                }
+                onUpdate={(d) =>
+                  updateServer.mutate(d, {
+                    onSuccess: () => {
+                      toast.success(t("mcp.toast.updated", { name: d.displayName }));
+                      setFormState(null);
+                    },
+                    onError: notifyError,
+                  })
+                }
+                saving={createServer.isPending || updateServer.isPending}
+              />
+            ) : activeServer ? (
+              <McpServerDetail
+                serverId={activeServer.id}
+                actions={
+                  <ServerActions
+                    server={activeServer}
+                    onEdit={() => showEditForm(activeServer)}
+                    onToggleEnabled={(enabled) => handleToggleEnabled(activeServer, enabled)}
+                    onDelete={() => handleDelete(activeServer)}
+                    onReauthorize={(credentials) => handleInstall(activeServer, credentials)}
+                    onUninstall={() => handleUninstall(activeServer)}
+                    toggling={setServerEnabled.isPending}
+                    deleting={deleteServer.isPending}
+                    uninstalling={deleteCredential.isPending}
+                    installing={installingId === activeServer.id}
+                  />
+                }
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center">
+                <p className="text-muted-foreground text-sm">{t("mcp.selectServer")}</p>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -206,87 +269,111 @@ export function McpPage() {
 // List column
 // ============================================================================
 
-function StatusDot({ on }: { on: boolean }) {
-  return <span className={cn("size-1.5 shrink-0 rounded-full", on ? "bg-green-500" : "bg-muted-foreground/40")} />;
-}
-
-function ServerIcon({ server }: { server: McpServer }) {
-  if (server.scope === "system") {
-    return server.icon ? (
-      <IconifyIcon icon={server.icon} className="size-4 shrink-0" />
-    ) : (
-      <Puzzle className="text-muted-foreground size-4 shrink-0" />
-    );
-  }
-  return <Server className="text-muted-foreground size-4 shrink-0" />;
-}
-
-function ServerSelectRow({
-  server,
-  isActive,
-  onSelect,
+function ConnectorSearch({
+  value,
+  onChange,
+  expanded = false,
 }: {
-  server: McpServer;
-  isActive: boolean;
-  onSelect: () => void;
+  value: string;
+  onChange: (value: string) => void;
+  expanded?: boolean;
 }) {
+  const { t } = useTranslation("toolkit");
   return (
-    <RailItem
-      active={isActive}
-      onClick={onSelect}
-      leading={<ServerIcon server={server} />}
-      trailing={<StatusDot on={server.enabled} />}
-    >
-      {server.displayName || server.name}
-    </RailItem>
+    <div className={cn("relative min-w-0", expanded ? "flex-1" : "w-full sm:w-72")}>
+      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+      <Input
+        className="pl-9"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={t("connectors.search")}
+        aria-label={t("connectors.search")}
+      />
+    </div>
   );
 }
 
-/** Uninstalled system server — install inline (needs credential flow, no tools yet). */
-function ServerInstallRow({
+function ConnectorCard({
   server,
+  gallery,
   installing,
+  onSelect,
   onInstall,
 }: {
   server: McpServer;
+  gallery: boolean;
   installing: boolean;
+  onSelect: () => void;
   onInstall: (credentials: Record<string, string>) => void;
 }) {
   const { t } = useTranslation("toolkit");
   const [credentialOpen, setCredentialOpen] = useState(false);
+  const added = server.scope === "user" || server.installed;
   const needsCredentialInput = !["none", "oauth"].includes(server.authType);
-
-  const handleInstallClick = () => {
-    if (needsCredentialInput && server.authSchema?.length) setCredentialOpen(true);
-    else onInstall({});
-  };
-
+  const status = !server.enabled
+    ? "disabled"
+    : server.authType !== "none" && !server.authorized
+      ? "needsAuth"
+      : "enabled";
   return (
-    <div className="flex items-center gap-2 rounded-lg px-2.5 py-1.5">
-      <ServerIcon server={server} />
-      <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">{server.displayName || server.name}</span>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-6 px-2 text-xs"
-        onClick={handleInstallClick}
+    <>
+      <button
+        type="button"
         disabled={installing}
+        onClick={() => {
+          if (added) onSelect();
+          else if (needsCredentialInput && server.authSchema?.length) setCredentialOpen(true);
+          else onInstall({});
+        }}
+        className="card hover:bg-muted/50 focus-visible:ring-ring flex min-h-28 w-full items-center gap-4 rounded-xl p-5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
       >
-        {installing ? <Loader2 className="size-3 animate-spin" /> : t("mcpServer.install")}
-      </Button>
+        <CapabilityIcon>
+          {server.icon ? (
+            <McpIcon icon={server.icon} className="size-5 object-contain" />
+          ) : server.scope === "user" ? (
+            <Server className="size-5" />
+          ) : (
+            <Puzzle className="size-5" />
+          )}
+        </CapabilityIcon>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-base font-medium">{server.displayName || server.name}</span>
+          <span className="text-muted-foreground mt-1 line-clamp-2 text-sm">
+            {server.description ||
+              t(server.scope === "user" ? "connectors.customDescription" : "connectors.systemDescription")}
+          </span>
+        </span>
+        <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs">
+          {installing ? (
+            <Loader2 className="size-5 animate-spin" />
+          ) : !added ? (
+            <span
+              className="flex size-9 items-center justify-center rounded-md border"
+              aria-label={t("connectors.add")}
+            >
+              <Plus className="size-4" />
+            </span>
+          ) : (
+            <>
+              {(gallery || status === "enabled") && <Check className="size-4" />}
+              <span>{t(`connectors.${gallery ? "added" : status}`)}</span>
+            </>
+          )}
+        </span>
+      </button>
       {needsCredentialInput && (
         <McpCredentialDialog
           server={server}
           open={credentialOpen}
           onOpenChange={setCredentialOpen}
+          saving={installing}
           onSave={(credentials) => {
             onInstall(credentials);
             setCredentialOpen(false);
           }}
-          saving={installing}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -294,7 +381,9 @@ function McpServerList({
   data,
   isLoading,
   error,
-  activeServerId,
+  search,
+  gallery,
+  filter,
   installingId,
   onSelect,
   onInstall,
@@ -302,77 +391,59 @@ function McpServerList({
   data: ReturnType<typeof useMcpServerList>["data"];
   isLoading: boolean;
   error: Error | null;
-  activeServerId: string | null;
+  search: string;
+  gallery: boolean;
+  filter: string;
   installingId: string | null;
   onSelect: (id: string) => void;
   onInstall: (server: McpServer, credentials: Record<string, string>) => void;
 }) {
   const { t } = useTranslation("toolkit");
-
-  if (isLoading) {
+  if (isLoading)
     return (
-      <div className="space-y-1.5 p-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Skeleton key={i} className="h-7 w-full" />
+      <div className="grid gap-4 md:grid-cols-2">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-28 rounded-xl" />
         ))}
       </div>
     );
-  }
-
-  if (error) {
+  if (error)
     return (
-      <div className="flex h-40 flex-col items-center justify-center gap-2 px-3 text-center">
+      <div className="flex flex-col items-center gap-3 py-16 text-center">
         <AlertCircle className="text-destructive size-6" />
-        <p className="text-destructive text-xs">{error.message}</p>
+        <p className="text-destructive text-sm">{error.message}</p>
       </div>
     );
-  }
-
-  const userServers = data?.user ?? [];
-  const systemServers = data?.system ?? [];
-  const systemInstalled = systemServers.filter((s) => s.installed);
-  const systemAvailable = systemServers.filter((s) => !s.installed);
-
-  return (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="flex flex-col gap-4 px-3 py-6">
-        <RailGroup label={t("mcp.customServers")}>
-          {userServers.length === 0 ? (
-            <p className="text-muted-foreground px-2.5 py-1 text-xs">{t("mcp.noCustomServers")}</p>
-          ) : (
-            userServers.map((s) => (
-              <ServerSelectRow
-                key={s.id}
-                server={s}
-                isActive={activeServerId === s.id}
-                onSelect={() => onSelect(s.id)}
-              />
-            ))
-          )}
-        </RailGroup>
-
-        {systemServers.length > 0 && (
-          <RailGroup label={t("mcp.systemServers")}>
-            {systemInstalled.map((s) => (
-              <ServerSelectRow
-                key={s.id}
-                server={s}
-                isActive={activeServerId === s.id}
-                onSelect={() => onSelect(s.id)}
-              />
-            ))}
-            {systemAvailable.map((s) => (
-              <ServerInstallRow
-                key={s.id}
-                server={s}
-                installing={installingId === s.id}
-                onInstall={(credentials) => onInstall(s, credentials)}
-              />
-            ))}
-          </RailGroup>
-        )}
+  const servers = [...(data?.user ?? []), ...(data?.system ?? [])].filter((server) => {
+    const added = server.scope === "user" || server.installed;
+    return (
+      (!gallery || server.published !== false) &&
+      `${server.displayName} ${server.name} ${server.description ?? ""}`
+        .toLocaleLowerCase()
+        .includes(search.trim().toLocaleLowerCase()) &&
+      (filter === "all" || (filter === "added" ? added : filter === "available" ? !added : server.scope === "user"))
+    );
+  });
+  if (!servers.length)
+    return (
+      <div className="text-muted-foreground flex flex-col items-center gap-3 py-20 text-center">
+        <Puzzle className="size-9" />
+        <p className="text-sm">{t(search || gallery ? "connectors.noResults" : "connectors.empty")}</p>
       </div>
-    </ScrollArea>
+    );
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {servers.map((server) => (
+        <ConnectorCard
+          key={server.id}
+          server={server}
+          gallery={gallery}
+          installing={installingId === server.id}
+          onSelect={() => onSelect(server.id)}
+          onInstall={(credentials) => onInstall(server, credentials)}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -507,23 +578,40 @@ function ServerActions({
 // ============================================================================
 
 function FormPane({
+  initialMode,
   editingServer,
   onBack,
   onSave,
   onUpdate,
   saving,
 }: {
+  initialMode: "form" | "json";
   editingServer?: McpServer;
   onBack: () => void;
-  onSave: (data: { name: string; displayName: string; transport: McpTransportConfig }) => void;
-  onUpdate: (data: { id: string; displayName: string; transport: McpTransportConfig }) => void;
+  onSave: (data: {
+    name: string;
+    displayName: string;
+    description?: string;
+    icon?: string;
+    transport: McpTransportConfig;
+  }) => void;
+  onUpdate: (data: {
+    id: string;
+    displayName: string;
+    description?: string;
+    icon?: string;
+    transport: McpTransportConfig;
+  }) => void;
   saving: boolean;
 }) {
   return (
-    <ScrollArea className="h-full w-full">
-      <div className="px-8 py-10">
+    <div className="w-full">
+      <div className="px-1 py-2">
         <div className="mx-auto w-full max-w-3xl">
           <McpAddServerForm
+            key={editingServer?.id ?? initialMode}
+            initialMode={initialMode}
+            embedded
             editingServer={editingServer}
             readOnly={editingServer?.scope === "system"}
             onBack={onBack}
@@ -533,6 +621,24 @@ function FormPane({
           />
         </div>
       </div>
-    </ScrollArea>
+    </div>
+  );
+}
+
+function CreateConnectorMenu({ onCreate }: { onCreate: (mode: "form" | "json") => void }) {
+  const { t } = useTranslation("toolkit");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">
+          {t("connectors.create")}
+          <ChevronDown className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onCreate("form")}>{t("mcpForm.connectCustom")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onCreate("json")}>{t("connectors.importJson")}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

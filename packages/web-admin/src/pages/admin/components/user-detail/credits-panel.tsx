@@ -11,6 +11,7 @@ import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
 import { cn } from "@aibuddy/app/lib/utils";
 import { useAdminAdjustUserCredits, useAdminUserCredits } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { PanelLoadingCard } from "./panel-loading-card";
 
@@ -21,6 +22,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerPageSize, setLedgerPageSize] = useState(DEFAULT_PAGE_SIZE);
   const { data, isLoading } = useAdminUserCredits(userId, ledgerPage, ledgerPageSize);
+  const canAdjust = useAdminAction("billing.manage");
   const adjust = useAdminAdjustUserCredits();
 
   const [amount, setAmount] = useState("");
@@ -35,7 +37,7 @@ export function CreditsPanel({ userId }: { userId: string }) {
     reason.trim().length > 0;
 
   const handleSubmit = () => {
-    if (!canSubmit) return;
+    if (!canSubmit || !canAdjust) return;
     adjust.mutate(
       { id: userId, amount: amountNum, description: reason.trim() },
       {
@@ -103,7 +105,12 @@ export function CreditsPanel({ userId }: { userId: string }) {
                   placeholder={t("userDetail.credits.reasonPlaceholder")}
                 />
               </div>
-              <Button onClick={handleSubmit} disabled={!canSubmit || adjust.isPending} size="sm" className="w-full">
+              <Button
+                onClick={handleSubmit}
+                disabled={!canAdjust || !canSubmit || adjust.isPending}
+                size="sm"
+                className="w-full"
+              >
                 {adjust.isPending && <Loader2 className="size-3.5 animate-spin" />}
                 {adjust.isPending ? t("userDetail.credits.submitting") : t("userDetail.credits.submit")}
               </Button>

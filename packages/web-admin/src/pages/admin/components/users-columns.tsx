@@ -14,6 +14,7 @@ import {
   TaskCountCell,
   TierCell,
   UserCell,
+  VerificationCell,
 } from "./users-cell-renderers";
 
 export function useColumns(): ColumnDef<AdminUserItem>[] {
@@ -26,8 +27,9 @@ export function useColumns(): ColumnDef<AdminUserItem>[] {
         accessorKey: "name",
         header: t("users.columnUser"),
         cell: UserCell,
-        size: 200,
-        minSize: 160,
+        size: 280,
+        minSize: 220,
+        enableHiding: false,
       },
       {
         id: "email",
@@ -39,6 +41,7 @@ export function useColumns(): ColumnDef<AdminUserItem>[] {
       },
       {
         id: "roles",
+        enableSorting: false,
         accessorKey: "roles",
         header: t("users.columnRoles"),
         cell: RolesCell,
@@ -50,6 +53,7 @@ export function useColumns(): ColumnDef<AdminUserItem>[] {
       },
       {
         id: "tier",
+        enableSorting: false,
         accessorKey: "tier",
         header: t("users.columnTier"),
         cell: TierCell,
@@ -60,7 +64,16 @@ export function useColumns(): ColumnDef<AdminUserItem>[] {
         },
       },
       {
+        id: "isVerified",
+        accessorKey: "isVerified",
+        header: t("users.columnVerification"),
+        cell: VerificationCell,
+        size: 110,
+        enableSorting: false,
+      },
+      {
         id: "authProvider",
+        enableSorting: false,
         accessorKey: "authProvider",
         header: t("users.columnAuth"),
         cell: AuthProviderCell,
@@ -68,6 +81,7 @@ export function useColumns(): ColumnDef<AdminUserItem>[] {
       },
       {
         id: "taskCount",
+        enableSorting: false,
         accessorKey: "taskCount",
         header: t("users.columnTasks"),
         cell: TaskCountCell,
@@ -89,7 +103,7 @@ export function useColumns(): ColumnDef<AdminUserItem>[] {
       },
       {
         id: "actions",
-        header: "",
+        header: t("users.columnActions"),
         cell: ActionsCell,
         size: 90,
         enableSorting: false,

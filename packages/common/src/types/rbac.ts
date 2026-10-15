@@ -1,111 +1,182 @@
 // ============================================================================
-// RBAC — role-based access control
+// RBAC — enterprise role-based access control (SPEC v2: person-centric)
 //
-// Storage tables use the `rbac_` prefix as a grouping convention
-// (rbac_role, rbac_user_role, rbac_permission_group, rbac_permission,
-// rbac_role_permission). Domain entities here stay clean — `Role`,
-// `Permission`, `PermissionGroup` — and are bridged to rows by mappers.
-// Table name ≠ entity name on purpose.
-//
-// Model: PermissionGroup (a protected page / route) contains Permissions
-// (functions / buttons inside it). A Role is a named set of permission keys.
-// A user's effective permissions = union of the keys of their roles.
+// Org tree answers "where is someone". Permissions are granted exclusively
+// through user_roles (source = manual | rule). The org tree is never a
+// permission-holder — it is only used by onboarding rules and scope checks.
 // ============================================================================
 
-export type PermissionCategory = "access" | "ai" | "ops" | "content";
+export type RbacRiskLevel = "low" | "medium" | "high";
+export type RbacStatus = "active" | "disabled";
+export type RbacUserRoleSource = "manual" | "rule";
+export type RbacReviewStatus = "ok" | "needs_review";
+export type RbacChangeRequestStatus =
+  | "submitted"
+  | "conflict"
+  | "pending"
+  | "applied"
+  | "rejected"
+  | "withdrawn";
+export type RbacChangeItemType =
+  | "create_role"
+  | "create_permission"
+  | "grant"
+  | "revoke"
+  | "rule_create"
+  | "rule_update"
+  | "rule_disable"
+  | "assign"
+  | "unassign";
 
-export const PERMISSION_CATEGORIES: PermissionCategory[] = ["access", "ai", "ops", "content"];
+// ── Core entities ──────────────────────────────────────────────────────────
 
-/** A protected page / route. Groups the functions (permissions) inside it. */
-export interface PermissionGroup {
-  /** Stable key prefix, e.g. "users" — permission keys read `${id}:${action}`. */
+/** Hierarchical org node. Only used for rule matching and admin scope. */
+export interface RbacOrg {
   id: string;
   name: string;
-  /** The route this group protects, e.g. "/admin/users". */
-  route: string;
-  category: PermissionCategory;
-  description: string | null;
-  /** Optional caution note surfaced in the UI, e.g. "等同超管". */
-  warn: string | null;
+  parentId: string | null;
+  /** Ancestor chain stored as path, e.g. /root/child/ */
+  path: string;
   sort: number;
 }
 
-/** An atomic permission = one function / button within a group. */
-export interface Permission {
+/** A named set of permissions; id is a code string, e.g. "admin". */
+export interface RbacRole {
   id: string;
-  groupId: string;
-  /** The identifier guards check, e.g. "users:read". Immutable once created. */
-  key: string;
   name: string;
-  description: string | null;
-  sort: number;
+  description: string;
+  status: RbacStatus;
+  isSystem: boolean;
 }
 
-/** A group together with its functions — the catalog (permission-management) view. */
-export interface PermissionGroupWithPermissions extends PermissionGroup {
-  permissions: Permission[];
-}
-
-/** A role = a named set of permission keys, assignable to users. */
-export interface Role {
-  id: string;
-  /** Machine key, e.g. "support". */
-  name: string;
-  displayName: string;
-  description: string | null;
-  /** Display ordering + privilege-escalation guard; not used for authorization itself. */
-  level: number;
-  /** Built-in roles (admin / user) cannot be deleted. */
-  isBuiltin: boolean;
-  /** How many users currently hold this role. */
+/** Role enriched with permission grants and member count — the shape returned by the API. */
+export interface RbacRoleView extends RbacRole {
+  /** Permission code IDs assigned to this role, e.g. ["users:read", "tasks:manage"]. */
+  permissionIds: string[];
   userCount: number;
-  /** Function-level grants. Granting a whole group = all its permission keys. */
-  permissionKeys: string[];
 }
 
-// ── inputs ──────────────────────────────────────────────────────────────────
+/** Alias used throughout the admin UI. */
+export type Role = RbacRoleView;
 
-export interface NewPermissionGroup {
+/** A single capability; id is a code, e.g. "users:read". */
+export interface RbacPermission {
   id: string;
   name: string;
-  route: string;
-  category: PermissionCategory;
-  description?: string | null;
-  warn?: string | null;
+  /** First segment of id, e.g. "users" for "users:read". */
+  module: string;
+  riskLevel: RbacRiskLevel;
 }
 
-export interface PermissionGroupUpdate {
-  name?: string;
-  route?: string;
-  category?: PermissionCategory;
-  description?: string | null;
-  warn?: string | null;
+/** One user ↔ role relationship with provenance (server-internal, with Date fields). */
+export interface RbacUserRole {
+  id: number;
+  userId: string;
+  roleId: string;
+  source: RbacUserRoleSource;
+  ruleId: string | null;
+  expiresAt: Date | null;
+  reason: string | null;
+  grantedBy: string | null;
+  grantedAt: Date;
+  reviewStatus: RbacReviewStatus;
 }
 
-export interface NewPermission {
-  groupId: string;
-  /** Action suffix only or full key; service composes `${groupId}:${action}`. */
-  key: string;
+/** API-facing user-role grant (dates serialized to ISO strings). */
+export interface RbacUserRoleView {
+  id: number;
+  userId: string;
+  roleId: string;
+  source: RbacUserRoleSource;
+  ruleId: string | null;
+  expiresAt: string | null;
+  reason: string | null;
+  grantedBy: string | null;
+  grantedAt: string;
+  reviewStatus: RbacReviewStatus;
+}
+
+/** An onboarding rule: member of org → auto-grant role. */
+export interface RbacRule {
+  id: string;
   name: string;
-  description?: string | null;
+  orgId: string;
+  includeChildren: boolean;
+  roleId: string;
+  enabled: boolean;
+  excludedUserIds: string[];
 }
 
-export interface PermissionUpdate {
-  name?: string;
-  description?: string | null;
-}
+// ── Service-layer lightweight types ────────────────────────────────────────
 
-export interface NewRole {
+/** Minimal user shape used by the rule engine and canManage check. */
+export interface RbacUserSummary {
+  id: string;
   name: string;
-  displayName: string;
-  description?: string | null;
-  level?: number;
-  permissionKeys?: string[];
+  orgId: string | null;
+  status: RbacStatus;
 }
 
-export interface RoleUpdate {
-  displayName?: string;
-  description?: string | null;
-  level?: number;
-  permissionKeys?: string[];
+/** One path through which a permission is held. */
+export interface RbacPermissionPath {
+  roleId: string;
+  source: RbacUserRoleSource;
+  ruleId: string | null;
+}
+
+export interface RbacExplainResult {
+  allowed: boolean;
+  paths: RbacPermissionPath[];
+  /** Role ids that include the permission — populated when denied. */
+  candidates: string[];
+}
+
+export interface RbacSummary {
+  users: number;
+  activeUsers: number;
+  rules: number;
+  ruleGrants: number;
+  roles: number;
+  permissions: number;
+  highRiskUsers: number;
+  manualGrants: number;
+  activeWithoutRoles: number;
+}
+
+export interface RbacRoleOwners {
+  total: number;
+  manual: number;
+  /** ruleId → count of users holding this role via that rule. */
+  rules: Record<string, number>;
+}
+
+// ── Change set ─────────────────────────────────────────────────────────────
+
+export interface RbacChangeSet {
+  baseVersion: number;
+  reason: string;
+  notifyUsers: boolean;
+  createdRoles?: Pick<RbacRole, "id" | "name" | "description">[];
+  createdPermissions?: Pick<RbacPermission, "id" | "name" | "module" | "riskLevel">[];
+  rolePermissions?: {
+    grant: { roleId: string; permissionId: string }[];
+    revoke: { roleId: string; permissionId: string }[];
+  };
+  rules?: {
+    create: (Omit<RbacRule, "id" | "excludedUserIds"> & { id?: string; excludedUserIds?: string[] })[];
+    update: RbacRule[];
+    disable: string[];
+  };
+  manualGrants?: {
+    assign: { userId: string; roleId: string; expiresAt?: string | null }[];
+    unassign: { userId: string; roleId: string }[];
+  };
+}
+
+export interface RbacChangeSetPreview {
+  items: number;
+  affectedUsers: number;
+  affectedUserIds: string[];
+  highRiskItems: number;
+  approver: "security" | "org_admin";
 }

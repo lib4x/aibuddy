@@ -1,7 +1,7 @@
 import type { Context, Handler } from "hono";
 import type { z } from "zod";
 
-import { err, ok } from "@aibuddy/common";
+import { err, ok, permissionMatches } from "@aibuddy/common";
 
 import { RequestContext } from "./request-context";
 import type { AppEnv, Authenticate, AuthUser, GetUserRoles } from "./types";
@@ -10,7 +10,7 @@ import type { AppEnv, Authenticate, AuthUser, GetUserRoles } from "./types";
 // Config types
 // ============================================================================
 
-type AuthOption = true | string[];
+type AuthOption = true | string[] | { permissions: string[] };
 
 interface RouteConfig<
   TBody extends z.ZodTypeAny | undefined = undefined,
@@ -55,6 +55,7 @@ export interface HDeps {
   /** Role lookup for `auth: string[]` routes. Omit when the platform never
    * hits a role-gated route (desktop); absent → no roles → 403. */
   getUserRoles?: GetUserRoles;
+  getUserPermissions?: GetUserRoles;
 }
 
 // ============================================================================
@@ -91,6 +92,13 @@ export function makeH(deps: HDeps) {
         }
         c.set("user", user);
         RequestContext.set({ userId: user.id });
+
+        if (typeof config.auth === "object" && !Array.isArray(config.auth)) {
+          const grants = (await deps.getUserPermissions?.(user.id)) ?? [];
+          if (!config.auth.permissions.some((key) => permissionMatches(grants, key))) {
+            return c.json(err("FORBIDDEN", "Insufficient permissions"), 403);
+          }
+        }
 
         // Role check — injected lookup; absent lookup → no roles → 403
         if (Array.isArray(config.auth)) {

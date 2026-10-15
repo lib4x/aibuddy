@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, Download, TriangleAlert } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Download, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import type { ToolInlineComponentProps } from "@aibuddy/common";
-import type { Artifact, CompleteInput, CompleteOutput } from "@aibuddy/common/tools/complete.tool";
+import type { Artifact, CompleteInput, CompleteOutput, CompleteSuggestion } from "@aibuddy/common/tools/complete.tool";
+
+import { useChatActions } from "@/context/chat-actions-context";
 
 import {
   FILE_GLYPH_CLASS,
@@ -261,6 +263,35 @@ const SummarySkeleton = () => (
   </div>
 );
 
+/** 后续建议 chip 列表 —— 渲染在交付物下方,点击直接作为用户消息发送。 */
+const SuggestionChips = ({ suggestions }: { suggestions: CompleteSuggestion[] }) => {
+  const { t } = useTranslation("task");
+  const chat = useChatActions();
+  if (suggestions.length === 0) return null;
+  return (
+    <div className="border-border/60 mt-3 border-t pt-3">
+      <div className="text-muted-foreground/70 mb-1.5 px-0.5 text-xs font-medium">{t("complete.suggestions")}</div>
+      <div className="flex flex-col">
+        {suggestions.map((s, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={!chat}
+            onClick={() => chat?.sendMessage(s.message)}
+            className={cn(
+              "group focus-visible:ring-ring flex w-full cursor-pointer items-center gap-2 rounded-md py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed",
+              s.primary ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <ArrowRight className="text-muted-foreground/40 size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-current" />
+            <span>{s.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 /** 交付失败 / 被拒 —— 自然内联(destructive),携带真实原因,不套大卡。 */
 const CompleteError = ({ message }: { message: string }) => {
   const { t } = useTranslation("task");
@@ -280,6 +311,7 @@ const CompleteError = ({ message }: { message: string }) => {
 export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
   const { t } = useTranslation("task");
   const { openDeliverables } = useToolActions();
+
   const [expanded, setExpanded] = useState(false);
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
@@ -474,10 +506,11 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
               )}
             </div>
           )}
+
         </div>
       )}
 
-      {/* 部分交付:克制的 warning 提示,可列出路径与原因 */}
+      {/* 部分交付警告 —— count=0 时(全部跳过)仍需显示,保持在 artifacts 区块外 */}
       {skipped.length > 0 && (
         <div className="mt-2 text-xs">
           <span className="text-warning inline-flex items-center gap-1.5">
@@ -493,6 +526,11 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
             ))}
           </ul>
         </div>
+      )}
+
+      {/* 后续建议 chips —— 始终最后渲染,仅在 output 到达后出现(避免流式阶段闪烁) */}
+      {output && input.suggestions && input.suggestions.length > 0 && (
+        <SuggestionChips suggestions={input.suggestions} />
       )}
     </div>
   );

@@ -1,9 +1,7 @@
-import { Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
-import { Button } from "@aibuddy/app/components/ui/button";
 
 import { UsersDatatable } from "./components/users-datatable";
 
@@ -21,14 +19,8 @@ export function UsersPage() {
             ]}
           />
         }
-        right={
-          <Button variant="outline" size="sm" className="h-8">
-            <Download className="size-4" />
-            {t("users.export", "Export")}
-          </Button>
-        }
       />
-      <div className="flex min-h-0 flex-1 flex-col px-4 pt-0 pb-2">
+      <div className="mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col px-4 pt-0 pb-2 sm:px-6">
         <UsersDatatable />
       </div>
     </div>

@@ -1,4 +1,11 @@
 {
+  "listResetFilters": "重置筛选",
+  "more": "更多操作",
+  "details": "记忆详情",
+  "retry": "重试",
+  "copied": "已复制记忆",
+  "overviewHint": "查看 Agent 记住的事实与偏好，删除不再需要的记忆。",
+
   "title": "记忆",
   "subtitle": "Aibuddy 会记住关于你的持久事实,让每次对话都更贴合你。这里是它记住的全部内容——你随时可以查看和删除。",
   "hero": {

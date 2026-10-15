@@ -164,6 +164,7 @@
     "viewAllInPanel": "View all {{count}}",
     "skippedTitle_one": "{{count}} not delivered",
     "skippedTitle_other": "{{count}} not delivered",
+    "suggestions": "What's next",
     "error": "Something went wrong during delivery",
     "denied": "Delivery was rejected",
     "empty": "Returned data was empty",

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
-import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
+import { DEFAULT_PAGE_SIZE, Pagination, TablePaginationFooter } from "@aibuddy/app/components/pagination";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
@@ -34,6 +34,7 @@ import {
   useAdminSchedules,
   useAdminScheduleStats,
 } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { RunsByDayChart } from "./components/runs-by-day-chart";
 
@@ -275,6 +276,7 @@ export function AdminSchedulesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [search, setSearch] = useState("");
+  const canManage = useAdminAction("schedules.disable");
   const [forceTarget, setForceTarget] = useState<AdminScheduleListItem | null>(null);
 
   // Memoize so React Query's queryKey identity is stable across unrelated
@@ -345,9 +347,9 @@ export function AdminSchedulesPage() {
           </div>
 
           {/* Table */}
-          <div className="border-border overflow-hidden rounded-lg border">
+          <div className="card overflow-hidden rounded-xl">
             <Table>
-              <TableHeader className="bg-muted/40">
+              <TableHeader className="[&_th]:bg-muted [&_th]:text-xs [&_th]:font-medium [&_th]:tracking-normal">
                 <TableRow>
                   <TableHead>{t("schedules.col.name")}</TableHead>
                   <TableHead>{t("schedules.col.user")}</TableHead>
@@ -360,7 +362,7 @@ export function AdminSchedulesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.isLoading ? (
+                {list.isLoading || list.isPlaceholderData ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}>
                       <TableCell colSpan={8}>
@@ -437,6 +439,7 @@ export function AdminSchedulesPage() {
                             size="sm"
                             variant="ghost"
                             className="text-destructive hover:text-destructive h-7 text-xs"
+                            disabled={!canManage}
                             onClick={() => setForceTarget(s)}
                           >
                             {t("schedules.forceDisableShort")}
@@ -448,21 +451,22 @@ export function AdminSchedulesPage() {
                 )}
               </TableBody>
             </Table>
-          </div>
 
-          {/* Pagination */}
-          {list.data && (
-            <Pagination
-              page={page}
-              pageSize={pageSize}
-              total={list.data.total}
-              onPageChange={setPage}
-              onPageSizeChange={(s) => {
-                setPageSize(s);
-                setPage(1);
-              }}
-            />
-          )}
+            {/* Pagination */}
+            <TablePaginationFooter>
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={list.data?.total ?? 0}
+                disabled={list.isFetching}
+                onPageChange={setPage}
+                onPageSizeChange={(s) => {
+                  setPageSize(s);
+                  setPage(1);
+                }}
+              />
+            </TablePaginationFooter>
+          </div>
         </div>
       </ScrollAreaShadow>
 

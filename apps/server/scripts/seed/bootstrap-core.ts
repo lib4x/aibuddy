@@ -11,7 +11,7 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { MODEL_CATALOG, TOOL_CONFIG_METAS } from "@aibuddy/common";
+import { ADMIN_PERMISSION_CATALOG, MODEL_CATALOG, TOOL_CONFIG_METAS } from "@aibuddy/common";
 
 import { db } from "../../src/db";
 import {
@@ -21,9 +21,9 @@ import {
   mcpServer,
   model,
   rbacPermission,
-  rbacPermissionGroup,
+  rbacRole,
   rbacRolePermission,
-  role,
+  rbacVersion,
   tierConfig,
 } from "../../src/db/schemas";
 
@@ -183,27 +183,30 @@ async function seedTierConfigs() {
 }
 
 // ============================================================================
-// 3. Roles
+// 3. Roles (SPEC v2 — code-based PKs, no level/displayName)
 // ============================================================================
 
 async function seedRoles() {
   console.log("\n--- Roles ---");
 
   const roles = [
-    { name: "admin", displayName: "Admin", description: "Full system access", level: 100, isBuiltin: true },
-    { name: "user", displayName: "User", description: "Standard user", level: 10, isBuiltin: true },
-    { name: "guest", displayName: "Guest", description: "Read-only access", level: 1, isBuiltin: true },
+    { id: "admin", name: "Admin", description: "Full system access", isSystem: true },
+    { id: "user", name: "User", description: "Standard user account", isSystem: true },
+    { id: "guest", name: "Guest", description: "Read-only access", isSystem: true },
   ];
 
   for (const r of roles) {
     await upsert(
-      r.name,
-      () => db.query.role.findFirst({ where: eq(role.name, r.name) }),
+      r.id,
+      () => db.query.rbacRole.findFirst({ where: eq(rbacRole.id, r.id) }),
       async () => {
-        await db.insert(role).values(r);
+        await db.insert(rbacRole).values(r);
       },
     );
   }
+
+  // Ensure the version singleton exists (INSERT ... ON CONFLICT DO NOTHING).
+  await db.insert(rbacVersion).values({ id: 1, version: 0 }).onConflictDoNothing();
 }
 
 // ============================================================================
@@ -518,160 +521,44 @@ async function seedMcpServers() {
 }
 
 // ============================================================================
-// 6. RBAC — permission catalog + admin grants
+// 6. RBAC — permission catalog + admin grants (SPEC v2)
 // ============================================================================
 
 async function seedRbac() {
   console.log("\n--- RBAC (permissions) ---");
 
-  const catalog: Array<{
-    id: string;
-    name: string;
-    route: string;
-    category: string;
-    warn?: string;
-    perms: Array<{ action: string; name: string; description: string }>;
-  }> = [
-    {
-      id: "users",
-      name: "用户管理",
-      route: "/admin/users",
-      category: "access",
-      perms: [
-        { action: "read", name: "查看用户", description: "查看用户与会话列表" },
-        { action: "write", name: "编辑用户", description: "改角色 / 踢会话 / 发额度" },
-      ],
-    },
-    {
-      id: "rbac",
-      name: "角色与权限",
-      route: "/admin/access",
-      category: "access",
-      warn: "等同超管",
-      perms: [
-        { action: "read", name: "查看", description: "查看角色与权限" },
-        { action: "manage", name: "管理", description: "增删改角色、分配权限" },
-      ],
-    },
-    {
-      id: "models",
-      name: "模型",
-      route: "/admin/models",
-      category: "ai",
-      perms: [{ action: "manage", name: "管理", description: "模型增删改" }],
-    },
-    {
-      id: "agents",
-      name: "系统智能体",
-      route: "/admin/agents",
-      category: "ai",
-      perms: [{ action: "manage", name: "管理", description: "系统 agent 增删改" }],
-    },
-    {
-      id: "mcp",
-      name: "MCP 服务器",
-      route: "/admin/mcp",
-      category: "ai",
-      perms: [{ action: "manage", name: "管理", description: "MCP 服务器增删改" }],
-    },
-    {
-      id: "skills",
-      name: "系统技能",
-      route: "/admin/skills",
-      category: "ai",
-      perms: [{ action: "manage", name: "管理", description: "技能上传 / 删除" }],
-    },
-    {
-      id: "schedules",
-      name: "调度",
-      route: "/admin/schedules",
-      category: "ops",
-      perms: [
-        { action: "read", name: "查看", description: "查看调度" },
-        { action: "manage", name: "强制停用", description: "强制停用调度" },
-      ],
-    },
-    {
-      id: "tasks",
-      name: "任务",
-      route: "/admin/tasks",
-      category: "ops",
-      perms: [
-        { action: "read", name: "查看", description: "查看任务与步骤" },
-        { action: "manage", name: "中止", description: "强制中止任务" },
-      ],
-    },
-    {
-      id: "monitoring",
-      name: "监控",
-      route: "/admin/monitoring",
-      category: "ops",
-      perms: [{ action: "read", name: "查看", description: "查看监控与队列" }],
-    },
-    {
-      id: "knowledge",
-      name: "知识库审核",
-      route: "/admin/knowledge",
-      category: "content",
-      perms: [{ action: "review", name: "审核", description: "审核系统知识文档" }],
-    },
-    {
-      id: "billing",
-      name: "计费",
-      route: "/admin/billing",
-      category: "content",
-      perms: [{ action: "manage", name: "管理", description: "订阅 / 额度 / tier / 邀请码" }],
-    },
-  ];
+  // Sync the static catalog into rbac_permission (upsert-safe).
+  const allPerms = ADMIN_PERMISSION_CATALOG.flatMap((group) =>
+    group.permissions.map((p) => ({
+      id: p.key,               // e.g. "users:read"
+      name: p.name,
+      module: p.key.split(":")[0], // e.g. "users"
+      riskLevel: "low" as const,
+    })),
+  );
 
-  const allKeys: string[] = [];
-  for (let gi = 0; gi < catalog.length; gi++) {
-    const g = catalog[gi];
+  for (const p of allPerms) {
     await upsert(
-      `group ${g.id}`,
-      () => db.query.rbacPermissionGroup.findFirst({ where: eq(rbacPermissionGroup.id, g.id) }),
+      `perm ${p.id}`,
+      () => db.query.rbacPermission.findFirst({ where: eq(rbacPermission.id, p.id) }),
       async () => {
-        await db.insert(rbacPermissionGroup).values({
-          id: g.id,
-          name: g.name,
-          route: g.route,
-          category: g.category,
-          warn: g.warn ?? null,
-          sort: gi,
-        });
+        await db.insert(rbacPermission).values(p);
       },
     );
-    for (let pi = 0; pi < g.perms.length; pi++) {
-      const p = g.perms[pi];
-      const key = `${g.id}:${p.action}`;
-      allKeys.push(key);
-      await upsert(
-        `perm ${key}`,
-        () => db.query.rbacPermission.findFirst({ where: eq(rbacPermission.key, key) }),
-        async () => {
-          await db
-            .insert(rbacPermission)
-            .values({ groupId: g.id, key, name: p.name, description: p.description, sort: pi });
-        },
-      );
-    }
   }
 
-  // admin role holds every permission.
-  const admin = await db.query.role.findFirst({ where: eq(role.name, "admin") });
-  if (admin) {
-    for (const key of allKeys) {
-      await upsert(
-        `grant admin ${key}`,
-        () =>
-          db.query.rbacRolePermission.findFirst({
-            where: and(eq(rbacRolePermission.roleId, admin.id), eq(rbacRolePermission.permissionKey, key)),
-          }),
-        async () => {
-          await db.insert(rbacRolePermission).values({ roleId: admin.id, permissionKey: key });
-        },
-      );
-    }
+  // admin role holds every permission (role.id = "admin").
+  for (const p of allPerms) {
+    await upsert(
+      `grant admin ${p.id}`,
+      () =>
+        db.query.rbacRolePermission.findFirst({
+          where: and(eq(rbacRolePermission.roleId, "admin"), eq(rbacRolePermission.permissionId, p.id)),
+        }),
+      async () => {
+        await db.insert(rbacRolePermission).values({ roleId: "admin", permissionId: p.id });
+      },
+    );
   }
 }
 

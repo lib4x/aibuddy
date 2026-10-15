@@ -66,6 +66,7 @@ const COMPLETE_TOOL_DESCRIPTION = `Deliver completed work with structured tracki
 - Create files with \`write_file\` before calling this tool — the tool validates file paths; team task delivery is blocked when any supplied path is invalid
 - If you declared a plan, advance through all stages before delivery — this ensures the deliverable is complete and verified
 - \`summary\` is a brief conclusion (1-2 sentences): what you delivered and the single key takeaway. It is shown inline in the channel, so keep it scannable — the full write-up, findings lists, and detail belong in the delivered file, NOT in the summary
+- \`suggestions\` is optional. Add 1–3 chips only when there is a meaningful, concrete next step — e.g. iterating on the result, applying it, or exploring a related angle. Omit when no clear follow-up exists. Do NOT duplicate suggestions that are obvious from the summary.
 
 ## Example
 
@@ -76,6 +77,10 @@ After creating files with \`write_file\`:
   "paths": [
     "/workspace/output/pricing-analysis.md",
     "/workspace/output/competitor-comparison.xlsx"
+  ],
+  "suggestions": [
+    { "label": "Add revenue projections", "message": "Add revenue projections for each tier to the pricing analysis", "primary": true },
+    { "label": "Export as slides", "message": "Convert the pricing analysis into a presentation deck" }
   ]
 }
 \`\`\``;

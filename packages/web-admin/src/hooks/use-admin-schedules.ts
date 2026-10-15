@@ -1,8 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-
-import type { AdminSchedulesQuery } from "@aibuddy/web-admin/contracts/admin.contract";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
+import type { AdminSchedulesQuery } from "@aibuddy/web-admin/contracts/admin.contract";
 
 // ---------------------------------------------------------------------------
 // Schedules (oversight)
@@ -12,6 +11,7 @@ export function useAdminSchedules(params?: AdminSchedulesQuery) {
   const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "schedules", params],
+    placeholderData: keepPreviousData,
     queryFn: () => admin.listSchedules(params),
   });
 }

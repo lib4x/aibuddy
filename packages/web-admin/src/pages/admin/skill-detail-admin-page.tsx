@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CloudUpload, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CloudUpload, Eye, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import type { SkillCategory, SkillDetail } from "@aibuddy/common";
 import { SKILL_CATEGORIES } from "@aibuddy/common";
+import { ApiError } from "@aibuddy/app/api/request";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
+import { SkillDetailDialog as SkillPreviewDialog } from "@aibuddy/app/components/skill-gallery/skill-detail-dialog";
+import { SkillCover } from "@aibuddy/app/components/skill-gallery/skill-list-item";
 import {
   DetailSkeleton,
   FileContentView,
@@ -16,399 +20,656 @@ import {
   type SkillViewMode,
 } from "@aibuddy/app/components/skill-viewer";
 import { Button } from "@aibuddy/app/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@aibuddy/app/components/ui/dialog";
 import { Input } from "@aibuddy/app/components/ui/input";
+import { SaveButton } from "@aibuddy/app/components/ui/save-button";
 import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
 import { Switch } from "@aibuddy/app/components/ui/switch";
-import { humanizeSkillName, SKILL_CATEGORY_META, skillCoverMeta } from "@aibuddy/app/lib/skill-category";
+import { Textarea } from "@aibuddy/app/components/ui/textarea";
+import { humanizeSkillName } from "@aibuddy/app/lib/skill-category";
+import { skillCoverUrl, skillDisplayName, skillExamplePrompts } from "@aibuddy/app/lib/skill-presentation";
 import { cn } from "@aibuddy/app/lib/utils";
-import { FilterBar } from "@aibuddy/web-admin/components/filter-bar";
 import {
   useAdminSystemSkillDetail,
   useAdminSystemSkillFile,
   useAdminToggleSystemSkill,
-  useRemoveSkillCover,
   useSetSkillCover,
   useUpdateSkillMeta,
 } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { SkillDeleteDialog } from "./skill-admin-shared";
+import { SkillImportDialog } from "./skill-import-dialog";
 
-/**
- * Admin system-skill detail — a dedicated full-screen route (`/admin/skills/:name`),
- * not a modal or in-list swap. Governance actions (publish / new version / delete)
- * live in the header's `right` slot; a `FilterBar` + `SegmentedControl` switches
- * tabs (Overview edits cover + metadata, Files browses the package) — the same
- * switcher the skills list + `access-page` use, for one consistent idiom.
- * Navigation (back / new version / post-delete) is by route.
- */
 export function SkillDetailAdminPage({ name }: { name: string }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
-  const { data: detail, isLoading } = useAdminSystemSkillDetail(name);
-  const toggle = useAdminToggleSystemSkill();
-
-  const [tab, setTab] = useState<"overview" | "files">("overview");
-  const [selectedFile, setSelectedFile] = useState<string | null>("SKILL.md");
-  const [viewMode, setViewMode] = useState<SkillViewMode>("preview");
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  useEffect(() => {
-    setTab("overview");
-    setSelectedFile("SKILL.md");
-    setViewMode("preview");
-    setExpanded(new Set());
-  }, [name]);
-
-  const toList = () => navigate("/admin/skills");
-  const toggleNode = (path: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-
-  const isViewingMarkdown = !selectedFile || selectedFile === "SKILL.md" || selectedFile.endsWith(".md");
-
+  const { data: detail, isLoading, error, refetch } = useAdminSystemSkillDetail(name);
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <NavPanelHeader
         left={
           <PageBreadcrumb
             items={[
-              { label: t("sidebar.title", "Admin"), href: "/admin/users" },
-              { label: t("skills.title", "System skills"), onClick: toList },
-              { label: humanizeSkillName(name) },
+              { label: t("sidebar.title"), href: "/admin/users" },
+              { label: t("skills.title"), href: "/admin/skills" },
+              { label: detail ? skillDisplayName(detail, i18n.language) : humanizeSkillName(name) },
             ]}
           />
         }
-        right={
-          detail ? (
-            <div className="flex items-center gap-2.5">
-              <span className="text-muted-foreground hidden text-sm sm:inline">
-                {detail.enabled ? t("skills.published", "Published") : t("skills.unpublished", "Unpublished")}
+      />
+      {isLoading ? (
+        <div className="p-6">
+          <DetailSkeleton />
+        </div>
+      ) : error ? (
+        <div role="alert" className="space-y-3 p-6 text-center">
+          <p>{error instanceof Error ? error.message : t("skills.notFound")}</p>
+          <Button variant="outline" onClick={() => void refetch()}>
+            {t("skills.sync.recheck")}
+          </Button>
+        </div>
+      ) : detail ? (
+        <SkillEditor key={name} detail={detail} onDeleted={() => navigate("/admin/skills")} />
+      ) : (
+        <p className="text-muted-foreground p-10 text-center">{t("skills.notFound")}</p>
+      )}
+    </div>
+  );
+}
+
+function saveErrorTab(error: unknown): "overview" | "examples" | "files" {
+  const message = error instanceof Error ? error.message : "";
+  if (error instanceof ApiError && ["SKILL_SOURCE_INVALID", "SKILL_METADATA_REWRITE_FAILED"].includes(error.code))
+    return "files";
+  if (/SKILL\.md|frontmatter/i.test(message)) return "files";
+  if (/examplePrompts|example_prompts|use cases/i.test(message)) return "examples";
+  return "overview";
+}
+
+function presentationFields(detail: SkillDetail) {
+  return {
+    displayName: detail.displayName ?? "",
+    displayNameZh: detail.displayNameZh ?? "",
+    summary: detail.summary ?? "",
+    summaryZh: detail.summaryZh ?? "",
+    publisher: detail.publisher ?? "",
+  };
+}
+
+function SkillEditor({ detail, onDeleted }: { detail: SkillDetail; onDeleted: () => void }) {
+  const { t, i18n } = useTranslation("admin");
+  const { t: tk } = useTranslation("toolkit");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "files" ? "files" : params.get("tab") === "examples" ? "examples" : "overview";
+  const setTab = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value === "overview") next.delete("tab");
+    else next.set("tab", value);
+    setParams(next, { replace: true });
+  };
+  const [language, setLanguage] = useState<"zh" | "default">(i18n.language.startsWith("zh") ? "zh" : "default");
+  const [presentation, setPresentation] = useState(() => presentationFields(detail));
+  const [category, setCategory] = useState<SkillCategory[]>(detail.category ?? []);
+  const [prompts, setPrompts] = useState<string[]>(detail.examplePrompts ?? []);
+  const [promptsZh, setPromptsZh] = useState<string[]>(detail.examplePromptsZh ?? []);
+  const previousDetail = useRef(detail);
+  useEffect(() => {
+    const previous = previousDetail.current;
+    if (previous === detail) return;
+    previousDetail.current = detail;
+    // Refresh clean drafts after an import while preserving local edits during
+    // unrelated cover, publication or background query updates.
+    if (
+      JSON.stringify(presentation) === JSON.stringify(presentationFields(previous)) &&
+      JSON.stringify(category) === JSON.stringify(previous.category ?? []) &&
+      JSON.stringify(prompts) === JSON.stringify(previous.examplePrompts ?? []) &&
+      JSON.stringify(promptsZh) === JSON.stringify(previous.examplePromptsZh ?? [])
+    ) {
+      setPresentation(presentationFields(detail));
+      setCategory(detail.category ?? []);
+      setPrompts(detail.examplePrompts ?? []);
+      setPromptsZh(detail.examplePromptsZh ?? []);
+    }
+  }, [detail, presentation, category, prompts, promptsZh]);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<string | null>("SKILL.md");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [viewMode, setViewMode] = useState<SkillViewMode>("preview");
+  const update = useUpdateSkillMeta();
+  const saveError =
+    update.error instanceof Error ? update.error.message : update.error ? t("skills.maintenance.failed") : null;
+  const missingFileField = saveError?.match(/missing ['"]([^'"]+)['"] in frontmatter/i)?.[1];
+  const rewriteFailed = update.error instanceof ApiError && update.error.code === "SKILL_METADATA_REWRITE_FAILED";
+  const errorTab = saveError ? saveErrorTab(update.error) : null;
+  const toggle = useAdminToggleSystemSkill();
+  const enabled = toggle.isPending ? (toggle.variables?.enabled ?? detail.enabled) : detail.enabled;
+  const clean = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
+  const cleanedPrompts = clean(prompts);
+  const cleanedPromptsZh = clean(promptsZh);
+  const patch = { ...presentation, category, examplePrompts: cleanedPrompts, examplePromptsZh: cleanedPromptsZh };
+  const dirty =
+    JSON.stringify(patch) !==
+    JSON.stringify({
+      ...presentationFields(detail),
+      category: detail.category ?? [],
+      examplePrompts: detail.examplePrompts ?? [],
+      examplePromptsZh: detail.examplePromptsZh ?? [],
+    });
+  const examplesValid =
+    [cleanedPrompts, cleanedPromptsZh].every(
+      (items) =>
+        items.length === 0 || (items.length >= 3 && items.length <= 5 && items.every((item) => item.length <= 300)),
+    ) &&
+    (cleanedPrompts.length >= 3 || cleanedPromptsZh.length >= 3);
+  const activePrompts = language === "zh" ? promptsZh : prompts;
+  const activeCount = clean(activePrompts).length;
+  const otherPrompts = language === "zh" ? cleanedPrompts : cleanedPromptsZh;
+  const activeCountError =
+    activeCount > 5
+      ? t("skills.editor.tooManyExamples")
+      : activeCount > 0 && activeCount < 3
+        ? t("skills.editor.moreExamples", { count: 3 - activeCount })
+        : activeCount === 0 && otherPrompts.length === 0
+          ? t("skills.editor.emptyExamples")
+          : null;
+  const otherExamplesInvalid =
+    otherPrompts.length > 0 &&
+    (otherPrompts.length < 3 || otherPrompts.length > 5 || otherPrompts.some((prompt) => prompt.length > 300));
+  const setActivePrompts = language === "zh" ? setPromptsZh : setPrompts;
+  const nameField = language === "zh" ? "displayNameZh" : "displayName";
+  const summaryField = language === "zh" ? "summaryZh" : "summary";
+  const preview = { ...detail, ...patch };
+  const isMarkdown = !selectedFile || selectedFile.endsWith(".md");
+  const reset = () => {
+    setPresentation(presentationFields(detail));
+    setCategory(detail.category ?? []);
+    setPrompts(detail.examplePrompts ?? []);
+    setPromptsZh(detail.examplePromptsZh ?? []);
+    update.reset();
+  };
+  const save = () =>
+    update.mutate(
+      { name: detail.name, patch },
+      {
+        onError: (error) => {
+          setTab(saveErrorTab(error));
+          if (saveErrorTab(error) === "files") setSelectedFile("SKILL.md");
+        },
+        onSuccess: (saved) => {
+          setPresentation(presentationFields(saved));
+          setCategory(saved.category ?? []);
+          setPrompts(saved.examplePrompts ?? []);
+          setPromptsZh(saved.examplePromptsZh ?? []);
+          toast.success(t("skills.editor.savedToast"));
+        },
+      },
+    );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 w-full flex-1 flex-col">
+        <header className="flex shrink-0 items-center gap-4 px-5 py-3 sm:gap-5 sm:px-8">
+          <button
+            type="button"
+            className="focus-visible:outline-ring group relative shrink-0 overflow-hidden rounded-md focus-visible:outline-2"
+            aria-label={t("skills.cover.upload")}
+            onClick={() => setCoverOpen(true)}
+          >
+            <SkillCover skill={detail} className="w-16 sm:w-20" />
+            <span className="bg-background/90 text-foreground group-hover:bg-background absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 px-1 py-1.5 text-xs backdrop-blur-sm transition-colors">
+              <ImagePlus className="size-3.5 shrink-0" aria-hidden="true" />
+              {t(detail.coverImage ? "skills.cover.change" : "skills.cover.uploadShort")}
+            </span>
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-muted-foreground text-xs">
+                {tk("skills.sourceSystem")}
+                {detail.version && ` · v${detail.version}`}
               </span>
-              <Switch
-                checked={detail.enabled}
-                onCheckedChange={(enabled) => toggle.mutate({ name: detail.name, enabled })}
-                disabled={toggle.isPending}
-                aria-label={t("skills.toggle.aria", "Toggle published state")}
-              />
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground text-xs" role="status">
+                  {toggle.isPending
+                    ? t("skills.maintenance.saving")
+                    : t(enabled ? "skills.published" : "skills.unpublished")}
+                </span>
+                <Switch
+                  checked={enabled}
+                  disabled={toggle.isPending}
+                  aria-busy={toggle.isPending}
+                  className={toggle.isPending ? "disabled:opacity-100" : undefined}
+                  aria-label={t("skills.toggle.aria")}
+                  onCheckedChange={(enabled) => toggle.mutate({ name: detail.name, enabled })}
+                />
+              </div>
+            </div>
+            <h1 className="mt-1 text-lg font-semibold break-words sm:text-xl">
+              {skillDisplayName(detail, i18n.language)}
+            </h1>
+            <p className="text-muted-foreground mt-1 text-xs break-all">
+              {detail.name}
+              {detail.updatedAt &&
+                Number.isFinite(Date.parse(detail.updatedAt)) &&
+                ` · ${new Date(detail.updatedAt).toLocaleDateString(i18n.language)}`}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 [&_button]:rounded-sm">
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="h-8"
-                onClick={() => navigate(`/admin/skills/import?replace=${encodeURIComponent(detail.name)}`)}
+                disabled={dirty || update.isPending}
+                title={dirty ? t("skills.editor.saveBeforeImport") : undefined}
+                onClick={() => setImportOpen(true)}
               >
-                <CloudUpload className="size-3.5" />
-                {t("skills.newVersion", "New version")}
+                <CloudUpload className="size-4" />
+                {t("skills.newVersion")}
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground hover:text-destructive"
                 onClick={() => setConfirmDelete(true)}
-                aria-label={t("skills.delete.action", "Delete skill")}
+                aria-label={t("skills.delete.action")}
               >
-                <Trash2 className="size-3.5" />
+                <Trash2 className="size-4" />
               </Button>
             </div>
-          ) : undefined
-        }
-      />
-
-      {isLoading ? (
-        <div className="min-h-0 flex-1 p-6">
-          <DetailSkeleton />
-        </div>
-      ) : !detail ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
-          <p className="text-muted-foreground text-sm">{t("skills.notFound", "Skill not found or removed")}</p>
-          <Button variant="outline" size="sm" onClick={toList}>
-            {t("skills.back", "Back")}
-          </Button>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <FilterBar>
-            <SegmentedControl
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "overview", label: t("skills.tabs.overview", "Overview") },
-                { value: "files", label: t("skills.tabs.files", "Files") },
-              ]}
-            />
-            <div className="text-muted-foreground ml-auto flex items-center gap-2">
-              <span className="hidden font-mono text-xs sm:inline">{detail.name}</span>
-              {detail.version && (
-                <span className="bg-muted text-2xs rounded px-1.5 py-0.5 font-mono">v{detail.version}</span>
-              )}
-              {detail.minTier && (
-                <span className="bg-muted text-2xs rounded px-1.5 py-0.5 capitalize">{detail.minTier}</span>
-              )}
-            </div>
-          </FilterBar>
-
-          {tab === "overview" ? (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-                <Panel title={t("skills.coverPanel", "Cover")}>
-                  <CoverEditor detail={detail} />
-                </Panel>
-                <Panel title={t("skills.infoPanel", "Details")}>
-                  <MetaEditor detail={detail} />
-                </Panel>
-              </div>
-            </div>
-          ) : (
-            <div className="flex min-h-0 flex-1">
-              <FileTree
-                tree={detail.tree}
-                selectedFile={selectedFile}
-                expandedNodes={expanded}
-                onSelectFile={(path) => setSelectedFile(path || null)}
-                onToggleNode={toggleNode}
-              />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex h-10 shrink-0 items-center justify-between border-b px-4">
-                  <span className="text-muted-foreground truncate font-mono text-xs">{selectedFile ?? "SKILL.md"}</span>
-                  {isViewingMarkdown && <ViewModeToggle value={viewMode} onChange={setViewMode} />}
-                </div>
-                <div className="min-h-0 flex-1 overflow-hidden">
-                  <SkillContent detail={detail} selectedFile={selectedFile} viewMode={viewMode} />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      <SkillDeleteDialog
-        name={confirmDelete ? name : null}
-        onOpenChange={(open) => !open && setConfirmDelete(false)}
-        onDeleted={toList}
-      />
-    </div>
-  );
-}
-
-/** Bordered content panel with a titled header — the Overview tab's building
- *  block (cover / details). Sizes to its content. */
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="card flex flex-col overflow-hidden rounded-xl p-0">
-      <div className="flex shrink-0 items-center border-b px-4 py-2.5">
-        <span className="text-sm font-semibold">{title}</span>
-      </div>
-      <div className="p-4">{children}</div>
-    </div>
-  );
-}
-
-function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((v, i) => v === b[i]);
-}
-
-/** Details-panel editor for presentational metadata: category (toggle chips) +
- *  example prompts (editable list). Saves by rewriting SKILL.md frontmatter. */
-function MetaEditor({ detail }: { detail: SkillDetail }) {
-  const { t } = useTranslation("admin");
-  const { t: tk } = useTranslation("toolkit");
-  const update = useUpdateSkillMeta();
-
-  const [category, setCategory] = useState<SkillCategory[]>(detail.category ?? []);
-  const [prompts, setPrompts] = useState<string[]>(detail.examplePrompts ?? []);
-
-  useEffect(() => {
-    setCategory(detail.category ?? []);
-    setPrompts(detail.examplePrompts ?? []);
-  }, [detail.name]);
-
-  const cleanedPrompts = prompts.map((p) => p.trim()).filter(Boolean);
-  const dirty =
-    !sameStringArray(category, detail.category ?? []) || !sameStringArray(cleanedPrompts, detail.examplePrompts ?? []);
-  const error = update.error instanceof Error ? update.error.message : null;
-
-  const reset = () => {
-    setCategory(detail.category ?? []);
-    setPrompts(detail.examplePrompts ?? []);
-    update.reset();
-  };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <label className="text-muted-foreground mb-1.5 block text-xs">{t("skills.meta.category", "Categories")}</label>
-        <div className="flex flex-wrap gap-1.5">
-          {SKILL_CATEGORIES.map((c) => {
-            const on = category.includes(c);
-            return (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setCategory((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]))}
-                className={cn(
-                  "text-2xs inline-flex items-center gap-1.5 rounded-full border px-2 py-1 font-medium transition",
-                  on
-                    ? "border-foreground/20 bg-muted text-foreground"
-                    : "border-border text-muted-foreground hover:bg-muted/50",
-                )}
-              >
-                <span
-                  className={cn("size-1.5 rounded-full", on ? SKILL_CATEGORY_META[c].dot : "bg-muted-foreground/30")}
-                />
-                {tk(`skills.categories.${c}`)}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div>
-        <label className="text-muted-foreground mb-1.5 block text-xs">
-          {t("skills.meta.prompts", "Example prompts")}
-        </label>
-        <div className="flex flex-col gap-2">
-          {prompts.map((p, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <Input
-                value={p}
-                onChange={(e) => setPrompts((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
-                className="h-8 text-sm"
-              />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:text-destructive shrink-0"
-                onClick={() => setPrompts((cur) => cur.filter((_, j) => j !== i))}
-              >
-                <X className="size-3.5" />
-              </Button>
-            </div>
-          ))}
-          {prompts.length < 6 && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="self-start"
-              onClick={() => setPrompts((cur) => [...cur, ""])}
-            >
-              <Plus className="size-3.5" />
-              {t("skills.meta.addPrompt", "Add prompt")}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div>
-        <label className="text-muted-foreground mb-1.5 block text-xs">
-          {t("skills.meta.description", "Description")}
-        </label>
-        <p className="text-muted-foreground text-sm leading-relaxed">{detail.descriptionZh || detail.description}</p>
-      </div>
-
-      <div className="flex items-center justify-end gap-2 border-t pt-3">
-        {error && <span className="text-destructive mr-auto text-xs">{error}</span>}
-        {dirty && (
-          <Button variant="ghost" size="sm" onClick={reset} disabled={update.isPending}>
-            {t("skills.meta.reset", "Reset")}
-          </Button>
-        )}
-        <Button
-          size="sm"
-          onClick={() => update.mutate({ name: detail.name, patch: { category, examplePrompts: cleanedPrompts } })}
-          disabled={!dirty || update.isPending}
+          </div>
+        </header>
+        <div
+          className="flex shrink-0 gap-6 border-b px-5 sm:px-8"
+          role="group"
+          aria-label={t("skills.editor.sections")}
         >
-          {update.isPending && <Loader2 className="size-3.5 animate-spin" />}
-          {t("skills.meta.save", "Save")}
-        </Button>
+          {(["overview", "examples", "files"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={tab === value}
+              onClick={() => setTab(value)}
+              className={cn(
+                "cursor-pointer border-b-2 px-0 py-2 text-sm transition-colors",
+                tab === value
+                  ? "border-foreground font-medium"
+                  : "text-muted-foreground hover:text-foreground border-transparent",
+              )}
+            >
+              {t(
+                value === "overview"
+                  ? "skills.editor.presentation"
+                  : value === "examples"
+                    ? "skills.editor.examples"
+                    : "skills.tabs.files",
+              )}
+              {errorTab === value && (
+                <span className="text-destructive ml-1.5 text-xs">{t("skills.editor.needsAttention")}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-5 sm:px-8 sm:py-6">
+          {saveError && tab === errorTab && (
+            <div role="alert" className="bg-destructive/5 text-destructive mb-5 rounded-md p-4 text-sm">
+              <p className="font-medium">
+                {rewriteFailed
+                  ? t("skills.editor.rewriteFailed")
+                  : missingFileField
+                    ? t("skills.editor.fileFieldError", { field: missingFileField })
+                    : t("skills.editor.saveFailed")}
+              </p>
+              <p className="mt-1 text-xs">
+                {rewriteFailed
+                  ? t("skills.editor.rewriteHelp")
+                  : missingFileField
+                    ? t("skills.editor.fileFieldHelp", { field: missingFileField })
+                    : saveError}
+              </p>
+              {missingFileField && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="mt-2 h-auto p-0 text-inherit"
+                  onClick={() => {
+                    setSelectedFile("SKILL.md");
+                    setTab("files");
+                  }}
+                >
+                  {t("skills.editor.inspectFile")}
+                </Button>
+              )}
+            </div>
+          )}
+          {tab !== "files" && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-medium">
+                  {t(tab === "overview" ? "skills.editor.presentationTitle" : "skills.editor.examplesTitle")}
+                </h2>
+                <p className="text-muted-foreground mt-1 text-xs">
+                  {t(tab === "overview" ? "skills.editor.presentationHint" : "skills.editor.examplesHint")}
+                </p>
+              </div>
+              <SegmentedControl
+                value={language}
+                onChange={setLanguage}
+                size="sm"
+                options={[
+                  { value: "zh", label: t("skills.editor.chinese") },
+                  { value: "default", label: t("skills.editor.defaultLanguage") },
+                ]}
+              />
+            </div>
+          )}
+          {tab === "overview" && (
+            <fieldset disabled={update.isPending} className="space-y-6">
+              {!examplesValid && (
+                <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setTab("examples")}>
+                  {t("skills.editor.completeExamples")}
+                </Button>
+              )}
+              <div className="grid gap-5 sm:grid-cols-2">
+                <label className="space-y-2 text-sm">
+                  <span>{t(`skills.presentation.${nameField}`)}</span>
+                  <Input
+                    maxLength={100}
+                    value={presentation[nameField]}
+                    onChange={(e) => setPresentation((current) => ({ ...current, [nameField]: e.target.value }))}
+                  />
+                </label>
+                <label className="space-y-2 text-sm">
+                  <span>{t("skills.presentation.publisher")}</span>
+                  <Input
+                    maxLength={100}
+                    value={presentation.publisher}
+                    onChange={(e) => setPresentation((current) => ({ ...current, publisher: e.target.value }))}
+                  />
+                </label>
+                <label className="space-y-2 text-sm sm:col-span-2">
+                  <span>{t(`skills.presentation.${summaryField}`)}</span>
+                  <Textarea
+                    rows={3}
+                    maxLength={500}
+                    value={presentation[summaryField]}
+                    onChange={(e) => setPresentation((current) => ({ ...current, [summaryField]: e.target.value }))}
+                  />
+                </label>
+              </div>
+              <div>
+                <p className="mb-2 text-sm">{t("skills.meta.category")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {SKILL_CATEGORIES.map((c) => (
+                    <button
+                      type="button"
+                      key={c}
+                      aria-pressed={category.includes(c)}
+                      onClick={() =>
+                        setCategory((current) =>
+                          current.includes(c) ? current.filter((item) => item !== c) : [...current, c],
+                        )
+                      }
+                      className={cn(
+                        "rounded-sm border px-3 py-1.5 text-xs transition-colors",
+                        category.includes(c)
+                          ? "bg-muted border-foreground/30"
+                          : "text-muted-foreground border-border hover:bg-muted/50",
+                      )}
+                    >
+                      {tk(`skills.categories.${c}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </fieldset>
+          )}
+          {tab === "examples" && (
+            <fieldset disabled={update.isPending} className="space-y-3">
+              <p className="text-muted-foreground text-xs">{t("skills.editor.exampleCount", { count: activeCount })}</p>
+              {activeCountError && (
+                <p id="skill-examples-count-error" role="status" className="text-destructive text-xs">
+                  {activeCountError}
+                </p>
+              )}
+              {otherExamplesInvalid && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="text-destructive h-auto p-0"
+                  onClick={() => setLanguage(language === "zh" ? "default" : "zh")}
+                >
+                  {t("skills.editor.checkOtherLanguage")}
+                </Button>
+              )}
+              {activePrompts.map((prompt, index) => (
+                <div key={index} className="flex items-start gap-3">
+                  <span className="text-muted-foreground pt-3 text-xs tabular-nums">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <Textarea
+                      rows={2}
+                      maxLength={300}
+                      aria-invalid={prompt.trim().length > 300}
+                      aria-describedby={`skill-example-help-${language}-${index}`}
+                      value={prompt}
+                      aria-label={t("skills.editor.exampleNumber", { number: index + 1 })}
+                      onChange={(e) =>
+                        setActivePrompts((current) => current.map((item, i) => (i === index ? e.target.value : item)))
+                      }
+                    />
+                    <p
+                      id={`skill-example-help-${language}-${index}`}
+                      className={cn(
+                        "text-right text-xs tabular-nums",
+                        prompt.trim().length > 300 ? "text-destructive" : "text-muted-foreground",
+                      )}
+                    >
+                      {prompt.trim().length > 300
+                        ? t("skills.editor.exampleTooLong", { count: prompt.trim().length - 300 })
+                        : `${prompt.length} / 300`}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("skills.editor.removeExample", { number: index + 1 })}
+                    onClick={() => setActivePrompts((current) => current.filter((_, i) => i !== index))}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </div>
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={activePrompts.length >= 5}
+                onClick={() => setActivePrompts((current) => [...current, ""])}
+              >
+                <Plus className="size-4" />
+                {t("skills.meta.addPrompt")}
+              </Button>
+            </fieldset>
+          )}
+          {tab === "files" && (
+            <div className="flex min-h-80 flex-1 flex-col">
+              <p className="text-muted-foreground mb-4 text-xs">{t("skills.editor.filesHint")}</p>
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden sm:flex-row">
+                <div className="h-32 shrink-0 overflow-auto sm:h-full [&>div]:w-full sm:[&>div]:w-48">
+                  <FileTree
+                    tree={detail.tree}
+                    selectedFile={selectedFile}
+                    expandedNodes={expanded}
+                    onSelectFile={setSelectedFile}
+                    onToggleNode={(path) =>
+                      setExpanded((current) => {
+                        const next = new Set(current);
+                        if (next.has(path)) next.delete(path);
+                        else next.add(path);
+                        return next;
+                      })
+                    }
+                  />
+                </div>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:border-l">
+                  <div className="flex items-center justify-between gap-3 px-4 py-2">
+                    <span className="text-muted-foreground truncate font-mono text-xs">{selectedFile}</span>
+                    {isMarkdown && <ViewModeToggle value={viewMode} onChange={setViewMode} />}
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-hidden">
+                    <SkillContent detail={detail} selectedFile={selectedFile} viewMode={viewMode} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+        <footer className="shrink-0 space-y-2 border-t px-5 py-2 sm:px-8">
+          <div className="flex flex-wrap items-center gap-2 [&_button]:rounded-sm">
+            <p className="text-muted-foreground mr-auto text-xs" role="status">
+              {t(
+                update.isPending
+                  ? "skills.maintenance.saving"
+                  : dirty
+                    ? "skills.editor.unsaved"
+                    : "skills.editor.saved",
+              )}
+            </p>
+            {dirty && (
+              <Button variant="ghost" size="sm" disabled={update.isPending} onClick={reset}>
+                {t("skills.meta.reset")}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>
+              <Eye className="size-4" />
+              {t("skills.presentation.preview")}
+            </Button>
+            <SaveButton
+              size="sm"
+              pending={update.isPending}
+              disabled={!dirty || !examplesValid}
+              label={t("skills.meta.save")}
+              onClick={save}
+            />
+          </div>
+        </footer>
       </div>
+      <Dialog open={coverOpen} onOpenChange={setCoverOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("skills.coverPanel")}</DialogTitle>
+            <DialogDescription>{t("skills.cover.hint")}</DialogDescription>
+          </DialogHeader>
+          <CoverEditor detail={detail} />
+        </DialogContent>
+      </Dialog>
+      <SkillImportDialog open={importOpen} onOpenChange={setImportOpen} replaceName={detail.name} />
+      <SkillDeleteDialog
+        name={confirmDelete ? detail.name : null}
+        onOpenChange={setConfirmDelete}
+        onDeleted={onDeleted}
+      />
+      <SkillPreviewDialog
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        detail={preview}
+        promptStrip={
+          <div className="mt-6 space-y-3">
+            {skillExamplePrompts(preview, language === "zh" ? "zh" : "en").map((prompt, index) => (
+              <div key={index} className="bg-muted rounded-md p-4 text-sm">
+                {prompt}
+              </div>
+            ))}
+          </div>
+        }
+        renderContent={({ selectedFile, viewMode }) => (
+          <SkillContent detail={preview} selectedFile={selectedFile} viewMode={viewMode} />
+        )}
+      />
     </div>
   );
 }
-
-/** Procedural cover preview themed by the primary category. */
-function SkillCoverPreview({ detail }: { detail: SkillDetail }) {
-  const { t } = useTranslation("toolkit");
-  const primary = detail.category?.[0];
-  const meta = skillCoverMeta(primary);
-  const Icon = meta.icon;
-  return (
-    <div
-      className={cn(
-        "relative flex aspect-[16/10] flex-col justify-end overflow-hidden rounded-lg bg-gradient-to-br p-4",
-        meta.cover,
-      )}
-    >
-      <Icon className={cn("pointer-events-none absolute -top-3 -right-3 size-28 -rotate-6 opacity-10", meta.tint)} />
-      {primary && (
-        <span className={cn("text-2xs font-medium tracking-wider uppercase", meta.tint)}>
-          {t(`skills.categories.${primary}`)}
-        </span>
-      )}
-      <span className="mt-1 text-lg font-semibold text-white">{humanizeSkillName(detail.name)}</span>
-    </div>
-  );
-}
-
-/** Cover panel body — live preview (uploaded image or procedural) + upload /
- *  remove controls. Uploaded cover wins; removing falls back to procedural. */
+/** One dropzone handles choosing, uploading and previewing the saved cover. */
 function CoverEditor({ detail }: { detail: SkillDetail }) {
   const { t } = useTranslation("admin");
   const setCover = useSetSkillCover();
-  const removeCover = useRemoveSkillCover();
   const inputRef = useRef<HTMLInputElement>(null);
-  const busy = setCover.isPending || removeCover.isPending;
-  const error = setCover.error instanceof Error ? setCover.error.message : null;
-
+  const [dragging, setDragging] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const previewUrl = skillCoverUrl(setCover.data?.coverImageUrl || detail.coverImage);
+  const acceptFile = (file?: File) => {
+    if (!file || setCover.isPending) return;
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setValidationError(t("skills.cover.invalid"));
+      return;
+    }
+    setValidationError(null);
+    setCover.mutate({ name: detail.name, file });
+  };
+  const error = validationError || (setCover.error instanceof Error ? setCover.error.message : null);
   return (
-    <div className="flex flex-col gap-3">
-      {detail.coverImage ? (
-        <div className="aspect-[16/10] overflow-hidden rounded-lg border">
-          <img src={detail.coverImage} alt="" className="size-full object-cover" />
-        </div>
-      ) : (
-        <SkillCoverPreview detail={detail} />
-      )}
-
+    <div className="space-y-3">
+      <button
+        type="button"
+        disabled={setCover.isPending}
+        aria-busy={setCover.isPending}
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!setCover.isPending) setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          acceptFile(event.dataTransfer.files[0]);
+        }}
+        className={cn(
+          "flex min-h-72 w-full flex-col items-center justify-center gap-4 rounded-md border border-dashed p-6 transition-colors disabled:cursor-wait",
+          dragging ? "border-primary bg-accent" : "border-input hover:bg-muted/40",
+        )}
+      >
+        {previewUrl ? (
+          <img
+            src={previewUrl}
+            alt={t("skills.coverPanel")}
+            className="max-h-64 max-w-full rounded-sm object-contain"
+          />
+        ) : (
+          <CloudUpload className="text-muted-foreground size-9" />
+        )}
+        <span className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
+          {setCover.isPending && <Loader2 className="size-4 animate-spin" />}
+          {t(
+            setCover.isPending
+              ? "skills.cover.uploading"
+              : previewUrl
+                ? "skills.cover.replaceDrop"
+                : "skills.cover.drop",
+          )}
+        </span>
+      </button>
       <input
         ref={inputRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif"
         className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) setCover.mutate({ name: detail.name, file });
+        disabled={setCover.isPending}
+        onChange={(event) => {
+          acceptFile(event.target.files?.[0]);
+          event.target.value = "";
         }}
       />
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={busy}>
-          {setCover.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
-          {t("skills.cover.upload", "Upload image")}
-        </Button>
-        {detail.coverImage && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground hover:text-destructive"
-            onClick={() => removeCover.mutate({ name: detail.name })}
-            disabled={busy}
-          >
-            {t("skills.cover.remove", "Remove")}
-          </Button>
-        )}
-      </div>
-      {error && <p className="text-destructive text-xs">{error}</p>}
-      <p className="text-muted-foreground text-xs">
-        {t("skills.cover.hint", "PNG / JPEG / WebP, max 2 MB. Leave empty for a category-themed cover.")}
-      </p>
+      {error && (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
-
 function SkillContent({
   detail,
   selectedFile,

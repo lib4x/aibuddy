@@ -26,7 +26,6 @@ import type {
   TaskFinishReason,
   TaskLoadout,
 } from "@aibuddy/common";
-import { AppError } from "@aibuddy/core";
 import {
   inspectCompaction,
   streamCompactionEval as streamJudge,
@@ -34,6 +33,7 @@ import {
   type SnapshotEntry,
   type StepAddress,
 } from "@aibuddy/compaction";
+import { AppError } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
@@ -48,6 +48,7 @@ import {
   taskTokenUsage,
   user,
 } from "@/db/schemas";
+import { deriveAdminTaskStatus, type AdminTaskStatus } from "@/mappers/admin-task-status";
 import { toMessage } from "@/mappers/task-mapper";
 
 const log = createLogger("admin-task");
@@ -59,7 +60,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * `isActive` + `awaitingUserInputAt`; the three terminal states come from the
  * durable `lastFinishReason` column (null ⇒ legacy row ⇒ treated as `completed`).
  */
-export type AdminTaskStatus = "running" | "awaiting_input" | "completed" | "failed" | "aborted" | "interrupted";
+export type { AdminTaskStatus } from "@/mappers/admin-task-status";
 
 interface AdminTasksQuery {
   page: number;
@@ -269,7 +270,7 @@ type StoredUsage = {
   reasoningTokens?: number;
 } | null;
 
-// SQL condition for each admin status filter — kept beside deriveStatus so the
+// SQL condition for each admin status filter — kept beside deriveAdminTaskStatus so the
 // query-side and read-side definitions stay in lockstep.
 function statusCondition(status: AdminTaskStatus) {
   switch (status) {
@@ -341,18 +342,20 @@ export function createAdminTaskService(db: Database) {
             .from(taskTokenUsage)
             .where(inArray(taskTokenUsage.taskId, ids))
             .groupBy(taskTokenUsage.taskId),
-          db.execute<{ task_id: string; verdict: string }>(sql`
-            SELECT DISTINCT ON (task_id) task_id, verdict
-            FROM task_eval
-            WHERE task_id = ANY(${ids})
-            ORDER BY task_id, judged_at DESC`),
+          db
+            .selectDistinctOn([taskEval.taskId], { taskId: taskEval.taskId, verdict: taskEval.verdict })
+            .from(taskEval)
+            .where(inArray(taskEval.taskId, ids))
+            .orderBy(taskEval.taskId, desc(taskEval.judgedAt)),
         ]);
         for (const u of usageRows) tokenByTask.set(u.taskId, u.total);
-        for (const e of evalRows) verdictByTask.set(e.task_id, e.verdict);
+        for (const e of evalRows) verdictByTask.set(e.taskId, e.verdict);
       }
 
       return {
-        items: rows.map((r) => toAdminTaskListItem(r, tokenByTask.get(r.task.id) ?? 0, verdictByTask.get(r.task.id) ?? null)),
+        items: rows.map((r) =>
+          toAdminTaskListItem(r, tokenByTask.get(r.task.id) ?? 0, verdictByTask.get(r.task.id) ?? null),
+        ),
         total,
         page,
         pageSize,
@@ -508,7 +511,7 @@ export function createAdminTaskService(db: Database) {
       return {
         id: t.id,
         title: t.title ?? null,
-        status: deriveStatus(t),
+        status: deriveAdminTaskStatus(t),
         isActive: t.isActive,
         messageCount: t.messageCount,
         modelSlug: t.modelSlug ?? null,
@@ -895,20 +898,12 @@ function derivePasses(
     });
 }
 
-function deriveStatus(row: typeof task.$inferSelect): AdminTaskStatus {
-  if (row.isActive) return row.awaitingUserInputAt ? "awaiting_input" : "running";
-  if (row.lastFinishReason === "failed") return "failed";
-  if (row.lastFinishReason === "aborted") return "aborted";
-  if (row.lastFinishReason === "interrupted") return "interrupted";
-  return "completed";
-}
-
 function toAdminTaskListItem(r: JoinedRow, totalTokens: number, evalVerdict: string | null): AdminTaskListItem {
   const t = r.task;
   return {
     id: t.id,
     title: t.title ?? null,
-    status: deriveStatus(t),
+    status: deriveAdminTaskStatus(t),
     isActive: t.isActive,
     messageCount: t.messageCount,
     totalTokens,

@@ -33,10 +33,11 @@ import {
 import type { TaskEvalResult } from "@aibuddy/common";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
-import { cn } from "@aibuddy/app/lib/utils";
 import { useRouter } from "@aibuddy/app/context/router-context";
+import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminTaskDetail, AdminTaskStep } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useRequestTaskJudge } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { formatTokens } from "../task-format";
 
@@ -783,9 +784,7 @@ function JudgeVerdictBanner({ evalResult }: { evalResult: TaskEvalResult }) {
             {t("tasks.detail.eval.judgeVerdict.confidence")}
           </span>
         </div>
-        {evalResult.reason && (
-          <p className="text-foreground/80 mt-2 text-sm leading-snug">{evalResult.reason}</p>
-        )}
+        {evalResult.reason && <p className="text-foreground/80 mt-2 text-sm leading-snug">{evalResult.reason}</p>}
       </CardContent>
     </Card>
   );
@@ -793,6 +792,7 @@ function JudgeVerdictBanner({ evalResult }: { evalResult: TaskEvalResult }) {
 
 function PendingJudgeCard({ taskId }: { taskId: string }) {
   const { t } = useTranslation("admin");
+  const canManage = useAdminAction("tasks.evaluate");
   const mutation = useRequestTaskJudge();
   return (
     <Card className="border-border/60">
@@ -808,7 +808,7 @@ function PendingJudgeCard({ taskId }: { taskId: string }) {
           <Button
             size="sm"
             variant="outline"
-            disabled={mutation.isPending}
+            disabled={!canManage || mutation.isPending}
             className="shrink-0"
             onClick={() => mutation.mutate(taskId)}
           >

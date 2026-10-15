@@ -48,8 +48,15 @@ export function createMcpServersRoute({ h, service, mcpClient }: McpServersRoute
     h({ auth: true, body: createMcpServerSchema, status: 201 }, async ({ user, body }) => {
       return service.addServer(user.id, {
         name: body.name,
-        displayName: body.name,
-        transport: { type: "stdio", command: body.command, args: body.args ?? [], env: body.env ?? {} },
+        displayName: body.displayName ?? body.name,
+        description: body.description,
+        icon: body.icon,
+        transport: body.transport ?? {
+          type: "stdio",
+          command: body.command!,
+          args: body.args ?? [],
+          env: body.env ?? {},
+        },
       });
     }),
   );

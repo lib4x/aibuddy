@@ -230,3 +230,94 @@ export interface EvaluationVersionTaskList {
   total: number;
   items: EvaluationTaskRow[];
 }
+
+// ── Deep run evaluation (long-horizon, per-turn + task-level LLM judge) ──────
+
+export type RunTurnKind =
+  | "new-task"
+  | "continue"
+  | "same-question"
+  | "clarify-reply"
+  | "decision-reply"
+  | "correction"
+  | "new-question";
+
+export type RunTurnVerdict = "pass" | "partial" | "fail";
+
+export type RunEvalStatus = "pending" | "done" | "error";
+
+export interface TaskRunEvalStep {
+  index: number;
+  tools: string[];
+  finishReason: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  durationMs: number | null;
+}
+
+export interface TaskRunEvalTurn {
+  messageId: string;
+  turnIndex: number;
+  userPrompt: string | null;
+  at: number | null;
+  kind: RunTurnKind;
+  verdict: RunTurnVerdict;
+  costUsd: number | null;
+  note: string | null;
+  milestoneLabel: string | null;
+  intervention: { reason: string; recovery: string } | null;
+  steps: TaskRunEvalStep[];
+}
+
+export interface TaskRunMilestone {
+  id: string;
+  name: string;
+  turnRange: [number, number];
+  achieved: boolean;
+  note?: string;
+}
+
+export interface TaskRunHealthMetric {
+  id: string;
+  value: string;
+  level: "ok" | "warn" | "bad";
+  note: string;
+}
+
+export interface TaskRunCostSlice {
+  label: string;
+  cost: number;
+}
+
+export interface TaskRunFinding {
+  kind: "process" | "cost" | "risk" | "action";
+  text: string;
+}
+
+export interface TaskRunEvalRubric {
+  instruction: number;
+  factuality: number;
+  completeness: number;
+  efficiency: number;
+  safety: number;
+}
+
+/** Full deep evaluation for one task. Status "pending" means the judge is still running. */
+export interface TaskRunEvalDetail {
+  taskId: string;
+  taskTitle: string | null;
+  taskStatus: string | null;
+  taskCreatedAt: number;
+  totalCostUsd: number | null;
+  status: RunEvalStatus;
+  judgeScore: number | null;
+  rubric: TaskRunEvalRubric | null;
+  turns: TaskRunEvalTurn[];
+  milestones: TaskRunMilestone[];
+  health: TaskRunHealthMetric[];
+  costByPhase: TaskRunCostSlice[];
+  findings: TaskRunFinding[];
+  judgedAt: number | null;
+  modelId: string | null;
+  errorMessage: string | null;
+}

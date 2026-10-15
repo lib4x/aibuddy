@@ -1,5 +1,22 @@
 {
+  "tableConfig": {
+    "view": "View",
+    "settings": "Settings",
+    "fullScreen": "Full Screen",
+    "denseRows": "Dense Rows",
+    "enableSorting": "Enable Sorting",
+    "enableFilters": "Enable Filters",
+    "columns": "Columns",
+    "unpin": "Unpin",
+    "pinLeft": "Pin Left",
+    "pinRight": "Pin Right",
+    "showAllColumns": "Show All Columns"
+  },
   "pagination": {
+    "pageSize": "Rows per page",
+    "previous": "Previous page",
+    "next": "Next page",
+    "goToPage": "Go to page {{page}}",
     "show": "Show",
     "entries": "entries",
     "summary": "{{start}}–{{end}} of {{total}}",

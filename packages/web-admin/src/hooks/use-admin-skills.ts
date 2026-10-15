@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
-import type { SkillMetaPatch } from "@aibuddy/common";
+import type { AdminSystemSkill, SkillDetail, SkillMetaPatch } from "@aibuddy/common";
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
 
 // ---------------------------------------------------------------------------
@@ -43,7 +45,7 @@ export function useAdminUploadSystemSkill() {
       // end-user-facing skill list (so a freshly uploaded skill shows up in
       // /settings/skills immediately for any open session).
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill"] });
     },
   });
 }
@@ -55,7 +57,7 @@ export function useAdminDeleteSystemSkill() {
     mutationFn: (name: string) => admin.deleteSystemSkill(name),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill"] });
     },
   });
 }
@@ -68,13 +70,27 @@ export function useAdminDeleteSystemSkill() {
 export function useAdminToggleSystemSkill() {
   const admin = useAdminClient();
   const queryClient = useQueryClient();
+  const { t } = useTranslation("admin");
   return useMutation({
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
       admin.toggleSystemSkillEnabled(name, enabled),
-    onSuccess: () => {
+    onSuccess: async (_, input) => {
+      const detailKey = ["admin", "skills", "detail", input.name];
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["admin", "skills"], exact: true }),
+        queryClient.cancelQueries({ queryKey: detailKey }),
+      ]);
+      // Publish the confirmed value before pending ends; older reads cannot flash it back.
+      queryClient.setQueryData<AdminSystemSkill[]>(["admin", "skills"], (current) =>
+        current?.map((item) => (item.name === input.name ? { ...item, enabled: input.enabled } : item)),
+      );
+      queryClient.setQueryData<SkillDetail>(detailKey, (current) =>
+        current ? { ...current, enabled: input.enabled } : current,
+      );
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill"] });
     },
+    onError: () => toast.error(t("skills.maintenance.failed")),
   });
 }
 
@@ -88,19 +104,21 @@ export function useAdminRefreshSystemSkillCache() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => admin.refreshSystemSkillCache(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
-    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "skills"] }),
+        queryClient.invalidateQueries({ queryKey: ["skill"] }),
+      ]),
   });
 }
 
 /** Read-only DB mirror ↔ storage drift diff for the admin sync view. */
-export function useAdminSkillSyncStatus() {
+export function useAdminSkillSyncStatus(enabled = true) {
   const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "skills", "sync"],
     queryFn: () => admin.getSkillSyncStatus(),
+    enabled,
   });
 }
 
@@ -111,10 +129,11 @@ export function useAlignSkillSync() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => admin.alignSkillSync(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
-    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "skills"] }),
+        queryClient.invalidateQueries({ queryKey: ["skill"] }),
+      ]),
   });
 }
 
@@ -126,7 +145,7 @@ export function useSetSkillCover() {
     mutationFn: ({ name, file }: { name: string; file: File }) => admin.setSkillCover(name, file),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill"] });
     },
   });
 }
@@ -139,7 +158,7 @@ export function useRemoveSkillCover() {
     mutationFn: ({ name }: { name: string }) => admin.removeSkillCover(name),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill"] });
     },
   });
 }
@@ -152,7 +171,7 @@ export function useUpdateSkillMeta() {
     mutationFn: ({ name, patch }: { name: string; patch: SkillMetaPatch }) => admin.updateSkillMeta(name, patch),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "skills"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["skill"] });
     },
   });
 }

@@ -3,6 +3,7 @@ import { ArrowLeft, BugPlay, Loader2, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer, McpTransportConfig } from "@aibuddy/common";
+import { mcpTransportSchema } from "@aibuddy/common";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useMcpClient } from "@/context/service-context";
 
 import { DynamicKvList, DynamicList, genId, type KvItem, type ListItem } from "./mcp-dynamic-fields";
+import { McpIcon } from "./mcp-icon";
 
 // ============================================================================
 // Transport form hook
@@ -29,10 +31,8 @@ function initKvItems(record?: Record<string, string>, minCount = 1): KvItem[] {
   return items;
 }
 
-function useTransportForm(initial?: McpTransportConfig) {
-  const [tab, setTab] = useState<"stdio" | "http">(
-    initial?.type === "http" || initial?.type === "sse" ? "http" : "stdio",
-  );
+export function useTransportForm(initial?: McpTransportConfig) {
+  const [tab, setTab] = useState<"stdio" | "http" | "sse">(initial?.type ?? "http");
 
   const [command, setCommand] = useState(initial?.type === "stdio" ? initial.command : "");
   const [args, setArgs] = useState<ListItem[]>(() =>
@@ -45,11 +45,10 @@ function useTransportForm(initial?: McpTransportConfig) {
     { id: genId(), value: "" },
     { id: genId(), value: "" },
   ]);
-  const [workDir, setWorkDir] = useState("");
 
   const [url, setUrl] = useState(initial && initial.type !== "stdio" ? initial.url : "");
   const [headers, setHeaders] = useState<KvItem[]>(() =>
-    initKvItems(initial && initial.type !== "stdio" ? initial.headers : undefined),
+    initKvItems(initial && initial.type !== "stdio" ? initial.headers : undefined, 0),
   );
 
   const buildTransport = (): McpTransportConfig => {
@@ -68,10 +67,10 @@ function useTransportForm(initial?: McpTransportConfig) {
     headers.forEach((x) => {
       if (x.key) h[x.key] = x.value;
     });
-    return { type: "http", url, headers: Object.keys(h).length ? h : undefined };
+    return { type: tab, url, headers: Object.keys(h).length ? h : undefined };
   };
 
-  const canSubmitTransport = tab === "stdio" ? !!command : !!url;
+  const canSubmitTransport = tab === "stdio" ? Boolean(command.trim()) : Boolean(url.trim());
 
   return {
     tab,
@@ -84,8 +83,7 @@ function useTransportForm(initial?: McpTransportConfig) {
     setEnvVars,
     passthrough,
     setPassthrough,
-    workDir,
-    setWorkDir,
+
     url,
     setUrl,
     headers,
@@ -99,21 +97,11 @@ function useTransportForm(initial?: McpTransportConfig) {
 // Transport fields UI
 // ============================================================================
 
-function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransportForm>; disabled?: boolean }) {
+export function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransportForm>; disabled?: boolean }) {
   const { t } = useTranslation("toolkit");
   const id = useId();
   return (
     <>
-      <SegmentedControl
-        className="mb-5"
-        value={form.tab}
-        onChange={(v) => form.setTab(v as "stdio" | "http")}
-        options={[
-          { value: "stdio", label: t("mcpForm.stdioTab") },
-          { value: "http", label: t("mcpForm.httpTab") },
-        ]}
-      />
-
       {form.tab === "stdio" ? (
         <div className="space-y-5">
           <div>
@@ -122,7 +110,7 @@ function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransp
             </Label>
             <Input
               id={`${id}-command`}
-              className="mt-1.5"
+              className="bg-muted/50 mt-1.5"
               placeholder="openai-dev-mcp serve-sqlite"
               value={form.command}
               onChange={(e) => form.setCommand(e.target.value)}
@@ -150,19 +138,6 @@ function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransp
             addLabel={t("mcpForm.addVariable")}
             disabled={disabled}
           />
-          <div>
-            <Label htmlFor={`${id}-workdir`} className="text-sm font-medium">
-              {t("mcpForm.workingDir")}
-            </Label>
-            <Input
-              id={`${id}-workdir`}
-              className="mt-1.5"
-              placeholder="~/code"
-              value={form.workDir}
-              onChange={(e) => form.setWorkDir(e.target.value)}
-              disabled={disabled}
-            />
-          </div>
         </div>
       ) : (
         <div className="space-y-5">
@@ -172,8 +147,8 @@ function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransp
             </Label>
             <Input
               id={`${id}-url`}
-              className="mt-1.5"
-              placeholder="https://mcp.example.com/sse"
+              className="bg-muted/50 mt-1.5"
+              placeholder="https://mcp.example.com/mcp"
               value={form.url}
               onChange={(e) => form.setUrl(e.target.value)}
               disabled={disabled}
@@ -199,16 +174,25 @@ function TransportFields({ form, disabled }: { form: ReturnType<typeof useTransp
 function useTestConnection() {
   const mcp = useMcpClient();
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ success: boolean; tools?: string[]; error?: string } | null>(null);
+  const [testResult, setTestResult] = useState<{
+    success: boolean;
+    tools?: string[];
+    error?: string;
+    fingerprint: string;
+  } | null>(null);
 
   const test = async (transport: McpTransportConfig) => {
     setTesting(true);
     setTestResult(null);
     try {
       const res = await mcp.discoverTransport(transport);
-      setTestResult({ success: true, tools: res.tools });
+      setTestResult({ success: true, tools: res.tools, fingerprint: JSON.stringify(transport) });
     } catch (err) {
-      setTestResult({ success: false, error: err instanceof Error ? err.message : "Connection failed" });
+      setTestResult({
+        success: false,
+        error: err instanceof Error ? err.message : "Connection failed",
+        fingerprint: JSON.stringify(transport),
+      });
     } finally {
       setTesting(false);
     }
@@ -258,6 +242,8 @@ function TestConnectionResult({
 
 export function McpAddServerForm({
   editingServer,
+  embedded = false,
+  initialMode = "form",
   readOnly,
   onBack,
   onSave,
@@ -265,22 +251,39 @@ export function McpAddServerForm({
   saving,
 }: {
   editingServer?: McpServer;
+  embedded?: boolean;
+  initialMode?: "form" | "json";
   readOnly?: boolean;
   onBack?: () => void;
-  onSave: (data: { name: string; displayName: string; transport: McpTransportConfig }) => void;
-  onUpdate?: (data: { id: string; displayName: string; transport: McpTransportConfig }) => void;
+  onSave: (data: {
+    name: string;
+    displayName: string;
+    description?: string;
+    icon?: string;
+    transport: McpTransportConfig;
+  }) => void;
+  onUpdate?: (data: {
+    id: string;
+    displayName: string;
+    description?: string;
+    icon?: string;
+    transport: McpTransportConfig;
+  }) => void;
   saving: boolean;
 }) {
   const { t } = useTranslation("toolkit");
-  const isEditing = !!editingServer;
+  const isEditing = Boolean(editingServer);
   const id = useId();
-  const [inputMode, setInputMode] = useState<"form" | "json">("form");
+  const [inputMode, setInputMode] = useState<"form" | "json">(initialMode);
 
-  const [name, setName] = useState(editingServer?.name ?? "");
+  const [name] = useState(() => editingServer?.name ?? `mcp-${crypto.randomUUID()}`);
+  const [description, setDescription] = useState(editingServer?.description ?? "");
+  const [icon, setIcon] = useState(editingServer?.icon ?? "");
+  const [iconError, setIconError] = useState("");
   const [displayName, setDisplayName] = useState(editingServer?.displayName ?? "");
   const transportForm = useTransportForm(editingServer?.transport);
   const { testing, testResult, test } = useTestConnection();
-  const canSubmitForm = (isEditing || name) && displayName && transportForm.canSubmitTransport;
+  const canSubmitForm = displayName.trim() && transportForm.canSubmitTransport;
 
   const initialJson = useMemo(() => {
     if (!editingServer?.transport) return "";
@@ -301,15 +304,10 @@ export function McpAddServerForm({
     try {
       setJsonError("");
       const parsed = JSON.parse(jsonValue);
-      if (parsed.command) {
-        return { type: "stdio" as const, command: parsed.command, args: parsed.args, env: parsed.env };
-      }
-      if (parsed.type && (parsed.url || parsed.command)) {
-        return parsed as McpTransportConfig;
-      }
-      if (parsed.transport) {
-        return parsed.transport as McpTransportConfig;
-      }
+      const result = mcpTransportSchema.safeParse(
+        parsed.transport ?? (parsed.command ? { ...parsed, type: "stdio" } : parsed),
+      );
+      if (result.success) return result.data;
       setJsonError(t("mcpForm.unrecognizedFormat"));
       return null;
     } catch {
@@ -322,20 +320,20 @@ export function McpAddServerForm({
 
   const handleFormSave = () => {
     const transport = transportForm.buildTransport();
-    if (isEditing && onUpdate) {
-      onUpdate({ id: editingServer.id, displayName, transport });
+    if (editingServer && onUpdate) {
+      onUpdate({ id: editingServer.id, displayName, description, icon, transport });
     } else {
-      onSave({ name, displayName: displayName || name, transport });
+      onSave({ name, displayName: displayName || name, description, icon, transport });
     }
   };
 
   const handleJsonSave = () => {
     const transport = parseJson();
     if (!transport) return;
-    if (isEditing && onUpdate) {
-      onUpdate({ id: editingServer.id, displayName: jsonName, transport });
+    if (editingServer && onUpdate) {
+      onUpdate({ id: editingServer.id, displayName: jsonName, description, icon, transport });
     } else {
-      onSave({ name: jsonName, displayName: jsonName, transport });
+      onSave({ name: jsonName, displayName: jsonName, description, icon, transport });
     }
   };
 
@@ -343,7 +341,7 @@ export function McpAddServerForm({
     <div>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          {onBack && (
+          {onBack && !embedded && (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -354,7 +352,7 @@ export function McpAddServerForm({
               <ArrowLeft className="size-4" />
             </Button>
           )}
-          <h2 className="text-lg font-semibold">
+          <h2 className={embedded ? "sr-only" : "text-lg font-semibold"}>
             {readOnly ? t("mcpForm.serverDetails") : isEditing ? t("mcpForm.editServer") : t("mcpForm.connectCustom")}
           </h2>
         </div>
@@ -368,55 +366,118 @@ export function McpAddServerForm({
         />
       </div>
 
+      {inputMode === "form" && (
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor={`${id}-display-name`}>{t("connectors.serverName")}</Label>
+            <Input
+              id={`${id}-display-name`}
+              className="bg-muted/50 mt-2"
+              placeholder={t("mcpForm.displayNamePlaceholder")}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              disabled={readOnly || saving}
+            />
+          </div>
+          <div>
+            <Label htmlFor={`${id}-transport`}>{t("connectors.transport")}</Label>
+            <select
+              id={`${id}-transport`}
+              className="border-input bg-muted/50 mt-2 h-9 w-full rounded-md border px-3 text-sm"
+              value={transportForm.tab}
+              disabled={readOnly || saving}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "http" || value === "sse" || value === "stdio") transportForm.setTab(value);
+              }}
+            >
+              <option value="http">HTTP</option>
+              <option value="sse">SSE</option>
+              <option value="stdio">stdio</option>
+            </select>
+          </div>
+        </div>
+      )}
+      <div className="mt-5 space-y-5">
+        <div>
+          <Label htmlFor={`${id}-icon`}>{t("connectors.icon")}</Label>
+          <div className="mt-2 flex items-center gap-4">
+            <span className="bg-muted/50 flex size-16 shrink-0 items-center justify-center rounded-md border border-dashed">
+              <McpIcon icon={icon} className="size-10 object-contain" />
+            </span>
+            <div className="min-w-0 space-y-2">
+              <Input
+                id={`${id}-icon`}
+                type="file"
+                accept="image/png,image/jpeg"
+                disabled={readOnly || saving}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  if (!["image/png", "image/jpeg"].includes(file.type) || file.size > 1024 * 1024) {
+                    setIconError(t("connectors.iconError"));
+                    return;
+                  }
+                  setIconError("");
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === "string") setIcon(reader.result);
+                  };
+                  reader.onerror = () => setIconError(t("connectors.iconError"));
+                  reader.readAsDataURL(file);
+                }}
+              />
+              <p className="text-muted-foreground text-xs">{t("connectors.iconHint")}</p>
+            </div>
+            {icon && !readOnly && (
+              <Button variant="ghost" onClick={() => setIcon("")}>
+                {t("connectors.removeIcon")}
+              </Button>
+            )}
+          </div>
+          {iconError && <p className="text-destructive mt-2 text-sm">{iconError}</p>}
+        </div>
+        <div>
+          <Label htmlFor={`${id}-description`}>{t("connectors.description")}</Label>
+          <textarea
+            id={`${id}-description`}
+            rows={3}
+            value={description}
+            disabled={readOnly || saving}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder={t("connectors.descriptionHint")}
+            className="border-input bg-muted/50 focus-visible:ring-ring mt-2 w-full resize-y rounded-md border p-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          />
+        </div>
+      </div>
       {inputMode === "form" ? (
         <>
-          <div className="border-border mt-6 rounded-xl border px-6 pt-5 pb-6">
-            <div className="mb-4 grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor={`${id}-name`} className="text-sm font-medium">
-                  {t("mcpForm.nameLabel")}
-                </Label>
-                <Input
-                  id={`${id}-name`}
-                  className="mt-1.5"
-                  placeholder={t("mcpForm.namePlaceholder")}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  disabled={isEditing || readOnly}
-                />
-                {isEditing && !readOnly && (
-                  <p className="text-muted-foreground mt-1 text-xs">{t("mcpForm.nameCannotChange")}</p>
-                )}
-              </div>
-              <div>
-                <Label htmlFor={`${id}-display-name`} className="text-sm font-medium">
-                  {t("mcpForm.displayNameLabel")}
-                </Label>
-                <Input
-                  id={`${id}-display-name`}
-                  className="mt-1.5"
-                  placeholder={t("mcpForm.displayNamePlaceholder")}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  disabled={readOnly}
-                />
-              </div>
-            </div>
-            <TransportFields form={transportForm} disabled={readOnly} />
+          <div className="mt-5 space-y-5">
+            <TransportFields form={transportForm} disabled={readOnly || saving} />
           </div>
           {!readOnly && (
-            <div className="mt-5 flex items-center justify-end gap-3">
-              <TestConnectionResult testResult={testResult} />
+            <div className="bg-popover sticky bottom-0 mt-6 flex flex-wrap items-center justify-end gap-3 border-t py-4">
+              {embedded && onBack && (
+                <Button variant="ghost" onClick={onBack} disabled={saving}>
+                  {t("mcp.cancel")}
+                </Button>
+              )}
+              <TestConnectionResult
+                testResult={
+                  testResult?.fingerprint === JSON.stringify(transportForm.buildTransport()) ? testResult : null
+                }
+              />
               <div className="flex items-center gap-2">
                 <TestConnectionButton
-                  disabled={!transportForm.canSubmitTransport}
+                  disabled={!mcpTransportSchema.safeParse(transportForm.buildTransport()).success}
                   onTest={() => test(transportForm.buildTransport())}
                   testing={testing}
                 />
                 <SaveButton
                   size="sm"
                   pending={saving}
-                  disabled={!canSubmitForm}
+                  disabled={!canSubmitForm || !mcpTransportSchema.safeParse(transportForm.buildTransport()).success}
                   icon={Save}
                   label={isEditing ? t("mcpForm.update") : t("mcpForm.save")}
                   onClick={handleFormSave}
@@ -427,7 +488,7 @@ export function McpAddServerForm({
         </>
       ) : (
         <>
-          <div className="border-border mt-6 rounded-xl border px-6 pt-5 pb-6">
+          <div className="mt-5 space-y-5">
             {!isEditing && (
               <div className="mb-4">
                 <Label htmlFor={`${id}-json-name`} className="text-sm font-medium">
@@ -435,7 +496,7 @@ export function McpAddServerForm({
                 </Label>
                 <Input
                   id={`${id}-json-name`}
-                  className="mt-1.5"
+                  className="bg-muted/50 mt-1.5"
                   placeholder={t("mcpForm.mcpServerName")}
                   value={jsonName}
                   onChange={(e) => setJsonName(e.target.value)}
@@ -450,7 +511,7 @@ export function McpAddServerForm({
                 </Label>
                 <Input
                   id={`${id}-json-display`}
-                  className="mt-1.5"
+                  className="bg-muted/50 mt-1.5"
                   value={jsonName}
                   onChange={(e) => setJsonName(e.target.value)}
                   disabled={readOnly}
@@ -485,7 +546,12 @@ export function McpAddServerForm({
             </div>
           </div>
           {!readOnly && (
-            <div className="mt-5 flex items-center justify-end gap-3">
+            <div className="bg-popover sticky bottom-0 mt-6 flex flex-wrap items-center justify-end gap-3 border-t py-4">
+              {embedded && onBack && (
+                <Button variant="ghost" onClick={onBack} disabled={saving}>
+                  {t("mcp.cancel")}
+                </Button>
+              )}
               <TestConnectionResult testResult={jsonTestResult} />
               <div className="flex items-center gap-2">
                 <TestConnectionButton

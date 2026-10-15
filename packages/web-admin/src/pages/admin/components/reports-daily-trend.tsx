@@ -1,18 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { Bar, ComposedChart, Line, XAxis, YAxis } from "recharts";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@aibuddy/app/components/ui/chart";
+import { Progress } from "@aibuddy/app/components/ui/progress";
 
 import type { DailyTaskTrend } from "../reports-data";
 
-const chartConfig = {
-  tasks: { label: "Tasks", color: "var(--color-chart-1)" },
-  users: { label: "Users", color: "var(--color-chart-3)" },
-} satisfies ChartConfig;
-
 export function ReportsDailyTrend({ data }: { data: DailyTaskTrend[] }) {
   const { t } = useTranslation("admin");
+  const maxTasks = Math.max(...data.map((d) => d.tasks), 1);
 
   return (
     <Card>
@@ -20,30 +15,26 @@ export function ReportsDailyTrend({ data }: { data: DailyTaskTrend[] }) {
         <CardTitle className="text-base">{t("reports.dailyTrend")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <ChartContainer config={chartConfig} className="aspect-auto h-[240px] w-full">
-          <ComposedChart data={data}>
-            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} />
-            <YAxis yAxisId="left" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} width={35} />
-            <YAxis
-              yAxisId="right"
-              orientation="right"
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 11 }}
-              width={35}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar yAxisId="left" dataKey="tasks" fill="var(--color-tasks)" radius={[4, 4, 0, 0]} barSize={24} />
-            <Line
-              yAxisId="right"
-              type="monotone"
-              dataKey="users"
-              stroke="var(--color-users)"
-              strokeWidth={2}
-              dot={{ r: 3 }}
-            />
-          </ComposedChart>
-        </ChartContainer>
+        {data.length === 0 ? (
+          <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
+            {t("reports.noData")}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {data.map((row) => (
+              <div key={row.date} className="flex items-center gap-3">
+                <span className="text-muted-foreground w-11 shrink-0 text-xs tabular-nums">{row.date}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-foreground text-sm font-medium">{row.tasks}</span>
+                    <span className="text-muted-foreground text-xs">{row.users} users</span>
+                  </div>
+                  <Progress value={(row.tasks / maxTasks) * 100} className="h-1.5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

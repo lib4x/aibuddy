@@ -12,9 +12,15 @@ description_zh: >-
   招聘平台）永久不在范围内，不要尝试。
 category: [automation, business]
 example_prompts:
-  - 扫描本周新增的招聘/BD 市场信号并建档。
-  - 发现三家值得跟进的新目标公司。
-  - 刷新商机雷达，按优先级排出机会。
+  - "Scan this week’s public recruiting and business development signals and file relevant findings in the workbench."
+  - "Find three new target companies in my chosen sector and explain the evidence for following up."
+  - "Refresh the opportunity radar and rank leads by signal strength and relevance."
+  - "Search public company announcements for expansion or funding signals and attach the source to each finding."
+example_prompts_zh:
+  - "扫描本周公开的招聘与 BD 市场信号，将相关发现连同来源建档到工作台。"
+  - "在我指定的行业中发现三家新目标公司，并说明值得跟进的证据。"
+  - "刷新商机雷达，按信号强度和业务相关性排列待跟进机会。"
+  - "从公开企业公告中发现扩张或融资信号，为每条发现附上出处。"
 ---
 
 # Signal Scout

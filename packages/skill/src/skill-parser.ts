@@ -8,13 +8,20 @@
 
 import matter from "gray-matter";
 
-import { SKILL_CATEGORIES, type UserTier, type SkillCategory, type SkillSource } from "@aibuddy/common";
+import {
+  SKILL_CATEGORIES,
+  type SkillCategory,
+  type SkillMetaPatch,
+  type SkillPresentation,
+  type SkillSource,
+  type UserTier,
+} from "@aibuddy/common";
 
 // ============================================================================
 // Types
 // ============================================================================
 
-export interface SkillMetadata {
+export interface SkillMetadata extends SkillPresentation {
   name: string;
   description: string;
   descriptionZh?: string;
@@ -34,6 +41,7 @@ export interface SkillMetadata {
   cover?: string;
   /** Example prompts from frontmatter (`example_prompts:`), trimmed + capped. */
   examplePrompts?: string[];
+  examplePromptsZh?: string[];
   /**
    * Author-declared version tag from frontmatter (`version:` in SKILL.md).
    * Optional — opt-in. When present it is shown in the L1 listing and returned
@@ -118,6 +126,15 @@ function parseCover(raw: unknown): string | undefined {
   return v || undefined;
 }
 
+function parseDisplayText(raw: unknown, max: number): string | undefined {
+  return typeof raw === "string" ? raw.trim().slice(0, max) || undefined : undefined;
+}
+
+function parseUpdatedAt(raw: unknown): string | undefined {
+  const value = raw instanceof Date ? raw.getTime() : typeof raw === "string" ? Date.parse(raw) : NaN;
+  return Number.isFinite(value) ? new Date(value).toISOString() : undefined;
+}
+
 function parseDependencies(
   raw: Record<string, unknown> | undefined,
 ): { python?: string[]; node?: string[] } | undefined {
@@ -183,6 +200,12 @@ export function parseSkillFromRaw(dirName: string, raw: string, source: SkillSou
       name: data.name,
       description: data.description,
       descriptionZh: data.description_zh || undefined,
+      displayName: parseDisplayText(data.display_name, 100),
+      displayNameZh: parseDisplayText(data.display_name_zh, 100),
+      summary: parseDisplayText(data.summary, 500),
+      summaryZh: parseDisplayText(data.summary_zh, 500),
+      publisher: parseDisplayText(data.publisher, 100),
+      updatedAt: parseUpdatedAt(data.updated_at),
       compatibility: data.compatibility || undefined,
       allowedTools,
       metadata,
@@ -192,6 +215,7 @@ export function parseSkillFromRaw(dirName: string, raw: string, source: SkillSou
       category: parseCategories(data.category),
       cover: parseCover(data.cover),
       examplePrompts: parseExamplePrompts(data.example_prompts),
+      examplePromptsZh: parseExamplePrompts(data.example_prompts_zh),
       version: parseVersion(data.version),
     },
   };
@@ -212,9 +236,8 @@ export function stripFrontmatter(raw: string): string {
 }
 
 /** Editable-via-admin frontmatter fields. An empty array clears the field. */
-export interface SkillFrontmatterPatch {
-  category?: SkillCategory[];
-  examplePrompts?: string[];
+export interface SkillFrontmatterPatch extends SkillMetaPatch {
+  updatedAt?: string;
 }
 
 /**
@@ -227,6 +250,21 @@ export function updateSkillFrontmatter(raw: string, patch: SkillFrontmatterPatch
   const parsed = matter(raw);
   const data: Record<string, unknown> = { ...parsed.data };
 
+  const textFields = {
+    displayName: "display_name",
+    displayNameZh: "display_name_zh",
+    summary: "summary",
+    summaryZh: "summary_zh",
+    publisher: "publisher",
+    updatedAt: "updated_at",
+  } as const;
+  for (const key of Object.keys(textFields) as Array<keyof typeof textFields>) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    if (value.trim()) data[textFields[key]] = value.trim();
+    else delete data[textFields[key]];
+  }
+
   if (patch.category !== undefined) {
     if (patch.category.length > 0) data.category = patch.category;
     else delete data.category;
@@ -235,6 +273,11 @@ export function updateSkillFrontmatter(raw: string, patch: SkillFrontmatterPatch
     const cleaned = patch.examplePrompts.map((p) => p.trim()).filter(Boolean);
     if (cleaned.length > 0) data.example_prompts = cleaned;
     else delete data.example_prompts;
+  }
+  if (patch.examplePromptsZh !== undefined) {
+    const cleaned = patch.examplePromptsZh.map((p) => p.trim()).filter(Boolean);
+    if (cleaned.length) data.example_prompts_zh = cleaned;
+    else delete data.example_prompts_zh;
   }
 
   return matter.stringify(parsed.content, data);

@@ -34,11 +34,13 @@ import {
   type TaskEvalResult,
   type TaskEvalSource,
   type TaskEvalVerdict,
+  type TaskRunEvalDetail,
 } from "@aibuddy/common";
 
 import type { Database } from "@/db";
 import { createModelPriceTable } from "@/services/model-price-table";
 import { judgeTaskById } from "@/services/task-eval-judge-service";
+import { judgeTaskRun, loadTaskRunEval } from "@/services/task-run-eval-judge-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_BIN_CAP = 11;
@@ -697,6 +699,23 @@ export function createAdminEvaluationService(db: Database) {
         .sort((a, b) => b.createdAt - a.createdAt);
 
       return { configHash, modelSlug: modelSlug ?? null, total: items.length, items };
+    },
+
+    async getTaskRunEval(taskId: string): Promise<TaskRunEvalDetail | null> {
+      return loadTaskRunEval(taskId);
+    },
+
+    async requestTaskRunJudge(taskId: string): Promise<{ status: "queued" | "pending" }> {
+      const existing = await loadTaskRunEval(taskId);
+      if (existing?.status === "pending") return { status: "pending" };
+      // Fire-and-forget: insert pending row + run judge async (re-evaluation always allowed)
+      void judgeTaskRun(taskId).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        void import("@/lib/logger").then(({ createLogger }) =>
+          createLogger("admin-eval").error("run_eval.request_failed", { taskId, err: msg }, "Run eval failed"),
+        );
+      });
+      return { status: "queued" as const };
     },
 
     async judgeTasksBatch(): Promise<{ queued: number }> {

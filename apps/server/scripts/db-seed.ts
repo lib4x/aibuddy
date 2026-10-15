@@ -34,10 +34,10 @@ import {
   invitationCode,
   jobPosting,
   opportunity,
-  role,
+  rbacRole,
+  rbacUserRole,
   signal,
   user,
-  userRole,
 } from "../src/db/schemas";
 import { IMPORT_COMPANIES, IMPORT_JOBS, IMPORT_PROBE_USCC } from "./company-jobs-seed-data";
 import { bootstrapCore, upsert } from "./seed/bootstrap-core";
@@ -63,11 +63,11 @@ async function seedUsers() {
       () => db.query.user.findFirst({ where: eq(user.email, u.email) }),
       async () => {
         const hash = await hashPassword(u.password);
-        const userId = crypto.randomUUID();
+        const newId = crypto.randomUUID();
 
         // Insert user (better-auth core table)
         await db.insert(user).values({
-          id: userId,
+          id: newId,
           email: u.email,
           name: u.name,
           username: u.username,
@@ -78,19 +78,22 @@ async function seedUsers() {
         // Insert credential account (better-auth stores password here)
         await db.insert(account).values({
           id: crypto.randomUUID(),
-          userId,
-          accountId: userId,
+          userId: newId,
+          accountId: newId,
           providerId: "credential",
           password: hash,
         });
-
-        // Assign role
-        const r = await db.query.role.findFirst({ where: eq(role.name, u.roleName) });
-        if (r) {
-          await db.insert(userRole).values({ userId, roleId: r.id });
-        }
       },
     );
+    // Ensure role grant — runs whether user was just created or already existed.
+    // Uses ON CONFLICT DO NOTHING so it's safe to re-run (idempotent).
+    const existing = await db.query.user.findFirst({ where: eq(user.email, u.email) });
+    if (existing) {
+      await db
+        .insert(rbacUserRole)
+        .values({ userId: existing.id, roleId: u.roleName, source: "manual", reviewStatus: "ok" })
+        .onConflictDoNothing();
+    }
   }
 
   console.log("\n  Accounts:");

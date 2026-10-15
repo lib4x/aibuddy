@@ -11,9 +11,15 @@ description_zh: >-
 allowed-tools: ask_user_question workbench execute tavily_search exa_company_search suggest_actions
 category: [business, data]
 example_prompts:
-  - 调研这家公司的融资、团队与招聘动向。
-  - 梳理目标公司的组织架构与关键决策人。
-  - 输出这家公司的商机切入点分析。
+  - "Research this company using public sources and summarize its business, funding and hiring activity with citations."
+  - "Inspect the company’s official careers site and identify hiring priorities and key roles."
+  - "Check the existing company dossier against current sources and flag stale or conflicting information."
+  - "Analyze potential business entry points for this company and separate verified facts from hypotheses."
+example_prompts_zh:
+  - "通过公开来源调研这家公司的业务、融资和招聘动向，附上可核验的出处。"
+  - "查看这家公司的官方招聘页面，梳理招聘重点和关键岗位需求。"
+  - "核对已有公司档案，标出过期信息、来源冲突以及仍需确认的字段。"
+  - "分析这家公司的潜在商机切入点，区分已证实的事实和待验证的判断。"
 ---
 
 # Company Intelligence

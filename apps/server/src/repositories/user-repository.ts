@@ -11,10 +11,10 @@ export function createUserRepository(db: Database): UserRepository {
     async getProfile(userId) {
       const record = await db.query.user.findFirst({
         where: eq(user.id, userId),
-        with: { roleMappings: { with: { role: true } } },
+        with: { roleGrants: { with: { role: true } } },
       });
       if (!record) return null;
-      const roles = record.roleMappings?.map((m) => m.role) ?? [];
+      const roles = record.roleGrants?.map((m) => m.role) ?? [];
       return toUserProfile(record, roles);
     },
 
@@ -27,9 +27,9 @@ export function createUserRepository(db: Database): UserRepository {
 
       const record = await db.query.user.findFirst({
         where: eq(user.id, userId),
-        with: { roleMappings: { with: { role: true } } },
+        with: { roleGrants: { with: { role: true } } },
       });
-      const roles = record!.roleMappings?.map((m) => m.role) ?? [];
+      const roles = record!.roleGrants?.map((m) => m.role) ?? [];
       return toUserProfile(record!, roles);
     },
 

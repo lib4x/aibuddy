@@ -3,16 +3,16 @@ import type {
   invitationCode,
   invitationCodeUsage,
   model,
-  role,
+  rbacRole,
+  rbacUserRole,
   tierConfig,
   user,
-  userRole,
   userSubscription,
 } from "@/db/schemas";
 
 type UserRow = typeof user.$inferSelect;
-type RoleRow = typeof role.$inferSelect;
-type UserRoleRow = typeof userRole.$inferSelect;
+type RoleRow = typeof rbacRole.$inferSelect;
+type UserRoleGrantRow = typeof rbacUserRole.$inferSelect;
 type SubscriptionRow = typeof userSubscription.$inferSelect;
 type AccountRow = typeof account.$inferSelect;
 type ModelRow = typeof model.$inferSelect;
@@ -25,7 +25,7 @@ type InvitationCodeUsageRow = typeof invitationCodeUsage.$inferSelect;
 // ============================================================================
 
 interface UserWithRelations extends UserRow {
-  roleMappings?: (UserRoleRow & { role: RoleRow })[];
+  roleGrants?: (UserRoleGrantRow & { role: RoleRow })[];
   subscription?: SubscriptionRow | null;
   accounts?: AccountRow[];
 }
@@ -38,7 +38,8 @@ export function toAdminUser(row: UserWithRelations, taskCount = 0) {
     name: row.name,
     avatar: row.image,
     isVerified: row.emailVerified,
-    roles: row.roleMappings?.map((m) => m.role.name) ?? [],
+    // role.id IS the code key (e.g. "admin", "user")
+    roles: row.roleGrants?.map((m) => m.role.id) ?? [],
     tier: row.subscription?.tier ?? "free",
     authProvider: row.accounts?.[0]?.providerId ?? null,
     taskCount,

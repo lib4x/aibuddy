@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -44,6 +44,8 @@ interface PaginationProps {
    * that motion reads as flicker, `simple` is calmer and never re-shuffles.
    */
   simple?: boolean;
+  pageSizeOptions?: readonly number[];
+  disabled?: boolean;
 }
 
 /**
@@ -53,7 +55,16 @@ interface PaginationProps {
  * server or sliced on the client. Reads `pagination.*` from the shared `common`
  * namespace. (For pagination bound to a DataTable instance, see DataTablePagination.)
  */
-export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChange, simple }: PaginationProps) {
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  onPageSizeChange,
+  simple,
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
+  disabled = false,
+}: PaginationProps) {
   const { t } = useTranslation("common");
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -61,71 +72,108 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
   const pages = useMemo(() => getPageRange(page, pageCount), [page, pageCount]);
 
   return (
-    <div className="flex items-center justify-between gap-4">
-      {/* Page size selector */}
-      <div className="flex items-center gap-2">
-        <span className="text-muted-foreground text-xs">{t("pagination.show")}</span>
-        <Select value={`${pageSize}`} onValueChange={(v) => onPageSizeChange(Number(v))}>
-          <SelectTrigger size="sm" className="w-20">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent matchTriggerWidth side="top" align="center">
-            {PAGE_SIZE_OPTIONS.map((s) => (
-              <SelectItem key={s} value={`${s}`}>
-                {s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <span className="text-muted-foreground text-xs">{t("pagination.entries")}</span>
+    <div className="@container w-full">
+      {/* Equal side tracks keep navigation centered regardless of label widths. */}
+      <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        {/* Page size selector */}
+        <div className="col-start-1 row-start-1 flex items-center gap-2 justify-self-start">
+          <span className="text-muted-foreground text-xs">{t("pagination.show")}</span>
+          <Select disabled={disabled} value={`${pageSize}`} onValueChange={(v) => onPageSizeChange(Number(v))}>
+            <SelectTrigger size="sm" className="w-20" aria-label={t("pagination.pageSize")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent matchTriggerWidth side="top" align="center">
+              {pageSizeOptions.map((s) => (
+                <SelectItem key={s} value={`${s}`}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-muted-foreground text-xs">{t("pagination.entries")}</span>
+        </div>
+
+        {/* Range counter */}
+        <p className="text-muted-foreground col-start-2 row-start-1 min-w-0 justify-self-end text-right text-xs tabular-nums @3xl:col-start-3">
+          {t("pagination.summary", { start: from, end: to, total })}
+        </p>
+
+        {/* Page nav — prev/next + "page X of Y" (simple, never re-shuffles) or numbered pages */}
+        {pageCount > 1 &&
+          (simple ? (
+            <div className="col-span-2 col-start-1 row-start-2 flex max-w-full flex-wrap items-center justify-center gap-1.5 justify-self-center @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onPageChange(page - 1)}
+                disabled={disabled || page <= 1}
+                aria-label={t("pagination.previous")}
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              <span className="text-muted-foreground px-1 text-xs tabular-nums">
+                {t("pagination.pageOf", { page, pageCount })}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onPageChange(page + 1)}
+                disabled={disabled || page >= pageCount}
+                aria-label={t("pagination.next")}
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="col-span-2 col-start-1 row-start-2 flex max-w-full flex-wrap items-center justify-center gap-1 justify-self-center @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onPageChange(page - 1)}
+                disabled={disabled || page <= 1}
+                aria-label={t("pagination.previous")}
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              {pages.map((p, i) =>
+                p === "..." ? (
+                  <span key={`dots-${i}`} className="text-muted-foreground px-1 text-xs">
+                    ...
+                  </span>
+                ) : (
+                  <Button
+                    key={p}
+                    disabled={disabled}
+                    aria-current={p === page ? "page" : undefined}
+                    aria-label={t("pagination.goToPage", { page: p })}
+                    variant={p === page ? "default" : "ghost"}
+                    size="icon-sm"
+                    className={cn("tabular-nums", p === page && "pointer-events-none")}
+                    onClick={() => onPageChange(p as number)}
+                  >
+                    {p}
+                  </Button>
+                ),
+              )}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onPageChange(page + 1)}
+                disabled={disabled || page >= pageCount}
+                aria-label={t("pagination.next")}
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          ))}
       </div>
-
-      {/* Page nav — prev/next + "page X of Y" (simple, never re-shuffles) or numbered pages */}
-      {pageCount > 1 &&
-        (simple ? (
-          <div className="flex items-center gap-1.5">
-            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
-              <ChevronLeft className="size-4" />
-            </Button>
-            <span className="text-muted-foreground px-1 text-xs tabular-nums">
-              {t("pagination.pageOf", { page, pageCount })}
-            </span>
-            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
-              <ChevronLeft className="size-4" />
-            </Button>
-            {pages.map((p, i) =>
-              p === "..." ? (
-                <span key={`dots-${i}`} className="text-muted-foreground px-1 text-xs">
-                  ...
-                </span>
-              ) : (
-                <Button
-                  key={p}
-                  variant={p === page ? "default" : "ghost"}
-                  size="icon-sm"
-                  className={cn("tabular-nums", p === page && "pointer-events-none")}
-                  onClick={() => onPageChange(p as number)}
-                >
-                  {p}
-                </Button>
-              ),
-            )}
-            <Button variant="ghost" size="icon-sm" onClick={() => onPageChange(page + 1)} disabled={page >= pageCount}>
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        ))}
-
-      {/* Range counter */}
-      <p className="text-muted-foreground text-xs tabular-nums">
-        {t("pagination.summary", { start: from, end: to, total })}
-      </p>
     </div>
+  );
+}
+
+/** Shared frame for pagination inside a table panel. */
+export function TablePaginationFooter({ children }: { children: ReactNode }) {
+  return (
+    <div className="bg-card border-border/60 flex min-h-12 shrink-0 items-center border-t px-4 py-2">{children}</div>
   );
 }

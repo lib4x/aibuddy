@@ -12,6 +12,7 @@ import { fileBasename } from "@/lib/file-format";
 export type FileCategory = "input" | "output";
 
 export type FileType = "image" | "video" | "document" | "code" | "archive" | "other";
+export type SortMode = "recent" | "name" | "size";
 
 export interface StorageFile {
   id: string;
@@ -43,9 +44,10 @@ export const FILE_TYPE_CONFIG: Record<FileType, { label: string; icon: LucideIco
 
 export function detectFileType(name: string): FileType {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  if (["png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp"].includes(ext)) return "image";
+  if (["png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp", "avif"].includes(ext)) return "image";
   if (["mp4", "webm", "mov", "avi", "mkv"].includes(ext)) return "video";
-  if (["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "md"].includes(ext)) return "document";
+  if (["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "tsv", "md", "markdown"].includes(ext))
+    return "document";
   if (
     [
       "ts",
@@ -110,7 +112,7 @@ export interface DeliveryTaskGroup {
   files: DeliveryArtifactListItem[];
 }
 
-export function groupByTask(items: DeliveryArtifactListItem[]): DeliveryTaskGroup[] {
+export function groupByTask(items: DeliveryArtifactListItem[], sort: SortMode = "recent"): DeliveryTaskGroup[] {
   const byHost = new Map<string, DeliveryArtifactListItem[]>();
   for (const a of items) {
     const arr = byHost.get(a.hostId) ?? [];
@@ -128,10 +130,32 @@ export function groupByTask(items: DeliveryArtifactListItem[]): DeliveryTaskGrou
       summary: latest.lastDeliverySummary,
       latestAt: latest.lastDeliveredAt,
       totalSize: sorted.reduce((s, a) => s + a.size, 0),
-      files: sorted,
+      files: sortArtifacts(files, sort),
     });
   }
-  return groups.sort((a, b) => b.latestAt - a.latestAt);
+  return groups.sort((a, b) => {
+    if (sort === "name") return groupTitle(a).localeCompare(groupTitle(b));
+    if (sort === "size") return b.totalSize - a.totalSize;
+    return b.latestAt - a.latestAt;
+  });
+}
+
+function groupTitle(group: DeliveryTaskGroup): string {
+  return group.hostTitle || (group.summary ? firstSentence(group.summary) : fileBasename(group.files[0].path));
+}
+
+export function sortArtifacts(items: DeliveryArtifactListItem[], sort: SortMode): DeliveryArtifactListItem[] {
+  return [...items].sort((a, b) => {
+    if (sort === "name") return fileBasename(a.path).localeCompare(fileBasename(b.path));
+    if (sort === "size") return b.size - a.size;
+    return b.lastDeliveredAt - a.lastDeliveredAt;
+  });
+}
+
+export function hostPath(kind: DeliveryHostKind | null, hostId: string): string | null {
+  if (kind === "task") return `/tasks/${hostId}`;
+  if (kind === "chat") return `/teams/${hostId}`;
+  return null;
 }
 
 /**

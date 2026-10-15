@@ -25,7 +25,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 
 import { db } from "../src/db";
-import { account, role, user, userRole } from "../src/db/schemas";
+import { account, rbacRole, rbacUserRole, user } from "../src/db/schemas";
 import { bootstrapCore, upsert } from "./seed/bootstrap-core";
 
 /** Create the first admin from env, with a random password when none is provided. */
@@ -62,9 +62,10 @@ async function ensureFirstAdmin(): Promise<void> {
         password: hash,
       });
 
-      const adminRole = await db.query.role.findFirst({ where: eq(role.name, "admin") });
-      if (!adminRole) throw new Error('admin role missing — bootstrapCore() must run first');
-      await db.insert(userRole).values({ userId, roleId: adminRole.id });
+      // rbacRole.id IS the code key — "admin" is always the PK
+      const adminRole = await db.query.rbacRole.findFirst({ where: eq(rbacRole.id, "admin") });
+      if (!adminRole) throw new Error("admin role missing — bootstrapCore() must run first");
+      await db.insert(rbacUserRole).values({ userId, roleId: adminRole.id, source: "manual" });
 
       if (!provided) {
         console.log(`\n  Generated admin password for ${email} (store it now, shown once):`);

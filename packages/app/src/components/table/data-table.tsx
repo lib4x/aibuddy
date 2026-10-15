@@ -15,11 +15,13 @@ import {
   type RowSelectionState,
   type SortingState,
   type Table,
+  type TableOptions,
   type VisibilityState,
 } from "@tanstack/react-table";
 import { FolderOpen, Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { DEFAULT_PAGE_SIZE, TablePaginationFooter } from "@/components/pagination";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ScrollAreaShadow } from "@/components/ui/scroll-area-shadow";
@@ -62,6 +64,16 @@ export interface DataTableProps<TData> {
   /** Show the select-all checkbox column. Defaults to enableSelection value. */
   showSelectColumn?: boolean;
   initialPageSize?: number;
+  /** Controlled server pagination, filtering and sorting. */
+  serverSide?: Pick<
+    TableOptions<TData>,
+    "rowCount" | "onPaginationChange" | "onSortingChange" | "onGlobalFilterChange" | "onColumnFiltersChange"
+  > & {
+    state: Pick<
+      import("@tanstack/react-table").TableState,
+      "pagination" | "sorting" | "globalFilter" | "columnFilters"
+    >;
+  };
   /** Show loading spinner instead of table body. */
   loading?: boolean;
   globalFilterFn?: FilterFn<TData>;
@@ -117,7 +129,8 @@ export function DataTable<TData>({
   hiddenDataColumns = [],
   enableSelection = false,
   showSelectColumn,
-  initialPageSize = 10,
+  initialPageSize = DEFAULT_PAGE_SIZE,
+  serverSide,
   loading = false,
   globalFilterFn,
   filterFns,
@@ -172,7 +185,23 @@ export function DataTable<TData>({
     data,
     columns: fullColumns,
     initialState: { pagination: { pageSize: initialPageSize } },
-    state: { globalFilter, sorting, columnVisibility, columnPinning, rowSelection, tableSettings },
+    state: {
+      globalFilter,
+      sorting,
+      columnVisibility,
+      columnPinning,
+      rowSelection,
+      tableSettings,
+      ...serverSide?.state,
+    },
+    manualPagination: Boolean(serverSide),
+    manualFiltering: Boolean(serverSide),
+    manualSorting: Boolean(serverSide),
+    enableMultiSort: !serverSide,
+    rowCount: serverSide?.rowCount,
+    ...(serverSide
+      ? { onPaginationChange: serverSide.onPaginationChange, onColumnFiltersChange: serverSide.onColumnFiltersChange }
+      : {}),
     meta: {
       deleteRow: onDeleteRow
         ? (row) => {
@@ -193,12 +222,12 @@ export function DataTable<TData>({
     enableSorting: tableSettings.enableSorting,
     enableColumnFilters: tableSettings.enableColumnFilters,
     getCoreRowModel: getCoreRowModel(),
-    onGlobalFilterChange: setGlobalFilter,
+    onGlobalFilterChange: serverSide?.onGlobalFilterChange ?? setGlobalFilter,
     getFilteredRowModel: getFilteredRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
     getFacetedMinMaxValues: getFacetedMinMaxValues(),
     globalFilterFn,
-    onSortingChange: setSorting,
+    onSortingChange: serverSide?.onSortingChange ?? setSorting,
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     onColumnVisibilityChange: setColumnVisibility as (
@@ -208,7 +237,7 @@ export function DataTable<TData>({
       v: ColumnPinningState | ((p: ColumnPinningState) => ColumnPinningState),
     ) => void,
     onRowSelectionChange: setRowSelection,
-    autoResetPageIndex,
+    autoResetPageIndex: serverSide ? false : autoResetPageIndex,
   });
 
   useEffect(() => {
@@ -247,7 +276,7 @@ export function DataTable<TData>({
       {renderToolbar?.(table)}
 
       <div className="flex min-h-0 flex-1 flex-col pt-3">
-        <div className="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+        <div className="card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
           {/* Fixed header */}
           <TableUI className={cn(tableClassName, "shrink-0")} data-dense={isDense || undefined}>
             <ColGroup headers={firstHeaders} hiddenSet={hiddenSet} />
@@ -263,7 +292,7 @@ export function DataTable<TData>({
                       <TableHead
                         key={header.id}
                         className={cn(
-                          "bg-table-header text-xs uppercase",
+                          "bg-muted text-xs font-medium tracking-normal",
                           isPinnedLeft && "sticky left-0 z-30",
                           isPinnedRight && "sticky right-0 z-30",
                         )}
@@ -372,15 +401,17 @@ export function DataTable<TData>({
           )}
 
           {/* Footer: selected actions OR pagination */}
-          {hasSelection
-            ? renderSelectedActions
-              ? renderSelectedActions(table)
-              : enableSelection && <SelectedRowsActions table={table} />
-            : table.getCoreRowModel().rows.length > 0 && (
-                <div className="bg-table-header flex h-10 shrink-0 items-center border-t px-4">
-                  <DataTablePagination table={table} />
-                </div>
-              )}
+          {hasSelection ? (
+            renderSelectedActions ? (
+              renderSelectedActions(table)
+            ) : (
+              enableSelection && <SelectedRowsActions table={table} />
+            )
+          ) : (
+            <TablePaginationFooter>
+              <DataTablePagination table={table} disabled={loading} />
+            </TablePaginationFooter>
+          )}
         </div>
       </div>
     </div>

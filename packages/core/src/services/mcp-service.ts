@@ -7,10 +7,10 @@ import type {
   McpTransportConfig,
   ResolvedMcpServer,
 } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
-import type { OAuthTokenRefresher } from "../infra/oauth-token-refresher";
 import { getLogger } from "@aibuddy/logger";
+
+import type { OAuthTokenRefresher } from "../infra/oauth-token-refresher";
 import type { McpRepository, McpServerListData, McpServerToolsData } from "../repositories/mcp-repository";
 
 /** Credential injector — platform-specific (server has injectCredentials, desktop is no-op) */
@@ -35,7 +35,7 @@ export interface McpService {
   getServer(userId: string, id: string): Promise<McpServer>;
   addServer(
     userId: string,
-    input: { name: string; displayName: string; transport: McpTransportConfig },
+    input: { name: string; displayName: string; description?: string; icon?: string; transport: McpTransportConfig },
   ): Promise<McpServer>;
   updateServer(userId: string, id: string, updates: Record<string, unknown>): Promise<McpServer>;
   setServerEnabled(userId: string, id: string, enabled: boolean): Promise<McpServer>;
@@ -90,7 +90,7 @@ export function createMcpService(
 
     async addServer(
       userId: string,
-      input: { name: string; displayName: string; transport: McpTransportConfig },
+      input: { name: string; displayName: string; description?: string; icon?: string; transport: McpTransportConfig },
     ): Promise<McpServer> {
       const result = await repo.addServer(userId, input);
       log.info("mcp.serverAdded", { serverId: result.id, name: input.name, userId });
@@ -119,10 +119,18 @@ export function createMcpService(
     // ── Install / Credentials ──
 
     async installServer(userId: string, mcpServerId: string, credentials?: Record<string, string>): Promise<McpServer> {
+      const server = await repo.getServer(userId, mcpServerId);
+      if (!server) throw AppError.notFound("MCP server not found");
+      if (server.scope === "system" && server.published === false && !server.installed)
+        throw AppError.validation("This connector is no longer available for installation");
       return repo.installServer(userId, mcpServerId, credentials);
     },
 
     async saveCredential(userId: string, mcpServerId: string, credentials: Record<string, string>): Promise<void> {
+      const server = await repo.getServer(userId, mcpServerId);
+      if (!server) throw AppError.notFound("MCP server not found");
+      if (server.scope === "system" && server.published === false && !server.installed)
+        throw AppError.validation("This connector is no longer available for installation");
       return repo.saveCredential(userId, mcpServerId, credentials);
     },
 

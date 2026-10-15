@@ -10,7 +10,9 @@
  * Text uploads (.md / .txt) never reach a converter; they keep the inline path.
  */
 
-import type { KnowledgePageInfo } from "@aibuddy/common";
+import type { KnowledgePageInfo, KnowledgeSection } from "@aibuddy/common";
+
+import { parseOutline } from "./knowledge-outline";
 
 export interface ConvertInput {
   bytes: Uint8Array;
@@ -111,4 +113,55 @@ const CONVERTIBLE_EXT = /\.(pdf|docx|xlsx|pptx|png|jpe?g|tiff?)$/;
 
 export function isConvertibleUpload(filename: string): boolean {
   return CONVERTIBLE_EXT.test(filename.toLowerCase());
+}
+
+// ---------------------------------------------------------------------------
+// Conversion pipeline — turns raw OCR pages into a searchable document.
+//
+// Each stage mutates one field of the shared draft. To add a processing step,
+// append an entry to CONVERSION_STAGES — nothing else changes.
+// ---------------------------------------------------------------------------
+
+/** Accumulated state built up by the conversion pipeline. */
+export interface ConversionDraft {
+  readonly pages: ConvertedPage[];
+  markdown: string;
+  outline: KnowledgeSection[];
+}
+
+type ConversionStage = { name: string; run: (draft: ConversionDraft) => void };
+
+const CONVERSION_STAGES: ConversionStage[] = [
+  {
+    name: "assemble",
+    run: (draft) => {
+      draft.markdown = assemblePagedMarkdown(draft.pages);
+    },
+  },
+  {
+    name: "infer-headings",
+    run: (draft) => {
+      // Scans often come back flat — promote numbered section lines when the
+      // OCR produced no headings, so the doc stays navigable by section.
+      if (parseOutline(draft.markdown).length === 0) {
+        draft.markdown = inferNumberedHeadings(draft.markdown);
+      }
+    },
+  },
+  {
+    name: "parse-outline",
+    run: (draft) => {
+      draft.outline = parseOutline(draft.markdown);
+    },
+  },
+];
+
+/**
+ * Run the conversion pipeline over raw OCR pages, returning the assembled
+ * Markdown and its parsed outline.
+ */
+export function runConversionPipeline(pages: ConvertedPage[]): ConversionDraft {
+  const draft: ConversionDraft = { pages, markdown: "", outline: [] };
+  for (const stage of CONVERSION_STAGES) stage.run(draft);
+  return draft;
 }

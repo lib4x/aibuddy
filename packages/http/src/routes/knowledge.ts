@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import {
+  ADMIN_RESOURCE_BINDINGS,
   err,
   importKnowledgeDocumentSchema,
   isPreviewableOriginalType,
@@ -10,6 +11,7 @@ import {
   knowledgeSearchQuerySchema,
   ok,
   originalMediaTypeFor,
+  permissionMatches,
   reingestKnowledgeDocumentSchema,
   reviewKnowledgeDocumentSchema,
 } from "@aibuddy/common";
@@ -48,6 +50,7 @@ export interface KnowledgeRouteDeps {
   requireAuth: RequireAuth;
   service: KnowledgeService;
   getUserRoles: GetUserRoles;
+  getUserPermissions?: GetUserRoles;
 }
 
 /**
@@ -58,14 +61,24 @@ export interface KnowledgeRouteDeps {
  * `ready` docs reach the agent. Text uploads normalize inline; binary originals
  * (PDF / scans / Office) are queued for conversion when the host configured it.
  */
-export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: KnowledgeRouteDeps): Hono<AppEnv> {
+export function createKnowledgeRoute({
+  h,
+  requireAuth,
+  service,
+  getUserRoles,
+  getUserPermissions,
+}: KnowledgeRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   const isAdmin = async (userId: string): Promise<boolean> => (await getUserRoles(userId)).includes("admin");
+  const canManageSystem = async (userId: string): Promise<boolean> =>
+    getUserPermissions
+      ? permissionMatches(await getUserPermissions(userId), ADMIN_RESOURCE_BINDINGS.knowledge.permission)
+      : (await getUserRoles(userId)).includes("admin");
 
   /** System-scope documents are workspace-shared — only admins may create them. */
   async function assertCanWriteScope(userId: string, scope: KnowledgeScope): Promise<void> {
-    if (scope === "system" && !(await isAdmin(userId))) {
+    if (scope === "system" && !(await canManageSystem(userId))) {
       throw AppError.forbidden("Only admins manage the system knowledge base");
     }
   }
@@ -73,7 +86,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
   /** Modify (reingest / delete): the owner of a personal doc, or any admin. */
   async function assertCanModify(userId: string, doc: KnowledgeDocument): Promise<void> {
     if (doc.scope === "personal" && doc.ownerId === userId) return;
-    if (await isAdmin(userId)) return;
+    if ((await isAdmin(userId)) || (doc.scope === "system" && (await canManageSystem(userId)))) return;
     throw AppError.notFound("Knowledge document not found");
   }
 
@@ -84,7 +97,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
   async function assertCanRead(userId: string, doc: KnowledgeDocument): Promise<void> {
     if (doc.scope === "personal" && doc.ownerId === userId) return;
     if (doc.scope === "system" && MEMBER_VISIBLE_SYSTEM_STATUSES.has(doc.status)) return;
-    if (await isAdmin(userId)) return;
+    if ((await isAdmin(userId)) || (doc.scope === "system" && (await canManageSystem(userId)))) return;
     throw AppError.notFound("Knowledge document not found");
   }
 
@@ -94,7 +107,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
    */
   async function assertCanPublish(userId: string, doc: KnowledgeDocument): Promise<void> {
     if (doc.scope === "personal" && doc.ownerId === userId) return;
-    if (await isAdmin(userId)) return;
+    if ((await isAdmin(userId)) || (doc.scope === "system" && (await canManageSystem(userId)))) return;
     await assertCanRead(userId, doc); // 404 for what the caller can't even see
     throw AppError.forbidden("Only admins review the system knowledge base");
   }
@@ -165,7 +178,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
       { auth: true, query: knowledgeListQuerySchema },
       async ({ user, query }): Promise<KnowledgeDocument[]> =>
         query.scope === "system"
-          ? service.listDocuments({ scope: "system", ...((await isAdmin(user.id)) ? {} : { status: "ready" }) })
+          ? service.listDocuments({ scope: "system", ...((await canManageSystem(user.id)) ? {} : { status: "ready" }) })
           : service.listDocuments({ scope: "personal", ownerId: user.id }),
     ),
   );
@@ -250,7 +263,7 @@ export function createKnowledgeRoute({ h, requireAuth, service, getUserRoles }: 
       const doc = await service.getDocument(params.id);
       await assertCanRead(user.id, doc);
       const revisions = await service.listRevisions(params.id);
-      if (doc.scope === "personal" || (await isAdmin(user.id))) return revisions;
+      if (doc.scope === "personal" || (await canManageSystem(user.id))) return revisions;
       return revisions.filter((r) => MEMBER_VISIBLE_SYSTEM_STATUSES.has(r.status));
     }),
   );

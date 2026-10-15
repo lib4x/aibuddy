@@ -167,6 +167,29 @@
     }
   },
   "run": {
+    "picker": {
+      "placeholder": "搜索要评估的任务…",
+      "hint": "按标题搜索",
+      "recent": "最近任务",
+      "empty": "未找到任务",
+      "searching": "搜索中…"
+    },
+    "empty": {
+      "title": "尚无深度评估",
+      "subtitle": "{{turns}} 轮 · {{steps}} 步 · 共 ${{cost}}",
+      "subtitleNoCost": "{{turns}} 轮 · {{steps}} 步",
+      "trigger": "运行深度评估",
+      "note": "逐轮分析对话，自动推断里程碑，给出五维质量评分。大约需要 30–60 秒。"
+    },
+    "pending": {
+      "title": "评估进行中…",
+      "subtitle": "正在逐轮分类，然后进行整体评分。通常在 30 秒内完成。",
+      "retry": "重试"
+    },
+    "error": {
+      "title": "评估失败",
+      "retry": "重试"
+    },
     "statusLate": "已完成 · 逾期 4h",
     "meta": "长程任务 · {{turns}} 轮 / {{steps}} 步 / {{calls}} 次工具调用",
     "spanValue": "{{days}} 天",
@@ -249,6 +272,9 @@
       "implementation": "判定实现",
       "result": "结果"
     },
+    "reeval": "重新评估",
+    "reevalTitle": "重新评估 — 任务在上次评估后有新轮次",
+    "judgedAtLabel": "上次评估",
     "achieved": "达成",
     "achievedLate": "逾期达成",
     "rollbackRule": "回退规则：后续轮次推翻已达成里程碑（结论被否、数据回滚、跟踪项撤销）时，阶梯降一级并记一次里程碑回退，防止“先声称达成”刷指标。",

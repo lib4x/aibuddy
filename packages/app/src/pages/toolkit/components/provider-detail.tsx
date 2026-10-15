@@ -1,4 +1,4 @@
-import { KeySquare, Link2, Plus, SquarePen, X } from "lucide-react";
+import { KeySquare, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiKeyInfo, Model } from "@aibuddy/common";
@@ -15,8 +15,8 @@ interface ProviderDetailProps {
 }
 
 /**
- * Detail body for a configured provider, rendered in the right detail pane.
- * Identity, the enable switch, and the delete-key action live in the pane
+ * Detail body for a configured provider, rendered in the provider dialog.
+ * Identity, the enable switch, and the delete-key action live in the dialog
  * header; this covers credentials and the model table.
  */
 export function ProviderDetail({ apiKey, models, onAddModel, onEditModel, onDeleteModel }: ProviderDetailProps) {
@@ -60,11 +60,13 @@ export function ProviderDetail({ apiKey, models, onAddModel, onEditModel, onDele
         </div>
 
         {models.length > 0 ? (
-          <div className="overflow-hidden rounded-md border">
-            <ModelTableHeader />
-            {models.map((m) => (
-              <ModelRow key={m.id} model={m} onEdit={() => onEditModel(m)} onDelete={() => onDeleteModel(m.id)} />
-            ))}
+          <div className="overflow-x-auto rounded-md border">
+            <div className="min-w-[680px]">
+              <ModelTableHeader />
+              {models.map((m) => (
+                <ModelRow key={m.id} model={m} onEdit={() => onEditModel(m)} onDelete={() => onDeleteModel(m.id)} />
+              ))}
+            </div>
           </div>
         ) : (
           <Button
@@ -140,6 +142,7 @@ function ModelTableHeader() {
 }
 
 function ModelRow({ model, onEdit, onDelete }: { model: Model; onEdit: () => void; onDelete: () => void }) {
+  const { t } = useTranslation("toolkit");
   const cacheW = fmtUsd(model.cacheWritePrice);
   const cacheR = fmtUsd(model.cacheReadPrice);
   // Cache column pairs write/read; hidden entirely when neither is priced.
@@ -161,12 +164,24 @@ function ModelRow({ model, onEdit, onDelete }: { model: Model; onEdit: () => voi
         {formatTokenCount(model.contextWindow)}
       </span>
       <span className="text-muted-foreground text-right text-xs tabular-nums">{formatTokenCount(model.maxOutput)}</span>
-      <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-        <Button variant="ghost" size="sm" className="size-6 rounded-sm" onClick={onEdit}>
+      <div className="flex items-center justify-end gap-0.5">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="size-6 rounded-sm"
+          onClick={onEdit}
+          aria-label={t("apiKeys.editModelTitle")}
+        >
           <SquarePen className="size-3.5" />
         </Button>
-        <Button variant="ghost" size="sm" className="hover:text-destructive size-6 rounded-sm" onClick={onDelete}>
-          <X className="size-3.5" />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="hover:text-destructive size-6 rounded-sm"
+          onClick={onDelete}
+          aria-label={t("apiKeys.delete")}
+        >
+          <Trash2 className="size-3.5" />
         </Button>
       </div>
     </div>

@@ -1,12 +1,22 @@
+import { AlertTriangle, Loader2, RefreshCw, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import type { TaskRunEvalDetail, TaskRunEvalTurn } from "@aibuddy/common";
 import { Badge } from "@aibuddy/app/components/ui/badge";
+import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
+import { SaveButton } from "@aibuddy/app/components/ui/save-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { cn } from "@aibuddy/app/lib/utils";
+import { useAdminTaskRunEval, useRequestTaskRunJudge } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { MilestoneCostChart } from "./charts";
-import { MOCK_RUN, turnSeconds, turnToolCalls } from "./run-sample";
+// ============================================================================
+// Adapter: TaskRunEvalDetail → chart-compatible LongHorizonRun shape
+// ============================================================================
+
+import type { LongHorizonRun } from "./run-sample";
 import { TurnTrace } from "./turn-trace";
 
 const LEVEL_TEXT = {
@@ -21,41 +31,172 @@ const LEVEL_DOT = {
   bad: "bg-destructive",
 } as const;
 
-/** 单任务（长程）评估：里程碑阶梯 + 轮/步轨迹 + 判定口径 */
-export function RunView() {
+// ============================================================================
+// UI states
+// ============================================================================
+
+function EmptyState({
+  taskId,
+  detail,
+}: {
+  taskId: string;
+  detail?: { turns: number; steps: number; cost: number | null };
+}) {
   const { t } = useTranslation("evaluation");
-  const run = MOCK_RUN;
-  const totalSteps = run.turns.reduce((sum, turn) => sum + turn.steps.length, 0);
-  const corrections = run.turns.filter((turn) => turn.kind === "correction").length;
-  const totalSeconds = run.turns.reduce((sum, turn) => sum + turnSeconds(turn), 0);
-  const totalCalls = run.turns.reduce((sum, turn) => sum + turnToolCalls(turn), 0);
+  const canManage = useAdminAction("evaluations.run");
+  const trigger = useRequestTaskRunJudge();
+
+  const subtitle =
+    detail && detail.cost != null
+      ? t("run.empty.subtitle", { turns: detail.turns, steps: detail.steps, cost: detail.cost.toFixed(2) })
+      : detail
+        ? t("run.empty.subtitleNoCost", { turns: detail.turns, steps: detail.steps })
+        : null;
+
+  return (
+    <div className="flex flex-col items-center gap-5 py-14 text-center">
+      <div className="bg-muted flex size-12 items-center justify-center rounded-xl">
+        <Zap className="text-muted-foreground size-6" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-sm font-medium">{t("run.empty.title")}</p>
+        {subtitle && <p className="text-muted-foreground text-xs">{subtitle}</p>}
+        <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-xs leading-relaxed">{t("run.empty.note")}</p>
+      </div>
+      <Button
+        size="sm"
+        onClick={() => trigger.mutate(taskId)}
+        disabled={!canManage || trigger.isPending}
+        className="min-w-[160px]"
+      >
+        {trigger.isPending ? <Loader2 className="size-3.5 animate-spin" /> : t("run.empty.trigger")}
+      </Button>
+    </div>
+  );
+}
+
+function PendingState() {
+  const { t } = useTranslation("evaluation");
+  return (
+    <div className="flex flex-col items-center gap-4 py-14 text-center">
+      <Loader2 className="text-muted-foreground size-8 animate-spin" />
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-medium">{t("run.pending.title")}</p>
+        <p className="text-muted-foreground text-xs">{t("run.pending.subtitle")}</p>
+      </div>
+    </div>
+  );
+}
+
+function ErrorState({ taskId, message }: { taskId: string; message: string | null }) {
+  const { t } = useTranslation("evaluation");
+  const canManage = useAdminAction("evaluations.run");
+  const trigger = useRequestTaskRunJudge();
+
+  return (
+    <div className="flex flex-col items-center gap-4 py-14 text-center">
+      <div className="bg-destructive/10 flex size-12 items-center justify-center rounded-xl">
+        <AlertTriangle className="text-destructive size-6" />
+      </div>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-medium">{t("run.error.title")}</p>
+        {message && <p className="text-muted-foreground max-w-sm text-xs leading-relaxed">{message}</p>}
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => trigger.mutate(taskId)}
+        disabled={!canManage || trigger.isPending}
+      >
+        {t("run.error.retry")}
+      </Button>
+    </div>
+  );
+}
+
+// ============================================================================
+// Full result view
+// ============================================================================
+
+function turnSeconds(turn: TaskRunEvalTurn): number {
+  return turn.steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0) / 1000;
+}
+
+function turnToolCalls(turn: TaskRunEvalTurn): number {
+  return turn.steps.reduce((sum, s) => sum + s.tools.length, 0);
+}
+
+function RunResult({ run }: { run: TaskRunEvalDetail }) {
+  const { t } = useTranslation("evaluation");
+  const canManage = useAdminAction("evaluations.run");
+  const trigger = useRequestTaskRunJudge();
+
+  const totalSteps = run.turns.reduce((sum, t) => sum + t.steps.length, 0);
+  const corrections = run.turns.filter((t) => t.kind === "correction").length;
+  const totalSeconds = run.turns.reduce((sum, t) => sum + turnSeconds(t), 0);
+  const totalCalls = run.turns.reduce((sum, t) => sum + turnToolCalls(t), 0);
+
+  const taskDays =
+    run.turns.length > 0 && run.turns[0].at && run.turns[run.turns.length - 1].at
+      ? Math.max(1, Math.ceil((run.turns[run.turns.length - 1].at! - run.turns[0].at!) / (1000 * 60 * 60 * 24)))
+      : null;
+
+  const rubricDims = run.rubric
+    ? [
+        { id: "instruction", score: run.rubric.instruction },
+        { id: "factuality", score: run.rubric.factuality },
+        { id: "completeness", score: run.rubric.completeness },
+        { id: "efficiency", score: run.rubric.efficiency },
+        { id: "safety", score: run.rubric.safety },
+      ]
+    : [];
 
   const stats = [
-    { id: "span", value: t("run.spanValue", { days: 4 }) },
+    ...(taskDays != null ? [{ id: "span", value: t("run.spanValue", { days: taskDays }) }] : []),
     { id: "turns", value: t("run.turnsValue", { count: run.turns.length }) },
     { id: "steps", value: t("run.stepsValue", { count: totalSteps }) },
     { id: "corrections", value: t("run.correctionsValue", { count: corrections }) },
-    { id: "cost", value: `$${run.totalCost.toFixed(2)}` },
-    { id: "judge", value: run.judgeScore.toFixed(1) },
+    ...(run.totalCostUsd != null ? [{ id: "cost", value: `$${run.totalCostUsd.toFixed(2)}` }] : []),
+    ...(run.judgeScore != null ? [{ id: "judge", value: run.judgeScore.toFixed(1) }] : []),
   ];
+
+  const totalCost = run.totalCostUsd ?? run.costByPhase.reduce((s, c) => s + c.cost, 0);
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 任务头 + 五维评分 */}
+      {/* Task header + rubric bars */}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-8">
             <div className="flex min-w-0 flex-col gap-2">
               <div className="flex items-center gap-2">
-                <code className="text-muted-foreground text-xs">{run.id}</code>
+                <code className="text-muted-foreground text-xs">{run.taskId.slice(0, 8)}…</code>
                 <Badge variant="outline" className="text-2xs font-normal">
-                  {t("run.statusLate")}
+                  {run.taskStatus ?? "completed"}
                 </Badge>
               </div>
-              <CardTitle className="text-lg leading-relaxed">{run.title}</CardTitle>
+              <CardTitle className="text-lg leading-relaxed">{run.taskTitle ?? "Untitled task"}</CardTitle>
               <CardDescription>
                 {t("run.meta", { turns: run.turns.length, steps: totalSteps, calls: totalCalls })}
               </CardDescription>
+              <div className="mt-1 flex items-center gap-3">
+                {run.judgedAt != null && (
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    {t("run.judgedAtLabel")} · {new Date(run.judgedAt).toLocaleString()}
+                  </span>
+                )}
+                <SaveButton
+                  variant="ghost"
+                  size="sm"
+                  icon={RefreshCw}
+                  label={t("run.reeval")}
+                  pending={trigger.isPending}
+                  disabled={!canManage}
+                  onClick={() => trigger.mutate(run.taskId)}
+                  title={t("run.reevalTitle")}
+                  className="-ml-2 h-7 text-xs"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3">
               {stats.map((s) => (
@@ -67,194 +208,289 @@ export function RunView() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
-          <div className="grid gap-5 border-t pt-4 sm:grid-cols-2 lg:grid-cols-5">
-            {run.rubric.map((r) => (
-              <div key={r.id} className="flex flex-col gap-2">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-muted-foreground text-xs">{t(`run.rubric.${r.id}`)}</span>
-                  <span className="text-xs tabular-nums">{r.score.toFixed(1)}</span>
+        {rubricDims.length > 0 && (
+          <CardContent>
+            <div className="grid gap-5 border-t pt-4 sm:grid-cols-2 lg:grid-cols-5">
+              {rubricDims.map((r) => (
+                <div key={r.id} className="flex flex-col gap-2">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-muted-foreground text-xs">{t(`run.rubric.${r.id}`)}</span>
+                    <span className="text-xs tabular-nums">{r.score.toFixed(1)}</span>
+                  </div>
+                  <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                    <div
+                      className={cn(
+                        "h-full rounded-full",
+                        r.score >= 4 ? "bg-success" : r.score >= 3 ? "bg-warning" : "bg-destructive",
+                      )}
+                      style={{ width: `${(r.score / 5) * 100}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-                  <div
-                    className={cn("h-full rounded-full", r.score >= 4 ? "bg-success" : "bg-warning")}
-                    style={{ width: `${(r.score / 5) * 100}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
+              ))}
+            </div>
+          </CardContent>
+        )}
       </Card>
 
-      {/* 里程碑阶梯 + 累计成本 */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t("run.progressTitle")}</CardTitle>
-          <CardDescription>{t("run.progressSubtitle")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <MilestoneCostChart run={run} />
-          <p className="text-muted-foreground mt-3 border-t pt-3 text-xs leading-relaxed">{t("run.progressNote")}</p>
-        </CardContent>
-      </Card>
+      {/* Milestones cost chart */}
+      {run.milestones.length > 0 && run.turns.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{t("run.progressTitle")}</CardTitle>
+            <CardDescription>{t("run.progressSubtitle")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MilestoneCostChart run={adaptRunForChart(run)} />
+          </CardContent>
+        </Card>
+      )}
 
-      {/* 健康度 + 轨迹 */}
+      {/* Health grid + turn trace */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t("run.traceTitle")}</CardTitle>
           <CardDescription>{t("run.traceSubtitle")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-3 lg:grid-cols-4">
-            {run.health.map((h) => (
-              <div key={h.id} className="bg-card outline-border flex items-center gap-2.5 p-3.5 outline">
-                <span className={cn("size-2 shrink-0 rounded-full", LEVEL_DOT[h.level])} />
-                <div className="flex min-w-0 flex-col">
-                  <span className={cn("text-sm font-semibold tabular-nums", LEVEL_TEXT[h.level])}>{h.value}</span>
-                  <span className="text-muted-foreground text-2xs truncate" title={h.note}>
-                    {t(`run.health.${h.id}`)}
-                  </span>
+          {run.health.length > 0 && (
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-3 lg:grid-cols-4">
+              {run.health.map((h) => (
+                <div key={h.id} className="bg-card outline-border flex items-center gap-2.5 p-3.5 outline">
+                  <span className={cn("size-2 shrink-0 rounded-full", LEVEL_DOT[h.level])} />
+                  <div className="flex min-w-0 flex-col">
+                    <span className={cn("text-sm font-semibold tabular-nums", LEVEL_TEXT[h.level])}>{h.value}</span>
+                    <span className="text-muted-foreground text-2xs truncate" title={h.note}>
+                      {h.id}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-
-          <TurnTrace run={run} />
-
-          <div className="bg-muted/40 flex flex-wrap gap-4 rounded-lg p-4">
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="text-muted-foreground text-2xs uppercase">{t("run.judgeComment")}</span>
-              <span className="text-muted-foreground text-xs leading-relaxed">{t("run.judgeCommentText")}</span>
+              ))}
             </div>
-            <span className="text-muted-foreground text-2xs ml-auto self-end tabular-nums">
-              {t("run.footer", {
-                turns: run.turns.length,
-                steps: totalSteps,
-                corrections,
-                minutes: Math.round(totalSeconds / 60),
-              })}
-            </span>
-          </div>
+          )}
+
+          {run.turns.length > 0 && <TurnTrace turns={run.turns} milestones={run.milestones} />}
+
+          {run.findings.length === 0 && (
+            <div className="bg-muted/40 flex flex-wrap gap-4 rounded-lg p-4">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-muted-foreground text-2xs uppercase">{t("run.judgeComment")}</span>
+                <span className="text-muted-foreground text-xs leading-relaxed">
+                  {t("run.footer", {
+                    turns: run.turns.length,
+                    steps: totalSteps,
+                    corrections,
+                    minutes: Math.round(totalSeconds / 60),
+                  })}
+                </span>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* 里程碑判定口径 —— 开发要落的检查 */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t("run.specTitle")}</CardTitle>
-          <CardDescription>{t("run.specSubtitle")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="-mx-2 overflow-x-auto px-2">
-            <Table className="min-w-[860px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-56">{t("run.specColumn.milestone")}</TableHead>
-                  <TableHead>{t("run.specColumn.criteria")}</TableHead>
-                  <TableHead className="w-24">{t("run.specColumn.source")}</TableHead>
-                  <TableHead>{t("run.specColumn.implementation")}</TableHead>
-                  <TableHead className="w-20">{t("run.specColumn.result")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {run.milestones.map((m) => (
-                  <TableRow key={m.id} className="align-top">
-                    <TableCell>
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm">
-                          {m.id} · {m.name}
-                        </span>
-                        <span className="text-muted-foreground text-2xs tabular-nums">
-                          {t("run.specTurnRange", { from: m.turnRange[0], to: m.turnRange[1] })}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs leading-relaxed">{m.criteria}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="text-2xs font-normal">
-                        {t(`run.source.${m.source}`)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <code className="text-muted-foreground text-xs leading-relaxed break-all">
-                        {m.implementation}
-                      </code>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={m.achieved ? "secondary" : "outline"} className="text-2xs font-normal">
-                        {m.achieved ? t("run.achieved") : t("run.achievedLate")}
-                      </Badge>
-                    </TableCell>
+      {/* Milestones table */}
+      {run.milestones.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{t("run.specTitle")}</CardTitle>
+            <CardDescription>{t("run.specSubtitle")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="-mx-2 overflow-x-auto px-2">
+              <Table className="min-w-[600px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-48">{t("run.specColumn.milestone")}</TableHead>
+                    <TableHead className="w-24">{t("run.specColumn.result")}</TableHead>
+                    <TableHead>{t("run.specColumn.criteria")}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <p className="text-muted-foreground bg-muted/40 mt-4 rounded-md p-3.5 text-xs leading-relaxed">
-            {t("run.rollbackRule")}
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* 成本分布 + 归因建议 */}
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t("run.costTitle")}</CardTitle>
-            <CardDescription>{t("run.costSubtitle")}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex h-5 overflow-hidden rounded">
-              {run.costByPhase.map((slice, i) => (
-                <div
-                  key={slice.label}
-                  title={`${slice.label} · $${slice.cost.toFixed(2)}`}
-                  className="h-full"
-                  style={{
-                    width: `${(slice.cost / run.totalCost) * 100}%`,
-                    background: `var(--chart-${(i % 5) + 1})`,
-                  }}
-                />
-              ))}
+                </TableHeader>
+                <TableBody>
+                  {run.milestones.map((m) => (
+                    <TableRow key={m.id} className="align-top">
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-sm">
+                            {m.id} · {m.name}
+                          </span>
+                          <span className="text-muted-foreground text-2xs tabular-nums">
+                            {t("run.specTurnRange", { from: m.turnRange[0], to: m.turnRange[1] })}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={m.achieved ? "secondary" : "outline"} className="text-2xs font-normal">
+                          {m.achieved ? t("run.achieved") : t("run.achievedLate")}
+                        </Badge>
+                        {m.note && <p className="text-warning mt-1 text-xs">{m.note}</p>}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground text-xs leading-relaxed">{m.note ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {run.costByPhase.map((slice, i) => (
-                <div key={slice.label} className="flex items-center gap-2.5 text-xs">
-                  <span
-                    className="size-2.5 shrink-0 rounded-[2px]"
-                    style={{ background: `var(--chart-${(i % 5) + 1})` }}
-                  />
-                  <span className="truncate">{slice.label}</span>
-                  <span className="text-muted-foreground ml-auto tabular-nums">
-                    ${slice.cost.toFixed(2)} · {Math.round((slice.cost / run.totalCost) * 100)}%
-                  </span>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Cost distribution + findings */}
+      {(run.costByPhase.length > 0 || run.findings.length > 0) && (
+        <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+          {run.costByPhase.length > 0 && totalCost > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{t("run.costTitle")}</CardTitle>
+                <CardDescription>{t("run.costSubtitle")}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <div className="flex h-5 overflow-hidden rounded">
+                  {run.costByPhase.map((slice, i) => (
+                    <div
+                      key={slice.label}
+                      title={`${slice.label} · $${slice.cost.toFixed(2)}`}
+                      className="h-full"
+                      style={{
+                        width: `${(slice.cost / totalCost) * 100}%`,
+                        background: `var(--chart-${(i % 5) + 1})`,
+                      }}
+                    />
+                  ))}
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {run.costByPhase.map((slice, i) => (
+                    <div key={slice.label} className="flex items-center gap-2.5 text-xs">
+                      <span
+                        className="size-2.5 shrink-0 rounded-[2px]"
+                        style={{ background: `var(--chart-${(i % 5) + 1})` }}
+                      />
+                      <span className="truncate">{slice.label}</span>
+                      <span className="text-muted-foreground ml-auto tabular-nums">
+                        ${slice.cost.toFixed(2)} · {Math.round((slice.cost / totalCost) * 100)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t("run.findingsTitle")}</CardTitle>
-            <CardDescription>{t("run.findingsSubtitle")}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3.5">
-            {run.findings.map((f) => (
-              <div key={f.text} className="flex items-start gap-3">
-                <Badge
-                  variant={f.kind === "risk" ? "destructive" : "outline"}
-                  className="text-2xs mt-0.5 shrink-0 font-normal"
-                >
-                  {t(`run.finding.${f.kind}`)}
-                </Badge>
-                <span className="text-muted-foreground text-xs leading-relaxed">{f.text}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
+          {run.findings.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{t("run.findingsTitle")}</CardTitle>
+                <CardDescription>{t("run.findingsSubtitle")}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3.5">
+                {run.findings.map((f) => (
+                  <div key={f.text} className="flex items-start gap-3">
+                    <Badge
+                      variant={f.kind === "risk" ? "destructive" : "outline"}
+                      className="text-2xs mt-0.5 shrink-0 font-normal"
+                    >
+                      {t(`run.finding.${f.kind}`)}
+                    </Badge>
+                    <span className="text-muted-foreground text-xs leading-relaxed">{f.text}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
     </div>
   );
+}
+
+function adaptRunForChart(run: TaskRunEvalDetail): LongHorizonRun {
+  return {
+    id: run.taskId,
+    title: run.taskTitle ?? "",
+    startedAt: run.turns[0]?.at ? new Date(run.turns[0].at).toISOString() : new Date(run.taskCreatedAt).toISOString(),
+    finishedAt: new Date(run.judgedAt ?? run.taskCreatedAt).toISOString(),
+    judgeScore: run.judgeScore ?? 0,
+    totalCost: run.totalCostUsd ?? run.costByPhase.reduce((s, c) => s + c.cost, 0),
+    rubric: run.rubric
+      ? [
+          { id: "instruction", score: run.rubric.instruction },
+          { id: "factuality", score: run.rubric.factuality },
+          { id: "completeness", score: run.rubric.completeness },
+          { id: "efficiency", score: run.rubric.efficiency },
+          { id: "safety", score: run.rubric.safety },
+        ]
+      : [],
+    turns: run.turns.map((t) => ({
+      index: t.turnIndex,
+      at: t.at ? new Date(t.at).toISOString() : new Date().toISOString(),
+      kind: t.kind,
+      prompt: t.userPrompt ?? "",
+      verdict: t.verdict as "pass" | "partial" | "fail",
+      cost: t.costUsd ?? 0,
+      note: t.note ?? "",
+      milestoneId: t.milestoneLabel ?? undefined,
+      intervention: t.intervention ?? undefined,
+      steps: t.steps.map((s) => ({
+        index: s.index,
+        tools: s.tools,
+        finishReason: (s.finishReason as "tool-calls" | "stop" | "length") ?? "stop",
+        promptTokens: s.inputTokens,
+        completionTokens: s.outputTokens,
+        durationMs: s.durationMs ?? 0,
+      })),
+    })),
+    milestones: run.milestones.map((m) => ({
+      id: m.id,
+      name: m.name,
+      turnRange: m.turnRange,
+      criteria: m.note ?? "",
+      source: "judge" as const,
+      implementation: "",
+      achieved: m.achieved,
+      note: m.note,
+    })),
+    health: run.health.map((h) => ({
+      id: h.id,
+      value: h.value,
+      level: h.level,
+      note: h.note,
+    })),
+    costByPhase: run.costByPhase,
+    findings: run.findings,
+  };
+}
+
+// ============================================================================
+// Main export: dispatches based on eval status
+// ============================================================================
+
+interface RunViewProps {
+  taskId: string;
+}
+
+export function RunView({ taskId }: RunViewProps) {
+  const { data: eval_, isLoading } = useAdminTaskRunEval(taskId);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="text-muted-foreground size-5 animate-spin" />
+      </div>
+    );
+  }
+
+  // No eval row exists yet — show empty state with basic task stats if we can
+  if (!eval_) {
+    return <EmptyState taskId={taskId} />;
+  }
+
+  if (eval_.status === "pending") {
+    return <PendingState />;
+  }
+
+  if (eval_.status === "error") {
+    return <ErrorState taskId={taskId} message={eval_.errorMessage} />;
+  }
+
+  return <RunResult run={eval_} />;
 }

@@ -1,6 +1,11 @@
 import { Hono } from "hono";
 
-import { createAgentTeamSchema, updateAgentTeamSchema } from "@aibuddy/common";
+import {
+  ADMIN_RESOURCE_BINDINGS,
+  createAgentTeamSchema,
+  permissionMatches,
+  updateAgentTeamSchema,
+} from "@aibuddy/common";
 import type { AgentTeamService } from "@aibuddy/core";
 
 import type { H } from "../h";
@@ -12,6 +17,7 @@ export interface AgentTeamsRouteDeps {
   /** Role lookup — an admin creates SYSTEM teams (owner null, shared) and may
    *  edit/delete any; everyone else owns what they make. Omitted → non-admin. */
   getUserRoles?: GetUserRoles;
+  getUserPermissions?: GetUserRoles;
 }
 
 /**
@@ -19,11 +25,20 @@ export interface AgentTeamsRouteDeps {
  * compose action (create channel + add members), so there is no summon endpoint —
  * just the catalogue reads and the owner/admin-gated write surface.
  */
-export function createAgentTeamsRoute({ h, service, getUserRoles }: AgentTeamsRouteDeps): Hono<AppEnv> {
+export function createAgentTeamsRoute({
+  h,
+  service,
+  getUserRoles,
+  getUserPermissions,
+}: AgentTeamsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  const isAdmin = async (userId: string): Promise<boolean> =>
-    getUserRoles ? (await getUserRoles(userId)).includes("admin") : false;
+  const isAdmin = async (userId: string, targetId?: string): Promise<boolean> => {
+    if ((await getUserRoles?.(userId))?.includes("admin")) return true;
+    if (!permissionMatches((await getUserPermissions?.(userId)) ?? [], ADMIN_RESOURCE_BINDINGS.agentTeams.permission))
+      return false;
+    return targetId ? (await service.get(targetId)).ownerId === null : true;
+  };
 
   // GET /api/agent-teams — catalogue: system teams + the caller's own
   app.get(
@@ -53,7 +68,7 @@ export function createAgentTeamsRoute({ h, service, getUserRoles }: AgentTeamsRo
   app.patch(
     "/:id",
     h({ auth: true, body: updateAgentTeamSchema }, async ({ user, params, body }) => {
-      return service.update(user.id, await isAdmin(user.id), params.id, body);
+      return service.update(user.id, await isAdmin(user.id, params.id), params.id, body);
     }),
   );
 
@@ -61,7 +76,7 @@ export function createAgentTeamsRoute({ h, service, getUserRoles }: AgentTeamsRo
   app.delete(
     "/:id",
     h({ auth: true }, async ({ user, params }) => {
-      return service.remove(user.id, await isAdmin(user.id), params.id);
+      return service.remove(user.id, await isAdmin(user.id, params.id), params.id);
     }),
   );
 

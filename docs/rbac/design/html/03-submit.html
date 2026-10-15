@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>提交审核</title>
+<!-- 静态导出：字体用 Noto Sans SC（可从 Google Fonts 加载）或系统中文字体 -->
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.btn{font-family:inherit;font-size:13px;border:1px solid #D4D8DE;background:#FFFFFF;color:#1B1F24;border-radius:8px;padding:0 16px;height:36px;display:inline-flex;align-items:center;gap:6px}
+.btn.pri{background:#1B1F24;border-color:#1B1F24;color:#FFFFFF}
+.grp{font-size:12px;font-weight:600;color:#5B6470;margin:4px 0 2px}
+.it{display:flex;align-items:center;gap:10px;font-size:13px;padding:8px 10px;border:1px solid #EEF0F3;border-radius:8px;background:#FFFFFF}
+.it .s{color:#15803D;font-weight:700;width:12px}
+.it .im{margin-left:auto;font-size:12px;color:#5B6470;white-space:nowrap}
+.hi{font-size:11px;color:#DC2626;border:1px solid #DC2626;border-radius:4px;padding:0 4px;line-height:16px}
+.box{background:#F6F7F9;border-radius:8px;padding:10px 12px}
+.box b{display:block;font-size:20px;font-weight:600}
+.box span{font-size:12px;color:#5B6470}
+.note{background:#FFFFFF;border:1px solid #E3E6EB;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.note h3{font-size:15px;font-weight:600;margin:0;display:flex;align-items:center;gap:8px}
+.note p{font-size:13px;line-height:20px;color:#4A525C;margin:0}
+.n{width:24px;height:24px;border-radius:50%;background:#E11D74;color:#FFFFFF;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+<div style="width: 1440px; height: 940px; box-sizing: border-box; padding: 44px 48px; background: #EBEDF0; display: flex; flex-direction: column; gap: 24px; font-family: 'Noto Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #1B1F24">
+  <div>
+    <div style="font-size: 26px; font-weight: 700">03 提交审核</div>
+    <div style="font-size: 14px; color: #4A525C; margin-top: 6px">点变更栏「提交审核」后弹出确认框：先看清影响，再写理由。高危条目决定走哪位审批人。</div>
+  </div>
+  <div style="display: flex; gap: 32px; align-items: flex-start">
+    <div style="width: 900px; height: 760px; flex: none; border-radius: 14px; background: rgba(27,31,36,.42); display: flex; align-items: center; justify-content: center; position: relative">
+      <div role="dialog" aria-label="提交变更审核" style="width: 640px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 20px 48px rgba(20,24,30,.28); padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; align-items: center"><div style="font-size: 18px; font-weight: 600; flex: 1">提交 6 项变更审核</div><span style="font-size: 18px; color: #8A929C" aria-hidden="true">×</span></div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div class="box"><b>32 人</b><span>权限将发生变化</span></div>
+          <div class="box" style="background: #FEF2F2"><b style="color: #DC2626">1 项</b><span>高危权限</span></div>
+          <div class="box"><b style="font-size: 16px; line-height: 30px">安全团队</b><span>审批人（因含高危）</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div class="grp">新建 · 1</div>
+          <div class="it"><span class="s">＋</span>角色「数据分析师」<span style="color: #8A929C">data_analyst</span></div>
+          <div class="grp">角色权限 · 4</div>
+          <div class="it"><span class="s">＋</span>数据分析师 · 查看用户、查看订单、查看财务报表<span class="im">随规则授予 18 人</span></div>
+          <div class="it" style="border-color: #FCA5A5"><span class="s">＋</span>运营 · 订单退款<span class="hi">高危</span><span class="im">14 名拥有者</span></div>
+          <div class="grp">入职规则 · 1</div>
+          <div class="it"><span class="s">＋</span>新建规则：平台研发部（含下级）→ 数据分析师<span class="im">立即授予 18 人</span></div>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #5B6470">变更理由 *（含高危，必填）
+          <textarea style="font-family: inherit; font-size: 13px; border: 1px solid #D4D8DE; border-radius: 8px; padding: 10px 12px; height: 72px; resize: none; color: #1B1F24">Q4 经营分析需要，平台研发部数据组只读查看订单与财务报表；运营在大促期间协助处理退款。</textarea>
+        </label>
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #1B1F24"><input type="checkbox" checked style="width: 16px; height: 16px; accent-color: #1B1F24">生效后通知受影响的 32 名员工</label>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #EEF0F3; padding-top: 16px">
+          <button class="btn">返回修改</button>
+          <button class="btn pri">提交审核</button>
+        </div>
+      </div>
+    </div>
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px">
+      <div class="note">
+        <h3><span class="n">A</span>谁来审批</h3>
+        <p>含高危权限、影响超过 200 人、新建或修改入职规则、或涉及超级管理员 → 安全团队审批；其余由被影响员工所在部门的管理员审批。</p>
+      </div>
+      <div class="note">
+        <h3><span class="n">B</span>提交时发现冲突</h3>
+        <p>变更单带着打开页面时的版本号。若期间有人改了相关关系，弹窗顶部改为：</p>
+        <div style="background: #FFF8E6; border: 1px solid #F3D58A; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 20px; color: #1B1F24">1 项已被其他管理员修改：「运营」的权限在 10:42 有变动。<br><span style="color: #5B6470">请重新预览确认后再提交。</span><div style="margin-top: 8px"><button class="btn" style="height: 30px; font-size: 12px">重新预览</button></div></div>
+      </div>
+      <div class="note">
+        <h3><span class="n">C</span>提交之后</h3>
+        <p>草稿清空，变更栏变为「变更单 CR-1015-03 · 待审批」，提交人可撤回。审批前，页面仍按已生效的数据显示。</p>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

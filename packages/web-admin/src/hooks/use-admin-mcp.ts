@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { AdminCreateMcpServerInput, AdminUpdateMcpServerInput } from "@aibuddy/common";
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
 
 // ---------------------------------------------------------------------------
@@ -18,9 +19,10 @@ export function useAdminCreateSystemMcpServer() {
   const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: Record<string, unknown>) => admin.createSystemMcpServer(data),
+    mutationFn: (data: AdminCreateMcpServerInput) => admin.createSystemMcpServer(data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "mcpServers"] });
+      void queryClient.invalidateQueries({ queryKey: ["mcp", "servers"] });
     },
   });
 }
@@ -29,9 +31,11 @@ export function useAdminUpdateSystemMcpServer() {
   const admin = useAdminClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) => admin.updateSystemMcpServer(id, data),
+    mutationFn: ({ id, data }: { id: string; data: AdminUpdateMcpServerInput }) =>
+      admin.updateSystemMcpServer(id, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "mcpServers"] });
+      void queryClient.invalidateQueries({ queryKey: ["mcp", "servers"] });
     },
   });
 }

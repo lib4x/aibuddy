@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Icon } from "@iconify/react";
-import { SquarePen } from "lucide-react";
+import { Circle, Diamond, Info, Save, SquarePen, Star, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { UserTier } from "@aibuddy/common";
@@ -16,6 +15,7 @@ import {
 } from "@aibuddy/app/components/ui/dialog";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
+import { SaveButton } from "@aibuddy/app/components/ui/save-button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
 import { useAdminUpdateTierConfig } from "@aibuddy/web-admin/hooks/use-admin";
 
@@ -26,7 +26,7 @@ import { useAdminUpdateTierConfig } from "@aibuddy/web-admin/hooks/use-admin";
 // "capability-universal-tier-is-quota".
 // ============================================================================
 
-interface AdminModel {
+export interface AdminModel {
   id: string;
   name: string;
   enabled: boolean;
@@ -34,7 +34,7 @@ interface AdminModel {
   [key: string]: unknown;
 }
 
-interface AdminTierConfig {
+export interface AdminTierConfig {
   tier: UserTier;
   displayName: string;
   description: string | null;
@@ -48,16 +48,13 @@ interface AdminTierConfig {
   [key: string]: unknown;
 }
 
-const TIER_ICONS: Record<string, string> = {
-  lite: "mdi:lightning-bolt-outline",
-  pro: "mdi:star-outline",
-  ultra: "mdi:diamond-outline",
-};
+const TIER_ICONS = { free: Circle, lite: Zap, pro: Star, ultra: Diamond };
 
 const TIER_COLORS: Record<string, string> = {
-  lite: "text-green-600",
-  pro: "text-blue-600",
-  ultra: "text-purple-600",
+  free: "bg-muted text-muted-foreground",
+  lite: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  pro: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
+  ultra: "bg-violet-500/10 text-violet-700 dark:text-violet-400",
 };
 
 const OVERAGE_STRATEGIES = ["block", "overage_limit", "allow"] as const;
@@ -84,32 +81,29 @@ function EditTierConfigDialog({
   const [monthlyCredits, setMonthlyCredits] = useState(config.monthlyCredits);
   const [overageStrategy, setOverageStrategy] = useState(config.overageStrategy);
   const [overageLimit, setOverageLimit] = useState(config.overageLimit);
-  const [saving, setSaving] = useState(false);
 
   // Every model is usable by every tier now (models are no longer tier-gated).
   const enabledModels = models.filter((m) => m.enabled);
 
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      await new Promise<void>((resolve, reject) => {
-        updateTierConfig.mutate(
-          {
-            tier: config.tier,
-            data: { defaultModelId, compactionModelId, monthlyCredits, overageStrategy, overageLimit },
-          },
-          { onSuccess: () => resolve(), onError: reject },
-        );
-      });
-      onOpenChange(false);
-    } finally {
-      setSaving(false);
-    }
+  const validQuota =
+    Number.isInteger(monthlyCredits) &&
+    monthlyCredits >= 0 &&
+    (overageStrategy !== "overage_limit" || (Number.isInteger(overageLimit) && overageLimit >= 0));
+  const handleSave = () => {
+    updateTierConfig.mutate(
+      { tier: config.tier, data: { defaultModelId, compactionModelId, monthlyCredits, overageStrategy, overageLimit } },
+      { onSuccess: () => onOpenChange(false) },
+    );
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (!updateTierConfig.isPending) onOpenChange(value);
+      }}
+    >
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {t("tiers.editTierTitle", { name: config.displayName })}
@@ -122,49 +116,14 @@ function EditTierConfigDialog({
 
         <div className="space-y-5">
           <div>
-            <p className="text-muted-foreground mb-2 text-xs font-medium tracking-wide uppercase">
-              {t("tiers.defaults")}
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">{t("tiers.defaultModel")}</Label>
-                <Select value={defaultModelId} onValueChange={setDefaultModelId}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent matchTriggerWidth>
-                    {enabledModels.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">{t("tiers.compactionModel")}</Label>
-                <Select value={compactionModelId} onValueChange={setCompactionModelId}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent matchTriggerWidth>
-                    {enabledModels.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-
-          <div>
             <p className="text-muted-foreground mb-2 text-xs font-medium tracking-wide uppercase">{t("tiers.quota")}</p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">{t("tiers.monthlyCredits")}</Label>
+                <Label htmlFor="tier-monthly-credits" className="text-xs">
+                  {t("tiers.monthlyCredits")}
+                </Label>
                 <Input
+                  id="tier-monthly-credits"
                   type="number"
                   min={0}
                   value={monthlyCredits}
@@ -172,9 +131,11 @@ function EditTierConfigDialog({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">{t("tiers.overageStrategy")}</Label>
+                <Label htmlFor="tier-overage-strategy" className="text-xs">
+                  {t("tiers.overageStrategy")}
+                </Label>
                 <Select value={overageStrategy} onValueChange={setOverageStrategy}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="tier-overage-strategy" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent matchTriggerWidth>
@@ -187,8 +148,11 @@ function EditTierConfigDialog({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">{t("tiers.overageLimit")}</Label>
+                <Label htmlFor="tier-overage-limit" className="text-xs">
+                  {t("tiers.overageLimit")}
+                </Label>
                 <Input
+                  id="tier-overage-limit"
                   type="number"
                   min={0}
                   value={overageLimit}
@@ -199,17 +163,67 @@ function EditTierConfigDialog({
             </div>
           </div>
 
+          <div>
+            <p className="text-muted-foreground mb-2 text-xs font-medium tracking-wide uppercase">
+              {t("tiers.defaults")}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="tier-default-model" className="text-xs">
+                  {t("tiers.defaultModel")}
+                </Label>
+                <Select value={defaultModelId} onValueChange={setDefaultModelId}>
+                  <SelectTrigger id="tier-default-model" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent matchTriggerWidth>
+                    {enabledModels.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tier-compaction-model" className="text-xs">
+                  {t("tiers.compactionModel")}
+                </Label>
+                <Select value={compactionModelId} onValueChange={setCompactionModelId}>
+                  <SelectTrigger id="tier-compaction-model" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent matchTriggerWidth>
+                    {enabledModels.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
           <p className="text-muted-foreground text-xs leading-relaxed">{t("tiers.capabilityNote")}</p>
         </div>
 
+        {updateTierConfig.isError && (
+          <p role="alert" className="text-destructive text-sm">
+            {t("tiers.saveError")}
+          </p>
+        )}
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={updateTierConfig.isPending} onClick={() => onOpenChange(false)}>
             {t("tiers.cancel")}
           </Button>
-          <Button onClick={handleSave} disabled={saving}>
-            {saving && <Icon icon="mdi:loading" className="size-3.5 animate-spin" />}
-            {t("tiers.save")}
-          </Button>
+          <SaveButton
+            onClick={handleSave}
+            pending={updateTierConfig.isPending}
+            disabled={!validQuota}
+            icon={Save}
+            label={t("tiers.save")}
+          />
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -221,88 +235,114 @@ function EditTierConfigDialog({
 // ============================================================================
 
 function TierConfigRow({ config, models }: { config: AdminTierConfig; models: AdminModel[] }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const [editOpen, setEditOpen] = useState(false);
-
-  const modelName = (id: string) => models.find((m) => m.id === id)?.name ?? id;
-  const overageLabel = t(`tiers.overage.${config.overageStrategy}`, config.overageStrategy);
-
+  const TierIcon = TIER_ICONS[config.tier] ?? Zap;
+  const number = (value: number) => value.toLocaleString(i18n.language);
   return (
     <>
-      <div className="hover:bg-muted/40 px-4 py-5 transition-colors">
-        <div className="flex items-start justify-between gap-4">
-          {/* Identity — the icon spans the full height of the two lines (tier + description) */}
-          <div className="flex min-w-0 items-center gap-3">
-            <Icon
-              icon={TIER_ICONS[config.tier] ?? "mdi:circle-outline"}
-              className={`size-8 shrink-0 ${TIER_COLORS[config.tier] ?? ""}`}
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold">{config.displayName}</p>
-                <Badge variant="outline" className={`text-2xs ${TIER_COLORS[config.tier] ?? ""}`}>
-                  {config.tier}
-                </Badge>
-                {config.isDefault && (
-                  <Badge variant="secondary" className="text-2xs">
-                    {t("tiers.default")}
-                  </Badge>
-                )}
-              </div>
-              {config.description && <p className="text-muted-foreground mt-0.5 text-xs">{config.description}</p>}
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground shrink-0"
-            onClick={() => setEditOpen(true)}
+      <li className="hover:bg-muted/30 grid grid-cols-2 items-start gap-x-5 gap-y-5 px-5 py-6 transition-colors lg:grid-cols-[1.2fr_0.85fr_1fr_1.5fr_auto] lg:items-center lg:gap-6 lg:px-6">
+        <div className="col-span-2 flex min-w-0 items-start gap-3 lg:col-span-1">
+          <div
+            className={`flex size-9 shrink-0 items-center justify-center rounded-md ${TIER_COLORS[config.tier] ?? "bg-muted text-muted-foreground"}`}
           >
-            <SquarePen className="size-4" />
-          </Button>
+            <TierIcon className="size-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold">{config.displayName}</h2>
+              {config.isDefault && (
+                <Badge variant="secondary" className="text-2xs">
+                  {t("tiers.default")}
+                </Badge>
+              )}
+            </div>
+            {config.description && (
+              <p className="text-muted-foreground mt-1 text-xs leading-relaxed">{config.description}</p>
+            )}
+          </div>
         </div>
-
-        {/* Stats — plain, equal weight (quota isn't singled out) */}
-        <div className="text-muted-foreground mt-3 grid grid-cols-4 gap-4 text-xs">
-          <div>
-            <span>{t("tiers.defaultModel")}</span>
-            <p className="text-foreground mt-0.5 font-medium">{modelName(config.defaultModelId)}</p>
-          </div>
-          <div>
-            <span>{t("tiers.compactionModel")}</span>
-            <p className="text-foreground mt-0.5 font-medium">{modelName(config.compactionModelId)}</p>
-          </div>
-          <div>
-            <span>{t("tiers.monthlyCredits")}</span>
-            <p className="text-foreground mt-0.5 font-medium tabular-nums">{config.monthlyCredits.toLocaleString()}</p>
-          </div>
-          <div>
-            <span>{t("tiers.overageStrategy")}</span>
-            <p className="text-foreground mt-0.5 font-medium">
-              {overageLabel}
-              {config.overageStrategy === "overage_limit" ? ` (${config.overageLimit})` : ""}
+        <div>
+          <p className="text-muted-foreground mb-1 text-xs lg:hidden">{t("tiers.monthlyCredits")}</p>
+          <p className="text-2xl font-semibold tracking-tight tabular-nums">{number(config.monthlyCredits)}</p>
+          <p className="text-muted-foreground mt-1 text-xs">{t("tiers.creditsPerMonth")}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground mb-1 text-xs lg:hidden">{t("tiers.overageStrategy")}</p>
+          <p className="text-sm font-medium">{t(`tiers.overage.${config.overageStrategy}`, config.overageStrategy)}</p>
+          {config.overageStrategy === "overage_limit" && (
+            <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+              {t("tiers.limitValue", { value: number(config.overageLimit) })}
             </p>
-          </div>
+          )}
         </div>
-      </div>
-
-      <EditTierConfigDialog config={config} models={models} open={editOpen} onOpenChange={setEditOpen} />
+        <dl className="col-span-2 min-w-0 space-y-2 lg:col-span-1">
+          {[
+            ["defaultModel", config.defaultModelId],
+            ["compactionModel", config.compactionModelId],
+          ].map(([label, id]) => {
+            const model = models.find((item) => item.id === id);
+            return (
+              <div key={label} className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1 text-xs">
+                <dt className="text-muted-foreground">{t(`tiers.${label}`)}</dt>
+                <dd className="min-w-0 font-medium break-words">
+                  {model?.name ?? (id || "—")}
+                  {(!model || !model.enabled) && (
+                    <span className="text-destructive mt-1 block font-normal">
+                      {t(model ? "tiers.modelDisabled" : "tiers.modelMissing")}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="col-span-2 w-16 justify-self-end lg:col-span-1"
+          aria-label={t("tiers.editTierTitle", { name: config.displayName })}
+          onClick={() => setEditOpen(true)}
+        >
+          <SquarePen className="size-3.5" />
+          {t("tiers.edit")}
+        </Button>
+      </li>
+      {editOpen && <EditTierConfigDialog config={config} models={models} open={editOpen} onOpenChange={setEditOpen} />}
     </>
   );
 }
 
-// ============================================================================
-// Main Panel
-// ============================================================================
-
 export function TierConfigPanel({ tierConfigs, models }: { tierConfigs: AdminTierConfig[]; models: AdminModel[] }) {
+  const { t } = useTranslation("admin");
   const sorted = [...tierConfigs].sort((a, b) => a.sortOrder - b.sortOrder);
-
   return (
-    <div className="border-border divide-border divide-y rounded-xl border">
-      {sorted.map((config) => (
-        <TierConfigRow key={config.tier} config={config} models={models} />
-      ))}
+    <div className="space-y-4">
+      <div className="card overflow-hidden rounded-xl">
+        <div
+          aria-hidden="true"
+          className="text-muted-foreground bg-muted border-border/60 hidden grid-cols-[1.2fr_0.85fr_1fr_1.5fr_auto] items-center gap-6 border-b px-6 py-3 text-xs font-medium lg:grid"
+        >
+          <span>{t("tiers.tier")}</span>
+          <span>{t("tiers.monthlyCredits")}</span>
+          <span>{t("tiers.overageStrategy")}</span>
+          <span>{t("tiers.models")}</span>
+          <span className="w-16 text-right">{t("tiers.actions")}</span>
+        </div>
+        {sorted.length ? (
+          <ul aria-label={t("tiers.title")} className="divide-border divide-y">
+            {sorted.map((config) => (
+              <TierConfigRow key={config.tier} config={config} models={models} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground px-6 py-12 text-center text-sm">{t("tiers.empty")}</p>
+        )}
+      </div>
+      <p className="text-muted-foreground flex items-start gap-2 px-1 text-xs leading-relaxed">
+        <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        {t("tiers.capabilityNote")}
+      </p>
     </div>
   );
 }

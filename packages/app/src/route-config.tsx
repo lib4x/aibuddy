@@ -259,7 +259,6 @@ export const MODULE_CONFIG: ModuleConfig[] = [
     routes: [
       { path: "/teams", element: <ChatLandingPage /> },
       { path: "/teams/experts", element: <ExpertsPage /> },
-      { path: "/teams/experts/new", element: <ExpertEditorPage /> },
       { path: "/teams/experts/:id/edit", element: <ExpertEditRoute /> },
       { path: "/teams/experts/team/new", element: <TeamEditorPage /> },
       { path: "/teams/experts/team/:id/edit", element: <TeamEditRoute /> },

@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
-import { DEFAULT_PAGE_SIZE, Pagination } from "@aibuddy/app/components/pagination";
+import { DEFAULT_PAGE_SIZE, Pagination, TablePaginationFooter } from "@aibuddy/app/components/pagination";
+import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
@@ -16,11 +17,11 @@ import { useRouter } from "@aibuddy/app/context/router-context";
 import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminTasksQuery, AdminTaskStats } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useAdminTasks, useAdminTaskStats } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { formatDateTime, formatTokens } from "./components/task-format";
 import { TaskStatusBadge } from "./components/task-status";
-import { Badge } from "@aibuddy/app/components/ui/badge";
 import { TasksByDayChart } from "./components/tasks-by-day-chart";
 
 // ---------------------------------------------------------------------------
@@ -163,6 +164,7 @@ export function AdminTasksPage() {
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [search, setSearch] = useState("");
   const [abortTarget, setAbortTarget] = useState<ForceAbortTarget | null>(null);
+  const canAbort = useAdminAction("tasks.abort");
 
   // Memoize so React Query's queryKey stays stable across unrelated re-renders.
   const query = useMemo(() => {
@@ -217,9 +219,9 @@ export function AdminTasksPage() {
           </div>
 
           {/* Table */}
-          <div className="border-border overflow-hidden rounded-lg border">
+          <div className="card overflow-hidden rounded-xl">
             <Table className="table-fixed">
-              <TableHeader className="bg-muted/40">
+              <TableHeader className="[&_th]:bg-muted [&_th]:text-xs [&_th]:font-medium [&_th]:tracking-normal">
                 <TableRow>
                   <TableHead>{t("tasks.col.title")}</TableHead>
                   <TableHead className="w-[18%]">{t("tasks.col.user")}</TableHead>
@@ -232,7 +234,7 @@ export function AdminTasksPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.isLoading ? (
+                {list.isLoading || list.isPlaceholderData ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}>
                       <TableCell colSpan={8}>
@@ -254,7 +256,7 @@ export function AdminTasksPage() {
                       onClick={() => navigate(`/admin/tasks/${task.id}`)}
                     >
                       <TableCell>
-                        <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="flex min-w-0 items-center gap-1.5">
                           {task.scheduleId && <CalendarClock className="size-3.5 shrink-0 text-violet-500" />}
                           {task.isBenchmark && <BookmarkCheck className="size-3.5 shrink-0 text-amber-500" />}
                           <span className={cn("truncate font-medium", !task.title && "text-muted-foreground italic")}>
@@ -265,8 +267,10 @@ export function AdminTasksPage() {
                               variant="outline"
                               className={cn(
                                 "text-2xs shrink-0",
-                                task.evalVerdict === "passed" && "border-emerald-500/30 text-emerald-600 dark:text-emerald-400",
-                                task.evalVerdict === "partial" && "border-amber-500/30 text-amber-600 dark:text-amber-400",
+                                task.evalVerdict === "passed" &&
+                                  "border-emerald-500/30 text-emerald-600 dark:text-emerald-400",
+                                task.evalVerdict === "partial" &&
+                                  "border-amber-500/30 text-amber-600 dark:text-amber-400",
                                 task.evalVerdict === "failed" && "border-rose-500/30 text-rose-500",
                               )}
                             >
@@ -297,7 +301,7 @@ export function AdminTasksPage() {
                       <TableCell className="text-right text-xs tabular-nums">{task.messageCount}</TableCell>
                       <TableCell className="text-xs">{formatDateTime(task.updatedAt, i18n.language)}</TableCell>
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        {task.isActive && (
+                        {task.isActive && canAbort && (
                           <Button
                             size="sm"
                             variant="ghost"
@@ -315,21 +319,22 @@ export function AdminTasksPage() {
                 )}
               </TableBody>
             </Table>
-          </div>
 
-          {/* Pagination */}
-          {list.data && (
-            <Pagination
-              page={page}
-              pageSize={pageSize}
-              total={list.data.total}
-              onPageChange={setPage}
-              onPageSizeChange={(s) => {
-                setPageSize(s);
-                setPage(1);
-              }}
-            />
-          )}
+            {/* Pagination */}
+            <TablePaginationFooter>
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={list.data?.total ?? 0}
+                disabled={list.isFetching}
+                onPageChange={setPage}
+                onPageSizeChange={(s) => {
+                  setPageSize(s);
+                  setPage(1);
+                }}
+              />
+            </TablePaginationFooter>
+          </div>
         </div>
       </ScrollAreaShadow>
 

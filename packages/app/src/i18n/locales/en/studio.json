@@ -1,9 +1,111 @@
 {
+  "identity": {
+    "displayName": "Display name",
+    "nickname": "Nickname",
+    "identifierInvalid": "Use 2–50 lowercase letters, digits or hyphens.",
+    "nameHint": "Shown to users. Chinese and other languages are supported; renaming does not change the invocation identifier.",
+    "identifier": "Invocation identifier",
+    "identifierHint": "Generated independently of the display name, including Chinese names. Keep it or use a readable identifier such as resume-coach: 2–50 lowercase letters, digits or hyphens. Locked after creation. The model uses the responsibility description to choose an expert.",
+    "identifierLocked": "The model calls this expert with this identifier (agentType). It is locked after creation; you can still change the display name.",
+    "descriptionPlaceholder": "Add a description in Design to explain who this expert helps and what it does.",
+    "unsaved": "Unsaved changes"
+  },
+  "workbench": {
+    "eyebrow": "Expert studio",
+    "newTitle": "Create your next expert",
+    "subtitle": "Turn professional experience into an AI expert you can work with.",
+    "active": "Active",
+    "inactive": "Inactive",
+    "save": "Save configuration",
+    "saveChanges": "Save changes",
+    "enable": "Save and enable",
+    "disable": "Disable expert",
+    "enabled": "Expert enabled",
+    "disabled": "Expert disabled",
+    "unsaved": "Unsaved changes · Ctrl / ⌘ S to save",
+    "previous": "Back",
+    "next": "Continue",
+    "retry": "Retry",
+    "stepsLabel": "Expert creation steps",
+    "steps": {
+      "profile": "Define expert",
+      "instructions": "Working style",
+      "capabilities": "Capabilities",
+      "review": "Try and finish"
+    },
+    "headings": {
+      "profile": "What can it do for people?",
+      "instructions": "Help it work your way",
+      "capabilities": "Give it the right capabilities",
+      "review": "Ready to meet your users?"
+    },
+    "hints": {
+      "profile": "Start with a clear purpose. Refine the details as you go.",
+      "instructions": "Define tasks, steps, and boundaries for consistent results.",
+      "capabilities": "Choose what the work needs. You can adjust this later.",
+      "review": "Try a real task before enabling your expert."
+    },
+    "namePlaceholder": "For example: Resume coach",
+    "description": "Purpose and routing description",
+    "descriptionPlaceholder": "Who does it help, with what task, and what will it deliver?",
+    "descriptionHint": "The lead assistant also uses this description to decide when to call this expert. Describe concrete tasks and relevant situations.",
+    "optional": "Additional display details · Optional",
+    "slug": "Expert identifier",
+    "slugHint": "Generated automatically. Before creation, you can use 2–50 lowercase letters, numbers, or hyphens. It cannot be changed later.",
+    "instructionLabel": "Working instructions",
+    "useTemplate": "Use writing outline",
+    "template": "Core task\nDescribe what the expert helps users accomplish and deliver.\n\nWorkflow\nExplain what information to confirm and which steps to follow.\n\nOutput requirements\nSpecify the structure, format, and language of the result.\n\nBoundaries\nExplain when to ask questions and what never to assume.",
+    "instructionTip": "Good instructions explain what to confirm, what to deliver, and when to ask questions. Platform instructions are added automatically; focus on this expert's specific workflow.",
+    "composition": "View runtime structure",
+    "modelHint": "Choose the model that runs these instructions, or use the platform default.",
+    "modelsError": "Models could not be loaded. Keep the current selection and try again later.",
+    "previewTitle": "Expert display preview",
+    "livePreview": "Live updates",
+    "untitled": "Your expert",
+    "previewEmpty": "Describe what this expert can help with on the left.",
+    "tips": {
+      "profile": {
+        "title": "Make its expertise clear",
+        "body": "Describe concrete tasks rather than a broad role. Help people understand what they can achieve."
+      },
+      "instructions": {
+        "title": "Start with an ideal collaboration",
+        "body": "Imagine a real user question. Explain how the expert should understand it, act, and deliver."
+      },
+      "capabilities": {
+        "title": "Match capabilities to the task",
+        "body": "The model handles reasoning; tools enable actions. Choose capabilities that support the expert's purpose."
+      }
+    },
+    "checks": {
+      "profile": "Name, identifier, and responsibility",
+      "instructions": "Working instructions",
+      "capabilities": "Capabilities (platform defaults are available)",
+      "preview": "Trial conversation created for this configuration"
+    },
+    "tryTitle": "Try a conversation",
+    "realConversation": "Live execution",
+    "tryHeading": "Try a real question",
+    "tryHint": "Add a name and instructions, then save and try it. New experts remain inactive until you explicitly enable them.",
+    "startPreview": "Save and try",
+    "restartPreview": "Save and start new chat",
+    "previewStale": "The configuration has changed. Save and start a new preview to check the latest behavior.",
+    "inactiveNotice": "Saving and testing do not enable a new expert. When you are happy with it, choose Save and enable to make it available.",
+    "liveNotice": "This expert is active. Saving updates its current configuration, including before a preview. Drafts isolated from the live configuration are not available yet.",
+    "versionHint": "Versions include instructions, model, and tools, not display details such as name or avatar. Saving a version does not activate it automatically.",
+    "saveBeforeVersions": "Save your current changes before viewing or restoring versions.",
+    "required": "Add a valid name, identifier, responsibility, and working method before trying or publishing.",
+    "saveError": "Could not save. Your input is preserved. Check for a duplicate identifier and retry.",
+    "previewError": "Configuration saved, but preview creation failed. Please retry.",
+    "versionError": "Configuration saved, but the version could not be saved. Please retry.",
+    "activationError": "Could not activate this version. Please retry.",
+    "versionsError": "Could not load versions. Close and reopen to retry."
+  },
   "sidebar": "Studio",
   "page": {
     "title": "Studio",
     "subtitle": "Design, test, and publish agents",
-    "newAgent": "New agent"
+    "newAgent": "New expert"
   },
   "agentCard": {
     "tools": "{{count}} tools",
@@ -13,9 +115,32 @@
   "editor": {
     "loading": "Loading agent…",
     "notFound": "Agent not found",
-    "tabs": {
-      "build": "Build",
+    "sections": {
+      "profile": "Profile",
+      "instructions": "Instructions",
+      "capabilities": "Capabilities"
+    },
+    "panels": {
+      "composition": "Composition",
+      "preview": "Preview",
       "versions": "Versions"
+    },
+    "settings": {
+      "name": "Name",
+      "persona": "Display name",
+      "personaHint": "A short alias shown in the expert catalogue.",
+      "description": "Routing description",
+      "descriptionHint": "Seen by the lead agent when selecting a subagent.",
+      "highlights": "Highlights",
+      "highlightsHint": "Up to 3 curated capability tags.",
+      "highlightsPlaceholder": "Add a tag…",
+      "highlightsRemove": "Remove {{tag}}",
+      "category": "Category",
+      "slug": "Slug",
+      "status": "Active",
+      "statusHint": "Inactive agents are hidden from users.",
+      "saved": "Saved",
+      "saving": "Saving…"
     },
     "instructions": {
       "label": "Instructions",
@@ -76,11 +201,12 @@
     "title": "Preview",
     "back": "← Composition",
     "newPreview": "New chat",
-    "empty": "Click \"Try it\" to start a preview conversation"
+    "empty": "Click \"Try it\" to start a preview conversation",
+    "createFailed": "Failed to create preview"
   },
   "versions": {
     "title": "Versions",
-    "empty": "No versions yet — save a version from the Build tab.",
+    "empty": "No versions yet — click \"Save version\" to snapshot the current setup.",
     "saveVersion": "Save version",
     "saving": "Saving…",
     "saved": "Version saved",
@@ -106,5 +232,178 @@
     "activateConfirm": "Switch the live agent to this version?",
     "activating": "Activating…",
     "activated": "Version activated"
+  },
+  "design": {
+    "mission": "Audience and core responsibility",
+    "missionPlaceholder": "For example: Help startup teams review product requirements, identify gaps and risks, and deliver actionable recommendations.",
+    "sections": {
+      "profile": "Responsibilities",
+      "instructions": "Working method",
+      "capabilities": "Knowledge & tools"
+    },
+    "short": {
+      "profile": "Define the audience and scope",
+      "instructions": "Choose a model and define the method and delivery standards",
+      "capabilities": "Equip the expert for the task"
+    },
+    "trial": "Try expert",
+    "closeTrial": "Close trial",
+    "trialEmpty": "Give the expert a real task",
+    "trialCases": "Try a typical task, then a request with missing information or a task outside its scope.",
+    "knowledgeHint": "Knowledge search only accesses materials available to the user running the expert.",
+    "methodHint": "These fields become the expert’s actual runtime instructions.",
+    "structured": "Structured editor",
+    "source": "View full instructions",
+    "customInstructions": "These instructions will be used as written when the expert runs.",
+    "method": {
+      "objective": {
+        "label": "Goal and success criteria *",
+        "placeholder": "What should be accomplished, and what counts as a successful result?"
+      },
+      "input": {
+        "label": "Required information",
+        "placeholder": "What context, files, or constraints are needed? What should the expert ask when information is missing?"
+      },
+      "process": {
+        "label": "Working method *",
+        "placeholder": "For example:\n1. Confirm the goal and constraints\n2. Check sources and distinguish facts from assumptions\n3. Prioritize recommendations and next steps"
+      },
+      "output": {
+        "label": "Deliverable",
+        "placeholder": "Specify the output structure, level of detail, and supporting evidence."
+      },
+      "boundaries": {
+        "label": "Boundaries and exceptions",
+        "placeholder": "What is outside scope? How should uncertainty or missing permission be handled?"
+      }
+    },
+    "emptyTools": "An empty selection inherits platform defaults. Select specific tools to restrict capabilities."
+  },
+  "workspace": {
+    "navigation": "Expert workspaces",
+    "tabs": {
+      "design": "Design",
+      "verify": "Verify",
+      "publish": "Publish"
+    },
+    "titles": {
+      "design": "Define an expert you can trust",
+      "verify": "Test with real work",
+      "publish": "Review changes and publish"
+    },
+    "hints": {
+      "design": "Set a clear responsibility, describe the working method, and equip the expert. Changes stay in the draft.",
+      "verify": "Try typical requests, missing information, and boundaries. Compare actual behavior with your expectations.",
+      "publish": "Review changes and test results. New configuration takes effect only after publishing."
+    },
+    "save": "Save draft",
+    "saved": "Draft saved; live configuration unchanged",
+    "run": "Prepare run",
+    "publishChanges": "Publish changes",
+    "publishExpert": "Publish expert",
+    "published": "Expert published",
+    "snapshot": "An isolated draft snapshot; live configuration stays unchanged",
+    "trialStale": "Design changed. This conversation uses the previous snapshot. Start a new trial.",
+    "caseNumber": "Case {{number}}",
+    "caseProgress": "{{passed}} / {{total}} cases manually verified against this design",
+    "addCase": "Add case",
+    "emptyCases": "Start with a real task",
+    "emptyCasesHint": "Write a user request and expected behavior, then run it with the expert.",
+    "caseTitle": "Case name",
+    "caseInput": "User request",
+    "caseExpected": "Expected behavior",
+    "inputPlaceholder": "Enter a realistic task with the necessary context and constraints.",
+    "expectedPlaceholder": "What should it deliver, clarify, or avoid?",
+    "removeCase": "Delete case",
+    "actual": "Actual behavior",
+    "stale": "Design or case changed; rerun required",
+    "pass": "Meets expectations",
+    "adjust": "Needs adjustment",
+    "awaitingReview": "Awaiting review",
+    "notRun": "Not run",
+    "runHint": "Fill in the request and expectations, then prepare a run using the saved draft snapshot.",
+    "verdictHint": "Wait for a complete reply, compare it with expectations, then record your review. Creating a conversation alone does not pass the case.",
+    "readyToRun": "The draft snapshot is ready. Send the case request to start the actual run.",
+    "sendTask": "Send case request",
+    "connecting": "Connecting to chat. Sending is available when connected.",
+    "reviewSaved": "Review saved",
+    "releaseChanges": "Changes in this release",
+    "online": "The expert is live. Compare its current configuration with the draft.",
+    "offline": "The expert is inactive. Publishing enables it and saves a complete configuration version.",
+    "noChanges": "No configuration changes to publish.",
+    "before": "Current configuration",
+    "after": "Draft to publish",
+    "defaultValue": "Not set / default",
+    "verification": "Verification",
+    "checked": "All cases passed manual review for this design.",
+    "unverified": "Some cases are untested, failed, or stale. We recommend verifying before publishing.",
+    "goVerify": "Go to verification",
+    "releaseNote": "Release note",
+    "notePlaceholder": "Describe the purpose and impact of this change.",
+    "publishEffect": "After publishing",
+    "publishEffectHint": "Subsequent runs use the new configuration. Draft trials retain their own snapshots. Ownership and visibility stay the same.",
+    "disable": "Disable expert",
+    "history": "Release history",
+    "noVersions": "No Studio releases yet. The first release records the complete configuration.",
+    "restore": "Restore to draft",
+    "restored": "Version restored to draft. Save and publish to apply it.",
+    "noNote": "No release note",
+    "fields": {
+      "name": "Name",
+      "slug": "Identifier",
+      "persona": "Persona",
+      "description": "Responsibility",
+      "avatar": "Avatar",
+      "category": "Category",
+      "highlights": "Highlights",
+      "instructions": "Working method",
+      "modelId": "Model",
+      "tools": "Tools"
+    }
+  },
+  "toolPicker": {
+    "defaultTitle": "Use platform defaults",
+    "defaultHint": "Default tools follow the runtime and user permissions. No individual setup needed.",
+    "selectedTitle": "Selected tools · {{count}}",
+    "customHint": "The expert uses this tool selection, subject to runtime availability and user permissions.",
+    "customize": "Customize tools",
+    "add": "Add tools",
+    "useDefault": "Use defaults",
+    "remove": "Remove {{name}}",
+    "title": "Select tools",
+    "hint": "Find capabilities for the work your expert needs to do. Select multiple tools at once.",
+    "search": "Search tools or their purpose",
+    "filter": "Filter by purpose",
+    "count": "{{count}} selected",
+    "noResults": "No matching tools",
+    "noResultsHint": "Try another keyword or purpose category.",
+    "emptyHint": "No tools selected. Confirm to use platform defaults; this does not disable all tools.",
+    "unknown": "An existing tool with no description in this catalog. Keeping it preserves its identifier.",
+    "categories": {
+      "all": "All purposes",
+      "selected": "Selected tools",
+      "research": "Find information",
+      "files": "Files and code",
+      "collaboration": "Communication and teams",
+      "workflow": "Plan and execute",
+      "expertise": "Specialist tasks",
+      "context": "Memory and extensions"
+    },
+    "names": {
+      "write_todos": "Task planning",
+      "task": "Delegate subtasks",
+      "knowledge": "Knowledge search",
+      "execute": "Run code and commands"
+    },
+    "added": "Selected",
+    "saveHint": "Confirming updates the current draft. Use Save draft in the page header to persist it.",
+    "cancel": "Cancel",
+    "confirm": "Confirm selection",
+    "edit": "Edit tools",
+    "expandSelected": "Show all · {{count}} tools",
+    "collapseSelected": "Show less",
+    "includes": "Includes: ",
+    "moreTools": "+{{count}} more",
+    "viewIncluded": "View all tools in {{name}}"
   }
 }

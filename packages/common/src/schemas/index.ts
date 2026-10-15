@@ -24,3 +24,6 @@ export * from "./workbench";
 export * from "./talent";
 export * from "./usage";
 export * from "./setting";
+export * from "./studio";
+
+export * from "./admin-mcp";

@@ -1,9 +1,111 @@
 {
-  "sidebar": "Studio",
+  "identity": {
+    "displayName": "展示名称",
+    "nickname": "昵称",
+    "identifierInvalid": "请输入 2–50 位小写字母、数字或连字符。",
+    "nameHint": "面向用户展示，支持中文等语言；修改名称不会改变调用标识。",
+    "identifier": "调用标识",
+    "identifierHint": "独立于展示名称自动生成，中文名称也可直接使用。可保留默认值，或改为 resume-coach 这样的易读标识：2–50 位小写字母、数字或连字符，创建后锁定。模型通过职责描述判断何时调用。",
+    "identifierLocked": "模型通过此标识（agentType）调用专家。创建后不可修改，展示名称仍可调整。",
+    "descriptionPlaceholder": "在「设计」中填写描述，说明专家服务谁、能完成什么工作。",
+    "unsaved": "有未保存的修改"
+  },
+  "workbench": {
+    "eyebrow": "专家工作室",
+    "newTitle": "创建你的下一位专家",
+    "subtitle": "把专业经验，变成随时可以协作的 AI 专家。",
+    "active": "已启用",
+    "inactive": "未启用",
+    "save": "保存配置",
+    "saveChanges": "保存更改",
+    "enable": "保存并启用",
+    "disable": "停用专家",
+    "enabled": "专家已启用",
+    "disabled": "专家已停用",
+    "unsaved": "有未保存的内容 · Ctrl / ⌘ S 保存",
+    "previous": "上一步",
+    "next": "下一步",
+    "retry": "重试",
+    "stepsLabel": "专家创建步骤",
+    "steps": {
+      "profile": "定义专家",
+      "instructions": "工作方式",
+      "capabilities": "配置能力",
+      "review": "试用与完成"
+    },
+    "headings": {
+      "profile": "它能为用户做什么？",
+      "instructions": "让它按你的方式工作",
+      "capabilities": "给它完成任务的能力",
+      "review": "准备好与用户见面了吗？"
+    },
+    "hints": {
+      "profile": "先定义一个清晰的职责，其他细节可以慢慢完善。",
+      "instructions": "定义任务、步骤和边界，形成稳定的专业表现。",
+      "capabilities": "按实际工作需要选择，随时可以回来调整。",
+      "review": "先试一次真实任务，再启用专家。"
+    },
+    "namePlaceholder": "例如：简历诊断专家",
+    "description": "核心职责与调用说明",
+    "descriptionPlaceholder": "帮助谁解决什么问题？用户能获得什么结果？",
+    "descriptionHint": "这段说明也会帮助主助手判断何时调用此专家，请描述具体任务与适用场景。",
+    "optional": "补充展示信息 · 选填",
+    "slug": "专家标识",
+    "slugHint": "已自动生成。创建前可修改为 2–50 位小写字母、数字或连字符；创建后不可修改。",
+    "instructionLabel": "工作指令",
+    "useTemplate": "使用写作框架",
+    "template": "核心任务\n说明这个专家帮助用户完成什么，交付什么结果。\n\n工作流程\n先确认哪些信息，再按什么步骤执行。\n\n输出要求\n约定结果的结构、格式和语言。\n\n处理边界\n说明信息不足时如何追问，哪些事情不能自行假设。",
+    "instructionTip": "好的指令会说明：先确认什么、交付什么，以及何时需要追问。平台基础指令会自动加入，专注于专家独有的工作方式。",
+    "composition": "查看运行结构",
+    "modelHint": "选择执行这些指令的模型，未指定时使用平台默认模型。",
+    "modelsError": "模型列表暂时无法加载，可保留当前配置后重试。",
+    "previewTitle": "专家展示预览",
+    "livePreview": "实时更新",
+    "untitled": "你的专家",
+    "previewEmpty": "在左侧描述这个专家能提供的帮助。",
+    "tips": {
+      "profile": {
+        "title": "让专业能力一目了然",
+        "body": "用具体任务描述专家，而不是宽泛的角色。让用户知道可以获得什么帮助。"
+      },
+      "instructions": {
+        "title": "从一次理想的协作开始",
+        "body": "想象用户提出一个真实问题，写清楚专家该如何理解、执行和交付。"
+      },
+      "capabilities": {
+        "title": "能力服务于工作目标",
+        "body": "模型决定如何思考，工具决定可以执行哪些操作。优先选择完成职责所需的能力。"
+      }
+    },
+    "checks": {
+      "profile": "名称、标识与核心职责",
+      "instructions": "工作指令",
+      "capabilities": "能力配置（可使用平台默认）",
+      "preview": "已为当前配置创建试用对话"
+    },
+    "tryTitle": "试用对话",
+    "realConversation": "真实运行",
+    "tryHeading": "用一个真实问题试试",
+    "tryHint": "填写名称和工作指令后，保存配置并开始试用。新专家会保持未启用，直到你明确启用。",
+    "startPreview": "保存并开始试用",
+    "restartPreview": "保存并新建试用",
+    "previewStale": "配置已有变化，请保存并新建试用，以便检查最新效果。",
+    "inactiveNotice": "保存配置和试用不会启用新专家。确认效果后，点击「保存并启用」让用户可以找到它。",
+    "liveNotice": "此专家已启用。保存会直接更新当前配置；试用前也会保存。当前不提供与线上配置隔离的草稿。",
+    "versionHint": "版本保存工作指令、模型和工具配置，不包含名称、头像等展示信息。保存版本不会自动切换激活版本。",
+    "saveBeforeVersions": "请先保存当前更改，再查看或恢复版本。",
+    "required": "请填写有效名称、标识、核心职责与工作方法后再试用或发布。",
+    "saveError": "保存失败，输入已保留。请检查专家标识是否重复后重试。",
+    "previewError": "配置已保存，但试用创建失败，请重试。",
+    "versionError": "配置已保存，但版本保存失败，请重试。",
+    "activationError": "版本激活失败，请重试。",
+    "versionsError": "版本列表加载失败，请重新打开。"
+  },
+  "sidebar": "设计台",
   "page": {
-    "title": "Studio",
+    "title": "设计台",
     "subtitle": "设计、测试并发布 Agent",
-    "newAgent": "新建 Agent"
+    "newAgent": "新建专家"
   },
   "agentCard": {
     "tools": "{{count}} 个工具",
@@ -13,9 +115,32 @@
   "editor": {
     "loading": "加载 Agent 中…",
     "notFound": "Agent 不存在",
-    "tabs": {
-      "build": "构建",
+    "sections": {
+      "profile": "档案",
+      "instructions": "指令",
+      "capabilities": "能力"
+    },
+    "panels": {
+      "composition": "组装",
+      "preview": "预览",
       "versions": "版本"
+    },
+    "settings": {
+      "name": "名称",
+      "persona": "展示名称",
+      "personaHint": "在专家目录中显示的简短别称。",
+      "description": "路由描述",
+      "descriptionHint": "主 Agent 选择子代理时可见。",
+      "highlights": "特色标签",
+      "highlightsHint": "最多 3 个特色能力标签。",
+      "highlightsPlaceholder": "添加标签…",
+      "highlightsRemove": "移除 {{tag}}",
+      "category": "类型",
+      "slug": "Slug",
+      "status": "启用",
+      "statusHint": "停用的 Agent 不会展示给用户。",
+      "saved": "已保存",
+      "saving": "保存中…"
     },
     "instructions": {
       "label": "指令",
@@ -75,12 +200,13 @@
     "title": "Preview",
     "back": "← 组装视图",
     "newPreview": "新建对话",
-    "empty": "点击「试一试」开始预览对话"
+    "empty": "点击「试一试」开始预览对话",
+    "createFailed": "创建预览失败"
   },
   "versions": {
     "title": "版本",
-    "empty": "暂无版本 — 在「构建」页保存版本。",
-    "saveVersion": "Save version",
+    "empty": "暂无版本 — 点击「保存版本」对当前配置快照。",
+    "saveVersion": "保存版本",
     "saving": "保存中…",
     "saved": "版本已保存",
     "model": {
@@ -105,5 +231,226 @@
     "activateConfirm": "将线上 Agent 切换为此版本？",
     "activating": "激活中…",
     "activated": "已激活版本"
+  },
+  "design": {
+    "mission": "服务对象与核心职责",
+    "missionPlaceholder": "例如：帮助初创团队审阅产品需求，识别遗漏和风险，输出可执行的改进建议。",
+    "sections": {
+      "profile": "职责",
+      "instructions": "工作方法",
+      "capabilities": "知识与工具"
+    },
+    "short": {
+      "profile": "明确服务对象和任务范围",
+      "instructions": "选择模型，定义处理方式与交付标准",
+      "capabilities": "配备完成任务需要的能力"
+    },
+    "trial": "试用",
+    "closeTrial": "关闭试用",
+    "trialEmpty": "给专家一个真实任务",
+    "trialCases": "可以先测试一个典型任务，再试试信息不完整或超出职责范围的请求。",
+    "knowledgeHint": "知识检索仅使用运行用户有权限访问的资料。",
+    "methodHint": "这些内容会作为专家指令参与实际运行。",
+    "structured": "分项编辑",
+    "source": "查看完整指令",
+    "customInstructions": "当前指令将原样用于专家运行。",
+    "method": {
+      "objective": {
+        "label": "目标与成功标准 *",
+        "placeholder": "完成什么任务？什么样的结果才算完成？"
+      },
+      "input": {
+        "label": "所需信息",
+        "placeholder": "需要用户提供哪些背景、文件或约束？缺少信息时先问什么？"
+      },
+      "process": {
+        "label": "工作方法 *",
+        "placeholder": "例如：\n1. 确认目标与约束\n2. 对照资料检查问题，并区分事实与假设\n3. 按优先级给出建议和下一步"
+      },
+      "output": {
+        "label": "交付内容",
+        "placeholder": "规定输出结构、详细程度和应包含的证据。"
+      },
+      "boundaries": {
+        "label": "职责边界与异常处理",
+        "placeholder": "哪些事情不做？无法确认或缺少权限时如何说明和处理？"
+      }
+    },
+    "emptyTools": "未选择工具时沿用平台默认能力。若要限制能力，请选择明确的工具集合。"
+  },
+  "workspace": {
+    "navigation": "专家工作区",
+    "tabs": {
+      "design": "设计",
+      "verify": "验证",
+      "publish": "发布"
+    },
+    "titles": {
+      "design": "定义一位值得信赖的专家",
+      "verify": "用真实任务检验专家",
+      "publish": "确认变更，发布专家"
+    },
+    "hints": {
+      "design": "明确职责，写下工作方法，再配备完成任务需要的能力。修改保存在草稿中。",
+      "verify": "从典型任务、信息缺失和职责边界开始。对照预期检查实际表现，持续改进设计。",
+      "publish": "检查本次变化与验证结果。发布后，新配置才会用于后续运行。"
+    },
+    "save": "保存草稿",
+    "saved": "草稿已保存，线上配置未变更",
+    "run": "准备运行",
+    "publishChanges": "发布变更",
+    "publishExpert": "发布专家",
+    "published": "专家已发布",
+    "snapshot": "使用独立的草稿快照，不影响线上配置",
+    "trialStale": "设计已修改。此对话仍使用之前的快照，请重新开始试用。",
+    "caseNumber": "案例 {{number}}",
+    "caseProgress": "{{passed}} / {{total}} 个案例通过当前设计的人工验证",
+    "addCase": "添加案例",
+    "emptyCases": "从一个真实任务开始",
+    "emptyCasesHint": "写下用户请求与预期表现，再让专家实际执行。",
+    "caseTitle": "案例名称",
+    "caseInput": "用户请求",
+    "caseExpected": "预期表现",
+    "inputPlaceholder": "输入一个用户会真实提出的任务，包含必要背景与约束。",
+    "expectedPlaceholder": "应该完成什么？需要追问什么？哪些行为不应该出现？",
+    "removeCase": "删除案例",
+    "actual": "实际表现",
+    "stale": "设计或案例已变更，需重新验证",
+    "pass": "符合预期",
+    "adjust": "需要调整",
+    "awaitingReview": "待人工评审",
+    "notRun": "尚未运行",
+    "runHint": "填写请求与预期后，点击右上角“准备运行”。对话将使用已保存的草稿快照。",
+    "verdictHint": "等待专家完整回复后，对照左侧预期给出人工结论。创建对话本身不代表验证通过。",
+    "readyToRun": "草稿快照已准备好，发送案例请求以开始实际运行。",
+    "sendTask": "发送案例请求",
+    "connecting": "正在连接对话服务，连接成功后可发送。",
+    "reviewSaved": "评审结论已保存",
+    "releaseChanges": "本次发布内容",
+    "online": "专家已上线；以下对比当前线上配置与待发布草稿。",
+    "offline": "专家当前未启用。发布会启用专家并保存完整配置版本。",
+    "noChanges": "配置与线上一致，暂无待发布变更。",
+    "before": "当前配置",
+    "after": "待发布草稿",
+    "defaultValue": "未设置 / 使用默认值",
+    "verification": "验证情况",
+    "checked": "所有案例已在当前设计下通过人工验证。",
+    "unverified": "仍有未验证、未通过或已失效的案例。建议先完成验证；如直接发布，请自行确认可用性。",
+    "goVerify": "前往验证",
+    "releaseNote": "发布说明",
+    "notePlaceholder": "记录本次调整的目的和影响，便于后续回溯。",
+    "publishEffect": "发布后的变化",
+    "publishEffectHint": "后续运行使用新配置。草稿试用保留各自的快照。发布不会改变专家原有的归属与可见范围。",
+    "disable": "停用专家",
+    "history": "发布历史",
+    "noVersions": "尚无 Studio 发布版本。首次发布将记录完整配置。",
+    "restore": "恢复到草稿",
+    "restored": "历史版本已恢复到草稿，保存并发布后才会生效",
+    "noNote": "未填写发布说明",
+    "fields": {
+      "name": "名称",
+      "slug": "标识",
+      "persona": "身份",
+      "description": "职责",
+      "avatar": "头像",
+      "category": "分类",
+      "highlights": "标签",
+      "instructions": "工作方法",
+      "modelId": "模型",
+      "tools": "工具"
+    }
+  },
+  "toolPicker": {
+    "defaultTitle": "使用平台默认能力",
+    "defaultHint": "根据运行环境与用户权限提供默认工具，无需逐个配置。",
+    "selectedTitle": "已选工具 · {{count}}",
+    "customHint": "专家按此工具集合运行，可用性仍受运行环境与用户权限约束。",
+    "customize": "自定义工具",
+    "add": "添加工具",
+    "useDefault": "使用默认能力",
+    "remove": "移除 {{name}}",
+    "title": "选择工具",
+    "hint": "按工作需要搜索和选择能力，可一次选择多项。",
+    "search": "搜索工具名称或用途",
+    "filter": "按用途筛选",
+    "count": "已选 {{count}} 项",
+    "noResults": "没有找到匹配的工具",
+    "noResultsHint": "换一个关键词，或切换用途分类。",
+    "emptyHint": "未选择工具，确认后将使用平台默认能力，不代表禁用全部工具。",
+    "unknown": "现有配置中的工具，当前目录未提供说明。保留此项不会修改其标识。",
+    "categories": {
+      "all": "全部用途",
+      "selected": "已选工具",
+      "research": "查找资料",
+      "files": "文件与代码",
+      "collaboration": "沟通与协作",
+      "workflow": "规划与执行",
+      "expertise": "专业任务",
+      "context": "记忆与扩展"
+    },
+    "names": {
+      "ask_user_question": "向用户澄清",
+      "write_todos": "任务规划",
+      "complete": "完成任务",
+      "confirm": "请求用户确认",
+      "gate": "关键决策",
+      "filesystem": "文件读写",
+      "execute": "运行代码与命令",
+      "tavily_search": "网络搜索",
+      "exa_people_search": "人物检索",
+      "exa_company_search": "企业检索",
+      "tool_search": "发现扩展工具",
+      "knowledge": "知识检索",
+      "workbench": "企业线索整理",
+      "matching": "人岗匹配",
+      "career_coach": "求职辅导",
+      "suggest_actions": "建议下一步",
+      "reflect": "检查与反思",
+      "task": "委派子任务",
+      "view_skill": "查阅技能",
+      "view_tool_call": "查看工具记录",
+      "memory": "长期记忆",
+      "inherit_context": "延续上下文",
+      "team": "专家团队协作",
+      "wait_and_resume": "等待与继续",
+      "draft_schedule": "创建定时任务"
+    },
+    "descriptions": {
+      "ask_user_question": "信息不足时，向用户提问并澄清需求。",
+      "write_todos": "拆分任务、安排步骤，并跟踪执行进度。",
+      "complete": "明确标记任务已经完成。",
+      "confirm": "执行需要批准的操作前，向用户请求确认。",
+      "gate": "在关键节点暂停，让用户决定下一步。",
+      "filesystem": "在工作环境中读取、创建、修改和查找文件。",
+      "execute": "通过代码或命令处理文件、分析数据和执行任务。",
+      "tavily_search": "从公开网络查找资料和最新信息。",
+      "exa_people_search": "查找人物的公开背景与经历。",
+      "exa_company_search": "查找企业和组织的公开信息。",
+      "tool_search": "按需发现并启用用户已授权的扩展工具。",
+      "knowledge": "从用户有权限访问的知识资料中查找依据。",
+      "workbench": "整理企业信息，记录市场线索与后续研究。",
+      "matching": "对照岗位要求分析候选人的优势与差距。",
+      "career_coach": "提供简历建议、面试准备和模拟面试。",
+      "suggest_actions": "提供可直接选择的后续操作建议。",
+      "reflect": "检查当前方法和结果，必要时调整计划。",
+      "task": "将独立子任务交给其他代理并行处理。",
+      "view_skill": "查阅任务所需的技能说明与操作方法。",
+      "view_tool_call": "找回此前工具调用的输入和结果。",
+      "memory": "保存和查找跨会话需要记住的信息。",
+      "inherit_context": "问题变化后，筛选并保留仍然适用的结论。",
+      "team": "组织多位专家分工协作，处理复杂任务。",
+      "wait_and_resume": "等待指定时间后继续执行任务。",
+      "draft_schedule": "提出周期任务安排，由用户确认后创建。"
+    },
+    "added": "已选",
+    "saveHint": "确认选择仅更新当前草稿，最后通过页面顶部“保存草稿”保存。",
+    "cancel": "取消",
+    "confirm": "确认选择",
+    "edit": "编辑工具",
+    "expandSelected": "展开全部 · 共 {{count}} 项",
+    "collapseSelected": "收起",
+    "includes": "包含工具：",
+    "moreTools": "另有 {{count}} 个",
+    "viewIncluded": "查看 {{name}} 包含的全部工具"
   }
 }

@@ -1,5 +1,12 @@
 import type {
+  AdminCreateMcpServerInput,
+  AdminCreateUserInput,
+  AdminMcpTestResult,
+  AdminSystemMcpServer,
   AdminSystemSkill,
+  AdminTestMcpServerInput,
+  AdminUpdateMcpServerInput,
+  AdminUsersQuery,
   AppSettings,
   CompactionEval,
   EvaluationOverview,
@@ -12,9 +19,14 @@ import type {
   SkillMetaPatch,
   SkillSyncResult,
   SkillSyncStatus,
+  StudioCase,
+  StudioDocument,
+  StudioPreviewResult,
+  StudioSpec,
   TaskBudgetSnapshot,
   TaskEvalResult,
   TaskLoadout,
+  TaskRunEvalDetail,
   UpdateAppSettingsInput,
 } from "@aibuddy/common";
 
@@ -363,6 +375,7 @@ export interface AdminActivityCounts {
 
 export interface AdminRecentTask {
   id: string;
+  status: AdminTaskStatus;
   title: string | null;
   isActive: boolean;
   messageCount: number;
@@ -393,15 +406,58 @@ export interface AdminInvitationCode {
   usageCount: number;
 }
 
+// ── Analytics ──────────────────────────────────────────────────────────────
+
+export type AdminAnalyticsPeriod = "today" | "7d" | "30d";
+
+export interface AdminAnalyticsSummary {
+  totalTasks: number;
+  totalTasksDelta: number;
+  activeUsers: number;
+  activeUsersDelta: number;
+  totalTokens: number;
+  totalTokensDelta: number;
+  avgTokensPerTask: number;
+  avgTokensPerTaskDelta: number;
+}
+
+export interface AdminAnalyticsTokenPoint {
+  /** "HH:00" for today, "MM/DD" for 7d/30d */
+  hour: string;
+  input: number;
+  output: number;
+}
+
+export interface AdminAnalyticsModelDistribution {
+  model: string;
+  tokens: number;
+  tasks: number;
+}
+
+export interface AdminAnalyticsTopUser {
+  name: string;
+  email: string;
+  tasks: number;
+  tokens: number;
+}
+
+export interface AdminAnalyticsDailyTrend {
+  /** "MM/DD" */
+  date: string;
+  tasks: number;
+  users: number;
+}
+
+export interface AdminAnalyticsAgentUsage {
+  agentType: string;
+  executions: number;
+  tokens: number;
+}
+
 export interface AdminClient {
   // Users
-  listUsers(params?: {
-    page?: number;
-    pageSize?: number;
-    search?: string;
-    sortBy?: string;
-    sortOrder?: string;
-  }): Promise<PaginatedResult<AdminUserItem>>;
+  createUser(input: AdminCreateUserInput): Promise<{ id: string }>;
+  listUsers(params?: Partial<AdminUsersQuery>): Promise<PaginatedResult<AdminUserItem>>;
   updateUser(id: string, data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string }): Promise<void>;
   getUser(id: string): Promise<AdminUserItem>;
 
@@ -445,10 +501,12 @@ export interface AdminClient {
   // Subscriptions
   setSubscription(data: { userId: string; tier: string; source?: string; expiresAt?: string }): Promise<void>;
 
+  testSystemMcpServer(data: AdminTestMcpServerInput): Promise<AdminMcpTestResult>;
+
   // MCP Servers (system)
-  listSystemMcpServers(): Promise<unknown[]>;
-  createSystemMcpServer(data: Record<string, unknown>): Promise<{ id: string; name: string }>;
-  updateSystemMcpServer(id: string, data: Record<string, unknown>): Promise<void>;
+  listSystemMcpServers(): Promise<AdminSystemMcpServer[]>;
+  createSystemMcpServer(data: AdminCreateMcpServerInput): Promise<{ id: string; name: string }>;
+  updateSystemMcpServer(id: string, data: AdminUpdateMcpServerInput): Promise<void>;
 
   // Schedules (oversight only — full CRUD belongs to per-user routes)
   listSchedules(params?: AdminSchedulesQuery): Promise<PaginatedResult<AdminScheduleListItem>>;
@@ -490,6 +548,10 @@ export interface AdminClient {
   }): Promise<EvaluationVersionTaskList>;
   /** Fire-and-forget: enqueue judge evaluation for all unseen benchmark tasks. */
   judgeTasksBatch(): Promise<{ queued: number }>;
+  /** Fetch the deep run evaluation for a task; null when none has been requested yet. */
+  getTaskRunEval(taskId: string): Promise<TaskRunEvalDetail | null>;
+  /** Request a deep run evaluation — fires the judge async, returns status. */
+  requestTaskRunJudge(taskId: string): Promise<{ status: "queued" | "pending" }>;
 
   // System skills (admin-managed library — vendored knowledge, R2 / FS backed)
   listSystemSkills(): Promise<AdminSystemSkill[]>;
@@ -512,6 +574,14 @@ export interface AdminClient {
   /** Edit a system skill's category / example prompts (writes SKILL.md). */
   updateSkillMeta(name: string, patch: SkillMetaPatch): Promise<SkillDetail>;
 
+  // Analytics
+  getAnalyticsSummary(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsSummary>;
+  getAnalyticsTokenTrend(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsTokenPoint[]>;
+  getAnalyticsModelDistribution(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsModelDistribution[]>;
+  getAnalyticsTopUsers(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsTopUser[]>;
+  getAnalyticsDailyTrend(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsDailyTrend[]>;
+  getAnalyticsAgentUsage(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsAgentUsage[]>;
+
   // Runtime monitoring
   /**
    * Every reporting instance's process metrics plus cluster-wide queue counts.
@@ -519,7 +589,15 @@ export interface AdminClient {
    */
   getMonitoringSnapshot(): Promise<MonitoringSnapshot>;
 
-  // Studio — agent authoring preview
-  /** Create a DM conversation with the agent for live preview in Studio. */
-  createStudioPreview(agentId: string): Promise<{ conversationId: string }>;
+  getStudio(agentId: string): Promise<StudioDocument>;
+  saveStudio(
+    agentId: string,
+    input: { revision: number; draft: StudioSpec; cases: StudioCase[] },
+  ): Promise<StudioDocument>;
+  previewStudio(agentId: string, input: { revision: number; caseId?: string }): Promise<StudioPreviewResult>;
+  reviewStudio(
+    agentId: string,
+    input: { revision: number; conversationId: string; verdict: "pass" | "adjust" },
+  ): Promise<StudioDocument>;
+  publishStudio(agentId: string, input: { revision: number; note: string }): Promise<StudioDocument>;
 }

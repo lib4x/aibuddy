@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import type { TaskRunEvalTurn, TaskRunMilestone, RunTurnVerdict } from "@aibuddy/common";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aibuddy/app/components/ui/collapsible";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
@@ -14,46 +15,55 @@ import {
 } from "@aibuddy/app/components/ui/timeline";
 import { cn } from "@aibuddy/app/lib/utils";
 
-import type { LongHorizonRun, MilestoneSpec, TurnRecord, Verdict } from "./run-sample";
-import { turnSeconds, turnTokens, turnToolCalls } from "./run-sample";
-
-const VERDICT_VARIANT: Record<Verdict, "secondary" | "outline" | "destructive"> = {
+const VERDICT_VARIANT: Record<RunTurnVerdict, "secondary" | "outline" | "destructive"> = {
   pass: "secondary",
   partial: "outline",
   fail: "destructive",
-  takeover: "outline",
 };
 
-const dotColor = (turn: TurnRecord): "default" | "warning" | "destructive" | "muted" => {
+const dotColor = (turn: TaskRunEvalTurn): "default" | "warning" | "destructive" | "muted" => {
   if (turn.kind === "correction" || turn.kind === "decision-reply") return "muted";
   if (turn.verdict === "fail") return "destructive";
   if (turn.verdict === "partial") return "warning";
   return "default";
 };
 
-const hhmm = (iso: string): string => `${iso.slice(5, 10)} ${iso.slice(11, 16)}`;
+const hhmm = (ts: number | null): string => {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+const turnTokens = (turn: TaskRunEvalTurn): number =>
+  turn.steps.reduce((sum, s) => sum + s.inputTokens + s.outputTokens, 0);
+
+const turnSeconds = (turn: TaskRunEvalTurn): number =>
+  turn.steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0) / 1000;
+
+const turnToolCalls = (turn: TaskRunEvalTurn): number =>
+  turn.steps.reduce((sum, s) => sum + s.tools.length, 0);
 
 /**
- * 轮 / 步轨迹 —— 运行时只有两层：一轮 = 一次用户输入触发的 agent loop，内含 1..n 步。
- * 里程碑与人工介入直接挂在触发它们的那一轮上，不单独成卡。
+ * Renders a collapsible turn-by-turn execution trace.
+ * Accepts the normalized types from @aibuddy/common (not run-sample.ts).
  */
-export function TurnTrace({ run }: { run: LongHorizonRun }) {
+export function TurnTrace({ turns, milestones }: { turns: TaskRunEvalTurn[]; milestones: TaskRunMilestone[] }) {
   const { t } = useTranslation("evaluation");
-  const [openTurn, setOpenTurn] = useState<number | null>(6);
-  const milestoneById = new Map<string, MilestoneSpec>(run.milestones.map((m) => [m.id, m]));
+  const [openTurn, setOpenTurn] = useState<number | null>(null);
+  const milestoneById = new Map<string, TaskRunMilestone>(milestones.map((m) => [m.id, m]));
 
   return (
     <Timeline className="px-1">
-      {run.turns.map((turn) => {
-        const milestone = turn.milestoneId ? milestoneById.get(turn.milestoneId) : undefined;
-        const open = openTurn === turn.index;
+      {turns.map((turn) => {
+        const milestone = turn.milestoneLabel ? milestoneById.get(turn.milestoneLabel) : undefined;
+        const open = openTurn === turn.turnIndex;
 
         return (
-          <TimelineItem key={turn.index} className="pb-4">
+          <TimelineItem key={turn.turnIndex} className="pb-4">
             <TimelineConnector />
             <TimelineDot color={dotColor(turn)} className="mt-4" />
             <TimelineContent className="min-w-0">
-              <Collapsible open={open} onOpenChange={(next) => setOpenTurn(next ? turn.index : null)}>
+              <Collapsible open={open} onOpenChange={(next) => setOpenTurn(next ? turn.turnIndex : null)}>
                 <CollapsibleTrigger
                   className={cn(
                     "hover:border-muted-foreground/40 w-full rounded-lg border px-4 py-3 text-left transition-colors",
@@ -61,13 +71,15 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                   )}
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs tabular-nums">{t("run.turnLabel", { index: turn.index })}</span>
+                    <span className="text-xs tabular-nums">{t("run.turnLabel", { index: turn.turnIndex })}</span>
                     <Badge variant="outline" className="text-2xs font-normal">
                       {t(`run.kind.${turn.kind}`)}
                     </Badge>
                     <span className="text-muted-foreground text-xs tabular-nums">{hhmm(turn.at)}</span>
                     <span className="ml-auto flex items-center gap-3">
-                      <span className="text-muted-foreground text-xs tabular-nums">${turn.cost.toFixed(2)}</span>
+                      {turn.costUsd != null && (
+                        <span className="text-muted-foreground text-xs tabular-nums">${turn.costUsd.toFixed(3)}</span>
+                      )}
                       <Badge variant={VERDICT_VARIANT[turn.verdict]} className="text-2xs font-normal">
                         {t(`run.verdict.${turn.verdict}`)}
                       </Badge>
@@ -75,14 +87,14 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                     </span>
                   </div>
 
-                  <p className="mt-2 text-sm">{turn.prompt}</p>
+                  {turn.userPrompt && <p className="mt-2 text-sm">{turn.userPrompt}</p>}
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="flex items-center gap-1">
                       {turn.steps.map((s) => (
                         <span
                           key={s.index}
-                          title={s.finishReason}
+                          title={s.finishReason ?? ""}
                           className={cn(
                             "text-2xs flex size-[18px] items-center justify-center rounded tabular-nums",
                             s.finishReason === "stop"
@@ -145,23 +157,25 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                                 </span>
                               )}
                             </TableCell>
-                            <TableCell className="text-xs tabular-nums">{s.finishReason}</TableCell>
+                            <TableCell className="text-xs tabular-nums">{s.finishReason ?? "—"}</TableCell>
                             <TableCell className="text-muted-foreground text-xs tabular-nums">
                               {t("run.usageValue", {
-                                in: (s.promptTokens / 1000).toFixed(1),
-                                out: (s.completionTokens / 1000).toFixed(1),
+                                in: (s.inputTokens / 1000).toFixed(1),
+                                out: (s.outputTokens / 1000).toFixed(1),
                               })}
                             </TableCell>
                             <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
-                              {(s.durationMs / 1000).toFixed(1)}s
+                              {s.durationMs != null ? `${(s.durationMs / 1000).toFixed(1)}s` : "—"}
                             </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
                     </Table>
-                    <p className="text-muted-foreground bg-muted/40 rounded-b-lg px-4 py-2.5 text-xs leading-relaxed">
-                      {turn.note}
-                    </p>
+                    {turn.note && (
+                      <p className="text-muted-foreground bg-muted/40 rounded-b-lg px-4 py-2.5 text-xs leading-relaxed">
+                        {turn.note}
+                      </p>
+                    )}
                   </div>
                 </CollapsibleContent>
               </Collapsible>
@@ -179,10 +193,6 @@ export function TurnTrace({ run }: { run: LongHorizonRun }) {
                   <span className="text-xs font-medium">
                     {milestone.id} · {milestone.name}
                   </span>
-                  <Badge variant="outline" className="text-2xs font-normal">
-                    {t(`run.source.${milestone.source}`)}
-                  </Badge>
-                  <span className="text-muted-foreground text-xs">{milestone.criteria}</span>
                   {milestone.note && <span className="text-warning text-xs">{milestone.note}</span>}
                 </div>
               )}

@@ -8,8 +8,24 @@
   },
   "page": {
     "title": "交付中心",
-    "heading": "已完成的 AI 工作成果",
-    "subtitle": "查看、复用和下载 AI 为你交付的报告、代码、图片与项目文件。",
+    "heading": "让每一份成果，触手可及。",
+    "subtitle": "AI 为你完成的报告、设计与代码，都在这里。",
+    "fileCount": "{{count}} 个文件",
+    "sourceCount": "{{count}} 个来源",
+    "latestDelivery": "最近交付于 {{time}}",
+    "viewMode": "浏览视图",
+    "allResults": "全部成果 · {{count}} {{unit}}",
+    "results": "筛选结果 · {{count}} {{unit}}",
+    "sourceUnit": "个来源",
+    "fileUnit": "个文件",
+    "clearSearch": "清除搜索",
+    "clearFilters": "清除筛选",
+    "loading": "正在加载成果",
+    "loadFailed": "暂时无法加载成果",
+    "retry": "重试",
+    "emptyTitle": "你的成果会在这里汇集",
+    "emptyHint": "任务或团队对话中完成交付的文件，会自动出现在这里。",
+    "noResultsHint": "试试其他关键词，或清除来源与时间筛选。",
     "breadcrumbStorage": "交付物",
     "countSummary": "{{files}} 个文件 · {{deliveries}} 次交付",
     "viewSource": "按来源",
@@ -33,7 +49,7 @@
     "all": "全部",
     "inputs": "输入",
     "outputs": "输出",
-    "filterPlaceholder": "筛选文件...",
+    "filterPlaceholder": "搜索成果、文件或来源…",
     "noFilesFound": "未找到文件。"
   },
   "kpi": {
@@ -48,6 +64,8 @@
     "meta": "{{count}} 个文件 · {{size}}",
     "completed": "已完成",
     "previewResult": "预览成果",
+    "previewFile": "预览 {{name}}",
+    "collapse": "收起文件",
     "openSource": "打开来源",
     "moreFiles": "+{{count}} 个文件",
     "badgeTask": "任务",
@@ -68,6 +86,7 @@
     "prev": "上一个文件",
     "next": "下一个文件",
     "download": "下载",
+    "downloadFile": "下载 {{name}}",
     "downloadFailed": "下载失败",
     "close": "关闭"
   },
@@ -80,7 +99,7 @@
   "fileList": {
     "name": "名称",
     "size": "大小",
-    "modified": "修改时间",
+    "modified": "交付时间",
     "source": "来源"
   },
   "preview": {

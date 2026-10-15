@@ -2,6 +2,12 @@
   "experts": {
     "navLabel": "AI experts",
     "title": "Meet your AI experts",
+    "catalogueIntro": "Find the right specialist or bring together an expert team to turn your ideas into results.",
+    "viewExpert": "Meet expert",
+    "viewTeam": "Meet the team",
+    "searchTeams": "Search expert teams…",
+    "emptyTeams": "No matching expert teams.",
+    "noTeams": "No expert teams yet. Create one to start collaborating.",
     "teamsInUse": "In {{count}} teams",
     "eyebrow": "AI expert team",
     "roster": "{{count}} experts on standby",
@@ -9,6 +15,8 @@
     "search": "Search experts…",
     "join": "Add to a team",
     "featured": "Featured",
+    "previousScenarios": "Previous scenarios",
+    "nextScenarios": "Next scenarios",
     "tabExperts": "Experts",
     "tabTeams": "Expert teams",
     "sort": {
@@ -82,53 +90,17 @@
       "editTitle": "Edit expert",
       "notFound": "Expert not found.",
       "loading": "Loading expert…",
-      "back": "Back",
-      "next": "Next",
       "create": "Create expert",
       "save": "Save",
       "saving": "Saving…",
-      "stepCounter": "Step {{current}} of {{total}}",
-      "createdToast": "{{name}} created",
       "savedToast": "Changes saved",
-      "slugFallback": "this-expert",
-      "blockTerminator": ".",
       "step": {
-        "identity": {
-          "title": "Name & description",
-          "sub": "How the lead agent picks it",
-          "eyebrow": "01 — Name & description",
-          "lead": "What the lead agent sees",
-          "body": "The lead agent loads only the handle and description, and routes on them — write the description as a matching condition, not a bio."
-        },
         "instructions": {
-          "title": "Instructions",
-          "sub": "Its system prompt",
-          "eyebrow": "02 — Instructions",
-          "lead": "How it should work",
-          "body": "Its system prompt — the only part that decides behaviour. The panel flags what's missing; the wording stays yours."
+          "title": "Instructions"
         },
         "capabilities": {
-          "title": "Tools",
-          "sub": "What it may call",
-          "eyebrow": "03 — Tools",
-          "lead": "What it can reach",
-          "body": "Turn on only the tools the instructions actually use. The platform owns each tool's definition; you just select."
-        },
-        "preflight": {
-          "title": "Pre-flight",
-          "sub": "What it will do",
-          "eyebrow": "04 — Pre-flight",
-          "lead": "What this configuration will do",
-          "body": "A static check of what you configured — no model is called. Anything unresolved links back to the step that owns it."
+          "title": "Tools"
         }
-      },
-      "rail": {
-        "label": "Configuration steps",
-        "done": "complete",
-        "completion": "Completeness",
-        "ready": "All parts in place — run the pre-flight.",
-        "missing": "Still missing: {{parts}}",
-        "separator": ", "
       },
       "group": {
         "human": "For people — never sent to the model",
@@ -160,7 +132,9 @@
         "descriptionPlaceholder": "Screens candidates for backend and infrastructure roles against a JD: reads a batch of résumés, assesses each, hands back a shortlist with evidence. Use when a batch of résumés needs narrowing to interviewable people.",
         "descriptionCount": "{{count}} characters · aim for under {{max}}",
         "skills": "Skills",
-        "mcp": "MCP servers"
+        "mcp": "MCP servers",
+        "active": "Active",
+        "activeHint": "Inactive experts are hidden from the catalogue."
       },
       "descCheck": {
         "listLabel": "Description checks",
@@ -347,7 +321,9 @@
       "mcp": {
         "hint": "Servers already connected in this workspace",
         "empty": "No MCP servers connected yet."
-      }
+      },
+      "createError": "Failed to create expert",
+      "saveError": "Failed to save expert"
     }
   },
   "newChat": "New Chat",

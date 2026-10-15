@@ -1,33 +1,110 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { FileSpreadsheet, Telescope, TrendingUp } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Telescope, TrendingUp } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 
-// Task starters — three classic seed prompts. Clicking a card drops its full
-// prompt into the composer above. Each card shows the leading glyph + a short
-// title + a preview of the actual prompt, so the user sees exactly what will be
-// inserted (not just an abstract label). Kept to three so the row reads as a
-// curated set, not an exhaustive menu.
+import { cn } from "@/lib/utils";
+
+// Each starter presents a short summary and inserts its full prompt below.
 interface StarterItem {
   titleKey: string;
+  descriptionKey: string;
   promptKey: string;
   icon: LucideIcon;
+  illustration: "research" | "market" | "analyze";
+  accent: string;
 }
 
 const STARTERS: StarterItem[] = [
-  { titleKey: "guidance.research", promptKey: "guidance.researchPrompt", icon: Telescope },
-  { titleKey: "guidance.market", promptKey: "guidance.marketPrompt", icon: TrendingUp },
-  { titleKey: "guidance.analyze", promptKey: "guidance.analyzePrompt", icon: FileSpreadsheet },
+  {
+    titleKey: "guidance.research",
+    descriptionKey: "guidance.researchDesc",
+    promptKey: "guidance.researchPrompt",
+    icon: Telescope,
+    illustration: "research",
+    accent: "text-sky-500",
+  },
+  {
+    titleKey: "guidance.market",
+    descriptionKey: "guidance.marketDesc",
+    promptKey: "guidance.marketPrompt",
+    icon: TrendingUp,
+    illustration: "market",
+    accent: "text-amber-500",
+  },
+  {
+    titleKey: "guidance.analyze",
+    descriptionKey: "guidance.analyzeDesc",
+    promptKey: "guidance.analyzePrompt",
+    icon: FileSpreadsheet,
+    illustration: "analyze",
+    accent: "text-emerald-500",
+  },
 ];
+
+function StarterIllustration({ kind }: { kind: StarterItem["illustration"] }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 200 180"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      className="size-full"
+    >
+      {kind === "research" ? (
+        <>
+          <rect x="15" y="15" width="170" height="170" rx="5" />
+          <path d="M57 15v170M100 15v170M143 15v170M15 57h170M15 100h170M15 143h170" opacity=".5" />
+          <circle cx="100" cy="100" r="82" />
+          <circle cx="100" cy="100" r="54" fill="currentColor" fillOpacity=".08" />
+          <circle cx="100" cy="100" r="27" />
+          <path d="m15 15 170 170M185 15 15 185" strokeDasharray="4 5" opacity=".6" />
+        </>
+      ) : kind === "market" ? (
+        <>
+          <rect x="25" y="35" width="150" height="115" rx="5" strokeDasharray="4 4" />
+          <rect x="25" y="35" width="150" height="115" rx="5" transform="rotate(-12 100 92)" />
+          <rect
+            x="40"
+            y="25"
+            width="150"
+            height="115"
+            rx="5"
+            transform="rotate(18 115 82)"
+            fill="currentColor"
+            fillOpacity=".06"
+          />
+        </>
+      ) : (
+        <>
+          <rect
+            x="47"
+            y="22"
+            width="112"
+            height="138"
+            rx="8"
+            transform="rotate(8 103 91)"
+            fill="currentColor"
+            fillOpacity=".05"
+          />
+          <rect x="35" y="15" width="112" height="138" rx="8" className="fill-muted" />
+          <path d="M52 38h45M52 48h27M52 126h78" strokeLinecap="round" />
+          <rect x="55" y="94" width="14" height="22" rx="2" fill="currentColor" fillOpacity=".12" />
+          <rect x="82" y="80" width="14" height="36" rx="2" fill="currentColor" fillOpacity=".18" />
+          <rect x="109" y="62" width="14" height="54" rx="2" fill="currentColor" fillOpacity=".24" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 export interface TaskGuidanceProps {
   /** Drops a starter prompt into the composer. */
   onSelect: (text: string) => void;
   /**
-   * The compose input — rendered as the visual hero between the subtitle and
-   * the starter chips. The new-task landing is a single centered stack:
-   * badge → headline → subtitle → input → starters.
+   * The compose input, rendered below the headline and starter cards.
    */
   children?: ReactNode;
 }
@@ -104,21 +181,43 @@ export function TaskGuidance({ onSelect, children }: TaskGuidanceProps) {
         </p>
       </div>
 
-      <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-[1.65fr_1fr]">
         {STARTERS.map((item) => {
           const Icon = item.icon;
+          const featured = item.illustration === "analyze";
           return (
             <button
               key={item.titleKey}
               type="button"
               onClick={() => onSelect(t(item.promptKey))}
-              className="group border-border/60 bg-card/50 hover:border-border flex cursor-pointer flex-col gap-2 rounded-xl border p-3.5 text-left shadow-sm backdrop-blur-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              className={cn(
+                "card group bg-muted/60 hover:bg-muted focus-visible:ring-ring focus-visible:ring-offset-background relative isolate flex min-h-36 cursor-pointer overflow-hidden rounded-xl p-5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:p-6",
+                featured
+                  ? "flex-col items-center justify-center text-center sm:col-start-2 sm:row-span-2 sm:row-start-1"
+                  : "flex-col items-start justify-center sm:col-start-1",
+              )}
             >
-              <div className="flex items-center gap-2">
-                <Icon className="text-primary size-4 shrink-0" aria-hidden />
-                <span className="text-foreground text-sm font-medium">{t(item.titleKey)}</span>
+              <div
+                className={cn(
+                  "text-muted-foreground/25 pointer-events-none motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105",
+                  featured
+                    ? "mb-3 h-32 w-36 sm:h-36 sm:w-40"
+                    : "absolute -right-10 -bottom-7 -z-10 size-44 opacity-60 sm:opacity-100",
+                )}
+              >
+                <StarterIllustration kind={item.illustration} />
               </div>
-              <span className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">{t(item.promptKey)}</span>
+              <div className={cn("flex flex-col gap-1.5", !featured && "w-3/4")}>
+                <span className="text-foreground flex items-center gap-1.5 text-base font-semibold">
+                  <Icon className={cn("shrink-0", featured ? "size-4" : "size-5", item.accent)} aria-hidden />
+                  {t(item.titleKey)}
+                  <ChevronRight
+                    className="size-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+                    aria-hidden
+                  />
+                </span>
+                <span className="text-muted-foreground text-sm leading-relaxed">{t(item.descriptionKey)}</span>
+              </div>
             </button>
           );
         })}

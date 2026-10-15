@@ -1,5 +1,14 @@
+import { hashPassword } from "better-auth/crypto";
+
 import type {
+  AdminCreateMcpServerInput,
+  AdminCreateUserInput,
+  AdminMcpTestResult,
+  AdminSystemMcpServer,
   AdminSystemSkill,
+  AdminTestMcpServerInput,
+  AdminUpdateMcpServerInput,
+  AdminUsersQuery,
   EvaluationOverview,
   EvaluationSignal,
   EvaluationSource,
@@ -11,13 +20,13 @@ import type {
   SkillSyncResult,
   SkillSyncStatus,
   TaskLoadout,
+  TaskRunEvalDetail,
 } from "@aibuddy/common";
 import type { aiStreamStructured } from "@aibuddy/ai";
 import type { OpenRouterLookupResult } from "@aibuddy/core";
 
 import { createR2Client } from "@/lib/r2";
 import type { Database } from "@/db";
-import type { mcpServer } from "@/db/schemas";
 import { createR2FileStorage } from "@/infra/r2-file-storage";
 import type {
   toAdminInvitationCode,
@@ -27,10 +36,22 @@ import type {
   toAdminTierConfig,
   toAdminUser,
 } from "@/mappers/admin-mapper";
+import { createAdminMcpRepository } from "@/repositories/admin-mcp-repository";
+import { createAdminUserCreationRepository } from "@/repositories/admin-user-creation-repository";
 import { createSkillRepository } from "@/repositories/skill-repository";
 
 import { createAdminActivityService } from "./admin-activity-service";
 import type { AdminActivitySummary } from "./admin-activity-service";
+import { createAdminAnalyticsService } from "./admin-analytics-service";
+import type {
+  AnalyticsAgentUsage,
+  AnalyticsDailyTrend,
+  AnalyticsModelDistribution,
+  AnalyticsPeriod,
+  AnalyticsSummary,
+  AnalyticsTokenPoint,
+  AnalyticsTopUser,
+} from "./admin-analytics-service";
 import { createAdminCreditService } from "./admin-credit-service";
 import type { AdminUserCredits } from "./admin-credit-service";
 import { createAdminEvaluationService } from "./admin-evaluation-service";
@@ -55,6 +76,7 @@ import type {
   AdminTaskStep,
 } from "./admin-task-service";
 import { createAdminTierConfigService } from "./admin-tier-config-service";
+import { createAdminUserCreationService } from "./admin-user-creation-service";
 import { createAdminUserService } from "./admin-user-service";
 
 // The user / model / tier-config / invitation-code payloads are defined by their
@@ -68,7 +90,6 @@ type AdminInvitationCode = ReturnType<typeof toAdminInvitationCode>;
 type AdminInvitationCodeSummary = ReturnType<typeof toAdminInvitationCodeSummary>;
 
 /** System MCP server row (system-scoped `mcp_server`). */
-type AdminSystemMcpServer = typeof mcpServer.$inferSelect;
 
 /** Awaited streamed LLM-as-judge result for one part's compaction. */
 type CompactionEvalStream = Awaited<ReturnType<typeof aiStreamStructured>>;
@@ -92,17 +113,12 @@ interface AdminPage<T> {
 export interface AdminService {
   // ── Users (admin-user-service) ──
   /** Paginated cross-user directory with role / tier / task-count joins. */
-  listUsers(query: {
-    page: number;
-    pageSize: number;
-    search?: string;
-    sortBy: string;
-    sortOrder: string;
-  }): Promise<AdminPage<AdminUser>>;
+  createUser(input: AdminCreateUserInput, actorId: string): Promise<{ id: string }>;
+  listUsers(query: AdminUsersQuery): Promise<AdminPage<AdminUser>>;
   /** Full admin view of one user; throws 404 when missing. */
   getUser(id: string): Promise<AdminUser>;
   /** Update basic fields, sync roles, and upsert the subscription tier. */
-  updateUser(id: string, data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string }): Promise<null>;
+  updateUser(id: string, data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string }, actorId: string): Promise<null>;
 
   // ── Models (admin-model-service) ──
   /** All models, ascending by sort order. */
@@ -145,11 +161,12 @@ export interface AdminService {
 
   // ── System MCP servers (admin-mcp-server-service) ──
   /** All system-scoped MCP servers, ascending by sort order. */
+  testSystemMcpServer(data: AdminTestMcpServerInput): Promise<AdminMcpTestResult>;
   listSystemMcpServers(): Promise<AdminSystemMcpServer[]>;
   /** Insert a system-scoped MCP server; returns id/name. */
-  createSystemMcpServer(data: Record<string, unknown>): Promise<{ id: string; name: string }>;
+  createSystemMcpServer(data: AdminCreateMcpServerInput): Promise<{ id: string; name: string }>;
   /** Patch a system-scoped MCP server; throws 404 when missing. */
-  updateSystemMcpServer(id: string, data: Record<string, unknown>): Promise<null>;
+  updateSystemMcpServer(id: string, data: AdminUpdateMcpServerInput): Promise<null>;
 
   // ── Schedules (admin-schedule-service) ──
   /** Paginated cross-user schedule oversight (prompts excluded). */
@@ -218,6 +235,24 @@ export interface AdminService {
   }): Promise<EvaluationVersionTaskList>;
   /** Fire-and-forget: enqueue judge evaluation for all unseen benchmark tasks. Returns queued count. */
   judgeTasksBatch(): Promise<{ queued: number }>;
+  /** Fetch the deep run evaluation for a task; null when none has been requested yet. */
+  getTaskRunEval(taskId: string): Promise<TaskRunEvalDetail | null>;
+  /** Request a deep run evaluation for a task; fires the judge async and returns status. */
+  requestTaskRunJudge(taskId: string): Promise<{ status: "queued" | "pending" }>;
+
+  // ── Analytics (admin-analytics-service) ──
+  /** Summary cards with period-over-period delta %. */
+  getAnalyticsSummary(period: AnalyticsPeriod): Promise<AnalyticsSummary>;
+  /** Token usage trend — hourly buckets for "today", daily for "7d"/"30d". */
+  getAnalyticsTokenTrend(period: AnalyticsPeriod): Promise<AnalyticsTokenPoint[]>;
+  /** Top models by total tokens consumed. */
+  getAnalyticsModelDistribution(period: AnalyticsPeriod): Promise<AnalyticsModelDistribution[]>;
+  /** Top users by total tokens consumed. */
+  getAnalyticsTopUsers(period: AnalyticsPeriod): Promise<AnalyticsTopUser[]>;
+  /** Daily task + distinct-user counts. */
+  getAnalyticsDailyTrend(period: AnalyticsPeriod): Promise<AnalyticsDailyTrend[]>;
+  /** Agent-type distribution by execution count. */
+  getAnalyticsAgentUsage(period: AnalyticsPeriod): Promise<AnalyticsAgentUsage[]>;
 
   // ── Sessions (admin-session-service) ──
   /** Paginated auth sessions for one user (most-recently-seen first). */
@@ -264,14 +299,16 @@ export interface AdminService {
 export function createAdminService(db: Database): AdminService {
   return {
     ...createAdminUserService(db),
+    ...createAdminUserCreationService({ repository: createAdminUserCreationRepository(db), hashPassword }),
     ...createAdminModelService(db),
     ...createAdminTierConfigService(db),
     ...createAdminInvitationCodeService(db),
     ...createAdminCreditService(db),
     ...createAdminSubscriptionService(db),
-    ...createAdminMcpServerService(db),
+    ...createAdminMcpServerService(createAdminMcpRepository(db)),
     ...createAdminScheduleService(db),
     ...createAdminTaskService(db),
+    ...createAdminAnalyticsService(db),
     ...createAdminEvaluationService(db),
     ...createAdminSessionService(db),
     ...createAdminActivityService(db),

@@ -1,0 +1,67 @@
+[
+  {
+    "id": "o1",
+    "name": "星河科技",
+    "parent_id": null
+  },
+  {
+    "id": "o2",
+    "name": "技术中心",
+    "parent_id": "o1"
+  },
+  {
+    "id": "o21",
+    "name": "平台研发部",
+    "parent_id": "o2"
+  },
+  {
+    "id": "o22",
+    "name": "业务研发部",
+    "parent_id": "o2"
+  },
+  {
+    "id": "o23",
+    "name": "运维部",
+    "parent_id": "o2"
+  },
+  {
+    "id": "o3",
+    "name": "运营中心",
+    "parent_id": "o1"
+  },
+  {
+    "id": "o31",
+    "name": "用户运营部",
+    "parent_id": "o3"
+  },
+  {
+    "id": "o32",
+    "name": "内容部",
+    "parent_id": "o3"
+  },
+  {
+    "id": "o33",
+    "name": "客服部",
+    "parent_id": "o3"
+  },
+  {
+    "id": "o4",
+    "name": "财务部",
+    "parent_id": "o1"
+  },
+  {
+    "id": "o5",
+    "name": "风控审计部",
+    "parent_id": "o1"
+  },
+  {
+    "id": "o6",
+    "name": "市场部",
+    "parent_id": "o1"
+  },
+  {
+    "id": "o7",
+    "name": "人力行政部",
+    "parent_id": "o1"
+  }
+]

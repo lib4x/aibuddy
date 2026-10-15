@@ -16,11 +16,15 @@ import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import { cn } from "@aibuddy/app/lib/utils";
 import { useAdminJudgeBatch } from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { KpiSparkChart, StepDistributionChart } from "./charts";
 import { formatCount, formatDuration, formatPct, formatUsd, orDash, signOf, wilsonInterval } from "./format";
 
-type KpiId = Exclude<keyof EvaluationKpis, "settled" | "feedbackCoverage" | "ratedReplies" | "judgeSuccessRate" | "judgeCoverage">;
+type KpiId = Exclude<
+  keyof EvaluationKpis,
+  "settled" | "feedbackCoverage" | "ratedReplies" | "judgeSuccessRate" | "judgeCoverage"
+>;
 type SparkKpiId = (typeof SPARK_IDS)[number];
 
 /** Below this many samples a window's rate is mostly noise — its delta is hidden, not coloured. */
@@ -208,7 +212,7 @@ export function OverviewView({
           const trendTone =
             trend == null || trend === "flat"
               ? null
-              : trend === "up" === (spec.better === "up")
+              : (trend === "up") === (spec.better === "up")
                 ? "text-success"
                 : "text-destructive";
 
@@ -216,12 +220,8 @@ export function OverviewView({
             <>
               <span className="text-muted-foreground flex items-center gap-1 text-xs">
                 {t(`kpi.${spec.id}`)}
-                {trend === "up" && trendTone && (
-                  <TrendingUp className={cn("size-3 shrink-0", trendTone)} />
-                )}
-                {trend === "down" && trendTone && (
-                  <TrendingDown className={cn("size-3 shrink-0", trendTone)} />
-                )}
+                {trend === "up" && trendTone && <TrendingUp className={cn("size-3 shrink-0", trendTone)} />}
+                {trend === "down" && trendTone && <TrendingDown className={cn("size-3 shrink-0", trendTone)} />}
               </span>
               <span className="text-2xl font-semibold tabular-nums">{orDash(value, spec.format)}</span>
               <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -257,9 +257,7 @@ export function OverviewView({
           <div
             className={cn(
               "grid gap-5",
-              judgeStats && overview.configVersions.length > 0
-                ? "lg:grid-cols-[1fr_1.8fr]"
-                : "grid-cols-1",
+              judgeStats && overview.configVersions.length > 0 ? "lg:grid-cols-[1fr_1.8fr]" : "grid-cols-1",
             )}
           >
             {judgeStats && <JudgeStatsCard stats={judgeStats} kpis={current} />}
@@ -489,7 +487,9 @@ export function OverviewView({
                   <div className="bg-muted h-2 overflow-hidden rounded">
                     <div
                       className="bg-chart-3 h-full"
-                      style={{ width: `${(slice.cost / Math.max(0.000001, overview.costByModel[0]?.cost ?? 0)) * 100}%` }}
+                      style={{
+                        width: `${(slice.cost / Math.max(0.000001, overview.costByModel[0]?.cost ?? 0)) * 100}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -549,7 +549,7 @@ function JudgeStatsCard({ stats, kpis }: { stats: EvaluationJudgeStats; kpis: Ev
       <CardContent className="flex flex-col gap-4">
         {showJudgeRate && (
           <div className="flex items-baseline gap-2.5">
-            <span className="text-3xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <span className="text-3xl font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
               {orDash(kpis.judgeSuccessRate, formatPct)}
             </span>
             <span className="text-muted-foreground text-sm">{t("judge.successRateLabel")}</span>
@@ -576,9 +576,7 @@ function JudgeStatsCard({ stats, kpis }: { stats: EvaluationJudgeStats; kpis: Ev
             <div key={v} className="flex items-center gap-2">
               <span className={cn("size-2.5 rounded-[2px]", VERDICT_COLOR[v])} />
               <span className="text-xs">{t(`judge.verdict.${v}`)}</span>
-              <span className="text-muted-foreground text-xs tabular-nums">
-                {orDash(stats[`${v}Rate`], formatPct)}
-              </span>
+              <span className="text-muted-foreground text-xs tabular-nums">{orDash(stats[`${v}Rate`], formatPct)}</span>
             </div>
           ))}
         </div>
@@ -600,6 +598,7 @@ function ConfigVersionsCard({
   onDrillVersion: (v: ConfigVersionBreakdown) => void;
 }) {
   const { t } = useTranslation("evaluation");
+  const canManage = useAdminAction("evaluations.run");
   const judgeBatch = useAdminJudgeBatch();
   const baselineIdx = versions.reduce((maxI, v, i, arr) => (v.tasks > arr[maxI].tasks ? i : maxI), 0);
   const baseline = versions[baselineIdx];
@@ -627,14 +626,10 @@ function ConfigVersionsCard({
             variant="outline"
             size="sm"
             onClick={handleRejudge}
-            disabled={judgeBatch.isPending}
+            disabled={!canManage || judgeBatch.isPending}
             className="shrink-0"
           >
-            {judgeBatch.isPending ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3.5" />
-            )}
+            {judgeBatch.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
             {t("configVersions.rejudgeBtn")}
           </Button>
         </div>
@@ -654,7 +649,7 @@ function ConfigVersionsCard({
                 key={`${v.hash}-${i}`}
                 type="button"
                 onClick={() => onDrillVersion(v)}
-                className="hover:bg-accent/50 -mx-1 grid grid-cols-[auto_1fr_auto] cursor-pointer items-center gap-x-4 gap-y-1 rounded-md px-1 py-3 text-left transition-colors first:pt-0 last:pb-0"
+                className="hover:bg-accent/50 -mx-1 grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 rounded-md px-1 py-3 text-left transition-colors first:pt-0 last:pb-0"
               >
                 {/* Left: version label + hash */}
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -668,7 +663,10 @@ function ConfigVersionsCard({
                   <code className="text-muted-foreground hidden text-xs sm:block">{v.hash}</code>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {isLatest && (
-                      <Badge variant="outline" className="text-2xs border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
+                      <Badge
+                        variant="outline"
+                        className="text-2xs border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                      >
                         {t("configVersions.current")}
                       </Badge>
                     )}
@@ -682,7 +680,7 @@ function ConfigVersionsCard({
 
                 {/* Middle: success rate bar */}
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="bg-muted min-w-0 h-2 flex-1 overflow-hidden rounded-full">
+                  <div className="bg-muted h-2 min-w-0 flex-1 overflow-hidden rounded-full">
                     <div
                       className={cn(
                         "h-full rounded-full transition-all",

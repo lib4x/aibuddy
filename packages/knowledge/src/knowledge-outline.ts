@@ -23,6 +23,11 @@ export function estimateTokens(text: string): number {
 // ATX heading: 1–6 `#`, a space, the title, optional trailing `#`s.
 const HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE_RE = /^\s*(```|~~~)/;
+// OCR noise: a title that is a bare HTML tag (e.g. GLM-OCR wraps centred text in
+// `<div align="center">` which lands as its own heading line).
+const HTML_TAG_TITLE_RE = /^<[a-z][^>]*>$/i;
+// OCR noise: a title that is a code-fence opener (decorative block misread as heading).
+const CODE_FENCE_TITLE_RE = /^(`{3,}|~{3,})/;
 
 interface Heading {
   line: number;
@@ -40,7 +45,10 @@ function collectHeadings(lines: string[]): Heading[] {
     }
     if (inFence) continue;
     const m = HEADING_RE.exec(lines[i]);
-    if (m) heads.push({ line: i, level: m[1].length, title: m[2].trim() });
+    if (!m) continue;
+    const title = m[2].trim();
+    if (HTML_TAG_TITLE_RE.test(title) || CODE_FENCE_TITLE_RE.test(title)) continue;
+    heads.push({ line: i, level: m[1].length, title });
   }
   return heads;
 }

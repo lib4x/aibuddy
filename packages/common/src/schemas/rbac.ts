@@ -14,7 +14,7 @@ const keyToken = z
 const permissionKey = z
   .string()
   .min(1)
-  .regex(/^[a-z0-9_]+:[a-z0-9_*]+$/, "must look like resource:action");
+  .regex(/^[a-z0-9_]+(:[a-z0-9_]+)+$/, "must look like resource:action");
 
 // ── permission groups ────────────────────────────────────────────────────────
 export const newPermissionGroupSchema = z.object({
@@ -38,7 +38,10 @@ export const permissionGroupUpdateSchema = z.object({
 export const newPermissionSchema = z.object({
   groupId: keyToken,
   // action suffix ("read") or full key ("users:read"); service composes the final key.
-  key: z.string().min(1).regex(/^[a-z0-9_]+(:[a-z0-9_*]+)?$/, "invalid permission key"),
+  key: z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9_]+(:[a-z0-9_*]+)?$/, "invalid permission key"),
   name: z.string().min(1),
   description: z.string().nullish(),
 });
@@ -58,8 +61,18 @@ export const newRoleSchema = z.object({
 });
 
 export const roleUpdateSchema = z.object({
+  expectedVersion: z.string().datetime().optional(),
   displayName: z.string().min(1).optional(),
   description: z.string().nullish(),
   level: z.number().int().min(0).max(100).optional(),
   permissionKeys: z.array(permissionKey).optional(),
 });
+
+// ── Inferred input types (shared by server validation and client code) ──────
+
+export type NewPermissionGroup = z.infer<typeof newPermissionGroupSchema>;
+export type PermissionGroupUpdate = z.infer<typeof permissionGroupUpdateSchema>;
+export type NewPermission = z.infer<typeof newPermissionSchema>;
+export type PermissionUpdate = z.infer<typeof permissionUpdateSchema>;
+export type NewRole = z.infer<typeof newRoleSchema>;
+export type RoleUpdate = z.infer<typeof roleUpdateSchema>;

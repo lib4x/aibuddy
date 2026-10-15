@@ -19,6 +19,7 @@ export interface AgentService {
     userId: string,
     isAdmin: boolean,
     data: {
+      isActive?: boolean;
       slug: string;
       name: string;
       persona?: string;
@@ -94,6 +95,7 @@ export function createAgentService(repo: AgentRepository): AgentService {
       userId: string,
       isAdmin: boolean,
       data: {
+        isActive?: boolean;
         slug: string;
         name: string;
         persona?: string;
@@ -113,6 +115,7 @@ export function createAgentService(repo: AgentRepository): AgentService {
       // Admins curate the shared catalogue (owner null); everyone else owns what they make.
       const ownerId = isAdmin ? null : userId;
       const result = await repo.create({
+        isActive: data.isActive ?? true,
         slug: data.slug,
         name: data.name,
         persona: data.persona ?? null,

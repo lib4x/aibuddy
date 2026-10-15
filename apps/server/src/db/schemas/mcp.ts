@@ -26,7 +26,7 @@ export const mcpServer = pgTable(
     name: varchar("name", { length: 64 }).notNull(),
     displayName: varchar("display_name", { length: 128 }),
     description: text("description"),
-    icon: varchar("icon", { length: 128 }),
+    icon: text("icon"),
     author: varchar("author", { length: 128 }),
     transport: jsonb("transport").notNull(),
     credentials: text("credentials"),

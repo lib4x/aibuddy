@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { Icon as IconifyIcon } from "@iconify/react";
 import { AlertTriangle, ChevronDown, ChevronRight, Key, Loader2, Network, RefreshCw, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { McpServer, McpServerTool, McpToolPermission, McpToolSetting } from "@aibuddy/common";
 
 import { cn } from "@/lib/utils";
+import { CapabilityIcon } from "@/components/capability-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -18,6 +18,8 @@ import {
   useUpdateMcpToolSettings,
 } from "@/hooks/queries/use-mcp";
 
+import { McpIcon } from "./mcp-icon";
+
 export function McpServerDetail({ serverId, actions }: { serverId: string; actions?: ReactNode }) {
   const { t } = useTranslation("toolkit");
   const { data } = useMcpServerList();
@@ -28,7 +30,7 @@ export function McpServerDetail({ serverId, actions }: { serverId: string; actio
   const refreshMutation = useRefreshMcpServerTools();
 
   const authExpired = refreshMutation.error instanceof ApiError && refreshMutation.error.code === "MCP_AUTH_EXPIRED";
-  const needsAuth = !server?.authorized || authExpired;
+  const needsAuth = server?.authType !== "none" && (!server?.authorized || authExpired);
 
   if (!server) {
     return (
@@ -40,7 +42,7 @@ export function McpServerDetail({ serverId, actions }: { serverId: string; actio
 
   return (
     <ScrollArea className="h-full w-full">
-      <div className="px-8 py-10">
+      <div className="px-1 py-3 sm:px-4">
         <div className="mx-auto w-full max-w-4xl">
           <ServerHeader server={server} needsAuth={needsAuth} authExpired={authExpired} actions={actions} />
           <ToolsSection
@@ -85,19 +87,19 @@ function ServerHeader({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-4">
-        <div className="bg-muted flex size-12 shrink-0 items-center justify-center rounded-md">
+      <div className="flex flex-wrap items-start gap-4">
+        <CapabilityIcon detail>
           {server.icon ? (
-            <IconifyIcon icon={server.icon} className="text-muted-foreground size-6" />
+            <McpIcon icon={server.icon} className="size-6 object-contain" />
           ) : (
             <Network className="text-muted-foreground size-6" />
           )}
-        </div>
+        </CapabilityIcon>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold">{server.displayName || server.name}</h2>
             <Badge variant={isOnline ? "default" : "secondary"} className="text-2xs font-normal">
-              {isOnline ? t("mcpServer.connected", "Connected") : t("mcpServer.disconnected", "Disconnected")}
+              {isOnline ? t("connectors.enabled") : t(needsAuth ? "connectors.needsAuth" : "connectors.disabled")}
             </Badge>
           </div>
           {server.description && <p className="text-muted-foreground mt-1 text-sm">{server.description}</p>}

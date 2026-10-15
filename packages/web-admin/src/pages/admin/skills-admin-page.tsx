@@ -1,11 +1,15 @@
-import { useState } from "react";
-import { ArrowLeftRight, CloudUpload, EllipsisVertical, RefreshCw, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { ArrowLeftRight, CloudUpload, EllipsisVertical, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import type { AdminSystemSkill } from "@aibuddy/common";
+import { SKILL_CATEGORIES } from "@aibuddy/common";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
 import { PageBreadcrumb } from "@aibuddy/app/components/layout/page-breadcrumb";
+import { SkillCover } from "@aibuddy/app/components/skill-gallery/skill-list-item";
+import { DataTable } from "@aibuddy/app/components/table";
 import { Button } from "@aibuddy/app/components/ui/button";
 import {
   DropdownMenu,
@@ -14,36 +18,60 @@ import {
   DropdownMenuTrigger,
 } from "@aibuddy/app/components/ui/dropdown-menu";
 import { SegmentedControl, type SegmentedControlOption } from "@aibuddy/app/components/ui/segmented-control";
-import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
 import { Switch } from "@aibuddy/app/components/ui/switch";
-import { humanizeSkillName, SKILL_CATEGORY_META, skillCoverMeta } from "@aibuddy/app/lib/skill-category";
+import { useIsMobile } from "@aibuddy/app/hooks/use-mobile";
+import { humanizeSkillName } from "@aibuddy/app/lib/skill-category";
+import { skillDisplayName, skillSummary } from "@aibuddy/app/lib/skill-presentation";
 import { cn } from "@aibuddy/app/lib/utils";
 import { FilterBar, FilterBarLabel, FilterBarSearch } from "@aibuddy/web-admin/components/filter-bar";
 import {
-  useAdminRefreshSystemSkillCache,
   useAdminSkillSyncStatus,
   useAdminSystemSkills,
   useAdminToggleSystemSkill,
 } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { driftCount, SkillDeleteDialog } from "./skill-admin-shared";
+import { SkillImportDialog } from "./skill-import-dialog";
+import { SkillMaintenanceDialog } from "./skill-maintenance-dialog";
 
 // ============================================================================
-// Page — governance console (list). Detail / import / sync are sibling routes.
+// Page — governance console with an inline import dialog.
 // ============================================================================
 
 /**
- * Admin system-skill console — the list route (`/admin/skills`). A stat strip
- * surfaces library health, a toolbar filters, and each row is a governance line.
- * Opening a skill, importing, and reconciling are all separate routes
- * (`/admin/skills/:name`, `/admin/skills/import`, `/admin/skills/sync`) so every
- * maintenance surface is full-screen and deep-linkable — not a modal or swap.
+ * Admin system-skill console — the list route (`/admin/skills`).
+ * Filters and aligned metadata keep the library easy to scan.
+ * Import opens over the table, preserving filters and pagination.
+ * Maintenance dialogs preserve the table; details use a dedicated route.
  */
 export function SkillsAdminPage() {
   const { t } = useTranslation("admin");
-  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [maintenance, setMaintenance] = useState<"sync" | "refresh" | null>(() =>
+    params.get("maintenance") === "sync" ? "sync" : null,
+  );
+  const closeMaintenance = () => {
+    setMaintenance(null);
+    if (params.has("maintenance")) {
+      const next = new URLSearchParams(params);
+      next.delete("maintenance");
+      setParams(next, { replace: true });
+    }
+  };
+  const [importTarget, setImportTarget] = useState<{ replaceName: string | null } | null>(() =>
+    params.has("import") ? { replaceName: params.get("replace") } : null,
+  );
+  const closeImport = () => {
+    setImportTarget(null);
+    if (params.has("import")) {
+      const next = new URLSearchParams(params);
+      next.delete("import");
+      next.delete("replace");
+      setParams(next, { replace: true });
+    }
+  };
   const { data, isLoading, error } = useAdminSystemSkills();
-  const refresh = useAdminRefreshSystemSkillCache();
   const sync = useAdminSkillSyncStatus();
 
   const [confirmDeleteName, setConfirmDeleteName] = useState<string | null>(null);
@@ -53,7 +81,7 @@ export function SkillsAdminPage() {
     error instanceof Error ? error.message : error ? t("skills.empty", "No system skills yet") : null;
 
   // Orphans (DB row, no storage) are kept out of the list — a row that only
-  // 404s on open is noise. They (and the rest of the drift) live in the sync route.
+  // 404s on open is noise. They (and the rest of the drift) live in the sync dialog.
   const present = skills.filter((s) => !s.storageMissing);
   const driftN = sync.data ? driftCount(sync.data) : 0;
 
@@ -74,14 +102,13 @@ export function SkillsAdminPage() {
               variant="ghost"
               size="sm"
               className="h-8"
-              onClick={() => refresh.mutate()}
-              disabled={refresh.isPending}
+              onClick={() => setMaintenance("refresh")}
               title={t("skills.refresh.tooltip", "Refresh metadata cache")}
             >
-              <RefreshCw className={cn("size-3.5", refresh.isPending && "animate-spin")} />
+              <RefreshCw className="size-3.5" />
               {t("skills.refresh.action", "Refresh")}
             </Button>
-            <Button variant="ghost" size="sm" className="h-8" onClick={() => navigate("/admin/skills/sync")}>
+            <Button variant="ghost" size="sm" className="h-8" onClick={() => setMaintenance("sync")}>
               <ArrowLeftRight className="size-3.5" />
               {t("skills.sync.title", "Sync")}
               {driftN > 0 && (
@@ -90,7 +117,7 @@ export function SkillsAdminPage() {
                 </span>
               )}
             </Button>
-            <Button variant="outline" size="sm" className="h-8" onClick={() => navigate("/admin/skills/import")}>
+            <Button variant="outline" size="sm" className="h-8" onClick={() => setImportTarget({ replaceName: null })}>
               <CloudUpload className="size-3.5" />
               {t("skills.import.action", "Import")}
             </Button>
@@ -104,12 +131,17 @@ export function SkillsAdminPage() {
         <SkillConsole
           skills={present}
           isLoading={isLoading}
-          onOpen={(name) => navigate(`/admin/skills/${name}`)}
           onRequestDelete={setConfirmDeleteName}
-          onUploadNewVersion={(name) => navigate(`/admin/skills/import?replace=${encodeURIComponent(name)}`)}
+          onUploadNewVersion={(name) => setImportTarget({ replaceName: name })}
         />
       )}
 
+      {maintenance && <SkillMaintenanceDialog mode={maintenance} onClose={closeMaintenance} />}
+      <SkillImportDialog
+        open={importTarget !== null}
+        replaceName={importTarget?.replaceName}
+        onOpenChange={(open) => !open && closeImport()}
+      />
       <SkillDeleteDialog
         name={confirmDeleteName}
         onOpenChange={(open) => !open && setConfirmDeleteName(null)}
@@ -120,7 +152,7 @@ export function SkillsAdminPage() {
 }
 
 // ============================================================================
-// Console — governance list (FilterBar + rows), matching the admin list pattern
+// Console — shared admin DataTable with skill-specific filters and cells
 // ============================================================================
 
 type StatusFilter = "all" | "published" | "unpublished";
@@ -128,186 +160,284 @@ type StatusFilter = "all" | "published" | "unpublished";
 function SkillConsole({
   skills,
   isLoading,
-  onOpen,
   onRequestDelete,
   onUploadNewVersion,
 }: {
   skills: AdminSystemSkill[];
   isLoading: boolean;
-  onOpen: (name: string) => void;
   onRequestDelete: (name: string) => void;
   onUploadNewVersion: (name: string) => void;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
+  const { t: tk } = useTranslation("toolkit");
+  const isMobile = useIsMobile();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
-
+  const [category, setCategory] = useState("all");
   const total = skills.length;
   const published = skills.filter((s) => s.enabled).length;
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return skills
+      .filter((s) => {
+        const matchStatus = status === "all" || (status === "published" ? s.enabled : !s.enabled);
+        const matchQuery =
+          !q ||
+          [
+            s.name,
+            humanizeSkillName(s.name),
+            s.displayName ?? "",
+            s.displayNameZh ?? "",
+            s.summary ?? "",
+            s.summaryZh ?? "",
+            s.description,
+            s.descriptionZh ?? "",
+          ].some((text) => text.toLowerCase().includes(q));
+        return matchStatus && matchQuery && (category === "all" || s.category?.some((c) => c === category));
+      })
+      .sort(
+        (a, b) => (Date.parse(b.uploadedAt) || 0) - (Date.parse(a.uploadedAt) || 0) || a.name.localeCompare(b.name),
+      );
+  }, [skills, query, status, category]);
 
-  const q = query.trim().toLowerCase();
-  const filtered = skills.filter((s) => {
-    const matchStatus = status === "all" || (status === "published" ? s.enabled : !s.enabled);
-    const matchQuery =
-      !q || s.name.toLowerCase().includes(q) || (s.descriptionZh ?? s.description).toLowerCase().includes(q);
-    return matchStatus && matchQuery;
-  });
+  const columns = useMemo<ColumnDef<AdminSystemSkill>[]>(
+    () => [
+      {
+        accessorKey: "name",
+        header: t("skills.list.skill"),
+        // ColGroup treats zero as auto; otherwise TanStack supplies 150px and
+        // the browser distributes surplus width across every fixed column.
+        size: 0,
+        cell: ({ row }) => <SkillIdentity skill={row.original} />,
+      },
+      {
+        accessorKey: "uploadedAt",
+        header: t("skills.list.upload"),
+        size: 128,
+        sortingFn: (a, b) => (Date.parse(a.original.uploadedAt) || 0) - (Date.parse(b.original.uploadedAt) || 0),
+        cell: ({ row }) => {
+          const skill = row.original;
+          const uploader = skill.uploaderName ?? t("skills.uploadedBy.system");
+          const rel = relativeTimeKey(skill.uploadedAt);
+          const when = rel
+            ? t(rel.key, rel.fallback, rel.params)
+            : new Date(skill.uploadedAt).toLocaleDateString(i18n.language);
+          return (
+            <div className="text-xs">
+              <p className="truncate" title={uploader}>
+                {uploader}
+              </p>
+              <p className="text-muted-foreground mt-1" title={skill.uploadedAt}>
+                {when}
+              </p>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "enabled",
+        header: t("skills.list.status"),
+        size: isMobile ? 56 : 112,
+        enableSorting: false,
+        cell: ({ row }) => <SkillPublishCell skill={row.original} />,
+      },
+      {
+        id: "actions",
+        size: 52,
+        enableSorting: false,
+        header: () => null,
+        cell: ({ row }) => (
+          <SkillActions
+            skill={row.original}
+            onRequestDelete={onRequestDelete}
+            onUploadNewVersion={onUploadNewVersion}
+          />
+        ),
+      },
+    ],
+    [t, tk, i18n.language, isMobile, onRequestDelete, onUploadNewVersion],
+  );
 
   const statusOptions: SegmentedControlOption<StatusFilter>[] = [
-    { value: "all", label: t("skills.filter.all", "All"), badge: total },
-    { value: "published", label: t("skills.filter.published", "Published"), badge: published },
-    { value: "unpublished", label: t("skills.filter.unpublished", "Unpublished"), badge: total - published },
+    { value: "all", label: t("skills.filter.all"), badge: total },
+    { value: "published", label: t("skills.filter.published"), badge: published },
+    { value: "unpublished", label: t("skills.filter.unpublished"), badge: total - published },
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <FilterBar>
-        <SegmentedControl value={status} onChange={setStatus} options={statusOptions} />
-        {total > 0 && (
-          <FilterBarLabel>
-            {t("skills.countN", "{{shown}} / {{total}}", { shown: filtered.length, total })}
-          </FilterBarLabel>
-        )}
-        <FilterBarSearch
-          value={query}
-          onChange={setQuery}
-          placeholder={t("skills.search", "Search skills…")}
-          className="ml-auto"
-        />
-      </FilterBar>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {isLoading ? (
-          <ListSkeleton />
-        ) : filtered.length === 0 ? (
-          <p className="text-muted-foreground py-16 text-center text-sm">
-            {total === 0 ? t("skills.empty", "No system skills yet") : t("skills.noResults", "No matching skills")}
-          </p>
-        ) : (
-          filtered.map((skill) => (
-            <SkillRow
-              key={skill.name}
-              skill={skill}
-              onOpen={() => onOpen(skill.name)}
-              onRequestDelete={onRequestDelete}
-              onUploadNewVersion={onUploadNewVersion}
+    <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-4 pt-0 pb-2">
+      <DataTable<AdminSystemSkill>
+        columns={columns}
+        data={filtered}
+        storageKey="admin-skills-1"
+        loading={isLoading}
+        hiddenDataColumns={isMobile ? ["uploadedAt"] : []}
+        getRowClassName={() => "[&>td]:border-b-0"}
+        renderToolbar={(table) => (
+          <FilterBar className="border-0 px-0 pt-3 pb-0">
+            <SegmentedControl
+              value={status}
+              onChange={(value) => {
+                setStatus(value);
+                table.setPageIndex(0);
+              }}
+              options={statusOptions}
             />
-          ))
+            <Select
+              value={category}
+              onValueChange={(value) => {
+                setCategory(value);
+                table.setPageIndex(0);
+              }}
+            >
+              <SelectTrigger className="h-8 w-36 text-xs" aria-label={t("skills.list.category")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="w-36">
+                <SelectItem value="all">{t("skills.list.allCategories")}</SelectItem>
+                {SKILL_CATEGORIES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {tk(`skills.categories.${c}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!isLoading && filtered.length !== total && (
+              <FilterBarLabel>{t("skills.list.results", { shown: filtered.length, total })}</FilterBarLabel>
+            )}
+            <FilterBarSearch
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                table.setPageIndex(0);
+              }}
+              placeholder={t("skills.list.search")}
+              className="w-full max-w-none sm:ml-auto sm:w-64"
+            />
+          </FilterBar>
+        )}
+        renderEmpty={() => (
+          <p className="text-muted-foreground py-16 text-center text-sm">
+            {total === 0 ? t("skills.empty") : t("skills.noResults")}
+          </p>
+        )}
+      />
+    </div>
+  );
+}
+
+function SkillIdentity({ skill }: { skill: AdminSystemSkill }) {
+  const { t, i18n } = useTranslation("admin");
+  const { t: tk } = useTranslation("toolkit");
+  const description = skillSummary(skill, i18n.language);
+  return (
+    <div className="flex min-w-0 items-center gap-3 py-2 sm:gap-4">
+      <Link
+        to={`/admin/skills/${encodeURIComponent(skill.name)}`}
+        aria-label={skillDisplayName(skill, i18n.language)}
+        className="focus-visible:ring-ring shrink-0 rounded-md outline-none focus-visible:ring-2"
+      >
+        <SkillCover skill={skill} className="w-12 sm:w-18" />
+      </Link>
+      <div className="min-w-0 flex-1 whitespace-normal">
+        <Link
+          to={`/admin/skills/${encodeURIComponent(skill.name)}`}
+          title={skill.name}
+          className="text-sm leading-6 font-semibold break-words hover:underline focus-visible:underline sm:text-base"
+        >
+          {skillDisplayName(skill, i18n.language)}
+        </Link>
+        <p
+          className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-relaxed break-words sm:text-sm"
+          title={description}
+        >
+          {description || t("skills.list.noDescription")}
+        </p>
+        {(skill.version || !!skill.category?.length) && (
+          <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+            {skill.version && (
+              <span className="font-mono" title={t("skills.list.version")}>
+                v{skill.version}
+              </span>
+            )}
+            {skill.category?.map((category) => (
+              <span key={category} className="bg-muted rounded-sm px-1.5 py-0.5">
+                {tk(`skills.categories.${category}`)}
+              </span>
+            ))}
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-/** One governance row — thumbnail, identity, provenance, inline publish toggle, quick-actions. */
-function SkillRow({
+function SkillPublishCell({ skill }: { skill: AdminSystemSkill }) {
+  const { t } = useTranslation("admin");
+  const toggle = useAdminToggleSystemSkill();
+  const enabled = toggle.isPending && toggle.variables?.name === skill.name ? toggle.variables.enabled : skill.enabled;
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className={cn(
+          "hidden text-xs md:inline",
+          enabled ? "text-emerald-600 dark:text-emerald-500" : "text-muted-foreground",
+        )}
+      >
+        {toggle.isPending ? t("skills.maintenance.saving") : enabled ? t("skills.published") : t("skills.unpublished")}
+      </span>
+      <Switch
+        checked={enabled}
+        onCheckedChange={(enabled) => toggle.mutate({ name: skill.name, enabled })}
+        disabled={toggle.isPending}
+        aria-busy={toggle.isPending}
+        className={toggle.isPending ? "disabled:opacity-100" : undefined}
+        aria-label={t("skills.list.toggle", { name: humanizeSkillName(skill.name) })}
+      />
+    </div>
+  );
+}
+
+function SkillActions({
   skill,
-  onOpen,
   onRequestDelete,
   onUploadNewVersion,
 }: {
   skill: AdminSystemSkill;
-  onOpen: () => void;
   onRequestDelete: (name: string) => void;
   onUploadNewVersion: (name: string) => void;
 }) {
   const { t } = useTranslation("admin");
-  const { t: tk } = useTranslation("toolkit");
-  const toggle = useAdminToggleSystemSkill();
-  const meta = skillCoverMeta(skill.category?.[0]);
-  const Icon = meta.icon;
-  const uploader = skill.uploaderName ?? t("skills.uploadedBy.system", "system");
-  const rel = relativeTimeKey(skill.uploadedAt);
-  const when = rel ? t(rel.key, rel.fallback, rel.params) : new Date(skill.uploadedAt).toLocaleDateString();
-
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
-      className="hover:bg-muted/40 focus-visible:bg-muted/40 flex cursor-pointer items-center gap-3 border-b px-4 py-3 transition-colors outline-none"
-    >
-      <span className={cn("grid h-9 w-14 shrink-0 place-items-center rounded-md bg-gradient-to-br", meta.cover)}>
-        <Icon className={cn("size-4", meta.tint)} />
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className={cn("truncate text-sm font-semibold", !skill.enabled && "text-muted-foreground")}>
-            {humanizeSkillName(skill.name)}
-          </span>
-          <span className="text-muted-foreground text-2xs shrink-0 font-mono">{skill.name}</span>
-          {skill.version && (
-            <span className="text-muted-foreground bg-muted text-2xs shrink-0 rounded border px-1 font-mono">
-              v{skill.version}
-            </span>
-          )}
-        </div>
-        <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          {skill.category?.map((c) => (
-            <span key={c} className="text-2xs inline-flex items-center gap-1">
-              <span className={cn("size-1.5 rounded-full", SKILL_CATEGORY_META[c].dot)} />
-              {tk(`skills.categories.${c}`)}
-            </span>
-          ))}
-          <span className="text-2xs truncate">
-            {t("skills.uploadedBy.label", "by {{name}} · {{when}}", { name: uploader, when })}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-3" onClick={(e) => e.stopPropagation()}>
-        <span
-          className={cn(
-            "hidden items-center gap-1.5 text-xs font-medium sm:inline-flex",
-            skill.enabled ? "text-emerald-600 dark:text-emerald-500" : "text-muted-foreground",
-          )}
-        >
-          <span className={cn("size-1.5 rounded-full", skill.enabled ? "bg-emerald-500" : "bg-muted-foreground/40")} />
-          {skill.enabled ? t("skills.published", "Published") : t("skills.unpublished", "Unpublished")}
-        </span>
-        <Switch
-          checked={skill.enabled}
-          onCheckedChange={(v) => toggle.mutate({ name: skill.name, enabled: v })}
-          disabled={toggle.isPending}
-          aria-label={t("skills.toggle.aria", "Toggle published state")}
-        />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="text-muted-foreground">
-              <EllipsisVertical className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => onUploadNewVersion(skill.name)}>
-              <CloudUpload className="size-3.5" />
-              {t("skills.newVersion", "New version")}
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={() => onRequestDelete(skill.name)}>
-              <Trash2 className="size-3.5" />
-              {t("skills.delete.action", "Delete")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </div>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div>
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 border-b px-4 py-3">
-          <Skeleton className="h-9 w-14 rounded-md" />
-          <div className="flex-1 space-y-1.5">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-3 w-56" />
-          </div>
-          <Skeleton className="h-5 w-9 rounded-full" />
-        </div>
-      ))}
+    <div className="flex items-center justify-end gap-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground rounded-sm"
+            aria-label={t("skills.list.actions", { name: humanizeSkillName(skill.name) })}
+          >
+            <EllipsisVertical className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild>
+            <Link to={`/admin/skills/${encodeURIComponent(skill.name)}`}>
+              <Pencil className="size-3.5" />
+              {t("skills.manage.action")}
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onUploadNewVersion(skill.name)}>
+            <CloudUpload className="size-3.5" />
+            {t("skills.newVersion")}
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => onRequestDelete(skill.name)}>
+            <Trash2 className="size-3.5" />
+            {t("skills.delete.action")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

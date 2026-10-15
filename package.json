@@ -21,7 +21,8 @@
     "lint:fix": "turbo lint --fix",
     "typecheck": "turbo typecheck",
     "stylelint": "turbo stylelint",
-    "stylelint:fix": "turbo stylelint --fix"
+    "stylelint:fix": "turbo stylelint --fix",
+    "test:rbac": "pnpm --filter=@aibuddy/server exec tsx --test src/__tests__/rbac-access.test.ts src/__tests__/rbac-repository.test.ts src/__tests__/admin-permission-model.test.ts"
   },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.7.0",

@@ -1,0 +1,214 @@
+[
+  {
+    "role_id": "super_admin",
+    "permission_id": "user.view"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "user.create"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "user.edit"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "user.delete"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "role.view"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "role.assign"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "role.edit"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "order.view"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "order.edit"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "order.refund"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "fin.view"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "fin.export"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "fin.approve"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "content.view"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "content.publish"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "content.delete"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "sys.audit"
+  },
+  {
+    "role_id": "super_admin",
+    "permission_id": "sys.config"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "user.view"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "user.create"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "user.edit"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "user.delete"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "role.view"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "role.assign"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "sys.audit"
+  },
+  {
+    "role_id": "admin",
+    "permission_id": "sys.config"
+  },
+  {
+    "role_id": "developer",
+    "permission_id": "user.view"
+  },
+  {
+    "role_id": "developer",
+    "permission_id": "order.view"
+  },
+  {
+    "role_id": "developer",
+    "permission_id": "sys.audit"
+  },
+  {
+    "role_id": "ops",
+    "permission_id": "user.view"
+  },
+  {
+    "role_id": "ops",
+    "permission_id": "order.view"
+  },
+  {
+    "role_id": "ops",
+    "permission_id": "order.edit"
+  },
+  {
+    "role_id": "ops",
+    "permission_id": "content.view"
+  },
+  {
+    "role_id": "ops",
+    "permission_id": "content.publish"
+  },
+  {
+    "role_id": "cs",
+    "permission_id": "user.view"
+  },
+  {
+    "role_id": "cs",
+    "permission_id": "order.view"
+  },
+  {
+    "role_id": "cs",
+    "permission_id": "order.edit"
+  },
+  {
+    "role_id": "finance",
+    "permission_id": "order.view"
+  },
+  {
+    "role_id": "finance",
+    "permission_id": "order.refund"
+  },
+  {
+    "role_id": "finance",
+    "permission_id": "fin.view"
+  },
+  {
+    "role_id": "finance",
+    "permission_id": "fin.export"
+  },
+  {
+    "role_id": "finance",
+    "permission_id": "fin.approve"
+  },
+  {
+    "role_id": "editor",
+    "permission_id": "content.view"
+  },
+  {
+    "role_id": "editor",
+    "permission_id": "content.publish"
+  },
+  {
+    "role_id": "editor",
+    "permission_id": "content.delete"
+  },
+  {
+    "role_id": "auditor",
+    "permission_id": "user.view"
+  },
+  {
+    "role_id": "auditor",
+    "permission_id": "role.view"
+  },
+  {
+    "role_id": "auditor",
+    "permission_id": "order.view"
+  },
+  {
+    "role_id": "auditor",
+    "permission_id": "fin.view"
+  },
+  {
+    "role_id": "auditor",
+    "permission_id": "sys.audit"
+  },
+  {
+    "role_id": "hr",
+    "permission_id": "user.view"
+  },
+  {
+    "role_id": "hr",
+    "permission_id": "user.create"
+  },
+  {
+    "role_id": "hr",
+    "permission_id": "user.edit"
+  }
+]

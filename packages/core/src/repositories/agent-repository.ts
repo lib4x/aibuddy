@@ -8,6 +8,7 @@ export interface AgentRepository {
   get(idOrSlug: string): Promise<AgentDetail | null>;
   findBySlug(slug: string): Promise<Agent | null>;
   create(data: {
+    isActive?: boolean;
     slug: string;
     name: string;
     persona?: string | null;

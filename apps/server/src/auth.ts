@@ -4,11 +4,11 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { customSession, jwt } from "better-auth/plugins";
 
 import { webOrigins } from "@/lib/web-origins";
-import { getUserRolesDetailed } from "@/lib/user-roles";
+import { getUserRolesDetailed, getUserPermissions } from "@/lib/user-roles";
 
 import { db } from "./db";
 import * as schema from "./db/schemas";
-import { role, user, userRole } from "./db/schemas";
+import { rbacRole, rbacUserRole, user } from "./db/schemas";
 
 export const auth = betterAuth({
   baseURL: process.env.BASE_URL || "http://localhost:8001",
@@ -34,8 +34,11 @@ export const auth = betterAuth({
     // 角色门控(如"管理后台"菜单),所以这里把用户的角色查出来挂到 session.user.roles 上。
     // 后端管理路由仍各自 getUserRoles 校验(不信任客户端);这只喂 UI。放在最后一个插件。
     customSession(async ({ user: sessionUser, session }) => {
-      const roles = await getUserRolesDetailed(sessionUser.id);
-      return { user: { ...sessionUser, roles }, session };
+      const [roles, permissions] = await Promise.all([
+        getUserRolesDetailed(sessionUser.id),
+        getUserPermissions(sessionUser.id),
+      ]);
+      return { user: { ...sessionUser, roles, permissions }, session };
     }),
   ],
 
@@ -43,19 +46,19 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (createdUser) => {
-          // Every new signup (email/password AND OAuth) gets the built-in `user`
-          // role, so no account is left role-less. `admin` is granted separately
-          // (seed / admin UI). Idempotent via the (userId, roleId) unique index;
-          // never throw here — a failed grant must not abort the signup.
+          // Every new signup (email/password AND OAuth) gets the built-in "user"
+          // role, so no account is left role-less. "admin" is granted separately
+          // (seed / admin UI). Idempotent via the partial unique index on
+          // (user_id, role_id) WHERE source = 'manual'.
           try {
-            const baseRole = await db.query.role.findFirst({ where: eq(role.name, "user") });
+            const baseRole = await db.query.rbacRole.findFirst({ where: eq(rbacRole.id, "user") });
             if (!baseRole) {
               console.warn("[auth] built-in 'user' role missing — skipping default role grant");
               return;
             }
             await db
-              .insert(userRole)
-              .values({ userId: createdUser.id, roleId: baseRole.id })
+              .insert(rbacUserRole)
+              .values({ userId: createdUser.id, roleId: baseRole.id, source: "manual" })
               .onConflictDoNothing();
           } catch (err) {
             console.error("[auth] failed to grant default 'user' role", err);

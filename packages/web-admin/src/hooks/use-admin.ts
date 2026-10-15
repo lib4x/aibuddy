@@ -3,6 +3,7 @@
 // Implementations are split by resource into the sibling use-admin-*.ts files.
 // Consumers import from this stable path (`@aibuddy/web-admin/hooks/use-admin`); the
 // split is an internal organization detail, not an API change.
+export * from "./use-admin-analytics";
 export * from "./use-admin-users";
 export * from "./use-admin-models";
 export * from "./use-admin-plans";

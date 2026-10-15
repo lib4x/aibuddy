@@ -1,7 +1,9 @@
 import { useMemo } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
-import type { Skill, SkillSource } from "@aibuddy/common";
+import type { Skill, SkillDetail, SkillListData, SkillSource } from "@aibuddy/common";
 
 import { useSkillClient } from "../../context/service-context";
 
@@ -40,7 +42,6 @@ export function useSkillDetail(name: string | null, source: SkillSource = "syste
     queryKey: ["skill", "detail", name, source],
     queryFn: () => skill.getDetail(name!, source),
     enabled: !!name,
-    placeholderData: keepPreviousData,
   });
 }
 
@@ -50,7 +51,6 @@ export function useSkillFile(name: string | null, source: SkillSource = "system"
     queryKey: ["skill", "file", name, source, filePath],
     queryFn: () => skill.getFile(name!, source, filePath!),
     enabled: !!name && !!filePath,
-    placeholderData: keepPreviousData,
   });
 }
 
@@ -76,16 +76,46 @@ export function useUpdateSkill() {
   });
 }
 
-export function useToggleSkill() {
+export function useToggleSkill(target: Skill, feedback: "membership" | "activation" = "membership") {
   const skill = useSkillClient();
   const queryClient = useQueryClient();
+  const { t } = useTranslation("toolkit");
   return useMutation({
+    mutationKey: ["skill", "toggle", target.source, target.name],
     mutationFn: (input: { name: string; source: SkillSource; enabled: boolean }) =>
       skill.toggle(input.name, input.source, input.enabled),
-    onSuccess: (_, input) => {
-      void queryClient.invalidateQueries({ queryKey: ["skill", "list"] });
-      void queryClient.invalidateQueries({ queryKey: ["skill", "detail", input.name, input.source] });
+    onSuccess: async (_, input) => {
+      const detailKey = ["skill", "detail", input.name, input.source];
+      // Cancel older reads before publishing the confirmed state to both surfaces.
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["skill", "list"] }),
+        queryClient.cancelQueries({ queryKey: detailKey }),
+      ]);
+      const updateMembership = (item: Skill) =>
+        item.name === input.name && item.source === input.source ? { ...item, enabled: input.enabled } : item;
+      queryClient.setQueryData<SkillListData>(
+        ["skill", "list"],
+        (current) =>
+          current && {
+            ...current,
+            system: current.system.map(updateMembership),
+            user: current.user.map(updateMembership),
+          },
+      );
+      queryClient.setQueryData<SkillDetail>(detailKey, (current) =>
+        current ? { ...current, enabled: input.enabled } : current,
+      );
+      toast.success(
+        feedback === "activation"
+          ? t(input.enabled ? "skills.personal.enabled" : "skills.personal.disabled")
+          : t(input.enabled ? "skills.catalog.addSuccess" : "skills.catalog.removeSuccess"),
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["skill", "list"] }),
+        queryClient.invalidateQueries({ queryKey: detailKey }),
+      ]);
     },
+    onError: () => toast.error(t("skills.catalog.actionFailed")),
   });
 }
 

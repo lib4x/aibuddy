@@ -1,5 +1,6 @@
 import type { Table } from "@tanstack/react-table";
 import { Columns3, Pin, PinOff } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,6 +25,7 @@ interface TableConfigProps<TData> {
 // ── Component ────────────────────────────────────────────────────
 
 export function TableConfig<TData>({ table, excludeColumns = ["select", "actions"] }: TableConfigProps<TData>) {
+  const { t } = useTranslation("common");
   const settings = table.getState().tableSettings as TableSettings | undefined;
   const setSettings = table.options.meta?.setTableSettings as
     | React.Dispatch<React.SetStateAction<TableSettings>>
@@ -36,44 +38,44 @@ export function TableConfig<TData>({ table, excludeColumns = ["select", "actions
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="h-8">
           <Columns3 className="size-4" />
-          View
+          {t("tableConfig.view")}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-0" align="end">
         {/* Settings toggles */}
         {settings && setSettings && (
           <div className="space-y-3 border-b px-3 py-3">
-            <p className="text-muted-foreground text-xs font-medium uppercase">Settings</p>
+            <p className="text-muted-foreground text-xs font-medium uppercase">{t("tableConfig.settings")}</p>
             {settings.enableFullScreen !== undefined && (
               <SettingToggle
-                label="Full Screen"
-                checked={!!settings.enableFullScreen}
-                onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, enableFullScreen: !!checked }))}
+                label={t("tableConfig.fullScreen")}
+                checked={settings.enableFullScreen}
+                onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, enableFullScreen: checked }))}
               />
             )}
             {settings.enableRowDense !== undefined && (
               <SettingToggle
-                label="Dense Rows"
-                checked={!!settings.enableRowDense}
-                onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, enableRowDense: !!checked }))}
+                label={t("tableConfig.denseRows")}
+                checked={settings.enableRowDense}
+                onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, enableRowDense: checked }))}
               />
             )}
             {settings.enableSorting !== undefined && (
               <SettingToggle
-                label="Enable Sorting"
+                label={t("tableConfig.enableSorting")}
                 checked={settings.enableSorting ?? true}
                 onCheckedChange={(checked) => {
-                  setSettings((prev) => ({ ...prev, enableSorting: !!checked }));
+                  setSettings((prev) => ({ ...prev, enableSorting: checked }));
                   if (!checked) table.resetSorting();
                 }}
               />
             )}
             {settings.enableColumnFilters !== undefined && (
               <SettingToggle
-                label="Enable Filters"
+                label={t("tableConfig.enableFilters")}
                 checked={settings.enableColumnFilters ?? true}
                 onCheckedChange={(checked) => {
-                  setSettings((prev) => ({ ...prev, enableColumnFilters: !!checked }));
+                  setSettings((prev) => ({ ...prev, enableColumnFilters: checked }));
                   if (!checked) table.resetColumnFilters();
                 }}
               />
@@ -83,7 +85,7 @@ export function TableConfig<TData>({ table, excludeColumns = ["select", "actions
 
         {/* Column visibility */}
         <div className="space-y-2 px-3 py-3">
-          <p className="text-muted-foreground text-xs font-medium uppercase">Columns</p>
+          <p className="text-muted-foreground text-xs font-medium uppercase">{t("tableConfig.columns")}</p>
           <div className="max-h-[50vh] space-y-2 overflow-y-auto">
             {table
               .getAllLeafColumns()
@@ -93,10 +95,13 @@ export function TableConfig<TData>({ table, excludeColumns = ["select", "actions
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={column.getIsVisible()}
-                      onCheckedChange={(value) => column.toggleVisibility(!!value)}
+                      onCheckedChange={(value) => column.toggleVisibility(Boolean(value))}
                     />
                     <span className="capitalize">
-                      {(column.columnDef as { label?: string }).label || column.id.replace(/_/g, " ")}
+                      {(column.columnDef as { label?: string }).label ||
+                        (typeof column.columnDef.header === "string"
+                          ? column.columnDef.header
+                          : column.id.replace(/_/g, " "))}
                     </span>
                   </label>
 
@@ -104,15 +109,33 @@ export function TableConfig<TData>({ table, excludeColumns = ["select", "actions
                   {column.getCanPin() && (
                     <div className="flex">
                       {column.getIsPinned() ? (
-                        <Button variant="ghost" size="icon-sm" onClick={() => column.pin(false)} title="Unpin">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => column.pin(false)}
+                          title={t("tableConfig.unpin")}
+                          aria-label={t("tableConfig.unpin")}
+                        >
                           <PinOff className="size-3.5" />
                         </Button>
                       ) : (
                         <>
-                          <Button variant="ghost" size="icon-sm" onClick={() => column.pin("left")} title="Pin Left">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => column.pin("left")}
+                            title={t("tableConfig.pinLeft")}
+                            aria-label={t("tableConfig.pinLeft")}
+                          >
                             <Pin className="size-3.5 rotate-[-45deg]" />
                           </Button>
-                          <Button variant="ghost" size="icon-sm" onClick={() => column.pin("right")} title="Pin Right">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => column.pin("right")}
+                            title={t("tableConfig.pinRight")}
+                            aria-label={t("tableConfig.pinRight")}
+                          >
                             <Pin className="size-3.5 rotate-[45deg]" />
                           </Button>
                         </>
@@ -130,7 +153,7 @@ export function TableConfig<TData>({ table, excludeColumns = ["select", "actions
           className="h-9 w-full rounded-t-none border-t text-xs"
           onClick={() => table.resetColumnVisibility()}
         >
-          Show All Columns
+          {t("tableConfig.showAllColumns")}
         </Button>
       </PopoverContent>
     </Popover>

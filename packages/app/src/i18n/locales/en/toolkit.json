@@ -12,6 +12,15 @@
     "noServersConfigured": "No servers configured"
   },
   "apiKeys": {
+    "replaceKeyHint": "Enter and validate the key again to save. Saving enables this provider and keeps your existing models.",
+    "search": "Search providers",
+    "addProvider": "Add provider",
+    "providerDetails": "Provider details",
+    "editConnection": "Replace key / edit connection",
+    "saved": "API key saved",
+    "retry": "Retry",
+    "empty": "No providers configured. Add an API key to use your own models.",
+    "noResults": "No matching providers",
     "title": "API Keys",
     "breadcrumbToolkit": "Toolkit",
     "description": "Add your own API keys to use models directly. No credits will be consumed.",
@@ -235,6 +244,7 @@
       "description": "Upload a .zip with SKILL.md to teach the agent a new domain."
     },
     "upload": {
+      "invalidFile": "Choose a ZIP skill archive",
       "action": "Upload",
       "title": "Upload skill",
       "description": "Upload a .zip archive containing SKILL.md and any reference files. Max 1 MB.",
@@ -251,6 +261,68 @@
       "cancel": "Cancel",
       "confirm": "Delete",
       "deleting": "Deleting…"
+    },
+    "personal": {
+      "explore": "Explore skills",
+      "sourceFilter": "Skill source",
+      "toggle": "Enable or disable {{name}}",
+      "enabled": "Skill enabled",
+      "disabled": "Skill disabled",
+      "sources": {
+        "all": "All",
+        "user": "Personal",
+        "system": "Official",
+        "marketplace": "Third-party"
+      }
+    },
+    "catalog": {
+      "browse": "Browse skills",
+      "mine": "My skills",
+      "add": "Add",
+      "added": "Added",
+      "remove": "Remove from my skills",
+      "updated": "Updated {{date}}",
+      "details": "View details",
+      "detailTitle": "Skill details",
+      "back": "Back to overview",
+      "actionFailed": "Could not save. Please try again.",
+      "close": "Close skill details",
+      "addSuccess": "Added to My skills",
+      "removeSuccess": "Removed from My skills",
+      "loadFailed": "Could not load skills",
+      "retry": "Retry",
+      "addToUse": "Add this skill to start a task from an example",
+      "useCases": "Use cases",
+      "noUseCases": "No use cases have been configured for this skill."
     }
+  },
+  "connectors": {
+    "title": "Connectors",
+    "create": "Create",
+    "browse": "Browse connectors",
+    "search": "Search connectors",
+    "all": "All",
+    "available": "Not added",
+    "added": "Added",
+    "custom": "Custom",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "needsAuth": "Authorization required",
+    "add": "Add connector",
+    "empty": "No connectors yet. Add a connector to extend your AI capabilities.",
+    "noResults": "No matching connectors",
+    "configuration": "MCP configuration",
+    "details": "Connector details",
+    "customDescription": "Custom MCP connector",
+    "systemDescription": "Connect external tools and services",
+    "icon": "Icon",
+    "iconHint": "PNG or JPG, up to 1 MB. Recommended: 256 × 256.",
+    "iconError": "Choose a PNG or JPG image up to 1 MB.",
+    "removeIcon": "Remove",
+    "description": "Description (optional)",
+    "descriptionHint": "Describe what this connector is used for",
+    "serverName": "Server name",
+    "transport": "Transport type",
+    "importJson": "Import JSON"
   }
 }

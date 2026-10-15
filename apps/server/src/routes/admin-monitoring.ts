@@ -6,6 +6,8 @@
  */
 import { Hono } from "hono";
 
+import { ADMIN_API_BINDINGS } from "@aibuddy/common";
+
 import { h } from "@/lib/h";
 import type { AppEnv } from "@/lib/types";
 import { createMonitoringService } from "@/services/monitoring-service";
@@ -17,7 +19,7 @@ const monitoringService = createMonitoringService();
 // GET /api/admin/monitoring
 app.get(
   "/",
-  h({ auth: ["admin"] }, async () => {
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /monitoring"].permissions } }, async () => {
     return monitoringService.getSnapshot();
   }),
 );

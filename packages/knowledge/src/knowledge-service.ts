@@ -47,7 +47,7 @@ import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
 
 import type { DocumentConverter } from "./document-converter";
-import { assemblePagedMarkdown, inferNumberedHeadings, toPageInfos } from "./document-converter";
+import { runConversionPipeline, toPageInfos } from "./document-converter";
 import { extractText, isTextUpload } from "./knowledge-extract";
 import {
   buildDocSearchIndex,
@@ -547,11 +547,7 @@ export function createKnowledgeService(repo: KnowledgeRepository, deps: Knowledg
         if (!result.pages.some((p) => p.markdown.trim())) throw new Error("No text was recognized in the file");
 
         if (!(await repo.getDocument(id))) return; // deleted during conversion
-        // Scans often come back flat — if the engine emitted no headings at all,
-        // promote numbered section lines so the doc stays navigable by section.
-        const assembled = assemblePagedMarkdown(result.pages);
-        const markdown = parseOutline(assembled).length ? assembled : inferNumberedHeadings(assembled);
-        const outline = parseOutline(markdown);
+        const { markdown, outline } = runConversionPipeline(result.pages);
         await repo.updateDocument(id, {
           markdown,
           outline,

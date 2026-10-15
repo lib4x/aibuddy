@@ -11,9 +11,15 @@ description_zh: >-
 allowed-tools: career_coach suggest_actions
 category: [content, business]
 example_prompts:
-  - 按后端工程师岗位给我出一轮模拟面试。
-  - 模拟一次行为面试并点评我的回答。
-  - 针对我的薄弱环节做专项追问训练。
+  - "Run a backend engineer interview for my target role, asking one question at a time and reviewing my answers."
+  - "Practice a behavioral interview with me and help me improve my answers using the STAR framework."
+  - "Use coached practice to work on the weak areas from my previous interview."
+  - "Resume my unfinished mock interview from the pending question."
+example_prompts_zh:
+  - "针对我的目标后端工程师岗位进行模拟面试，每次问一道题，并在结束后点评我的回答。"
+  - "和我练习行为面试，帮助我用 STAR 结构讲清楚项目经历。"
+  - "根据上次面试的薄弱环节进行教练式训练，回答困难时给我提示。"
+  - "继续我尚未完成的模拟面试，从上次待回答的问题开始。"
 ---
 
 # 模拟面试

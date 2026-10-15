@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
@@ -21,6 +21,27 @@ export function AccessPage() {
   const { t } = useTranslation("rbac");
   const { t: tAdmin } = useTranslation("admin");
   const [tab, setTab] = useState<AccessTab>("roles");
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const beforeLink = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link && !window.confirm(t("roles.discardConfirm"))) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", beforeLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", beforeLink, true);
+    };
+  }, [dirty, t]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -36,11 +57,20 @@ export function AccessPage() {
       />
 
       <div className="flex min-h-0 flex-1 flex-col px-4 pt-0 pb-2">
+        <div className="pt-4 pb-2">
+          <h1 className="text-lg font-semibold">{t("title")}</h1>
+          <p className="text-muted-foreground mt-1 text-sm">{t("subtitle")}</p>
+        </div>
         {/* px-0: the page frame already provides the horizontal padding. */}
         <FilterBar className="px-0">
           <SegmentedControl
             value={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              if (!dirty || window.confirm(t("roles.discardConfirm"))) {
+                setDirty(false);
+                setTab(next);
+              }
+            }}
             options={[
               { value: "roles", label: t("tabs.roles", "Roles") },
               { value: "permissions", label: t("tabs.permissions", "Permissions") },
@@ -48,7 +78,7 @@ export function AccessPage() {
           />
         </FilterBar>
         <div className="bg-card mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
-          {tab === "roles" ? <RolesTab /> : <PermissionsTab />}
+          {tab === "roles" ? <RolesTab onDirtyChange={setDirty} /> : <PermissionsTab />}
         </div>
       </div>
     </div>

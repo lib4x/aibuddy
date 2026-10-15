@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarClock, Clock, ClockAlert, EllipsisVertical, Loader2, Pin, SquarePen, Trash2 } from "lucide-react";
+import { CalendarClock, Clock, ClockAlert, EllipsisVertical, Pin, SquarePen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "@aibuddy/common";
@@ -26,6 +26,8 @@ import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@/compone
 import { useRouter } from "@/context/router-context";
 import { useRemoveTask, useUpdateTask } from "@/hooks/queries/use-task";
 import { useCurrentTaskId } from "@/stores/task-ui-store";
+
+import { TaskRunningIcon } from "./task-running-icon";
 
 interface TaskItemProps {
   task: Task;
@@ -102,7 +104,7 @@ export function TaskItem({ task }: TaskItemProps) {
               aria-label={t("awaitingInput")}
             />
           ) : task.isRunning ? (
-            <Loader2 className="text-primary size-4 shrink-0 animate-spin" aria-label={t("running")} />
+            <TaskRunningIcon label={t("running")} />
           ) : task.isPinned ? (
             <Pin className="size-4 shrink-0" />
           ) : task.scheduleId ? (
