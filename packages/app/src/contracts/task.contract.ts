@@ -4,9 +4,12 @@ import type {
   CreateTaskInput,
   MessageData,
   MessageFeedback,
+  TaskCreditSummary,
   TaskDetail,
   TaskListPage,
   TaskListQuery,
+  TaskOverview,
+  TaskRatingInput,
   TaskStreamStatus,
   UpdateTaskInput,
 } from "@aibuddy/common";
@@ -17,6 +20,11 @@ export interface TaskMessagesResult {
 }
 
 export interface TaskClient {
+  getOverview?(id: string): Promise<TaskOverview>;
+  setRating?(id: string, input: TaskRatingInput): Promise<void>;
+  clearRating?(id: string): Promise<void>;
+  /** Optional for hosts without platform billing. */
+  getCredits?(id: string): Promise<TaskCreditSummary>;
   list(options?: TaskListQuery): Promise<TaskListPage>;
   get(id: string): Promise<TaskDetail>;
   create(data: CreateTaskInput): Promise<CreateTaskData>;

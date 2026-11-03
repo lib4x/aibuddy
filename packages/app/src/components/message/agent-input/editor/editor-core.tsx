@@ -6,11 +6,11 @@ import StarterKit from "@tiptap/starter-kit";
 import { cn } from "@/lib/utils";
 import { usePromptInputAttachments } from "@/components/ai-elements/prompt-input";
 
+import { GhostText } from "./ghost-text-extension";
 import { AgentMention } from "./mention-extension";
 import { AgentMentionSuggestionPluginKey, createMentionSuggestion } from "./mention-suggestion";
 import type { MentionItem } from "./mention-suggestion-popup";
 import { serializeEditorText } from "./serialize";
-import { GhostText } from "./ghost-text-extension";
 import { Skill } from "./skill-extension";
 import { createSkillSuggestion, SkillSuggestionPluginKey } from "./skill-suggestion";
 

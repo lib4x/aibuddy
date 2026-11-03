@@ -23,10 +23,10 @@
  */
 
 import type { PlanningMode } from "@aibuddy/common";
-
-import type { Scheduler } from "../../infra/scheduler";
 import type { Logger } from "@aibuddy/logger";
 import { noopLogger } from "@aibuddy/logger";
+import type { Scheduler } from "@aibuddy/trigger";
+
 import type { ScheduleRepository } from "../../repositories/schedule-repository";
 import { computeNextRun } from "../../utils/cron-next";
 import type { TaskService } from "../task-service";

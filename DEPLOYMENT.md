@@ -1,6 +1,8 @@
 # Aibuddy 上线部署手册
 
-目标架构：`www.aibuddy.day` 是独立主站，Cloudflare Pages 托管 `app.aibuddy.day` Agent SPA，Railway 运行 `api.aibuddy.day` API 与 BullMQ worker，Railway PostgreSQL/Redis 提供数据与队列，Cloudflare R2 通过 `assets.aibuddy.day` 保存上传文件和技能对象。
+目标架构：`www.aibuddy.day` 是独立主站，Cloudflare Pages 托管 `app.aibuddy.day` Agent SPA，Railway 运行
+`api.aibuddy.day` API 与 BullMQ worker，Railway PostgreSQL/Redis 提供数据与队列，Cloudflare R2 通过 `assets.aibuddy.day`
+保存上传文件和技能对象。
 
 ```text
 浏览器
@@ -23,7 +25,8 @@
 ### A. 冻结发布输入
 
 - [ ] A1. 确定 production branch 和 commit SHA：`________________`
-- [x] A2. 域名已确定：主站 `www.aibuddy.day`、Agent Web `app.aibuddy.day`、API `api.aibuddy.day`、Assets `assets.aibuddy.day`
+- [x] A2. 域名已确定：主站 `www.aibuddy.day`、Agent Web `app.aibuddy.day`、API `api.aibuddy.day`、Assets
+      `assets.aibuddy.day`
 - [ ] A3. 确定本次是否开放外部注册：`是 / 否`
 - [ ] A4. 确定沙箱：`E2B / Daytona / 仅受控演示使用 Node`
 - [ ] A5. 保存当前数据库与部署回滚负责人：`________________`
@@ -171,11 +174,14 @@ Assets URL: https://assets.aibuddy.day
 
 ## 0. 发布门禁说明
 
-详细说明对应 Checklist B/C 中的代码门禁：跨域和传输基址、Docker 构建、空库 migration、生产 bootstrap、Railway 配置、端口与 R2 持久化都必须通过。此处不重复设置勾选项，以免两份状态不一致。
+详细说明对应 Checklist
+B/C 中的代码门禁：跨域和传输基址、Docker 构建、空库 migration、生产 bootstrap、Railway 配置、端口与 R2 持久化都必须通过。此处不重复设置勾选项，以免两份状态不一致。
 
 ### 0.1 先修复 migration 链
 
-这是当前发布的首要阻断项。`apps/server/drizzle/` 中存在大量 SQL 文件，但 `apps/server/drizzle/meta/_journal.json` 当前只登记到 `0002_model_cache_pricing`，目录中还存在重复 migration 编号。Drizzle migrator 依据 journal 读取迁移；SQL 文件存在不等于会被执行。
+这是当前发布的首要阻断项。`apps/server/drizzle/` 中存在大量 SQL 文件，但 `apps/server/drizzle/meta/_journal.json`
+当前只登记到 `0002_model_cache_pricing`，目录中还存在重复 migration 编号。Drizzle
+migrator 依据 journal 读取迁移；SQL 文件存在不等于会被执行。
 
 发布前必须：
 
@@ -231,7 +237,8 @@ const adminApi = createAdminApiClient(API_URL);
 - `apps/web/src/client/auth-client.ts`：better-auth `baseURL`
 - `packages/app/src/hooks/use-websocket.ts`：从 API URL 推导 `wss://api.aibuddy.day/ws`
 
-不能只修改普通 API client。否则登录、流式响应或 WebSocket 中至少一条链路仍会请求 Pages 域名。本地不设置 `AIBUDDY_API_URL` 时继续使用相对路径和 Vite proxy。
+不能只修改普通 API client。否则登录、流式响应或 WebSocket 中至少一条链路仍会请求 Pages 域名。本地不设置
+`AIBUDDY_API_URL` 时继续使用相对路径和 Vite proxy。
 
 ### 0.4 修复生产 Dockerfile
 
@@ -249,7 +256,8 @@ RUN pnpm install --frozen-lockfile --filter=@aibuddy/server...
 RUN pnpm --filter=@aibuddy/server... build
 ```
 
-`tsup` 当前把依赖内联到 `.mjs`，production stage 可以不复制 `node_modules`。未来若引入运行时动态加载的插件/driver，必须重新评估。
+`tsup` 当前把依赖内联到 `.mjs`，production stage 可以不复制
+`node_modules`。未来若引入运行时动态加载的插件/driver，必须重新评估。
 
 从干净 checkout 验证：
 
@@ -268,17 +276,18 @@ docker build -f docker/Dockerfile -t aibuddy-server .
 - `db:bootstrap:prod`：只创建模型目录、tier、角色、权限、内置 agent/MCP 等必需数据；事务化并可安全重复。
 - `db:seed:dev`：测试账号、邀请码、候选人、职位、公司等演示数据，仅用于本地或演示环境。
 
-首个管理员通过一次性初始化参数或独立命令创建，并强制使用随机密码；不要先创建 `admin@aibuddy.day / admin@123` 再上线改密。
+首个管理员通过一次性初始化参数或独立命令创建，并强制使用随机密码；不要先创建 `admin@aibuddy.day / admin@123`
+再上线改密。
 
 ## 1. 账号与密钥
 
-| 项目 | 用途 |
-| --- | --- |
-| Cloudflare zone 与自有域名 | Pages、R2、DNS |
-| Railway 项目 | API、PostgreSQL、Redis |
-| Vercel AI Gateway key | 模型调用 |
-| R2 bucket 与限定 bucket 的凭据 | 文件与技能存储 |
-| `BETTER_AUTH_SECRET` | session/JWT 签名 |
+| 项目                           | 用途                   |
+| ------------------------------ | ---------------------- |
+| Cloudflare zone 与自有域名     | Pages、R2、DNS         |
+| Railway 项目                   | API、PostgreSQL、Redis |
+| Vercel AI Gateway key          | 模型调用               |
+| R2 bucket 与限定 bucket 的凭据 | 文件与技能存储         |
+| `BETTER_AUTH_SECRET`           | session/JWT 签名       |
 
 生成 auth secret：
 
@@ -364,7 +373,8 @@ DB_POOL_MAX=10
 https://<service>.up.railway.app/health
 ```
 
-预期为 2xx 和 `{ "success": true, "data": { "ok": true } }`。随后添加 `api.aibuddy.day` Custom Domain。Railway 提供的 CNAME 与 TXT 验证记录都必须添加。
+预期为 2xx 和 `{ "success": true, "data": { "ok": true } }`。随后添加 `api.aibuddy.day` Custom
+Domain。Railway 提供的 CNAME 与 TXT 验证记录都必须添加。
 
 ### 2.5 Migration 与生产 bootstrap
 
@@ -388,7 +398,8 @@ Remove-Item Env:DATABASE_URL
 4. 正式环境为 bucket 绑定 `assets.aibuddy.day`。
 5. 如果文件含私密数据，应改成 API 鉴权读取或短期签名 URL，不能使用公开 bucket URL。
 
-`R2_PUBLIC_URL` 是后端返回上传对象 URL 的基址。不要默认把 Web 的 `AIBUDDY_ASSETS_URL` 指向该 bucket；它用于前端静态资产 CDN。除非已同步静态资源，否则留空：
+`R2_PUBLIC_URL` 是后端返回上传对象 URL 的基址。不要默认把 Web 的 `AIBUDDY_ASSETS_URL`
+指向该 bucket；它用于前端静态资产 CDN。除非已同步静态资源，否则留空：
 
 ```dotenv
 AIBUDDY_ASSETS_URL=
@@ -418,36 +429,47 @@ pnpm exec wrangler pages project create aibuddy-app --production-branch=main
 pnpm --filter=web deploy:cf
 ```
 
-Agent SPA 使用独立的 Pages 项目 `aibuddy-app`，与营销站的 `aibuddy-web` 项目区分开——两者若共用同一项目名会互相覆盖产物。发布前确认 `apps/web/dist/_redirects` 存在并支持 SPA fallback。然后在 Cloudflare Workers & Pages → `aibuddy-app` 项目 → Custom domains 添加 `app.aibuddy.day`。不要将该 Pages 项目绑定到 `www.aibuddy.day`；主站与 Agent 应用独立部署。
+Agent SPA 使用独立的 Pages 项目 `aibuddy-app`，与营销站的 `aibuddy-web`
+项目区分开——两者若共用同一项目名会互相覆盖产物。发布前确认 `apps/web/dist/_redirects` 存在并支持 SPA
+fallback。然后在 Cloudflare Workers & Pages → `aibuddy-app` 项目 → Custom domains 添加
+`app.aibuddy.day`。不要将该 Pages 项目绑定到 `www.aibuddy.day`；主站与 Agent 应用独立部署。
 
 ## 5. DNS
 
-| 名称 | 类型 | 目标 | 代理状态 | 说明 |
-| --- | --- | --- | --- | --- |
-| `app.aibuddy.day` | CNAME | Pages 提供的目标 | Proxied | 通常由 Pages 自动创建 |
-| `api.aibuddy.day` | CNAME | Railway 提供的目标 | 先 DNS only | 先减少长连接变量 |
-| Railway 验证名 | TXT | Railway 提供的值 | 不适用 | 缺失时域名可能返回 404 |
-| `assets.aibuddy.day` | R2 Custom Domain | Cloudflare 自动配置 | Proxied | 仅公开对象方案需要 |
+| 名称                 | 类型             | 目标                | 代理状态    | 说明                   |
+| -------------------- | ---------------- | ------------------- | ----------- | ---------------------- |
+| `app.aibuddy.day`    | CNAME            | Pages 提供的目标    | Proxied     | 通常由 Pages 自动创建  |
+| `api.aibuddy.day`    | CNAME            | Railway 提供的目标  | 先 DNS only | 先减少长连接变量       |
+| Railway 验证名       | TXT              | Railway 提供的值    | 不适用      | 缺失时域名可能返回 404 |
+| `assets.aibuddy.day` | R2 Custom Domain | Cloudflare 自动配置 | Proxied     | 仅公开对象方案需要     |
 
-Cloudflare 当前默认 Proxy Read Timeout 是 125 秒，不是“请求总时长超过 100 秒就必断”。SSE 风险主要是首次响应或两次输出之间长期无数据。初次上线可让 `api` 使用 DNS only；若之后需要 Cloudflare WAF/DDoS 代理，应先确保 SSE heartbeat 小于超时并完成长流压测，再切为 Proxied。
+Cloudflare 当前默认 Proxy Read
+Timeout 是 125 秒，不是“请求总时长超过 100 秒就必断”。SSE 风险主要是首次响应或两次输出之间长期无数据。初次上线可让 `api`
+使用 DNS only；若之后需要 Cloudflare WAF/DDoS 代理，应先确保 SSE heartbeat 小于超时并完成长流压测，再切为 Proxied。
 
 ## 6. 上线验收说明
 
-实际勾选以 Checklist I/J 为准。验收必须同时覆盖浏览器请求目标、CORS/auth、长 SSE、可选 WebSocket、worker 消费、Redis 失败行为、R2 持久性、生产基础数据、持续监控和回滚准备；`/health` 成功本身不代表上线完成。
+实际勾选以 Checklist
+I/J 为准。验收必须同时覆盖浏览器请求目标、CORS/auth、长 SSE、可选 WebSocket、worker 消费、Redis 失败行为、R2 持久性、生产基础数据、持续监控和回滚准备；`/health`
+成功本身不代表上线完成。
 
 ## 7. 生产边界
 
 ### 沙箱
 
-`SANDBOX_TYPE=node` 会让 agent 在 API 容器中执行命令，缺少隔离并共享凭据、网络和内存，只适用于受控演示。面向不可信用户前切换到 E2B 或 Daytona。
+`SANDBOX_TYPE=node`
+会让 agent 在 API 容器中执行命令，缺少隔离并共享凭据、网络和内存，只适用于受控演示。面向不可信用户前切换到 E2B 或 Daytona。
 
 ### 单容器 server + worker
 
-当前 supervisord 同时运行 server 与 worker，heap 上限合计 2560 MB，此外还需要原生内存、buffer 与沙箱子进程空间。Railway 内存必须高于 heap 上限总和并保留余量。更稳妥的生产形态是拆成两个 Railway service，共用 PostgreSQL、Redis 和同一镜像。
+当前 supervisord 同时运行 server 与 worker，heap 上限合计 2560
+MB，此外还需要原生内存、buffer 与沙箱子进程空间。Railway 内存必须高于 heap 上限总和并保留余量。更稳妥的生产形态是拆成两个 Railway
+service，共用 PostgreSQL、Redis 和同一镜像。
 
 ### 健康与监控
 
-Railway healthcheck 主要用于部署切换，不是持续监控，且 `/health` 不覆盖 worker。至少增加 HTTP/SSE 可用性、BullMQ backlog/failed jobs、PostgreSQL/Redis 容量、worker heartbeat 和 OOM/exit 137 告警。
+Railway healthcheck 主要用于部署切换，不是持续监控，且 `/health` 不覆盖 worker。至少增加 HTTP/SSE 可用性、BullMQ
+backlog/failed jobs、PostgreSQL/Redis 容量、worker heartbeat 和 OOM/exit 137 告警。
 
 ### OAuth、邮件与数据保护
 
@@ -460,25 +482,26 @@ Railway healthcheck 主要用于部署切换，不是持续监控，且 `/health
 
 ## 8. 常见故障
 
-| 现象 | 优先检查 |
-| --- | --- |
-| Railway 没用 Dockerfile | Config File Path、`RAILWAY_DOCKERFILE_PATH`、Root Directory |
-| Docker 找不到 `@aibuddy/*` | 是否复制完整 workspace manifests/source |
-| healthcheck 失败 | `PORT=8001`、Target Port、migration 时间、timeout |
-| 表或字段不存在 | migration journal 是否漏项；不要直接补表掩盖问题 |
-| 自定义域返回 404 | Railway TXT 验证是否通过 |
-| API 请求打到 app 域 | `AIBUDDY_API_URL` 未注入或未重新构建 |
-| 登录后 401 | auth baseURL、CORS、trusted origins、`set-auth-jwt` 暴露头 |
-| SSE 中断 | heartbeat、Railway 日志、Cloudflare 代理状态 |
-| WebSocket 请求 app 域 | `getWsUrl()` 未从 API URL 推导 |
-| 静态图片 404 | `AIBUDDY_ASSETS_URL` 指向未同步的 R2 bucket |
-| 上传重启后消失 | R2 未启用，退回了容器本地目录 |
-| worker 不消费 | `REDIS_URL`、queue mode、worker 进程、队列 backlog |
-| 模型/tier 为空 | production bootstrap 未执行；不要用 demo seed 临时修复 |
+| 现象                       | 优先检查                                                    |
+| -------------------------- | ----------------------------------------------------------- |
+| Railway 没用 Dockerfile    | Config File Path、`RAILWAY_DOCKERFILE_PATH`、Root Directory |
+| Docker 找不到 `@aibuddy/*` | 是否复制完整 workspace manifests/source                     |
+| healthcheck 失败           | `PORT=8001`、Target Port、migration 时间、timeout           |
+| 表或字段不存在             | migration journal 是否漏项；不要直接补表掩盖问题            |
+| 自定义域返回 404           | Railway TXT 验证是否通过                                    |
+| API 请求打到 app 域        | `AIBUDDY_API_URL` 未注入或未重新构建                        |
+| 登录后 401                 | auth baseURL、CORS、trusted origins、`set-auth-jwt` 暴露头  |
+| SSE 中断                   | heartbeat、Railway 日志、Cloudflare 代理状态                |
+| WebSocket 请求 app 域      | `getWsUrl()` 未从 API URL 推导                              |
+| 静态图片 404               | `AIBUDDY_ASSETS_URL` 指向未同步的 R2 bucket                 |
+| 上传重启后消失             | R2 未启用，退回了容器本地目录                               |
+| worker 不消费              | `REDIS_URL`、queue mode、worker 进程、队列 backlog          |
+| 模型/tier 为空             | production bootstrap 未执行；不要用 demo seed 临时修复      |
 
 ## 9. 日常发布
 
-后端发布顺序：migration 空库与升级测试 → Docker 构建 → push production branch → 观察 migration/server/worker 日志 → smoke test。
+后端发布顺序：migration 空库与升级测试 → Docker 构建 → push production branch → 观察 migration/server/worker 日志 →
+smoke test。
 
 前端：
 
@@ -486,7 +509,8 @@ Railway healthcheck 主要用于部署切换，不是持续监控，且 `/health
 pnpm --filter=web deploy:cf
 ```
 
-Vite 环境变量是构建时固化的；域名变更后必须重新构建。生产基础数据变化时运行幂等的 `db:bootstrap:prod`，不要重复运行 development seed。
+Vite 环境变量是构建时固化的；域名变更后必须重新构建。生产基础数据变化时运行幂等的
+`db:bootstrap:prod`，不要重复运行 development seed。
 
 ## 10. 官方参考
 
@@ -498,3 +522,25 @@ Vite 环境变量是构建时固化的；域名变更后必须重新构建。生
 - [Cloudflare：Pages Custom Domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 - [Cloudflare：Wrangler Pages Configuration](https://developers.cloudflare.com/pages/functions/wrangler-configuration/)
 - [Cloudflare：Error 524 / Proxy Read Timeout](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-524/)
+
+## Turnstile：注册与密码登录保护
+
+在 Cloudflare 控制台创建 Turnstile 小组件，选择 Managed 模式，添加实际登录页面所在域名（例如 app.aibuddy.day）。本地调试使用 Cloudflare 官方测试密钥。
+
+在后端环境中配置（本地 apps/server/.env；Docker 使用根目录 .env；Railway 使用服务环境变量）：
+
+```dotenv
+TURNSTILE_ENABLED=true
+TURNSTILE_SITE_KEY=你的 Site Key
+TURNSTILE_SECRET_KEY=你的 Secret Key
+```
+
+- Site Key 是公开标识，由后端的 /api/auth/turnstile-config 提供给前端，无需前端构建变量。Secret
+  Key 仅供后端校验，不要提交到仓库或写进前端变量。
+- 默认 TURNSTILE_ENABLED=false；开启时两个密钥缺一不可，否则后端拒绝启动。关闭设为 false，不需要删除密钥。
+- 修改配置后重启后端；Docker 环境需要重新创建 server 容器以载入新环境变量。浏览器刷新页面即可，无需重新构建前端。
+- 仅保护 /api/auth/sign-up/email 和 /api/auth/sign-in/email；OAuth、密码重置、会话查询及聊天接口维持原流程。
+- 开启时验证码缺失、无效或验证服务异常均拒绝认证；前端配置或脚本加载失败可重试。每次提交后重新验证，过期凭证不能继续提交。
+- 验收：开启后分别测试注册和密码登录、无 token 直连接口、错误/过期 token、错误密码后重新验证、OAuth 登录；关闭并刷新后确认组件消失且密码登录正常。
+
+官方说明：[Turnstile 配置](https://developers.cloudflare.com/turnstile/get-started/)、[测试密钥](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)。

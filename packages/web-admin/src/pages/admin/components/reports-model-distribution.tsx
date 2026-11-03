@@ -35,7 +35,11 @@ export function ReportsModelDistribution({ data }: { data: ModelDistribution[] }
         ) : (
           <>
             {/* Horizontal bar chart — tokens by model */}
-            <ChartContainer config={chartConfig} className="aspect-auto w-full" style={{ height: Math.max(data.length * 44, 80) }}>
+            <ChartContainer
+              config={chartConfig}
+              className="aspect-auto w-full"
+              style={{ height: Math.max(data.length * 44, 80) }}
+            >
               <BarChart data={data} layout="vertical" barGap={2}>
                 <XAxis
                   type="number"

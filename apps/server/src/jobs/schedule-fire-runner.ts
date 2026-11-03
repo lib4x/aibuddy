@@ -15,7 +15,7 @@ import { type ScheduleFireHandler } from "@aibuddy/core";
 import { describeError } from "@aibuddy/errors";
 
 import { createLogger } from "@/lib/logger";
-import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";
+import { QUEUE_CONCURRENCY } from "@/lib/queues";
 import { runWithTrace } from "@/lib/trace-context";
 
 const log = createLogger("schedule-fire-runner");
@@ -38,10 +38,7 @@ export function startScheduleFireRunner(connection: Redis, fireHandler: Schedule
       // triggers share one trace id (runs outside any HTTP request).
       await runWithTrace("schedule.fire", { scope: "schedule" }, () => fireHandler(job.data.scheduleId));
     },
-    // Concurrency lives in QUEUE_CONCURRENCY so this worker and the capacity
-    // the monitoring page reports cannot disagree. This queue is started by
-    // its own subsystem rather than worker.ts, which is how the two drifted.
-    { connection, concurrency: QUEUE_CONCURRENCY.scheduling, metrics: { maxDataPoints: QUEUE_METRICS_POINTS } },
+    { connection, concurrency: QUEUE_CONCURRENCY.scheduling },
   );
 
   worker.on("failed", (job, err) => {

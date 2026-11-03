@@ -30,7 +30,9 @@ let failed = 0;
 
 for (const file of files) {
   const path = resolve(process.cwd(), file);
-  const lines = readFileSync(path, "utf8").split("\n").filter((l) => l.trim().length > 0);
+  const lines = readFileSync(path, "utf8")
+    .split("\n")
+    .filter((l) => l.trim().length > 0);
   console.log(`\n${path} — ${lines.length} 条记录`);
 
   lines.forEach((line, index) => {
@@ -52,10 +54,12 @@ for (const file of files) {
     }
 
     const query = findCompanyQuerySchema.safeParse(record.findQuery);
-    if (!query.success) problems.push(`findQuery: ${query.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+    if (!query.success)
+      problems.push(`findQuery: ${query.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
 
     const company = upsertCompanySchema.safeParse(record.company);
-    if (!company.success) problems.push(`company: ${company.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+    if (!company.success)
+      problems.push(`company: ${company.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
 
     // `companyId` is filled by the ingest script after entity resolution, so it
     // is absent from the handoff — inject a placeholder to validate the rest.
@@ -63,7 +67,8 @@ for (const file of files) {
       ...(record.signal as Record<string, unknown>),
       companyId: "00000000-0000-0000-0000-000000000000",
     });
-    if (!signal.success) problems.push(`signal: ${signal.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+    if (!signal.success)
+      problems.push(`signal: ${signal.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
 
     // signal-scout's non-negotiable discipline: no source, no signal.
     const raw = record.signal as { sourceUrl?: string; evidence?: string; occurredAt?: string };

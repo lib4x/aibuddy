@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import brainstormIllustration from "@/assets/illustrations/brainstorm.svg";
+import brainstormIllustration from "@/assets/illustrations/brainstorm-aibuddy.png";
 
 import { useChatContext } from "../chat-context";
 

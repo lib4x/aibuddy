@@ -7,6 +7,16 @@ import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
 // Evaluations
 // ---------------------------------------------------------------------------
 
+export function useAdminTaskEvaluationEvidence(taskId: string) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "evaluations", "evidence", taskId],
+    queryFn: () => admin.getTaskEvaluationEvidence(taskId),
+    staleTime: 0,
+    refetchInterval: 30_000,
+  });
+}
+
 /** Rule-based agent quality overview. Day-grain aggregates — no polling, 5 min fresh. */
 export function useAdminEvaluationOverview(days: number, source: EvaluationSource) {
   const admin = useAdminClient();

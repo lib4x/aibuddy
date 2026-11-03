@@ -29,6 +29,7 @@
  */
 
 import type { Logger } from "@aibuddy/logger";
+
 import {
   buildSkillAuditEvent,
   defaultSkillScopes,

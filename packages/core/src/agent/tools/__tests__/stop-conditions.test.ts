@@ -108,13 +108,14 @@ describe("shared tool turn policies", () => {
   it("declares every supported terminal behavior in common", () => {
     expect(TOOL_TURN_POLICIES).toEqual({
       complete: "stop_on_valid_delivery",
+      report_security_violation: "stop_on_call",
       suggest_actions: "stop_on_call",
       wait_and_resume: "stop_on_successful_result",
     });
     expect(getToolTurnPolicy("read_file")).toBeUndefined();
   });
 
-  it.each(["complete", "suggest_actions", "wait_and_resume"])(
+  it.each(["complete", "suggest_actions", "wait_and_resume", "report_security_violation"])(
     "prevents client auto-send after %s ends a response",
     (toolName) => {
       expect(

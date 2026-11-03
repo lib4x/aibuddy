@@ -42,16 +42,16 @@ export function StudioVerification({
   const { t } = useTranslation("studio");
   const test = cases.find((c) => c.id === selected);
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">{t("workspace.caseProgress", { passed, total: cases.length })}</p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground text-xs">{t("workspace.caseProgress", { passed, total: cases.length })}</p>
         <Button size="sm" variant="outline" disabled={busy || cases.length >= 50} onClick={addCase}>
           <Plus className="size-4" />
           {t("workspace.addCase")}
         </Button>
       </div>
       {!test ? (
-        <div className="rounded-xl border border-dashed py-20 text-center">
+        <div className="rounded-xl border border-dashed px-4 py-12 text-center">
           <h2 className="font-medium">{t("workspace.emptyCases")}</h2>
           <p className="text-muted-foreground mt-2 text-sm">{t("workspace.emptyCasesHint")}</p>
           <Button className="mt-5" onClick={addCase}>
@@ -60,13 +60,13 @@ export function StudioVerification({
           </Button>
         </div>
       ) : (
-        <div className="grid gap-7 @5xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <div className="min-w-0 space-y-6">
-            <div className="flex flex-wrap gap-2">
+        <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <div className="min-w-0 space-y-4">
+            <div className="flex flex-wrap gap-1.5">
               {cases.map((c) => (
                 <Button
                   key={c.id}
-                  size="sm"
+                  size="xs"
                   variant={selected === c.id ? "secondary" : "ghost"}
                   className="max-w-full truncate"
                   onClick={() => setSelected(c.id)}
@@ -75,32 +75,41 @@ export function StudioVerification({
                 </Button>
               ))}
             </div>
-            <fieldset disabled={busy} className="space-y-5">
-              <div className="space-y-2">
-                <Label htmlFor="case-title">{t("workspace.caseTitle")}</Label>
+            <fieldset disabled={busy} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="case-title" className="text-xs">
+                  {t("workspace.caseTitle")}
+                </Label>
                 <Input
                   id="case-title"
+                  className="h-8"
                   maxLength={100}
                   value={test.title}
                   onChange={(e) => changeCase({ title: e.target.value })}
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="case-input">{t("workspace.caseInput")}</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="case-input" className="text-xs">
+                  {t("workspace.caseInput")}
+                </Label>
                 <Textarea
                   id="case-input"
-                  rows={6}
+                  rows={3}
+                  className="min-h-20 text-sm leading-6"
                   maxLength={10000}
                   value={test.input}
                   placeholder={t("workspace.inputPlaceholder")}
                   onChange={(e) => changeCase({ input: e.target.value })}
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="case-expected">{t("workspace.caseExpected")}</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="case-expected" className="text-xs">
+                  {t("workspace.caseExpected")}
+                </Label>
                 <Textarea
                   id="case-expected"
-                  rows={5}
+                  rows={3}
+                  className="min-h-20 text-sm leading-6"
                   maxLength={5000}
                   value={test.expected}
                   placeholder={t("workspace.expectedPlaceholder")}
@@ -121,7 +130,7 @@ export function StudioVerification({
             </fieldset>
           </div>
           <div className="card flex min-w-0 flex-col overflow-hidden rounded-xl">
-            <div className="flex items-center justify-between gap-3 border-b p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
               <h2 className="text-sm font-semibold">{t("workspace.actual")}</h2>
               <span className="text-muted-foreground text-xs">
                 {t(
@@ -135,7 +144,7 @@ export function StudioVerification({
                 )}
               </span>
             </div>
-            <div className="flex h-[460px] min-h-0 flex-col">
+            <div className="flex h-[360px] min-h-0 flex-col">
               {run ? (
                 <StudioTrial
                   key={run.conversationId}
@@ -143,14 +152,14 @@ export function StudioVerification({
                   input={stale ? undefined : test.input}
                 />
               ) : (
-                <div className="text-muted-foreground flex flex-1 items-center justify-center p-8 text-center text-sm leading-7">
+                <div className="text-muted-foreground flex flex-1 items-center justify-center p-5 text-center text-xs leading-6">
                   {t("workspace.runHint")}
                 </div>
               )}
             </div>
-            <div className="space-y-3 border-t p-4">
-              <p className="text-muted-foreground text-xs leading-6">{t("workspace.verdictHint")}</p>
-              <div className="flex gap-2">
+            <div className="space-y-2 border-t px-4 py-3">
+              <p className="text-muted-foreground text-xs leading-5">{t("workspace.verdictHint")}</p>
+              <div className="flex flex-wrap gap-2">
                 {(["pass", "adjust"] as const).map((verdict) => (
                   <SaveButton
                     key={verdict}

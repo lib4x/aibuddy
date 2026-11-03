@@ -14,7 +14,7 @@ import { ModuleSidebar } from "./module-sidebar";
  *
  * 只放稳定、有限的顶层入口。公司 360 / 职位交付 / 职位详情都是从列表钻入的**详情页**,不进菜单;
  * "我关注的企业"是随用户增长的**数据**(可达 100+),已改为在雷达/人才库用「已关注」筛选查看,不在此平铺。
- * 外层壳（返回行、宽度、背景）由 ModuleSidebar 提供。
+ * 外层壳（模块标题、宽度、背景）由 ModuleSidebar 提供。
  */
 
 // Career (job-seeker) surfaces — same recruiting domain, folded into this menu.
@@ -34,7 +34,7 @@ const ITEMS: { id: string; href: string; icon: LucideIcon }[] = [
   { id: "dash", href: "/workbench/dashboard", icon: BarChart3 },
 ];
 
-export function WorkbenchSidebar({ onBack }: { onBack: () => void }) {
+export function WorkbenchSidebar() {
   const { t } = useTranslation("workbench");
   const { t: tMenu } = useTranslation("menu");
   const { t: tCareer } = useTranslation("career");
@@ -49,10 +49,10 @@ export function WorkbenchSidebar({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <ModuleSidebar title={tMenu("workbench")} onBack={onBack}>
+    <ModuleSidebar title={tMenu("workbench")}>
       <ScrollArea className="flex-1">
         <div className="px-2 pt-1">
-          {/* 返回行改为「返回应用」后不再承载模块标题，BD 入口需要自己的分组标题（与下方「职途」组对称） */}
+          {/* BD 入口的分组标题与下方「职途」组对称 */}
           <div className="text-muted-foreground px-2.5 pt-1 pb-2 text-xs font-medium">{t("group.workbench")}</div>
           <SidebarMenu className="gap-0.5">
             {ITEMS.map((item) => {

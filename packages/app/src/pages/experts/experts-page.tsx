@@ -115,9 +115,7 @@ export function ExpertsPage() {
         right={
           <Button
             size="sm"
-            onClick={() =>
-              tab === "teams" ? navigate("/teams/experts/team/new") : setCreateOpen(true)
-            }
+            onClick={() => (tab === "teams" ? navigate("/teams/experts/team/new") : setCreateOpen(true))}
           >
             <Plus className="size-4" />
             {tab === "teams" ? t("experts.newTeam") : t("experts.new")}
@@ -435,7 +433,7 @@ function TeamDetailDialog({
                     const person = m.agent?.persona ?? m.agent?.name ?? m.agentSlug;
                     return (
                       <div key={m.agentSlug} className="flex items-center gap-2.5">
-                        <AgentAvatar size="default" name={role} avatar={m.agent?.avatar} />
+                        <AgentAvatar size="default" name={role} avatar={m.agent?.avatar} agent={m.agent ?? undefined} />
                         <div className="flex min-w-0 flex-col">
                           <span className="text-foreground flex items-center gap-1.5 truncate text-sm font-medium">
                             <span className="truncate">{role}</span>
@@ -535,7 +533,7 @@ function FeaturedRow({
                       onClick={() => (it.kind === "agent" ? onOpenAgent(resolved.id) : onOpenTeam(resolved.id))}
                       className="group hover:bg-muted/60 focus-visible:ring-ring flex items-center gap-3 rounded-md p-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
                     >
-                      <AgentAvatar size="sm" name={resolved.name} avatar={resolved.avatar} />
+                      <AgentAvatar size="sm" name={resolved.name} avatar={resolved.avatar} agent={resolved} />
                       <span className="text-foreground flex-1 truncate text-sm font-medium">{resolved.name}</span>
                       <ArrowUpRight
                         className="text-muted-foreground/50 group-hover:text-primary size-3.5 shrink-0"
@@ -661,7 +659,7 @@ function ExpertCard({
     >
       {/* Identity; adoption signal lives in the footer. */}
       <div className="flex w-full min-w-0 items-start gap-3">
-        <AgentAvatar size="lg" name={agent.name} avatar={agent.avatar} />
+        <AgentAvatar size="lg" name={agent.name} avatar={agent.avatar} agent={agent} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-foreground line-clamp-2 text-base font-semibold">{agent.name}</span>
           <span className="text-muted-foreground flex items-center gap-1.5 truncate text-xs">
@@ -733,7 +731,7 @@ function ExpertDetailDialog({
           <div className="flex flex-col gap-5 p-6">
             {/* Identity — big avatar left; name ｜ persona then the summon CTA stacked right */}
             <div className="flex items-center gap-4 sm:gap-5">
-              <AgentAvatar size="xl" name={agent.name} avatar={agent.avatar} />
+              <AgentAvatar size="xl" name={agent.name} avatar={agent.avatar} agent={agent} />
               <div className="flex min-w-0 flex-col items-start gap-3">
                 <DialogTitle className="flex min-w-0 items-center gap-2.5 pr-8 text-2xl font-bold">
                   <span className="truncate">{agent.name}</span>

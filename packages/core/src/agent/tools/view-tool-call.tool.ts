@@ -22,7 +22,6 @@ import { zodSchema, type ToolSet } from "ai";
 import { z } from "zod";
 
 import type { ReadFileResult } from "@aibuddy/common";
-
 import { toolOffloadPath } from "@aibuddy/compaction";
 import { defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";

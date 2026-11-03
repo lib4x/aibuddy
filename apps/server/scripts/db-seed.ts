@@ -34,7 +34,7 @@ import {
   invitationCode,
   jobPosting,
   opportunity,
-  rbacRole,
+  rbacOrg,
   rbacUserRole,
   signal,
   user,
@@ -187,6 +187,40 @@ async function seedCareer() {
   );
 }
 
+// ============================================================================
+// Demo RBAC org hierarchy — a mock company department tree for the admin orgs page
+// ============================================================================
+
+async function seedRbacOrgs() {
+  console.log("\n--- RBAC Orgs ---");
+
+  const orgs = [
+    { id: "root", name: "根组织", parentId: null, path: "/root/", sort: 0 },
+    { id: "tech", name: "技术部", parentId: "root", path: "/root/tech/", sort: 1 },
+    { id: "tech-fe", name: "前端组", parentId: "tech", path: "/root/tech/tech-fe/", sort: 1 },
+    { id: "tech-be", name: "后端组", parentId: "tech", path: "/root/tech/tech-be/", sort: 2 },
+    { id: "tech-infra", name: "基础设施", parentId: "tech", path: "/root/tech/tech-infra/", sort: 3 },
+    { id: "product", name: "产品部", parentId: "root", path: "/root/product/", sort: 2 },
+    { id: "design", name: "设计部", parentId: "root", path: "/root/design/", sort: 3 },
+    { id: "ops", name: "运营部", parentId: "root", path: "/root/ops/", sort: 4 },
+    { id: "ops-hr", name: "人力资源", parentId: "ops", path: "/root/ops/ops-hr/", sort: 1 },
+    { id: "ops-finance", name: "财务", parentId: "ops", path: "/root/ops/ops-finance/", sort: 2 },
+    { id: "sales", name: "销售市场部", parentId: "root", path: "/root/sales/", sort: 5 },
+    { id: "sales-bd", name: "商务拓展", parentId: "sales", path: "/root/sales/sales-bd/", sort: 1 },
+    { id: "sales-mkt", name: "市场营销", parentId: "sales", path: "/root/sales/sales-mkt/", sort: 2 },
+  ];
+
+  for (const o of orgs) {
+    await upsert(
+      `org:${o.id}`,
+      () => db.query.rbacOrg.findFirst({ where: eq(rbacOrg.id, o.id) }),
+      async () => {
+        await db.insert(rbacOrg).values(o);
+      },
+    );
+  }
+}
+
 async function seedImportedJobs() {
   console.log("\n--- Imported jobs + companies (tmp/jobs) ---");
   await upsert(
@@ -291,6 +325,7 @@ async function main() {
     // Demo-only data — dev/demo environments only.
     await seedUsers();
     await seedInvitationCodes();
+    await seedRbacOrgs();
     await seedCareer();
     await seedImportedJobs();
     await linkResumeExperience();

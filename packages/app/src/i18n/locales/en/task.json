@@ -30,9 +30,6 @@
   "active": "Active",
   "running": "Running",
   "awaitingInput": "Waiting for your input",
-  "usage": {
-    "pending": "No usage yet"
-  },
   "toast": {
     "taskCompleted": "Task completed",
     "taskCompletedAction": "View",
@@ -274,5 +271,52 @@
   "feedback": {
     "good": "Good response",
     "bad": "Bad response"
+  },
+  "overview": {
+    "label": "Overview",
+    "title": "Task overview",
+    "consumed": "Credits used",
+    "unavailable": "Unavailable",
+    "loading": "Loading…",
+    "unrecorded": "No charges recorded",
+    "executionTime": "Execution time",
+    "timeNote": "Total active execution time, excluding time waiting for your reply.",
+    "seconds": "{{count}}s",
+    "minutesSeconds": "{{minutes}}m {{seconds}}s",
+    "hoursMinutes": "{{hours}}h {{minutes}}m",
+    "files": "Files",
+    "noFiles": "No files delivered yet",
+    "viewAll": "View all"
+  },
+  "actions": {
+    "copy": "Copy",
+    "copyLink": "Copy task link",
+    "copyTitle": "Copy title",
+    "copied": "Copied",
+    "copyFailed": "Could not copy. Please try again.",
+    "updateFailed": "Could not update. Please try again."
+  },
+  "rating": {
+    "label": "Rate this task",
+    "stars": "{{count}} star",
+    "stars_other": "{{count}} stars",
+    "saved": "Rating saved",
+    "cleared": "Rating cleared",
+    "failed": "Could not save. Refresh and try again.",
+    "previous": "This rating is for the execution completed on {{date}}.",
+    "reasonsLabel": "What could be improved? (optional)",
+    "comment": "Tell us what went well and what could be improved (optional)",
+    "submit": "Submit",
+    "saving": "Submitting…",
+    "clear": "Clear rating",
+    "reasons": {
+      "inaccurate": "Inaccurate",
+      "incomplete": "Incomplete",
+      "slow": "Too slow",
+      "unusable": "Unusable output"
+    },
+    "edit": "Edit rating",
+    "allowTaskDataUsage": "Allow Aibuddy to use this task’s data to improve the service.",
+    "skipComment": "Skip comment"
   }
 }

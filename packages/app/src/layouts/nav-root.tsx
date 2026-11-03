@@ -1,12 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import {
-  CalendarClock,
-  ChevronRight,
-  GalleryVertical,
-  PackageCheck,
-  SquarePlus,
-  Users,
-} from "lucide-react";
+import { CalendarClock, ChevronRight, GalleryVertical, PackageCheck, SquarePlus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {

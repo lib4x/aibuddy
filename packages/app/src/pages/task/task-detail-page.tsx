@@ -111,6 +111,7 @@ export function TaskDetailPage({ id }: TaskDetailPageProps) {
       id={id}
       title={task.title}
       isActive={task.isActive}
+      isPinned={task.isPinned}
       modelSlug={task.modelSlug ?? null}
       planningMode={task.planningMode ?? null}
       knowledgeIds={task.knowledgeIds ?? []}
@@ -145,6 +146,7 @@ interface TaskDetailContentProps {
   id: string;
   title: string | null;
   isActive: boolean;
+  isPinned: boolean;
   /** Model the task is locked to (null for legacy tasks created before the field). */
   modelSlug: string | null;
   /** Planning mode the task is locked to (null for legacy tasks). */
@@ -160,6 +162,7 @@ function TaskDetailContent({
   id,
   title,
   isActive,
+  isPinned,
   modelSlug,
   planningMode,
   knowledgeIds,
@@ -263,6 +266,7 @@ function TaskDetailContent({
           isActive={isActive}
           isStreaming={isStreaming}
           usage={taskUsage}
+          isPinned={isPinned}
           scheduleTrigger={scheduleTrigger}
         />
         <TaskConversation

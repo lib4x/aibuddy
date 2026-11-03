@@ -18,11 +18,9 @@ import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { ForceAbortTaskDialog, type ForceAbortTarget } from "./components/force-abort-task-dialog";
 import { BudgetPanel } from "./components/task-detail/budget-panel";
-import { ContextPanel } from "./components/task-detail/context-panel";
-import { EvalPanel } from "./components/task-detail/eval-panel";
+import { ExecutionPanel } from "./components/task-detail/execution-panel";
 import { InstructionsPanel, ToolsPanel } from "./components/task-detail/loadout-panel";
 import { OverviewPanel } from "./components/task-detail/overview-panel";
-import { StepsPanel } from "./components/task-detail/steps-panel";
 import { SubagentsPanel } from "./components/task-detail/subagents-panel";
 import { TaskHero } from "./components/task-detail/task-hero";
 import { TokenTrendChart } from "./components/task-detail/token-trend-chart";
@@ -32,7 +30,9 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
   const { data: task, isLoading } = useAdminTask(id);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = searchParams.get("tab") ?? "overview";
+  const requestedTab = searchParams.get("tab");
+  const tab =
+    requestedTab === "eval" ? "overview" : requestedTab === "context" ? "steps" : (requestedTab ?? "overview");
   function setTab(value: string) {
     setSearchParams(value === "overview" ? {} : { tab: value }, { replace: true });
   }
@@ -42,7 +42,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
   // Steps power both the Steps tab table and the Overview token-trend chart, so
   // fetch them whenever either tab is open (the query is shared/cached).
   const steps = useAdminTaskSteps(id, {
-    enabled: tab === "steps" || tab === "overview" || tab === "eval",
+    enabled: tab === "steps" || tab === "overview",
     poll: task?.isActive,
   });
   const subagents = useAdminTaskSubagents(id, { enabled: tab === "subagents", poll: task?.isActive });
@@ -71,7 +71,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
             <PageBreadcrumb
               items={[
                 { label: t("sidebar.title"), href: "/admin/users" },
-                { label: t("sidebar.tasks"), href: "/admin/tasks" },
+                { label: t("sidebar.tasks"), href: "/admin/tasks?view=list" },
                 { label: isLoading ? t("tasks.detail.loading") : t("tasks.detail.notFound") },
               ]}
             />
@@ -95,7 +95,7 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
           <PageBreadcrumb
             items={[
               { label: t("sidebar.title"), href: "/admin/users" },
-              { label: t("sidebar.tasks"), href: "/admin/tasks" },
+              { label: t("sidebar.tasks"), href: "/admin/tasks?view=list" },
               { label: task.title || t("tasks.untitled") },
             ]}
           />
@@ -138,8 +138,6 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
             {(
               [
                 { value: "overview" },
-                { value: "context" },
-                { value: "eval" },
                 { value: "steps", count: task.stepCount },
                 { value: "subagents", count: task.subagentCount },
                 { value: "instructions" },
@@ -163,35 +161,37 @@ export function AdminTaskDetailPage({ id }: { id: string }) {
         <TabsContent
           value="overview"
           forceMount
-          className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 data-[state=inactive]:hidden"
         >
-          <div className="space-y-6 px-4 pt-4 pb-6">
+          <div className="space-y-6">
             <TaskHero task={task} />
             <OverviewPanel task={task} />
             <BudgetPanel task={task} steps={steps.data} />
             <TokenTrendChart steps={steps.data} loading={steps.isLoading} budget={task.budget} />
           </div>
         </TabsContent>
-        <TabsContent value="context" forceMount className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
-          <ContextPanel id={id} enabled={tab === "context"} poll={task.isActive} />
-        </TabsContent>
-        <TabsContent value="eval" forceMount className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
-          <EvalPanel task={task} steps={steps.data} />
-        </TabsContent>
-        <TabsContent value="steps" forceMount className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
-          <StepsPanel steps={steps.data} loading={steps.isLoading} />
+        <TabsContent value="steps" forceMount className="min-h-0 flex-1 overflow-hidden data-[state=inactive]:hidden">
+          <ExecutionPanel id={id} enabled={tab === "steps"} poll={task.isActive} steps={steps.data} />
         </TabsContent>
         <TabsContent
           value="subagents"
           forceMount
-          className="min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 data-[state=inactive]:hidden"
         >
           <SubagentsPanel subagents={subagents.data} loading={subagents.isLoading} />
         </TabsContent>
-        <TabsContent value="instructions" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+        <TabsContent
+          value="instructions"
+          forceMount
+          className="min-h-0 flex-1 overflow-hidden px-4 pt-4 pb-6 data-[state=inactive]:hidden"
+        >
           <InstructionsPanel loadout={loadout.data} loading={loadout.isLoading} />
         </TabsContent>
-        <TabsContent value="tools" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+        <TabsContent
+          value="tools"
+          forceMount
+          className="min-h-0 flex-1 overflow-hidden px-4 pt-4 pb-6 data-[state=inactive]:hidden"
+        >
           <ToolsPanel loadout={loadout.data} loading={loadout.isLoading} />
         </TabsContent>
       </Tabs>

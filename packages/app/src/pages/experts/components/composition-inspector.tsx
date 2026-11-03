@@ -11,9 +11,7 @@ import { Button } from "@/components/ui/button";
 
 // ── Linting ──────────────────────────────────────────────────────────────────
 
-type LintWarning =
-  | { type: "identity" }
-  | { type: "tool-disabled"; configKey: string; label: string };
+type LintWarning = { type: "identity" } | { type: "tool-disabled"; configKey: string; label: string };
 
 function escapeRegex(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -115,7 +113,7 @@ function Section({
         {locked && <Lock className="text-muted-foreground size-3 shrink-0" />}
         {badge}
       </button>
-      {!collapsed && <div className="border-border border-t px-3 pb-3 pt-2">{children}</div>}
+      {!collapsed && <div className="border-border border-t px-3 pt-2 pb-3">{children}</div>}
     </div>
   );
 }
@@ -142,9 +140,7 @@ export function CompositionInspector({
   const { t } = useTranslation("studio");
 
   const effectiveTools: string[] =
-    !agent.tools || agent.tools.includes("*")
-      ? TOOL_CONFIG_METAS.map((m) => m.key)
-      : agent.tools;
+    !agent.tools || agent.tools.includes("*") ? TOOL_CONFIG_METAS.map((m) => m.key) : agent.tools;
 
   const toolsWithInstructions = effectiveTools.filter(sectionHasInstructions);
   const memoryActive = effectiveTools.includes(TOOL_NAME_MEMORY);
@@ -162,7 +158,7 @@ export function CompositionInspector({
       </div>
 
       {warnings.length > 0 && (
-        <div className="border-amber-500/30 bg-amber-500/5 flex flex-col gap-1.5 rounded-md border px-3 py-2">
+        <div className="flex flex-col gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2">
           <div className="flex items-center gap-1.5">
             <AlertTriangle className="size-3 shrink-0 text-amber-500" />
             <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
@@ -212,7 +208,7 @@ export function CompositionInspector({
         }
       >
         {instructions.trim() ? (
-          <p className="text-muted-foreground line-clamp-4 whitespace-pre-wrap text-xs">{instructions.trim()}</p>
+          <p className="text-muted-foreground line-clamp-4 text-xs whitespace-pre-wrap">{instructions.trim()}</p>
         ) : (
           <p className="text-muted-foreground/60 text-xs italic">{t("composition.empty")}</p>
         )}
@@ -268,9 +264,7 @@ export function CompositionInspector({
             variant="outline"
             className={cn(
               "text-2xs",
-              memoryActive
-                ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
-                : "text-muted-foreground",
+              memoryActive ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
             )}
           >
             {memoryActive ? t("composition.perTurn") : "off"}

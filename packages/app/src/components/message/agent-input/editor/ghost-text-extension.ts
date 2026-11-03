@@ -1,6 +1,6 @@
-import { Extension } from "@tiptap/react";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Extension } from "@tiptap/react";
 
 // ── Plugin state ──────────────────────────────────────────────
 
@@ -40,8 +40,7 @@ export const GhostText = Extension.create({
                 // Intentionally not selectable — it's preview text only.
                 span.style.userSelect = "none";
                 span.style.pointerEvents = "none";
-                span.className =
-                  "text-muted-foreground/50 italic pointer-events-none select-none";
+                span.className = "text-muted-foreground/50 italic pointer-events-none select-none";
                 span.textContent = text;
                 return span;
               },

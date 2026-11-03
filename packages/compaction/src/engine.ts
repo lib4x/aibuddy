@@ -9,10 +9,10 @@ import { getLogger } from "@aibuddy/logger";
 import { computeBudgetPolicy, type BudgetPolicy, type OverheadInputs } from "./budget";
 import { compactStep, runPreflight, type CompactContext } from "./compact";
 import { createCompactionState } from "./compaction-state";
+import type { CompactionDeps, CompactionRepos } from "./contracts";
 import { createSummaryReducer, createToolReducer } from "./reducers";
 import { ANCHOR_KEY, createSnapshotStore } from "./snapshot/snapshot-store";
 import { createOnToolExecutionEnd, createToolCompactor } from "./tool-compactor";
-import type { CompactionDeps, CompactionRepos } from "./contracts";
 
 const log = getLogger("compaction-engine");
 

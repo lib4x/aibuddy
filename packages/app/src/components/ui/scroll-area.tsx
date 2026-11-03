@@ -7,9 +7,20 @@ import { cn } from "@/lib/utils";
 
 interface ScrollAreaProps extends React.ComponentProps<typeof ScrollAreaPrimitive.Root> {
   scrollBarClassName?: string;
+  viewportRef?: React.Ref<HTMLDivElement>;
+  viewportProps?: React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Viewport>;
+  orientation?: "vertical" | "horizontal" | "both";
 }
 
-function ScrollArea({ className, children, scrollBarClassName, ...props }: ScrollAreaProps) {
+function ScrollArea({
+  className,
+  children,
+  scrollBarClassName,
+  viewportRef,
+  viewportProps,
+  orientation = "vertical",
+  ...props
+}: ScrollAreaProps) {
   return (
     <ScrollAreaPrimitive.Root data-slot="scroll-area" className={cn("relative overflow-hidden", className)} {...props}>
       {/* [&>div]:!block — Radix wraps children in an inline `min-width:100%; display:table` div; table
@@ -17,12 +28,18 @@ function ScrollArea({ className, children, scrollBarClassName, ...props }: Scrol
           shifts/clips the whole page. Forcing `block` makes content respect the viewport width (genuinely
           wider content still overflows → scrolls, it just no longer inflates the layout). */}
       <ScrollAreaPrimitive.Viewport
+        {...viewportProps}
+        ref={viewportRef}
         data-slot="scroll-area-viewport"
-        className="focus-visible:ring-ring/50 h-full w-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:outline-1 [&>div]:!block"
+        className={cn(
+          "focus-visible:ring-ring/50 h-full w-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:outline-1 [&>div]:!block",
+          viewportProps?.className,
+        )}
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
-      <ScrollBar className={scrollBarClassName} />
+      {orientation !== "horizontal" && <ScrollBar className={scrollBarClassName} />}
+      {orientation !== "vertical" && <ScrollBar orientation="horizontal" className={scrollBarClassName} />}
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>
   );

@@ -12,7 +12,6 @@ export const LEGACY_ADMIN_GROUP_GRANTS: Record<string, readonly string[]> = {
   skills: ["skills:manage"],
   analytics: ["analytics:read"],
   evaluations: ["evaluations:read"],
-  monitoring: ["monitoring:read"],
   knowledge: ["knowledge:review"],
   billing: ["billing:manage"],
   settings: ["settings:manage"],

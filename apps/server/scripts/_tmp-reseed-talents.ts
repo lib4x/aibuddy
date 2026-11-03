@@ -1,8 +1,7 @@
 /** TEMP one-off: ensure new talent schema + clear demo candidates so db:seed re-inserts them fresh. Delete after use. */
 import "dotenv/config";
 
-import { inArray } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 
 import { db } from "../src/db";
 import { candidate } from "../src/db/schemas";

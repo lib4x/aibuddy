@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 
 import { TOOL_CONFIG_METAS } from "@aibuddy/common";
-import type { Model, UserTier, ReasoningEffort } from "@aibuddy/common";
+import type { Model, ReasoningEffort, UserTier } from "@aibuddy/common";
 import type { ModelRepository } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";

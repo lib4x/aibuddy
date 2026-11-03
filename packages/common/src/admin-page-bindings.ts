@@ -9,6 +9,33 @@ export const ADMIN_PAGE_BINDINGS: Record<string, { permissions: string[] }> = {
   "/admin/access": {
     permissions: ["rbac:read"],
   },
+  "/admin/access/overview": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/access/roles": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/access/rules": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/access/people": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/access/permissions": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/access/query": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/access/changes": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/access/audit": {
+    permissions: ["rbac:read"],
+  },
+  "/admin/orgs": {
+    permissions: ["rbac:read"],
+  },
   "/admin/studio": {
     permissions: ["agents:manage"],
   },
@@ -74,9 +101,6 @@ export const ADMIN_PAGE_BINDINGS: Record<string, { permissions: string[] }> = {
   },
   "/admin/evaluations": {
     permissions: ["evaluations:read"],
-  },
-  "/admin/monitoring": {
-    permissions: ["monitoring:read"],
   },
   "/admin/team-demo": {
     permissions: ["agents:manage"],

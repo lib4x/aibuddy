@@ -9,6 +9,7 @@ import {
   setMessageFeedbackSchema,
   taskListQuerySchema,
   taskMessagesQuerySchema,
+  taskRatingSchema,
   updateTaskSchema,
 } from "@aibuddy/common";
 import type { ArtifactContent } from "@aibuddy/common";
@@ -23,9 +24,12 @@ import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { createBullMQJobQueue } from "@/infra/bullmq-job-queue";
 import { requireAuth } from "@/middleware/auth";
+import { createTaskActivityRepository } from "@/repositories/task-activity-repository";
+import { createTaskOverviewRepository } from "@/repositories/task-overview-repository";
 import { serverServices } from "@/service-registry";
 import { cleanupDeletedScenarioTask } from "@/services/scenario-cleanup";
 import { createTaskOrchestrator } from "@/services/task-orchestrator";
+import { createTaskOverviewService } from "@/services/task-overview-service";
 
 const log = createLogger("task");
 const app = new Hono<AppEnv>();
@@ -33,6 +37,31 @@ const app = new Hono<AppEnv>();
 // artifact endpoints can authorize a sandbox-host id that may be a chat
 // conversation id as well as a task id.
 const taskService = serverServices.task;
+const taskOverviewService = createTaskOverviewService(
+  taskService,
+  createTaskOverviewRepository(db),
+  createTaskActivityRepository(db),
+);
+
+app.get(
+  "/:id/credits",
+  h({ auth: true }, async ({ user, params }) => taskOverviewService.getCredits(user.id, params.id)),
+);
+
+app.get(
+  "/:id/overview",
+  h({ auth: true }, async ({ user, params }) => taskOverviewService.get(user.id, params.id)),
+);
+app.put(
+  "/:id/rating",
+  h({ auth: true, body: taskRatingSchema }, async ({ user, params, body }) =>
+    taskOverviewService.saveRating(user.id, params.id, body),
+  ),
+);
+app.delete(
+  "/:id/rating",
+  h({ auth: true }, async ({ user, params }) => taskOverviewService.clearRating(user.id, params.id)),
+);
 
 // Job queue backend selection.
 //   auto   — BullMQ when REDIS_URL is set, otherwise inline (default)

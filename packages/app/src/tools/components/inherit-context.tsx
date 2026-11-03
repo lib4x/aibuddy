@@ -97,7 +97,10 @@ function CompactRow(props: {
     <li className="flex items-center gap-2.5">
       <VerdictMark verdict={verdictOf(props.c)} />
       <span
-        className={cn("min-w-0 flex-1 truncate text-sm", dropped ? "text-muted-foreground line-through" : "text-foreground")}
+        className={cn(
+          "min-w-0 flex-1 truncate text-sm",
+          dropped ? "text-muted-foreground line-through" : "text-foreground",
+        )}
         title={props.c.text}
       >
         {props.c.text}
@@ -148,7 +151,9 @@ export function InheritContextInline({ part }: ToolInlineComponentProps) {
   };
 
   // 判定优先级排序;流式阶段某些条目可能还没 verdict —— 缺省排到末尾,避免 NaN 比较。
-  const sorted = [...conclusions].sort((a, b) => (VERDICT_ORDER[verdictOf(a)] ?? 9) - (VERDICT_ORDER[verdictOf(b)] ?? 9));
+  const sorted = [...conclusions].sort(
+    (a, b) => (VERDICT_ORDER[verdictOf(a)] ?? 9) - (VERDICT_ORDER[verdictOf(b)] ?? 9),
+  );
 
   const expandable = sorted.length > COLLAPSED_ROWS;
   // 折叠 = 紧凑单行前 3 条(藏理由);展开 或 条数不多 = 全量两行(含理由)。

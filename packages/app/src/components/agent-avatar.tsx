@@ -4,12 +4,14 @@
 
 import { useEffect, useState } from "react";
 
+import { getExpertAvatar, type ExpertAvatarIdentity } from "@/lib/expert-avatar";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 export interface AgentAvatarProps {
   name: string | null;
   avatar?: string | null;
+  agent?: ExpertAvatarIdentity;
   size?: "xs" | "sm" | "default" | "lg" | "xl";
   /**
    * "circle" (default): rounded-full — the app-wide identity shape for EVERY
@@ -38,11 +40,13 @@ export function getAgentInitials(name: string | null): string {
 export function AgentAvatar({
   name,
   avatar,
+  agent,
   size = "default",
   shape = "circle",
   className,
   flat = false,
 }: AgentAvatarProps) {
+  const avatarSrc = getExpertAvatar(agent, avatar);
   const radiusCls = shape === "circle" ? "rounded-full" : "rounded-sm";
   // Only initials need a theme backing. A backing behind an image can show through
   // translucent source pixels as a colored fringe, especially after downscaling.
@@ -54,7 +58,7 @@ export function AgentAvatar({
   // instantly as the base layer; once the image decodes it fades in and the initials
   // fade out. A cached image resolves `complete` on mount → effectively instant.
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => setLoaded(false), [avatar]);
+  useEffect(() => setLoaded(false), [avatarSrc]);
 
   return (
     <Avatar size={size} className={cn(radiusCls, "overflow-visible", className)}>
@@ -71,9 +75,9 @@ export function AgentAvatar({
         {getAgentInitials(name)}
       </AvatarFallback>
       {/* The image owns the only rounded edge; the root does not clip it again. */}
-      {avatar && (
+      {avatarSrc && (
         <img
-          src={avatar}
+          src={avatarSrc}
           alt={name ?? "Agent"}
           onLoad={() => setLoaded(true)}
           ref={(node) => {

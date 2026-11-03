@@ -21,9 +21,7 @@ import {
   searchCompaniesInputSchema,
   searchPeopleInputSchema,
 } from "@aibuddy/common/tools/exa-search.tool";
-
-import { defineTool } from "@aibuddy/tool";
-import { compacted } from "@aibuddy/tool";
+import { compacted, defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig } from "@aibuddy/tool";
 
 // ── Shared Exa client ──

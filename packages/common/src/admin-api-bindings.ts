@@ -1,10 +1,8 @@
 /** Actual admin route registration and authorization consume these bindings. Paths are relative to /api/admin. */
 export const ADMIN_API_BINDINGS = {
-  "GET /monitoring": {
-    method: "GET",
-    path: "/monitoring" as const,
-    permissions: ["monitoring:read"],
-  },
+  "GET /rbac/directory": { method: "GET", path: "/rbac/directory" as const, permissions: ["rbac:read"] },
+  "POST /rbac/rules/preview": { method: "POST", path: "/rbac/rules/preview" as const, permissions: ["rbac:read"] },
+  "POST /rbac/memberships": { method: "POST", path: "/rbac/memberships" as const, permissions: ["rbac:manage"] },
   "GET /rbac/assignable-roles": {
     method: "GET",
     path: "/rbac/assignable-roles" as const,
@@ -206,11 +204,6 @@ export const ADMIN_API_BINDINGS = {
     path: "/skills/refresh-cache" as const,
     permissions: ["skills:manage"],
   },
-  "GET /queue-metrics": {
-    method: "GET",
-    path: "/queue-metrics" as const,
-    permissions: ["monitoring:read"],
-  },
   "GET /schedules": {
     method: "GET",
     path: "/schedules" as const,
@@ -241,6 +234,7 @@ export const ADMIN_API_BINDINGS = {
     path: "/tasks/stats" as const,
     permissions: ["tasks:read"],
   },
+  "GET /tasks/usage-overview": { method: "GET", path: "/tasks/usage-overview" as const, permissions: ["tasks:read"] },
   "GET /tasks/runs-by-day": {
     method: "GET",
     path: "/tasks/runs-by-day" as const,
@@ -325,6 +319,11 @@ export const ADMIN_API_BINDINGS = {
     method: "POST",
     path: "/tasks/:id/judge" as const,
     permissions: ["tasks:evaluate"],
+  },
+  "GET /tasks/:id/evaluation-evidence": {
+    method: "GET",
+    path: "/tasks/:id/evaluation-evidence" as const,
+    permissions: ["tasks:read"],
   },
   "GET /tasks/:id/run-eval": {
     method: "GET",
@@ -458,6 +457,11 @@ export const ADMIN_API_BINDINGS = {
     path: "/rbac/users/:userId/roles/:roleId" as const,
     permissions: ["rbac:manage"],
   },
+  "POST /rbac/users/:userId/roles/:roleId/review": {
+    method: "POST",
+    path: "/rbac/users/:userId/roles/:roleId/review" as const,
+    permissions: ["rbac:manage"],
+  },
   "GET /rbac/orgs": {
     method: "GET",
     path: "/rbac/orgs" as const,
@@ -476,6 +480,21 @@ export const ADMIN_API_BINDINGS = {
   "DELETE /rbac/orgs/:id": {
     method: "DELETE",
     path: "/rbac/orgs/:id" as const,
+    permissions: ["rbac:manage"],
+  },
+  "GET /rbac/orgs/:id/members": {
+    method: "GET",
+    path: "/rbac/orgs/:id/members" as const,
+    permissions: ["rbac:read"],
+  },
+  "POST /rbac/orgs/:id/members": {
+    method: "POST",
+    path: "/rbac/orgs/:id/members" as const,
+    permissions: ["rbac:manage"],
+  },
+  "DELETE /rbac/orgs/:id/members/:userId": {
+    method: "DELETE",
+    path: "/rbac/orgs/:id/members/:userId" as const,
     permissions: ["rbac:manage"],
   },
   "GET /rbac/rules": {

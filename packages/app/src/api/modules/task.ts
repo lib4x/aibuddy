@@ -3,9 +3,12 @@ import type {
   CreateTaskData,
   CreateTaskInput,
   MessageFeedback,
+  TaskCreditSummary,
   TaskDetail,
   TaskListPage,
   TaskListQuery,
+  TaskOverview,
+  TaskRatingInput,
   UpdateTaskInput,
 } from "@aibuddy/common";
 
@@ -14,6 +17,10 @@ import type { RequestFn } from "../request";
 
 export function createTaskModule(request: RequestFn) {
   return {
+    getOverview: (id: string) => request<TaskOverview>(`/api/tasks/${id}/overview`),
+    setRating: (id: string, input: TaskRatingInput) =>
+      request<void>(`/api/tasks/${id}/rating`, { method: "PUT", body: JSON.stringify(input) }),
+    clearRating: (id: string) => request<void>(`/api/tasks/${id}/rating`, { method: "DELETE" }),
     list: (options?: TaskListQuery) => {
       const params = new URLSearchParams();
       if (options?.projectId) params.set("projectId", options.projectId);
@@ -22,6 +29,8 @@ export function createTaskModule(request: RequestFn) {
       const query = params.toString() ? `?${params}` : "";
       return request<TaskListPage>(`/api/tasks${query}`);
     },
+
+    getCredits: (id: string) => request<TaskCreditSummary>(`/api/tasks/${id}/credits`),
 
     get: (id: string) => request<TaskDetail>(`/api/tasks/${id}`),
 

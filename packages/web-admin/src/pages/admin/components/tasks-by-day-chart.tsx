@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
+import { Button } from "@aibuddy/app/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@aibuddy/app/components/ui/card";
 import {
   ChartContainer,
@@ -12,12 +13,8 @@ import {
   type ChartConfig,
 } from "@aibuddy/app/components/ui/chart";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
-import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminTaskRunsByDay } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useAdminTaskRunsByDay } from "@aibuddy/web-admin/hooks/use-admin";
-
-const RANGE_OPTIONS = [7, 14, 30] as const;
-type Range = (typeof RANGE_OPTIONS)[number];
 
 // Series colors aligned with the status badge palette (TASK_STATUS_META) so the
 // chart and the list/detail status chips read as one visual language:
@@ -35,10 +32,15 @@ function shortDay(day: string): string {
   return day.slice(5); // "MM-DD"
 }
 
-export function TasksByDayChart() {
+export function TasksByDayChart({ active = true, days }: { active?: boolean; days: number }) {
   const { t } = useTranslation("admin");
-  const [range, setRange] = useState<Range>(7);
-  const { data, isLoading } = useAdminTaskRunsByDay(range);
+  const range = days;
+  const query = useAdminTaskRunsByDay(range, active);
+  const { data } = query;
+  const loading = query.isPending || query.isPlaceholderData;
+  const localizedConfig = Object.fromEntries(
+    Object.entries(chartConfig).map(([key, value]) => [key, { ...value, label: t("tasks.chart.series." + key) }]),
+  ) satisfies ChartConfig;
 
   const chartData = useMemo(() => (data ?? []).map((d) => ({ ...d, dayShort: shortDay(d.day) })), [data]);
 
@@ -57,42 +59,48 @@ export function TasksByDayChart() {
   }, [data]);
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+    <Card className="gap-4 py-4">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3 px-4">
         <div>
           <CardTitle className="text-base">{t("tasks.chart.title")}</CardTitle>
-          {totals && (
-            <p className="text-muted-foreground mt-1 text-xs">
-              {t("tasks.chart.subtitle", {
+          <p className="text-muted-foreground mt-1 min-h-4 text-xs">
+            {loading ? (
+              <Skeleton className="h-4 w-56" />
+            ) : totals ? (
+              t("tasks.chart.subtitle", {
                 completed: totals.completed,
                 failed: totals.failed,
                 active: totals.active,
-              })}
-            </p>
-          )}
-        </div>
-        <div className="bg-secondary inline-flex rounded-md p-0.5">
-          {RANGE_OPTIONS.map((r) => (
-            <button
-              key={r}
-              onClick={() => setRange(r)}
-              className={cn(
-                "rounded px-2 py-1 text-xs font-medium transition-all",
-                range === r
-                  ? "bg-popover text-popover-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t("tasks.chart.range", { days: r })}
-            </button>
-          ))}
+              })
+            ) : (
+              "—"
+            )}
+          </p>
         </div>
       </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <Skeleton className="h-[220px] w-full" />
+      <CardContent className="px-4" aria-busy={query.isFetching}>
+        {query.isError && !data ? (
+          <div role="alert" className="flex h-56 items-center justify-center gap-3 text-sm">
+            <span>{t("tasks.overview.loadError")}</span>
+            <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+              {t("tasks.overview.retry")}
+            </Button>
+          </div>
+        ) : loading ? (
+          <div className="flex h-56 flex-col gap-3" aria-hidden="true">
+            <div className="flex flex-1 items-end gap-3 border-b px-8 pb-2">
+              {Array.from({ length: 7 }, (_, index) => (
+                <Skeleton key={index} className="h-3/4 flex-1 rounded-sm" />
+              ))}
+            </div>
+            <div className="flex justify-center gap-3">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton key={index} className="h-3 w-14" />
+              ))}
+            </div>
+          </div>
         ) : (
-          <ChartContainer config={chartConfig} className="aspect-auto h-[220px] w-full">
+          <ChartContainer config={localizedConfig} className="aspect-auto h-56 w-full">
             <BarChart data={chartData}>
               <CartesianGrid vertical={false} strokeDasharray="3 3" />
               <XAxis
@@ -105,7 +113,13 @@ export function TasksByDayChart() {
               <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11 }} width={32} allowDecimals={false} />
               <ChartTooltip content={<ChartTooltipContent />} />
               <ChartLegend content={<ChartLegendContent />} />
-              <Bar dataKey="completed" stackId="s" fill="var(--color-completed)" radius={[0, 0, 0, 0]} />
+              <Bar
+                isAnimationActive={false}
+                dataKey="completed"
+                stackId="s"
+                fill="var(--color-completed)"
+                radius={[0, 0, 0, 0]}
+              />
               <Bar dataKey="active" stackId="s" fill="var(--color-active)" />
               <Bar dataKey="aborted" stackId="s" fill="var(--color-aborted)" />
               <Bar dataKey="failed" stackId="s" fill="var(--color-failed)" radius={[4, 4, 0, 0]} />

@@ -5,6 +5,7 @@
  */
 
 import type { Logger } from "@aibuddy/logger";
+
 import type { SkillAuditEvent } from "./types";
 
 export function emitSkillAuditEvent(log: Logger, event: SkillAuditEvent): void {

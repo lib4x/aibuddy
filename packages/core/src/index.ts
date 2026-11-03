@@ -79,7 +79,7 @@ export type {
 
 export type { JobQueue, JobEnqueueOptions, JobPayloadMap, JobName } from "./infra/job-queue";
 export { createInlineJobQueue } from "./infra/job-queue";
-export type { Scheduler } from "./infra/scheduler";
+export type { Scheduler } from "@aibuddy/trigger";
 export type { NudgeScheduler } from "./infra/nudge-scheduler";
 export {
   createLocalFileStorage,
@@ -233,3 +233,57 @@ export { createAIService, type AIService, type AITextRequest, type AITextResult 
 
 // ── Agent ──
 export * from "./agent";
+
+export { getRbacPermissionCatalog } from "./services/rbac-permission-catalog";
+
+export {
+  createNudgePolicy,
+  nudgeDecisionSchema,
+  type NudgeAction,
+  type NudgeContext,
+  type NudgeDecision,
+} from "./services/proactive/scenarios/nudge-policy";
+export type { ProactiveDecision, ProactiveService } from "./services/proactive/scenarios/policy-contract";
+
+export type {
+  ChatWakeAction,
+  ChatWakeActionLease,
+  ChatWakeActionRepository,
+  ChatWakeActionStatus,
+} from "./repositories/chat-wake-action-repository";
+export {
+  createChatWakeActionService,
+  type ChatWakeActionService,
+  type ChatWakeExecutor,
+  type ChatWakeResult,
+} from "./services/proactive/execution/chat-wake-action-service";
+
+export {
+  createProactiveAssessmentService,
+  type ProactiveAssessmentService,
+  type ProactiveAssessmentServiceDeps,
+} from "./services/proactive/assessment/assessment-service";
+export { validateProactiveAssessment } from "./services/proactive/assessment/assessment-validator";
+export { PROACTIVE_ASSESSMENT_PROMPT_VERSION } from "./services/proactive/assessment/assessment-prompt";
+export { buildNudgeAssessmentInput, type NudgeOwnershipRecord } from "./services/proactive/scenarios/nudge-context";
+
+export * from "./repositories/proactive-control-repository";
+export * from "./services/proactive/control/proactive-control-service";
+
+export * from "./services/proactive/execution/action-readiness-service";
+
+export * from "./repositories/proactive-dispatch-repository";
+export * from "./services/proactive/execution/action-dispatch-service";
+export * from "./services/proactive/execution/chat-reminder-contract";
+
+export * from "./services/proactive/pipelines/pipeline";
+
+export * from "./services/proactive/pipelines/assessment-pipeline";
+
+export * from "./services/proactive/pipelines/authorization-pipeline";
+
+export * from "./services/proactive/pipelines/action-pipeline";
+export { validateProactiveReadiness } from "./services/proactive/execution/readiness-validator";
+export * from "./services/proactive/pipelines/context-pipeline";
+export * from "./services/proactive/scenarios/nudge-checkpoint";
+export * from "./services/proactive/pipelines/evaluation-pipeline";

@@ -54,6 +54,7 @@ import {
   NotebookText,
   Radar,
   SearchCheck,
+  ShieldAlert,
   Sparkles,
   SquarePen,
   Target,
@@ -111,6 +112,7 @@ import {
 } from "@/tools/components/memory";
 import { PlanStageComponent } from "@/tools/components/plan";
 import { ReflectComponent } from "@/tools/components/reflect";
+import { ReportSecurityViolationComponent } from "@/tools/components/report-security-violation";
 import { ShellComponent } from "@/tools/components/shell";
 import { TaskPanel, TaskResultBlock } from "@/tools/components/task";
 import { TavilySearchComponent } from "@/tools/components/tavily-search";
@@ -743,6 +745,14 @@ export const clientToolConfigs: Record<string, ClientToolConfig> = {
     family: "search",
     expand: "none",
     component: InterviewFinishComponent,
+  },
+  report_security_violation: {
+    name: "report_security_violation",
+    icon: ShieldAlert,
+    tier: "T2",
+    family: "flow",
+    expand: "none",
+    component: ReportSecurityViolationComponent,
   },
   suggest_actions: {
     name: "suggest_actions",

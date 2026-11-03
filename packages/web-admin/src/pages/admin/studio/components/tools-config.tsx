@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, SlidersHorizontal, SquarePen, Wrench, X } from "lucide-react";
+import { Blocks, Plus, Search, SlidersHorizontal, SquarePen, Wrench, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { TOOL_CONFIG_METAS, TOOL_KEY_TO_NAMES } from "@aibuddy/common";
@@ -43,9 +43,13 @@ function selectedRows(keys: string[]) {
 export function ToolsConfig({
   tools,
   onChange,
+  compact = false,
+  disabled = false,
 }: {
   tools: string[] | null;
   onChange: (tools: string[] | null) => void;
+  compact?: boolean;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation("studio");
   const { t: toolText } = useTranslation("tools");
@@ -105,21 +109,39 @@ export function ToolsConfig({
   });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <div className="@container/selected space-y-4">
+      <div className={compact ? "contents" : "@container/selected space-y-4"}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-1">
-            <h3 className="text-sm font-medium">
-              {t(defaults ? "toolPicker.defaultTitle" : "toolPicker.selectedTitle", { count: selected.length })}
-            </h3>
-          </div>
+          {!compact && (
+            <div className="space-y-1">
+              <h3 className="text-sm font-medium">
+                {t(defaults ? "toolPicker.defaultTitle" : "toolPicker.selectedTitle", { count: selected.length })}
+              </h3>
+            </div>
+          )}
           <DialogTrigger asChild>
-            <Button type="button" size="sm" variant="outline" onClick={choose}>
-              {defaults ? <SlidersHorizontal className="size-4" /> : <SquarePen className="size-4" />}
-              {t(defaults ? "toolPicker.customize" : "toolPicker.edit")}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={choose}
+              className={compact ? "text-muted-foreground gap-1.5 text-xs shadow-none" : undefined}
+            >
+              {compact ? (
+                <Blocks className="size-3.5" />
+              ) : defaults ? (
+                <SlidersHorizontal className="size-4" />
+              ) : (
+                <SquarePen className="size-4" />
+              )}
+              {compact
+                ? t(defaults ? "workbench.toolsDefault" : "workbench.toolsCount", { count: selected.length })
+                : t(defaults ? "toolPicker.customize" : "toolPicker.edit")}
+              {compact && <Plus className="size-3" />}
             </Button>
           </DialogTrigger>
         </div>
-        {!defaults && (
+        {!compact && !defaults && (
           <>
             <ul
               aria-label={t("toolPicker.selectedTitle", { count: selected.length })}
@@ -185,8 +207,20 @@ export function ToolsConfig({
             <DialogTitle>{t("toolPicker.title")}</DialogTitle>
             <DialogDescription className="text-xs leading-6">{t("toolPicker.hint")}</DialogDescription>
           </DialogHeader>
-          <div className="shrink-0 space-y-3 border-b px-5 pb-4 sm:px-6">
-            <div className="relative">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 border-b px-5 pb-4 sm:px-6">
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger className="w-44 shrink-0" aria-label={t("toolPicker.filter")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {["all", "selected", ...Object.keys(CATEGORIES)].map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {t(`toolPicker.categories.${key}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="relative order-last min-w-0 basis-full @lg/tools:order-none @lg/tools:flex-1 @lg/tools:basis-0">
               <Search className="text-muted-foreground pointer-events-none absolute top-3 left-3 size-4" />
               <Input
                 autoFocus
@@ -197,23 +231,12 @@ export function ToolsConfig({
                 aria-label={t("toolPicker.search")}
               />
             </div>
-            <div className="flex items-center justify-between gap-3">
-              <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger className="w-44" aria-label={t("toolPicker.filter")}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {["all", "selected", ...Object.keys(CATEGORIES)].map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {t(`toolPicker.categories.${key}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className="text-muted-foreground text-xs" role="status">
-                {t("toolPicker.count", { count: pending.length })}
-              </span>
-            </div>
+            <span
+              className="text-muted-foreground ml-auto shrink-0 text-xs whitespace-nowrap @lg/tools:ml-0"
+              role="status"
+            >
+              {t("toolPicker.count", { count: pending.length })}
+            </span>
           </div>
           <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-5 sm:px-6">
             {!visible.length && (
@@ -230,19 +253,20 @@ export function ToolsConfig({
                 const checked = pending.includes(key);
                 const members = includedTools(key);
                 return (
-                  <li key={key} className="relative min-w-0">
+                  <li key={key} className="relative h-26 min-w-0">
                     <button
                       type="button"
+                      disabled={disabled}
                       aria-pressed={checked}
                       aria-label={label(key)}
                       onClick={() => toggle(key)}
                       className={cn(
-                        "hover:bg-muted/40 focus-visible:outline-ring flex h-full w-full items-start gap-3 rounded-sm border p-3 text-left transition-colors focus-visible:outline-2",
+                        "hover:bg-muted/40 focus-visible:outline-ring flex h-full w-full items-start gap-3 rounded-sm border p-3 text-left font-sans transition-colors focus-visible:outline-2",
                         checked ? "border-foreground/70" : "border-border",
                       )}
                     >
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="flex h-5 items-center gap-2 text-sm font-medium">
+                      <span className="flex h-full min-w-0 flex-1 flex-col">
+                        <span className="flex h-5 shrink-0 items-center gap-2 text-sm font-medium">
                           <Icon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                           <span className="truncate" title={label(key)}>
                             {label(key)}
@@ -254,25 +278,28 @@ export function ToolsConfig({
                           )}
                         </span>
                         <span
-                          className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-5"
+                          className="text-muted-foreground mt-1 h-5 shrink-0 truncate text-xs leading-5"
                           title={description(key)}
                         >
                           {description(key)}
                         </span>
-                        {members.length > 0 && (
-                          <span
-                            className={cn(
-                              "text-muted-foreground mt-2 block text-xs leading-5",
-                              members.length > 2 && "pr-20",
-                            )}
-                          >
-                            {members.slice(0, 2).map((name) => (
-                              <span key={name} className="block truncate font-mono text-[11px]" title={name}>
-                                {name}
-                              </span>
-                            ))}
-                          </span>
-                        )}
+                        <span
+                          className={cn(
+                            "mt-auto flex h-5 min-w-0 shrink-0 items-center gap-1 overflow-hidden",
+                            members.length > 2 && "pr-20",
+                          )}
+                        >
+                          {members.slice(0, 2).map((name) => (
+                            <Badge
+                              key={name}
+                              variant="secondary"
+                              className="h-5 max-w-full min-w-0 shrink py-0 font-sans text-[11px] leading-4 font-normal"
+                              title={name}
+                            >
+                              <span className="truncate">{name}</span>
+                            </Badge>
+                          ))}
+                        </span>
                       </span>
                     </button>
                     {members.length > 2 && (
@@ -282,7 +309,7 @@ export function ToolsConfig({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="absolute right-2 bottom-2 h-7 px-2 text-xs"
+                            className="absolute right-2 bottom-2 h-6 px-2 text-xs"
                             aria-label={t("toolPicker.viewIncluded", { name: label(key) })}
                           >
                             {t("toolPicker.moreTools", { count: members.length - 2 })}
@@ -292,10 +319,15 @@ export function ToolsConfig({
                           <p className="mb-2 text-sm font-medium">
                             {label(key)} · {t("toolPicker.includes")}
                           </p>
-                          <ul className="max-h-60 space-y-1 overflow-y-auto text-xs leading-5">
+                          <ul className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
                             {members.map((name) => (
-                              <li key={name} className="font-mono break-all">
-                                {name}
+                              <li key={name} className="max-w-full min-w-0">
+                                <Badge
+                                  variant="secondary"
+                                  className="max-w-full font-sans text-[11px] leading-5 font-normal break-all whitespace-normal"
+                                >
+                                  {name}
+                                </Badge>
                               </li>
                             ))}
                           </ul>
@@ -307,16 +339,17 @@ export function ToolsConfig({
               })}
             </ul>
           </div>
-          <div className="shrink-0 space-y-3 border-t px-5 py-4 sm:px-6">
-            <p className="text-muted-foreground text-xs leading-5">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t px-5 py-3 sm:px-6">
+            <p className="text-muted-foreground min-w-0 flex-1 basis-56 text-xs leading-5">
               {t(selection.length ? "toolPicker.saveHint" : "toolPicker.emptyHint")}
             </p>
-            <div className="flex justify-end gap-2">
+            <div className="ml-auto flex shrink-0 justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 {t("toolPicker.cancel")}
               </Button>
               <Button
                 type="button"
+                disabled={disabled}
                 onClick={() => {
                   onChange(selection.length ? selection : null);
                   setOpen(false);

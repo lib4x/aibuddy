@@ -22,7 +22,6 @@ import { openai } from "@ai-sdk/openai";
 import type { Tool, ToolSet } from "ai";
 
 import { TOOL_NAME_TOOL_SEARCH } from "@aibuddy/common";
-
 import type { ProviderKey } from "@aibuddy/ai";
 import { usesGenuineAnthropicProtocol, usesOpenAIResponsesProtocol } from "@aibuddy/ai";
 

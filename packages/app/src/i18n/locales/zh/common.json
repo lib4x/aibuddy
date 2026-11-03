@@ -129,8 +129,16 @@
         "hiring": "招聘",
         "reputation": "口碑"
       },
-      "conf": { "high": "可信度高", "medium": "可信度中", "low": "可信度低" },
-      "prio": { "P0": "立即跟进", "P1": "尽快跟进", "P2": "待观察" },
+      "conf": {
+        "high": "可信度高",
+        "medium": "可信度中",
+        "low": "可信度低"
+      },
+      "prio": {
+        "P0": "立即跟进",
+        "P1": "尽快跟进",
+        "P2": "待观察"
+      },
       "dataStatus": {
         "needs_review": "待复核",
         "confirmed": "已确认",
@@ -331,8 +339,15 @@
       "collapse": "收起",
       "summary": "延续 {{carried}} · 暂存 {{retained}} · 失效 {{dropped}} · 沉淀 {{persisted}}",
       "supersededMeta": "取代 {{count}}",
-      "scope": { "own": "自有", "client": "该客户", "generic": "通用" },
-      "savedTo": { "project": "记忆·项目", "reference": "记忆·参考" }
+      "scope": {
+        "own": "自有",
+        "client": "该客户",
+        "generic": "通用"
+      },
+      "savedTo": {
+        "project": "记忆·项目",
+        "reference": "记忆·参考"
+      }
     },
     "browser": {
       "navigate": "导航",
@@ -390,6 +405,7 @@
     "notifications": "通知",
     "billing": "账单",
     "admin": "管理后台",
+    "access": "权限中心",
     "more": "更多",
     "logout": "退出登录",
     "loggingOut": "正在退出..."
@@ -401,5 +417,15 @@
     "later": "暂时不用",
     "blockedTitle": "通知已被拦截",
     "blockedSubtitle": "在浏览器站点设置里重新开启即可"
+  },
+  "memberPicker": {
+    "search": "搜索成员姓名或账号",
+    "all": "全部成员",
+    "selected": "已选成员",
+    "empty": "没有匹配的成员。",
+    "count": "已选 {{count}} 位",
+    "help": "勾选需要的成员，确认后更新选择。",
+    "cancel": "取消",
+    "confirm": "确认选择"
   }
 }

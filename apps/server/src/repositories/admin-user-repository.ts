@@ -22,10 +22,7 @@ export function createAdminUserRepository(db: Database) {
         roleName
           ? inArray(
               user.id,
-              db
-                .select({ userId: rbacUserRole.userId })
-                .from(rbacUserRole)
-                .where(eq(rbacUserRole.roleId, roleName)),
+              db.select({ userId: rbacUserRole.userId }).from(rbacUserRole).where(eq(rbacUserRole.roleId, roleName)),
             )
           : undefined,
       );

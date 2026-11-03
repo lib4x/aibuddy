@@ -247,7 +247,7 @@ export function CreateChannelDialog({ open, onOpenChange }: CreateChannelDialogP
                           onSelect={() => toggleAgent(agent.id)}
                           className={cn("gap-3 rounded-lg px-2.5 py-2", selected && "bg-primary/5")}
                         >
-                          <AgentAvatar size="sm" name={agent.name} avatar={agent.avatar} />
+                          <AgentAvatar size="sm" name={agent.name} avatar={agent.avatar} agent={agent} />
                           <span className="min-w-0 flex-1">
                             <span className="text-foreground block truncate text-sm font-medium">{agent.name}</span>
                             {agent.description && (

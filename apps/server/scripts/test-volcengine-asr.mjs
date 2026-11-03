@@ -6,9 +6,9 @@
  */
 
 import { readFileSync } from "fs";
-import { join, dirname } from "path";
+import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { createGzip, createGunzip } from "zlib";
+import { createGunzip, createGzip } from "zlib";
 import WebSocket from "ws";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -23,7 +23,10 @@ try {
     const eq = trimmed.indexOf("=");
     if (eq < 0) continue;
     const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    const val = trimmed
+      .slice(eq + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
     if (!(key in process.env)) process.env[key] = val;
   }
 } catch {
@@ -97,10 +100,15 @@ async function parseFrame(data) {
 
   let json = null;
   if (msgType === 0b1001 || msgType === 0b1111) {
-    const size = buf.readUInt32BE(offset); offset += 4;
+    const size = buf.readUInt32BE(offset);
+    offset += 4;
     let payload = buf.slice(offset, offset + size);
     if (compression === 1) payload = await decompress(payload);
-    try { json = JSON.parse(payload.toString()); } catch { json = payload.toString(); }
+    try {
+      json = JSON.parse(payload.toString());
+    } catch {
+      json = payload.toString();
+    }
   }
 
   return { msgType, isLast, json };
@@ -136,10 +144,7 @@ const TIMEOUT_MS = 10000;
 let timer;
 
 const result = await new Promise((resolve) => {
-  timer = setTimeout(
-    () => resolve({ ok: false, reason: "Timed out (8s) waiting for server response" }),
-    TIMEOUT_MS,
-  );
+  timer = setTimeout(() => resolve({ ok: false, reason: "Timed out (8s) waiting for server response" }), TIMEOUT_MS);
 
   ws.on("open", async () => {
     console.log("✓ WebSocket connected");
@@ -183,7 +188,9 @@ const result = await new Promise((resolve) => {
     if (err.message.includes("403")) {
       // Retry with credentials in query params instead
       console.log("  Headers approach got 403 — retrying with query params…");
-      try { ws.terminate(); } catch {}
+      try {
+        ws.terminate();
+      } catch {}
       ws = new WebSocket(urlWithParams.toString());
       ws.on("unexpected-response", (req, res) => {
         let body = "";
@@ -199,7 +206,9 @@ const result = await new Promise((resolve) => {
             request: { model_name: "bigmodel", enable_itn: true, enable_punc: true, show_utterances: true },
           });
           ws.send(frame);
-        } catch (e) { resolve({ ok: false, reason: e.message }); }
+        } catch (e) {
+          resolve({ ok: false, reason: e.message });
+        }
       });
       ws.on("message", async (data) => {
         const frame = await parseFrame(data).catch(() => ({ json: null }));
@@ -221,7 +230,9 @@ const result = await new Promise((resolve) => {
 });
 
 clearTimeout(timer);
-try { ws.terminate(); } catch {}
+try {
+  ws.terminate();
+} catch {}
 
 console.log("─".repeat(60));
 if (result.ok) {

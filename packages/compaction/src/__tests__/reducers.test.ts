@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { noopLogger, setLogger, type Logger } from "@aibuddy/logger";
+
 import { addressKey, type PartAddress, type PartMessage, type UIPart } from "../part-message";
 import { replay } from "../reducers";
 import { createSnapshotStore, summaryKey, type SummarySnapshot } from "../snapshot/snapshot-store";

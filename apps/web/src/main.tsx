@@ -9,7 +9,7 @@ import {
   registerModules,
   useReactRouterAdapter,
 } from "@aibuddy/app";
-import { ADMIN_MODULE, createAdminApiClient } from "@aibuddy/web-admin";
+import { ACCESS_MODULE, ADMIN_MODULE, createAdminApiClient } from "@aibuddy/web-admin";
 
 import App from "./app";
 import { createAuthClient } from "./client/auth-client";
@@ -22,7 +22,7 @@ assertToolIconsConsistent();
 
 // Admin is a web-only surface — register it before render so the route/nav helpers
 // see it. desktop never imports @aibuddy/web-admin, so admin is absent there entirely.
-registerModules([ADMIN_MODULE]);
+registerModules([ADMIN_MODULE, ACCESS_MODULE]);
 
 // Prod: absolute API base (https://api.aibuddy.day) baked in at build time so every
 // link — normal API, admin API, auth, SSE — hits the API domain, not the Pages origin.

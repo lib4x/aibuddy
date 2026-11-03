@@ -69,7 +69,11 @@ async function main() {
 
   // find by name should now surface it (fuzzy match)
   const byName = await service.findCompanyCandidates({ name: "冒烟测试" });
-  ok("find by name surfaces the company", byName.some((c) => c.id === companyId), { count: byName.length });
+  ok(
+    "find by name surfaces the company",
+    byName.some((c) => c.id === companyId),
+    { count: byName.length },
+  );
 
   // ── S4: record signal → auto-opportunity + rescore ──
   console.log("\nS4 · record_signal (first time)");

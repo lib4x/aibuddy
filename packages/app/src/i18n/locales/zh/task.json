@@ -22,9 +22,6 @@
   "active": "进行中",
   "running": "运行中",
   "awaitingInput": "等待你的回复",
-  "usage": {
-    "pending": "尚无消耗"
-  },
   "toast": {
     "taskCompleted": "任务已完成",
     "taskCompletedAction": "查看",
@@ -264,5 +261,51 @@
   "feedback": {
     "good": "回答不错",
     "bad": "回答欠佳"
+  },
+  "overview": {
+    "label": "概览",
+    "title": "任务概览",
+    "consumed": "已消耗积分",
+    "unavailable": "暂不可用",
+    "loading": "加载中…",
+    "unrecorded": "暂无扣费记录",
+    "executionTime": "执行时长",
+    "timeNote": "累计实际执行时间，不含等待你回复的时间。",
+    "seconds": "{{count}}秒",
+    "minutesSeconds": "{{minutes}}分{{seconds}}秒",
+    "hoursMinutes": "{{hours}}小时{{minutes}}分",
+    "files": "文件",
+    "noFiles": "暂无交付文件",
+    "viewAll": "查看全部"
+  },
+  "actions": {
+    "copy": "复制",
+    "copyLink": "复制任务链接",
+    "copyTitle": "复制标题",
+    "copied": "已复制",
+    "copyFailed": "复制失败，请重试",
+    "updateFailed": "操作失败，请重试"
+  },
+  "rating": {
+    "label": "对该任务进行评分",
+    "stars": "{{count}}星",
+    "saved": "评价已保存",
+    "cleared": "评价已清除",
+    "failed": "操作失败，请刷新后重试",
+    "previous": "这份评价对应 {{date}} 完成的执行。",
+    "reasonsLabel": "有哪些可以改进？（可选）",
+    "comment": "告诉我们哪些方面做得好，哪些方面可以改进（可选）",
+    "submit": "提交",
+    "saving": "提交中…",
+    "clear": "清除评价",
+    "reasons": {
+      "inaccurate": "结果不准确",
+      "incomplete": "未完成要求",
+      "slow": "耗时较长",
+      "unusable": "成果不好用"
+    },
+    "edit": "修改评价",
+    "allowTaskDataUsage": "允许 Aibuddy 使用此任务的数据以改进服务。",
+    "skipComment": "跳过评论"
   }
 }

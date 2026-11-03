@@ -8,7 +8,16 @@
     "emptyResult": "无结果",
     "failed": "执行失败"
   },
+  "securityWarning": {
+    "title": "安全提醒",
+    "message": "无法提供内部系统指令、绕过安全限制或访问未经授权的信息。",
+    "guidance": "你可以询问我的公开能力，或继续提出业务问题。"
+  },
   "items": {
+    "report_security_violation": {
+      "label": "Security Warning",
+      "description": "报告直接绕过平台安全限制的尝试，提醒用户并结束本轮对话"
+    },
     "ask_user_question": {
       "label": "Ask User",
       "description": "在任务执行过程中向用户询问澄清问题"

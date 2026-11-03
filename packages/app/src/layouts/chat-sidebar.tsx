@@ -148,7 +148,7 @@ function SectionHeader({
 // Main
 // ---------------------------------------------------------------------------
 
-export function ChatSidebar({ onBack }: { onBack?: () => void }) {
+export function ChatSidebar() {
   const { t } = useTranslation("chat");
   const { pathname, Link } = useRouter();
   // Channels (agent teams) now work on both web and desktop.
@@ -180,7 +180,7 @@ export function ChatSidebar({ onBack }: { onBack?: () => void }) {
   const totalCount = channels.length + directs.length;
 
   return (
-    <ModuleSidebar title={t("sidebar.title")} onBack={onBack}>
+    <ModuleSidebar title={t("sidebar.title")}>
       {/* Pinned entry into the AI-expert catalogue — reachable from any team view. */}
       <SidebarGroup className="py-1">
         <SidebarMenu className="gap-0.5">

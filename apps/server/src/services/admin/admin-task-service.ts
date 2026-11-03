@@ -13,12 +13,13 @@
  * token metrics only, mirroring admin-schedule-service's posture (prompts never in oversight payloads).
  */
 
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 import type {
   AppMessage,
   CompactionEval,
   LoadoutTool,
+  MessageData,
   TaskBudgetSnapshot,
   TaskEvalResult,
   TaskEvalSource,
@@ -35,6 +36,7 @@ import {
 } from "@aibuddy/compaction";
 import { AppError } from "@aibuddy/core";
 
+import { computeAdminDayWindow } from "@/lib/admin-day-window";
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
 import {
@@ -232,6 +234,9 @@ export interface CompactionPass {
   index: number;
   /** Chronological step ordinal (1-based) this pass fired at — pass as `step` to select it. */
   step: number;
+  messageId?: string | null;
+  stepIndex?: number;
+  changedKeys?: string[];
   /** Context size before this pass compacted (pre-compaction peak = step's predictedTokens). Null when
    *  telemetry is missing. `before → after` is the pass's effect; the shed amount is `before − after`. */
   beforeTokens: number | null;
@@ -259,6 +264,9 @@ export interface AdminTaskContext {
   budget: TaskBudgetSnapshot | null;
   /** The raw-vs-compacted assembly + summary chain. Null when unsupported or no messages. */
   inspection: CompactionInspection | null;
+  /** Uncompressed conversation, available even without durable compression snapshots. */
+  transcript?: CompactionInspection;
+  messages?: MessageData[];
 }
 
 // Shape of taskMessage.total_usage JSONB — AI SDK LanguageModelUsage subset.
@@ -397,8 +405,7 @@ export function createAdminTaskService(db: Database) {
     },
 
     async getTasksByDay(daysBack: number): Promise<AdminTaskRunsByDay[]> {
-      const days = Math.max(1, Math.min(daysBack, 90));
-      const since = new Date(Date.now() - days * DAY_MS);
+      const { days, since, until } = computeAdminDayWindow(daysBack);
 
       const dayCol = sql<string>`to_char(${task.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
       // 日趋势图只有 4 个桶(active/failed/aborted/completed)。interrupted(部署打断)
@@ -413,7 +420,7 @@ export function createAdminTaskService(db: Database) {
       const rows = await db
         .select({ day: dayCol, bucket: bucketCol, cnt: count() })
         .from(task)
-        .where(gte(task.createdAt, since))
+        .where(and(gte(task.createdAt, since), lt(task.createdAt, until)))
         .groupBy(dayCol, bucketCol);
 
       // Pivot rows → { [day]: { [bucket]: count } }
@@ -636,9 +643,8 @@ export function createAdminTaskService(db: Database) {
 
       // Passes + budget. Each step row = (turn it belongs to, in-turn stepIndex) — the same
       // (assistantId, stepIndex) pair the engine stamps onto every reduce snapshot's `origin`.
-      // Alignment is purely positional (no wall-clock): turn order comes from message sequenceNumber,
-      // stepIndex orders within a turn. The full message history is the one expensive read, so defer
-      // it past the snapshot gate — a task with no snapshots short-circuits without its transcript.
+      // Alignment is positional: message sequenceNumber orders turns, stepIndex orders each turn.
+      // Transcript inspection is independent of snapshot availability.
       const [snapRows, stepRows, [budgetRow]] = await Promise.all([
         db
           .select({
@@ -663,9 +669,22 @@ export function createAdminTaskService(db: Database) {
       const budget = toBudgetSnapshot(budgetRow);
       const totalSteps = stepRows.length;
 
-      // No durable snapshots → nothing to diff; skip loading the transcript.
+      const msgRows = await db.query.taskMessage.findMany({
+        where: eq(taskMessage.taskId, id),
+        orderBy: (m, { asc: a }) => [a(m.sequenceNumber), a(m.id)],
+      });
+      const messages = msgRows.map(toMessage) as unknown as AppMessage[];
+      const transcript = await inspectCompaction({ messages, snapshots: [] });
       if (snapRows.length === 0) {
-        return { supported: false, atStep: null, passes: [], budget, inspection: null };
+        return {
+          supported: false,
+          atStep: null,
+          passes: [],
+          budget,
+          inspection: null,
+          transcript,
+          messages: msgRows.map(toMessage),
+        };
       }
 
       // Chronological step ordinal (1-based) for any (assistantId, stepIndex) — the position of that
@@ -678,11 +697,6 @@ export function createAdminTaskService(db: Database) {
         o != null ? (ordinalOf.get(`${o.assistantId}:${o.stepIndex}`) ?? null) : null;
 
       const passes = derivePasses(snapRows, stepRows, originOrdinal);
-
-      const msgRows = await db.query.taskMessage.findMany({
-        where: eq(taskMessage.taskId, id),
-        orderBy: (m, { asc: a }) => a(m.sequenceNumber),
-      });
 
       // A selected step picks a pass CUMULATIVELY: replay every snapshot minted at ≤ that step's
       // ordinal AND mark all of them "active", so an earlier pass's reductions keep their highlight
@@ -707,7 +721,7 @@ export function createAdminTaskService(db: Database) {
       // toMessage yields the API DTO; asUIMessages/toModelMessages inside inspectCompaction read the
       // same (role/parts/metadata) shape — mirrors task-repository.loadAllMessages. Full transcript in;
       // never truncated (the pass only gates which reductions replay / highlight).
-      const messages = msgRows.map(toMessage) as unknown as AppMessage[];
+
       const snapshots = keptSnapRows.map((s) => ({ key: s.key, entry: s.entry as SnapshotEntry }));
 
       // Persisted verdicts, keyed by part addressKey (independent of the selected pass — the stored
@@ -716,7 +730,7 @@ export function createAdminTaskService(db: Database) {
       for (const s of snapRows) if (s.evalVerdict) evalByKey.set(s.key, s.evalVerdict);
 
       const inspection = await inspectCompaction({ messages, snapshots, newKeys, evalByKey });
-      return { supported: true, atStep, passes, budget, inspection };
+      return { supported: true, atStep, passes, budget, inspection, transcript, messages: msgRows.map(toMessage) };
     },
 
     /**
@@ -863,7 +877,12 @@ function toBudgetSnapshot(b: typeof taskBudget.$inferSelect | undefined): TaskBu
  */
 function derivePasses(
   snapRows: Array<{ key: string; entry: unknown }>,
-  stepRows: Array<{ predictedTokens: number | null; compactedTokens: number | null }>,
+  stepRows: Array<{
+    messageId: string | null;
+    stepIndex: number;
+    predictedTokens: number | null;
+    compactedTokens: number | null;
+  }>,
   originOrdinal: (o: StepAddress | undefined) => number | null,
 ): CompactionPass[] {
   const byOrd = new Map<number, { trimmed: number; llm: number; dropped: number; foldedGen: number | null }>();
@@ -888,6 +907,11 @@ function derivePasses(
       return {
         index: i + 1,
         step: ord,
+        messageId: srow?.messageId ?? null,
+        stepIndex: srow?.stepIndex,
+        changedKeys: snapRows
+          .filter((row) => originOrdinal((row.entry as { origin?: StepAddress }).origin) === ord)
+          .map((row) => row.key),
         beforeTokens: srow?.predictedTokens ?? null,
         afterTokens: srow?.compactedTokens ?? null,
         trimmed: r.trimmed,

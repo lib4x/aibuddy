@@ -1,7 +1,7 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { Database } from "@/db";
-import { rbacRole, rbacUserRole, user, userSubscription } from "@/db/schemas";
+import { rbacRole, rbacUserRole, rbacVersion, user, userSubscription } from "@/db/schemas";
 
 export interface AdminUserUpdate {
   name?: string;
@@ -16,6 +16,8 @@ export function createAdminUserAccessRepository(db: Database) {
       data: AdminUserUpdate,
     ): Promise<"updated" | "missing_user" | "unknown_role" | "last_admin"> {
       return db.transaction(async (tx) => {
+        if (data.roles !== undefined)
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aibuddy-rbac-administration'))`);
         // Lock the admin role row to serialize concurrent admin membership changes.
         if (data.roles !== undefined) {
           await tx.select({ id: rbacRole.id }).from(rbacRole).where(eq(rbacRole.id, "admin")).for("update");
@@ -37,7 +39,7 @@ export function createAdminUserAccessRepository(db: Database) {
             return "last_admin";
           }
           // Replace all manual grants for this user
-          await tx.delete(rbacUserRole).where(eq(rbacUserRole.userId, id));
+          await tx.delete(rbacUserRole).where(and(eq(rbacUserRole.userId, id), eq(rbacUserRole.source, "manual")));
           if (target.length) {
             await tx
               .insert(rbacUserRole)
@@ -59,6 +61,11 @@ export function createAdminUserAccessRepository(db: Database) {
             await tx.insert(userSubscription).values({ userId: id, tier: data.tier, source: "manual" });
           }
         }
+        if (data.roles !== undefined)
+          await tx
+            .insert(rbacVersion)
+            .values({ id: 1, version: 1 })
+            .onConflictDoUpdate({ target: rbacVersion.id, set: { version: sql`${rbacVersion.version} + 1` } });
         return "updated";
       });
     },

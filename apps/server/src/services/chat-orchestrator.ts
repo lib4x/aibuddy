@@ -11,13 +11,15 @@
  * 5. Finalize agent message (parts + status)
  */
 
+import { randomUUID } from "node:crypto";
+
 import { AgentStateKey, findSystemAgent, SYSTEM_LEAD_AGENT, type ChatConversation } from "@aibuddy/common";
 import {
   AppError,
+  chunksToJson,
   createAgentConfigService,
   createAgentService,
   createApiKeyService,
-  chunksToJson,
   createChatService,
   createCreditService,
   createDeliveryService,
@@ -25,11 +27,14 @@ import {
   createModelService,
   createPlaintextKeyEncryption,
   createPreferenceService,
+  createProactiveControlService,
   jsonToChunks,
   runChatTurn,
   teamServicesRegistry,
   type AgentMemberInfo,
   type ChatTurnHandle,
+  type ChatWakeAction,
+  type ChatWakeResult,
   type NudgeScheduler,
   type RunChatTurnDeps,
 } from "@aibuddy/core";
@@ -53,12 +58,14 @@ import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
+import { createChatWakeActionRepository } from "@/repositories/chat-wake-action-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createDeliveryRepository } from "@/repositories/delivery-repository";
 import { createKnowledgeRepository } from "@/repositories/knowledge-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";
+import { createProactiveControlRepository } from "@/repositories/proactive-control-repository";
 import {
   createCandidateRepository,
   createJobMatchRepository,
@@ -74,9 +81,8 @@ const log = createLogger("chat-execution");
 
 /**
  * Active agent streams per conversation — the concurrency gate (one running
- * agent per conversation). `abort()` removes its entry immediately so a user can
- * start a new turn the moment they Stop, without waiting for the aborted turn to
- * finish winding down.
+ * agent per conversation). Stop aborts the holder; its slot stays occupied until
+ * finalization and lock release, so a following turn cannot race its writes.
  */
 const activeStreams = new Map<string, AbortController>();
 
@@ -124,6 +130,8 @@ export interface ChatOrchestratorDeps {
  * instance per server, shared across routes.
  */
 export interface ChatOrchestrator {
+  /** Durable wake: busy is retryable; completion reports the actual turn outcome. */
+  executeWake(action: ChatWakeAction, token: string, signal: AbortSignal): Promise<ChatWakeResult>;
   /**
    * Execute an agent response in a chat conversation.
    * Broadcasts via WS room instead of returning a Response.
@@ -156,10 +164,8 @@ export interface ChatOrchestrator {
    * The agent runs a fresh turn seeing the wake reason as a step-local
    * reminder; the reason is NOT persisted to conversation history.
    *
-   * Idempotency: if the agent is already running in this conversation,
-   * the call is a no-op — event-bus continues to fire on later events,
-   * and the current turn will end naturally before any pending wake
-   * matters. We intentionally do not queue wake events.
+   * Legacy event-bus path: a local busy conversation retains the latest wake in
+   * memory. Durable proactive actions use executeWake and a persisted action row.
    *
    * Errors are swallowed (logged only) because wake callers are
    * fire-and-forget (event-bus subscribers / cron tickers) — they have
@@ -204,6 +210,7 @@ export interface ChatOrchestrator {
 }
 
 export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeScheduler: null }): ChatOrchestrator {
+  let shuttingDown = false;
   const chatService = createChatService(createChatRepository(db), { nudgeScheduler: deps.nudgeScheduler });
   const preferenceService = createPreferenceService(createPreferenceRepository(db));
   const creditService = createCreditService(createCreditRepository(db));
@@ -292,13 +299,40 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
      * turn ends.
      */
     extraReminders?: string[];
-  }): Promise<void> {
+    wakeLease?: { actionId: string; token: string; signal: AbortSignal };
+  }): Promise<"busy" | "completed" | "cancelled"> {
     const { userId, convId, conversation, targetAgent, extraReminders } = args;
 
-    if (activeStreams.has(convId)) {
-      throw AppError.conflict("Agent is already responding in this conversation");
+    if (shuttingDown || activeStreams.has(convId)) {
+      return "busy";
+    }
+    const lockHandle = await getWakeLocker().acquire(`conv:${convId}`);
+    if (!lockHandle) return "busy";
+    if (shuttingDown) {
+      await lockHandle.release();
+      return "busy";
     }
     const abortController = new AbortController();
+    const wakeLease = args.wakeLease;
+    const runChatService = wakeLease
+      ? createChatService(createChatRepository(db, { actionId: wakeLease.actionId, token: wakeLease.token }))
+      : chatService;
+    const onAbort = () => abortController.abort(wakeLease?.signal.reason);
+    wakeLease?.signal.addEventListener("abort", onAbort, { once: true });
+    if (wakeLease?.signal.aborted) onAbort();
+    let extending: Promise<void> | undefined;
+    const lockHeartbeat = setInterval(() => {
+      if (extending) return;
+      extending = lockHandle
+        .extend()
+        .then((owned) => {
+          if (!owned) abortController.abort("conversation_lock_lost");
+        })
+        .catch(() => abortController.abort("conversation_lock_lost"))
+        .finally(() => {
+          extending = undefined;
+        });
+    }, 30_000);
     const { promise: settled, resolve: markSettled } = Promise.withResolvers<void>();
     activeStreams.set(convId, abortController);
     inFlight.add(settled);
@@ -312,7 +346,11 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     try {
       // Create agent message placeholder + broadcast streaming start
       agentSenderId = targetAgent.id;
-      const createdAgent = await chatService.createAgentMessage(convId, targetAgent.id);
+      abortController.signal.throwIfAborted();
+      const createdAgent = wakeLease
+        ? await createChatWakeActionRepository(db).start(wakeLease.actionId, wakeLease.token)
+        : await chatService.createAgentMessage(convId, targetAgent.id);
+      if (!createdAgent) throw AppError.forbidden("Wake target, source message or owner access changed");
       agentMessageId = createdAgent.id;
 
       wsHub.broadcast(convId, {
@@ -341,15 +379,18 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       // loop + the finalize tail (persist + anchor + credit + memory) all live there.
       // The server host owns only what's below: the transport (WS frames + Redis resume
       // buffer) and the slot / wake / rerun lifecycle in the finally.
-      chatTurn = await runChatTurn(chatTurnDeps, {
-        userId,
-        convId,
-        conversation,
-        targetAgent,
-        agentMessageId,
-        abortController,
-        extraReminders,
-      });
+      chatTurn = await runChatTurn(
+        { ...chatTurnDeps, chatService: runChatService },
+        {
+          userId,
+          convId,
+          conversation,
+          targetAgent,
+          agentMessageId,
+          abortController,
+          extraReminders,
+        },
+      );
 
       wsHub.broadcast(convId, {
         type: "agent:state",
@@ -405,6 +446,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         parts: doneParts,
         status: doneStatus,
       });
+      return doneStatus;
     } catch (error) {
       const isAborted = abortController.signal.aborted;
       const status = isAborted ? "cancelled" : "error";
@@ -417,9 +459,11 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       }
 
       if (agentMessageId) {
-        await chatService.finalizeAgentMessage(agentMessageId, convId, agentSenderId ?? "", [], status).catch((err) => {
-          log.error("agent_message.finalize_on_error_failed", { convId, error: err });
-        });
+        await runChatService
+          .finalizeAgentMessage(agentMessageId, convId, agentSenderId ?? "", [], status)
+          .catch((err) => {
+            log.error("agent_message.finalize_on_error_failed", { convId, error: err });
+          });
 
         wsHub.broadcast(convId, {
           type: "message:done",
@@ -457,14 +501,19 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
 
         throw error;
       }
+      return "cancelled";
     } finally {
       // Commit deferred member launches now the Coordinator turn is over — runs on
       // success AND error (a team created just before a failure isn't stranded), self-
       // skips on abort. Undefined when runChatTurn threw during setup (no team created).
       chatTurn?.flushDeferredLaunches();
+      clearInterval(lockHeartbeat);
+      await extending;
+      wakeLease?.signal.removeEventListener("abort", onAbort);
+      await lockHandle.release();
+      if (activeStreams.get(convId) === abortController) activeStreams.delete(convId);
       markSettled();
       inFlight.delete(settled);
-      activeStreams.delete(convId);
 
       // Re-fire any wake that arrived while this turn held the slot (e.g. the
       // team quiesced mid-turn and its delivery wake was deferred). The slot is
@@ -532,7 +581,9 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
       targetAgent = first;
     }
 
-    await runChatAgent({ userId, convId, conversation, targetAgent });
+    if ((await runChatAgent({ userId, convId, conversation, targetAgent })) === "busy") {
+      throw AppError.conflict("Agent is already responding in this conversation");
+    }
   }
 
   /**
@@ -557,6 +608,22 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
   }
 
   const service: ChatOrchestrator = {
+    async executeWake(action, token, signal): Promise<ChatWakeResult> {
+      if (activeStreams.has(action.conversationId)) return { kind: "busy" };
+      const conversation = await chatService.get(action.userId, action.conversationId);
+      const agents = await chatService.getAgentMembers(action.conversationId);
+      const targetAgent = agents.find((agent) => agent.id === action.agentId) ?? findSystemAgent(action.agentId);
+      if (!targetAgent) throw AppError.notFound("Wake agent is no longer a conversation member");
+      const status = await runChatAgent({
+        userId: action.userId,
+        convId: action.conversationId,
+        conversation,
+        targetAgent,
+        extraReminders: [action.reminder],
+        wakeLease: { actionId: action.id, token, signal },
+      });
+      return status === "busy" ? { kind: "busy" } : { kind: "finished", status };
+    },
     async execute(
       userId: string,
       convId: string,
@@ -655,7 +722,9 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         throw AppError.notFound("Agent that issued the tool call is no longer available in this conversation");
       }
 
-      await runChatAgent({ userId, convId, conversation, targetAgent });
+      if ((await runChatAgent({ userId, convId, conversation, targetAgent })) === "busy") {
+        throw AppError.conflict("Agent is already responding in this conversation");
+      }
     },
 
     async wake(userId: string, convId: string, agentId: string, reminder: string): Promise<void> {
@@ -670,17 +739,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         return;
       }
 
-      // 跨节点 acquire —— bus pub/sub 把同一事件 fan-out 到所有节点，这里靠 Redis
-      // 锁选出唯一执行者。抢不到说明别的节点正在跑，silent skip。
-      // heartbeat 在 agent 跑期间持续续约；finally 中 release。
-      const wakeLocker = getWakeLocker();
-      const lockHandle = await wakeLocker.acquire(`conv:${convId}`);
-      if (!lockHandle) {
-        log.debug("chat.wake_lock_held_elsewhere", { convId, agentId });
-        return;
-      }
-
-      const stopHeartbeat = lockHandle.startHeartbeat();
       try {
         const conversation = await chatService.get(userId, convId);
         // Fall back to a code-defined system agent — the team coordinator/lead is
@@ -705,9 +763,6 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
         });
       } catch (err) {
         log.error("chat.wake_failed", { convId, agentId, error: err });
-      } finally {
-        stopHeartbeat();
-        await lockHandle.release();
       }
     },
 
@@ -749,15 +804,19 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
 
     async abort(userId: string, convId: string): Promise<void> {
       await chatService.get(userId, convId);
+      await createProactiveControlService(createProactiveControlRepository(db)).addHold(userId, {
+        conversationId: convId,
+        requirement: "stop",
+        reason: "User pressed Stop",
+        requestId: randomUUID(),
+      });
+      await createChatWakeActionRepository(db).cancelPending(convId);
 
-      // (1) Abort the coordinator's chat turn if one is running. Free the
-      // concurrency gate immediately so the user can start a new turn right away;
-      // the aborted run keeps winding down + persisting (its `settled` stays in
-      // `inFlight`, awaited by shutdown, until its `finally` clears it).
+      // Abort the coordinator and keep the gate until its final writes settle.
+      // A subsequent user message is retained by the existing pending-rerun path.
       const controller = activeStreams.get(convId);
       if (controller) {
         controller.abort("user_cancelled");
-        activeStreams.delete(convId);
         log.info("chat.aborted", { convId, userId });
       }
 
@@ -789,6 +848,7 @@ export function createChatOrchestrator(deps: ChatOrchestratorDeps = { nudgeSched
     },
 
     async shutdown(reason: string, timeoutMs = 8_000): Promise<void> {
+      shuttingDown = true;
       const pending = [...inFlight];
       if (pending.length === 0) return;
       log.info("chat.shutdown_abort", { count: pending.length, reason });

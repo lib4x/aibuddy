@@ -10,15 +10,14 @@ Example: adding "API Key Management" feature.
 ## Phase 2: Shared Backend (repository interface + service)
 
 3. **Repository interface** — `@aibuddy/core/src/repositories/api-key-repository.ts` → export from `index.ts`
-4. **Service** — `@aibuddy/core/src/services/api-key-service.ts` (`createApiKeyService(repo)`) → export from
-   `index.ts`
+4. **Service** — `@aibuddy/core/src/services/api-key-service.ts` (`createApiKeyService(repo)`) → export from `index.ts`
 
 ## Phase 3: Server (PG repository + route)
 
-> **New table / column?** Edit `apps/server/src/db/schemas/*.ts`, then
-> `pnpm --filter=@aibuddy/server db:generate`, review the generated `drizzle/NNNN_*.sql`, and commit it WITH the
-> schema change. `db:push` (local sync) writes no migration file, so prod would miss the change — CI's drift guard
-> fails the PR if a migration is missing. See [Database Migrations](../../CLAUDE.md#database-migrations-strict--prevents-prod-schema-drift).
+> **New table / column?** Edit `apps/server/src/db/schemas/*.ts`, then `pnpm --filter=@aibuddy/server db:generate`,
+> review the generated `drizzle/NNNN_*.sql`, and commit it WITH the schema change. `db:push` (local sync) writes no
+> migration file, so prod would miss the change — CI's drift guard fails the PR if a migration is missing. See
+> [Database Migrations](../../CLAUDE.md#database-migrations-strict--prevents-prod-schema-drift).
 
 5. **Mapper** — `apps/server/src/mappers/api-key-mapper.ts`
 6. **PG Repository** — `apps/server/src/repositories/api-key-repository.ts` (implements interface)

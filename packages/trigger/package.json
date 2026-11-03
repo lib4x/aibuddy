@@ -1,0 +1,29 @@
+{
+  "name": "@aibuddy/trigger",
+  "version": "0.0.1",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "source": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "require": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aibuddy/common": "workspace:*",
+    "@aibuddy/errors": "workspace:*",
+    "@aibuddy/logger": "workspace:*",
+    "cron-parser": "^5.5.0"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.0",
+    "vitest": "^4.1.2"
+  }
+}

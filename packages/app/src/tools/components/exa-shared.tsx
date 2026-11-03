@@ -49,17 +49,6 @@ export function splitHighlights(highlights: string[]): string[] {
     .filter(Boolean);
 }
 
-/**
- * Detail sheet styled as a floating "island": inset from the viewport edges
- * (`inset-y-2 right-2` + `h-auto`, replacing the base Sheet's flush
- * `inset-y-0 right-0 h-full`), with rounded corners, a full border, shadow and
- * clipped overflow. A literal `m-1` can't detach the base Sheet because it's
- * edge-pinned and forced full-height — insetting is the equivalent that actually
- * floats it. `sm:max-w-lg` widens it past the default; `w-3/4` base is kept.
- */
-export const DETAIL_SHEET_CONTENT_CLASS =
-  "inset-y-2 right-2 h-auto gap-0 overflow-hidden rounded-xl border p-0 shadow-xl sm:max-w-lg";
-
 // ── Presentational shells ──
 
 /** Labelled section inside a detail sheet body. */

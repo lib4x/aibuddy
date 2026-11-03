@@ -1,10 +1,11 @@
-// RBAC service — TypeScript port of docs/rbac/reference/rbac-core.mjs.
+// Organization and RBAC administration with source-aware grants and atomic changes.
 // Core principle: org tree = "where is someone"; permissions flow only through
 // user_roles (source = manual | rule). Auth check never reads the org tree.
 
 import {
   ADMIN_PERMISSION_CATALOG,
   expandAdminPermissions,
+  rbacChangeSetSchema,
   type NewOrg,
   type NewPermission,
   type NewPermissionGroup,
@@ -15,6 +16,7 @@ import {
   type PermissionGroupUpdate,
   type PermissionGroupWithPermissions,
   type PermissionUpdate,
+  type RbacApprove,
   type RbacAuditPage,
   type RbacAuditQuery,
   type RbacChangeItemType,
@@ -26,18 +28,24 @@ import {
   type RbacChangeSet,
   type RbacChangeSetPreview,
   type RbacCheckResult,
+  type RbacDirectory,
   type RbacDraft,
   type RbacMatrix,
+  type RbacMembershipInput,
   type RbacOrg,
+  type RbacOrgMember,
   type RbacOrgTreeNode,
+  type RbacReviewStatus,
   type RbacRole,
+  type RbacRoleTranslations,
   type RbacRule,
+  type RbacRulePreview,
+  type RbacRulePreviewInput,
   type RbacRuleView,
   type RbacSubmitDraft,
   type RbacSummary,
   type RbacUserAccess,
   type RbacUserRoleSource,
-  type RbacReviewStatus,
   type RoleUpdate,
   type RuleUpdate,
 } from "@aibuddy/common";
@@ -46,6 +54,9 @@ import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
 
 import type { RbacRepository, RbacRoleRow, RbacRuleRow, RbacUserRoleRow } from "../repositories/rbac-repository";
+import { buildRbacChangeImpact } from "./rbac-change-impact";
+import { getRbacPermissionCatalog } from "./rbac-permission-catalog";
+import { previewRbacRule, synchronizeRbacRules } from "./rbac-rule-engine";
 
 const log = getLogger("rbac-service");
 
@@ -60,6 +71,9 @@ export interface RbacRoleView extends RbacRole {
 // ── Public service interface ────────────────────────────────────────────────
 
 export interface RbacService {
+  getDirectory(): Promise<RbacDirectory>;
+  previewRule(input: RbacRulePreviewInput): Promise<RbacRulePreview>;
+  changeMembership(input: RbacMembershipInput, actorId: string): Promise<void>;
   // ── Static permission catalog (application-owned; mutations throw 403) ──
   listPermissionGroups(): Promise<PermissionGroupWithPermissions[]>;
   createPermissionGroup(input: NewPermissionGroup): Promise<PermissionGroup>;
@@ -71,7 +85,7 @@ export interface RbacService {
 
   // ── Role management ──
   listRoles(): Promise<RbacRoleView[]>;
-  listAssignableRoles(isAdmin: boolean): Promise<Pick<RbacRole, "id" | "name">[]>;
+  listAssignableRoles(isAdmin: boolean): Promise<Pick<RbacRole, "id" | "name" | "isSystem" | "translations">[]>;
   createRole(input: NewRole, actorId: string): Promise<RbacRoleView>;
   updateRole(id: string, input: RoleUpdate, actorId: string): Promise<void>;
   deleteRole(id: string, actorId: string): Promise<void>;
@@ -93,6 +107,8 @@ export interface RbacService {
   ): Promise<void>;
   /** Revoke a manual role grant. */
   revokeRoleManual(userId: string, roleId: string, actor: string): Promise<void>;
+  /** Complete a manual-grant review without changing its provenance or expiry. */
+  confirmGrantReview(userId: string, roleId: string, expectedVersion: number, actorId: string): Promise<void>;
 
   // ── Org management ──
   listOrgs(): Promise<RbacOrg[]>;
@@ -128,8 +144,8 @@ export interface RbacService {
 
   // ── Draft management ──
   getDraft(userId: string): Promise<RbacDraft | null>;
-  saveDraft(userId: string, draft: RbacChangeSet, baseVersion: number): Promise<void>;
-  clearDraft(userId: string): Promise<void>;
+  saveDraft(userId: string, draft: RbacChangeSet, baseVersion: number, roleId?: string): Promise<void>;
+  clearDraft(userId: string, roleId?: string): Promise<void>;
   /** Convert the user's draft into a change request. Clears the draft on success. */
   submitDraft(userId: string, opts: RbacSubmitDraft): Promise<RbacChangeRequestDetail>;
 
@@ -137,11 +153,11 @@ export interface RbacService {
   listChangeRequests(params: RbacChangeRequestQuery): Promise<RbacChangeRequestPage>;
   getChangeRequestDetail(id: number): Promise<RbacChangeRequestDetail>;
   /** Apply all items and mark as applied. Only valid when status is submitted or pending. */
-  approveChangeRequest(id: number, actorId: string): Promise<void>;
+  approveChangeRequest(id: number, actorId: string, review?: RbacApprove): Promise<void>;
   /** Mark as rejected. Only valid when status is submitted or pending. */
-  rejectChangeRequest(id: number, actorId: string): Promise<void>;
+  rejectChangeRequest(id: number, actorId: string, reason?: string): Promise<void>;
   /** Withdraw. Only the author or an admin can do this. */
-  withdrawChangeRequest(id: number, actorId: string): Promise<void>;
+  withdrawChangeRequest(id: number, actorId: string, reason?: string): Promise<void>;
 
   // ── Overview endpoints (Phase B) ──
   /** KPI cards for the authorization overview page. */
@@ -156,6 +172,11 @@ export interface RbacService {
   getOrgsTree(parentId?: string | null): Promise<RbacOrgTreeNode[]>;
   /** Impact preview for a pending change request. */
   previewChangeRequest(id: number): Promise<RbacChangeSetPreview>;
+
+  // ── Org members ──
+  listOrgMembers(orgId: string): Promise<RbacOrgMember[]>;
+  addOrgMember(orgId: string, userId: string, actorId: string): Promise<void>;
+  removeOrgMember(orgId: string, userId: string, actorId: string): Promise<void>;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -164,6 +185,8 @@ const allCatalogKeys = ADMIN_PERMISSION_CATALOG.flatMap((g) => g.permissions.map
 
 function toRbacRole(row: RbacRoleRow): RbacRole {
   return {
+    purpose: row.purpose ?? "",
+    translations: row.translations ?? {},
     id: row.id,
     name: row.name,
     description: row.description,
@@ -184,45 +207,89 @@ function toRbacRuleRow(rule: RbacRule): RbacRuleRow {
   };
 }
 
-function ruleMatchesUser(
-  rule: RbacRuleRow,
-  user: { id: string; orgId: string | null; status: string },
-  orgChain: (orgId: string) => string[],
-): boolean {
-  if (!rule.enabled || user.status !== "active") return false;
-  if (!user.orgId) return false;
-  if ((rule.excludedUserIds ?? []).includes(user.id)) return false;
-  return rule.includeChildren
-    ? orgChain(user.orgId).includes(rule.orgId)
-    : user.orgId === rule.orgId;
-}
-
 // ── Factory ─────────────────────────────────────────────────────────────────
 
 export function createRbacService(repo: RbacRepository): RbacService {
-  // Materialise ancestor chain for an org (depth-first, root→leaf order).
-  // This is a local in-memory helper because orgs are small and rarely change.
-  // Phase 2 can move this to the DB via ltree if needed.
-  async function orgAncestors(orgId: string): Promise<string[]> {
-    // For Phase 1, org tree is queried from rbac_rule's orgId. Since we don't
-    // store the org tree locally, we parse the path stored on the org row.
-    // Without a full org query here, fall back to a flat match.
-    return [orgId];
-  }
-
-  async function orgChainFor(orgId: string): Promise<string[]> {
-    return orgAncestors(orgId);
-  }
-
-  function audit(entry: Parameters<typeof repo.writeAuditLog>[0]): void {
-    void repo.writeAuditLog(entry).catch((err) => log.error("rbac.audit.write.failed", { err }));
-  }
-
   // ── Catalog mutations (all forbidden — catalog is code-owned) ──────────────
   const catalogForbidden = AppError.forbidden("The permission catalog is maintained by the application");
   const catalogForbiddenFn = () => Promise.reject(catalogForbidden);
 
   return {
+    async getDirectory() {
+      return repo.transaction(async (tx) => {
+        const [users, grants, version, roles] = await Promise.all([
+          tx.listUserSummaries(),
+          tx.getAllUserRoles(),
+          tx.getVersion(),
+          tx.listRoles(),
+        ]);
+        const now = Date.now();
+        const activeUsers = new Set(users.filter((user) => user.status === "active").map((user) => user.id));
+        const activeRoles = new Set(roles.filter((role) => role.status === "active").map((role) => role.id));
+        return {
+          users,
+          version,
+          grants: grants
+            .filter(
+              (g) =>
+                activeUsers.has(g.userId) && activeRoles.has(g.roleId) && (!g.expiresAt || g.expiresAt.getTime() > now),
+            )
+            .map((g) => ({
+              ...g,
+              source: g.source as RbacUserRoleSource,
+              reviewStatus: g.reviewStatus as RbacReviewStatus,
+              expiresAt: g.expiresAt?.toISOString() ?? null,
+              grantedAt: g.grantedAt.toISOString(),
+            })),
+        };
+      });
+    },
+    async previewRule(input) {
+      return repo.transaction(async (tx) => {
+        if (input.ruleId && !(await tx.findRuleById(input.ruleId))) throw AppError.notFound("Rule not found");
+        return previewRbacRule(tx, {
+          id: input.ruleId ?? "",
+          name: input.name,
+          orgId: input.orgId,
+          roleId: input.roleId,
+          includeChildren: input.includeChildren ?? true,
+          enabled: input.enabled,
+          excludedUserIds: input.excludedUserIds ?? [],
+        });
+      });
+    },
+    async changeMembership(input, actorId) {
+      await repo.transaction(async (tx) => {
+        if (input.expectedVersion !== (await tx.getVersion()))
+          throw AppError.conflict("Memberships changed; review again");
+        if (input.mode !== "add" && !input.sourceOrgId) throw AppError.validation("Source organization is required");
+        if (input.mode !== "remove" && !input.targetOrgId) throw AppError.validation("Target organization is required");
+        if (input.mode === "transfer" && input.sourceOrgId === input.targetOrgId)
+          throw AppError.validation("Source and target must differ");
+        for (const id of [input.sourceOrgId, input.targetOrgId].filter(Boolean)) {
+          if (!(await tx.findOrgById(id!))) throw AppError.notFound("Organization not found");
+        }
+        for (const id of [...new Set(input.userIds)]) {
+          const user = await tx.findUserSummary(id);
+          if (!user) throw AppError.notFound("Member not found");
+          if (input.mode !== "add" && !user.orgIds.includes(input.sourceOrgId!))
+            throw AppError.conflict("Source membership no longer exists");
+          if (input.mode !== "remove") await tx.addOrgMember(input.targetOrgId!, id, actorId);
+          if (input.mode !== "add") await tx.removeOrgMember(input.sourceOrgId!, id);
+          if (input.mode !== "add") await tx.markManualGrantsNeedsReview(id);
+          await tx.writeAuditLog({
+            actorId,
+            action: `org.member.${input.mode}`,
+            targetType: "org",
+            targetId: input.targetOrgId ?? input.sourceOrgId!,
+            before: { userId: id, orgIds: user.orgIds },
+            after: { userId: id, orgIds: await tx.getUserOrgIds(id) },
+          });
+        }
+        await synchronizeRbacRules(tx);
+        await tx.bumpVersion();
+      });
+    },
     // ── Static catalog ───────────────────────────────────────────────────────
     async listPermissionGroups(): Promise<PermissionGroupWithPermissions[]> {
       return structuredClone(ADMIN_PERMISSION_CATALOG);
@@ -254,67 +321,114 @@ export function createRbacService(repo: RbacRepository): RbacService {
       }));
     },
 
-    async listAssignableRoles(isAdmin: boolean): Promise<Pick<RbacRole, "id" | "name">[]> {
+    async listAssignableRoles(
+      isAdmin: boolean,
+    ): Promise<Pick<RbacRole, "id" | "name" | "isSystem" | "translations">[]> {
       const rows = await repo.listRoles();
       return rows
         .filter((r) => r.status === "active" && (isAdmin || r.id !== "admin"))
-        .map((r) => ({ id: r.id, name: r.name }));
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          isSystem: r.isSystem,
+          translations: Object.fromEntries(
+            Object.entries(r.translations ?? {}).map(([locale, value]) => [locale, { name: value.name }]),
+          ),
+        }));
     },
 
     async createRole(input: NewRole, actorId: string): Promise<RbacRoleView> {
-      if (["admin", "user"].includes(input.name)) throw AppError.forbidden("Reserved role name");
-      const existing = await repo.findRoleById(input.name);
-      if (existing) throw AppError.conflict("Role code already exists");
-      // Validate permission keys (must be in the catalog)
-      const permIds = input.permissionKeys ?? [];
-      if (permIds.some((k) => !allCatalogKeys.includes(k))) throw AppError.validation("Unknown permission key");
-      const expanded = expandAdminPermissions(permIds);
-      const missing = expanded.filter((k) => !permIds.includes(k));
-      if (missing.length) throw AppError.validation(`Missing permission dependencies: ${missing.join(", ")}`);
-      const row = await repo.createRole({
-        id: input.name, // code key (e.g. "billing-admin")
-        name: input.displayName ?? input.name,
-        description: input.description ?? "",
+      return repo.transaction(async (tx) => {
+        if (["admin", "user"].includes(input.name)) throw AppError.forbidden("Reserved role name");
+        const existing = await tx.findRoleById(input.name);
+        if (existing) throw AppError.conflict("Role code already exists");
+        // Validate permission keys (must be in the catalog)
+        const permIds = input.permissionKeys ?? [];
+        if (permIds.some((k) => !allCatalogKeys.includes(k))) throw AppError.validation("Unknown permission key");
+        const expanded = expandAdminPermissions(permIds);
+        const missing = expanded.filter((k) => !permIds.includes(k));
+        if (missing.length) throw AppError.validation(`Missing permission dependencies: ${missing.join(", ")}`);
+        const row = await tx.createRole({
+          id: input.name, // code key (e.g. "billing-admin")
+          name: input.displayName ?? input.name,
+          description: input.description ?? "",
+          purpose: input.purpose ?? "",
+          translations: input.translations ?? {},
+        });
+        if (expanded.length) await tx.setRolePermissions(row.id, expanded);
+        log.info("rbac.role.created", { actorId, roleId: row.id, permissionCount: expanded.length });
+        await tx.writeAuditLog({
+          actorId,
+          action: "role.created",
+          targetType: "role",
+          targetId: row.id,
+          after: { id: row.id, name: row.name },
+        });
+        await tx.bumpVersion();
+        return { ...toRbacRole(row), permissionIds: expanded, userCount: 0 };
       });
-      if (expanded.length) await repo.setRolePermissions(row.id, expanded);
-      log.info("rbac.role.created", { actorId, roleId: row.id, permissionCount: expanded.length });
-      audit({ actorId, action: "role.created", targetType: "role", targetId: row.id, after: { id: row.id, name: row.name } });
-      return { ...toRbacRole(row), permissionIds: expanded, userCount: 0 };
     },
 
     async updateRole(id: string, input: RoleUpdate, actorId: string): Promise<void> {
-      const row = await repo.findRoleById(id);
-      if (!row) throw AppError.notFound(`Role "${id}" not found`);
-      if (row.isSystem) throw AppError.forbidden("System roles are protected");
-      // OCC via updatedAt — expectedVersion is ISO string of updatedAt
-      if (input.expectedVersion && row.updatedAt.toISOString() !== input.expectedVersion) {
-        throw AppError.conflict("This role changed. Reload before saving again.");
-      }
-      const patch: { name?: string; description?: string } = {};
-      if (input.displayName !== undefined) patch.name = input.displayName;
-      if (input.description !== undefined) patch.description = input.description ?? "";
-      if (Object.keys(patch).length) await repo.updateRole(id, patch);
-      if (input.permissionKeys !== undefined) {
-        if (input.permissionKeys.some((k) => !allCatalogKeys.includes(k)))
-          throw AppError.validation("Unknown permission key");
-        const expanded = expandAdminPermissions(input.permissionKeys);
-        const missing = expanded.filter((k) => !(input.permissionKeys ?? []).includes(k));
-        if (missing.length) throw AppError.validation(`Missing permission dependencies: ${missing.join(", ")}`);
-        await repo.setRolePermissions(id, expanded);
-      }
-      log.info("rbac.role.updated", { actorId, roleId: id });
+      return repo.transaction(async (tx) => {
+        if (input.configurationVersion !== undefined && input.configurationVersion !== (await tx.getVersion()))
+          throw AppError.conflict("Role configuration changed; review again");
+        const row = await tx.findRoleById(id);
+        if (!row) throw AppError.notFound(`Role "${id}" not found`);
+        if (row.isSystem) throw AppError.forbidden("System roles are protected");
+        // OCC via updatedAt — expectedVersion is ISO string of updatedAt
+        if (input.expectedVersion && row.updatedAt.toISOString() !== input.expectedVersion) {
+          throw AppError.conflict("This role changed. Reload before saving again.");
+        }
+        const patch: { name?: string; description?: string; purpose?: string; translations?: RbacRoleTranslations } =
+          {};
+        if (input.translations !== undefined) patch.translations = input.translations;
+        if (input.purpose !== undefined) patch.purpose = input.purpose;
+        if (input.displayName !== undefined) patch.name = input.displayName;
+        if (input.description !== undefined) patch.description = input.description ?? "";
+
+        if (input.permissionKeys !== undefined) {
+          if (input.permissionKeys.some((k) => !allCatalogKeys.includes(k)))
+            throw AppError.validation("Unknown permission key");
+          const expanded = expandAdminPermissions(input.permissionKeys);
+          const missing = expanded.filter((k) => !(input.permissionKeys ?? []).includes(k));
+          if (missing.length) throw AppError.validation(`Missing permission dependencies: ${missing.join(", ")}`);
+          await tx.setRolePermissions(id, expanded);
+        }
+        if (Object.keys(patch).length) await tx.updateRole(id, patch);
+        await tx.writeAuditLog({
+          actorId,
+          action: "role.updated",
+          targetType: "role",
+          targetId: id,
+          before: row,
+          after: { ...patch, permissionIds: await tx.listPermissionsForRole(id) },
+        });
+        await tx.bumpVersion();
+      });
     },
 
     async deleteRole(id: string, actorId: string): Promise<void> {
-      const row = await repo.findRoleById(id);
-      if (!row) throw AppError.notFound(`Role "${id}" not found`);
-      if (row.isSystem) throw AppError.forbidden("System roles cannot be deleted");
-      const counts = await repo.roleUserCounts();
-      if ((counts[id] ?? 0) > 0) throw AppError.conflict("Remove role members before deleting this role");
-      const deleted = await repo.deleteRole(id);
-      if (!deleted) throw AppError.conflict("Role is in use or no longer exists");
-      log.info("rbac.role.deleted", { actorId, roleId: id });
-      audit({ actorId, action: "role.deleted", targetType: "role", targetId: id, before: { id: row.id, name: row.name } });
+      return repo.transaction(async (tx) => {
+        const row = await tx.findRoleById(id);
+        if (!row) throw AppError.notFound(`Role "${id}" not found`);
+        if (row.isSystem) throw AppError.forbidden("System roles cannot be deleted");
+        const counts = await tx.roleUserCounts();
+        if ((counts[id] ?? 0) > 0) throw AppError.conflict("Remove role members before deleting this role");
+        if ((await tx.listRules()).some((rule) => rule.roleId === id))
+          throw AppError.conflict("Remove authorization rules before deleting this role");
+        const deleted = await tx.deleteRole(id);
+        if (!deleted) throw AppError.conflict("Role is in use or no longer exists");
+        log.info("rbac.role.deleted", { actorId, roleId: id });
+        await tx.writeAuditLog({
+          actorId,
+          action: "role.deleted",
+          targetType: "role",
+          targetId: id,
+          before: { id: row.id, name: row.name },
+        });
+        await tx.bumpVersion();
+      });
     },
 
     // ── Manual grant management ──────────────────────────────────────────────
@@ -322,18 +436,63 @@ export function createRbacService(repo: RbacRepository): RbacService {
       return repo.listUserRoles(userId);
     },
 
-    async grantRoleManual(userId, roleId, opts): Promise<void> {
-      const role = await repo.findRoleById(roleId);
-      if (!role) throw AppError.notFound(`Role "${roleId}" not found`);
-      await repo.grantRoleManual({ userId, roleId, grantedBy: opts.grantedBy, expiresAt: opts.expiresAt ?? null, reason: opts.reason ?? null });
-      log.info("rbac.grant.manual", { userId, roleId, grantedBy: opts.grantedBy });
-      audit({ actorId: opts.grantedBy ?? "unknown", action: "grant.created", targetType: "user_role", targetId: `${userId}:${roleId}`, after: { userId, roleId } });
+    async grantRoleManual(userId, roleId, opts) {
+      await repo.transaction(async (tx) => {
+        const role = await tx.findRoleById(roleId),
+          user = await tx.findUserSummary(userId);
+        if (!role || role.status !== "active" || !user || user.status !== "active")
+          throw AppError.notFound("Active role or member not found");
+        if (roleId === "admin" && !(await tx.getUserRoleIds(opts.grantedBy)).includes("admin"))
+          throw AppError.forbidden("Only administrators may assign the administrator identity");
+        if (roleId === "admin" && opts.expiresAt) throw AppError.forbidden("Administrator identity cannot expire");
+        if (opts.expiresAt && opts.expiresAt.getTime() <= Date.now())
+          throw AppError.validation("Expiry must be in the future");
+        await tx.grantRoleManual({ userId, roleId, ...opts });
+        await tx.writeAuditLog({
+          actorId: opts.grantedBy,
+          action: "grant.created",
+          targetType: "user_role",
+          targetId: userId + ":" + roleId,
+          after: { userId, roleId, expiresAt: opts.expiresAt, reason: opts.reason },
+        });
+        await tx.bumpVersion();
+      });
     },
-
-    async revokeRoleManual(userId, roleId, actor): Promise<void> {
-      await repo.revokeRoleManual(userId, roleId);
-      log.info("rbac.revoke.manual", { userId, roleId, actor });
-      audit({ actorId: actor, action: "grant.revoked", targetType: "user_role", targetId: `${userId}:${roleId}`, before: { userId, roleId } });
+    async confirmGrantReview(userId, roleId, expectedVersion, actorId) {
+      await repo.transaction(async (tx) => {
+        if (expectedVersion !== (await tx.getVersion())) throw AppError.conflict("Grant changed; review again");
+        const grant = (await tx.listUserRoles(userId)).find(
+          (grant) => grant.roleId === roleId && grant.source === "manual",
+        );
+        if (!grant || grant.reviewStatus !== "needs_review")
+          throw AppError.conflict("Manual grant no longer needs review");
+        if (roleId === "admin") throw AppError.forbidden("Manage administrator identities in user administration");
+        await tx.confirmManualGrantReview(userId, roleId);
+        await tx.writeAuditLog({
+          actorId,
+          action: "grant.reviewed",
+          targetType: "user_role",
+          targetId: userId + ":" + roleId,
+          before: grant,
+          after: { ...grant, reviewStatus: "ok" },
+        });
+        await tx.bumpVersion();
+      });
+    },
+    async revokeRoleManual(userId, roleId, actor) {
+      await repo.transaction(async (tx) => {
+        if (roleId === "admin") throw AppError.forbidden("Manage administrator identities in user administration");
+        const before = (await tx.listUserRoles(userId)).find((g) => g.roleId === roleId && g.source === "manual");
+        await tx.revokeRoleManual(userId, roleId);
+        await tx.writeAuditLog({
+          actorId: actor,
+          action: "grant.revoked",
+          targetType: "user_role",
+          targetId: userId + ":" + roleId,
+          before,
+        });
+        await tx.bumpVersion();
+      });
     },
 
     // ── Auth enforcement ─────────────────────────────────────────────────────
@@ -352,208 +511,273 @@ export function createRbacService(repo: RbacRepository): RbacService {
     },
 
     async createOrg(input: NewOrg, actorId: string): Promise<RbacOrg> {
-      const existing = await repo.findOrgById(input.id);
-      if (existing) throw AppError.conflict(`Org id "${input.id}" already exists`);
-      if (input.parentId) {
-        const parent = await repo.findOrgById(input.parentId);
-        if (!parent) throw AppError.notFound(`Parent org "${input.parentId}" not found`);
-      }
-      const row = await repo.createOrg({ id: input.id, name: input.name, parentId: input.parentId ?? null, sort: input.sort ?? 0 });
-      log.info("rbac.org.created", { actorId, orgId: row.id });
-      audit({ actorId, action: "org.created", targetType: "org", targetId: row.id, after: { id: row.id, name: row.name } });
-      return { id: row.id, name: row.name, parentId: row.parentId ?? null, path: row.path, sort: row.sort };
+      return repo.transaction(async (tx) => {
+        const existing = await tx.findOrgById(input.id);
+        if (existing) throw AppError.conflict(`Org id "${input.id}" already exists`);
+        if (input.parentId) {
+          const parent = await tx.findOrgById(input.parentId);
+          if (!parent) throw AppError.notFound(`Parent org "${input.parentId}" not found`);
+        }
+        const row = await tx.createOrg({
+          id: input.id,
+          name: input.name,
+          parentId: input.parentId ?? null,
+          sort: input.sort ?? 0,
+        });
+        log.info("rbac.org.created", { actorId, orgId: row.id });
+        await tx.writeAuditLog({
+          actorId,
+          action: "org.created",
+          targetType: "org",
+          targetId: row.id,
+          after: { id: row.id, name: row.name },
+        });
+        await tx.bumpVersion();
+        return { id: row.id, name: row.name, parentId: row.parentId ?? null, path: row.path, sort: row.sort };
+      });
     },
 
-    async updateOrg(id: string, input: OrgUpdate, actorId: string): Promise<void> {
-      const row = await repo.findOrgById(id);
-      if (!row) throw AppError.notFound(`Org "${id}" not found`);
-      if (input.parentId !== undefined && input.parentId !== null) {
-        const parent = await repo.findOrgById(input.parentId);
-        if (!parent) throw AppError.notFound(`Parent org "${input.parentId}" not found`);
-        if (input.parentId === id) throw AppError.validation("An org cannot be its own parent");
-      }
-      const patch: { name?: string; parentId?: string | null; sort?: number } = {};
-      if (input.name !== undefined) patch.name = input.name;
-      if (input.parentId !== undefined) patch.parentId = input.parentId ?? null;
-      if (input.sort !== undefined) patch.sort = input.sort;
-      await repo.updateOrg(id, patch);
-      log.info("rbac.org.updated", { actorId, orgId: id });
+    async updateOrg(id, input, actorId) {
+      await repo.transaction(async (tx) => {
+        if (input.expectedVersion !== undefined && input.expectedVersion !== (await tx.getVersion()))
+          throw AppError.conflict("Organization changed; review again");
+        const before = await tx.findOrgById(id);
+        if (!before) throw AppError.notFound("Organization not found");
+        if (input.parentId) {
+          const parent = await tx.findOrgById(input.parentId);
+          if (!parent) throw AppError.notFound("Parent organization not found");
+          if (parent.path.split("/").includes(id))
+            throw AppError.validation("Organization cannot move into itself or a descendant");
+        }
+        if (input.parentId !== undefined && input.parentId !== before.parentId) {
+          const [orgs, users] = await Promise.all([tx.listOrgs(), tx.listUserSummaries()]);
+          const affectedOrgIds = new Set(orgs.filter((org) => org.path.split("/").includes(id)).map((org) => org.id));
+          for (const user of users) {
+            if (user.orgIds.some((orgId) => affectedOrgIds.has(orgId))) await tx.markManualGrantsNeedsReview(user.id);
+          }
+        }
+        await tx.updateOrg(id, input);
+        await synchronizeRbacRules(tx);
+        await tx.writeAuditLog({
+          actorId,
+          action: "org.updated",
+          targetType: "org",
+          targetId: id,
+          before,
+          after: await tx.findOrgById(id),
+        });
+        await tx.bumpVersion();
+      });
     },
 
     async deleteOrg(id: string, actorId: string): Promise<void> {
-      const row = await repo.findOrgById(id);
-      if (!row) throw AppError.notFound(`Org "${id}" not found`);
-      const deleted = await repo.deleteOrg(id);
-      if (!deleted) throw AppError.conflict("Cannot delete an org that has members or child orgs");
-      log.info("rbac.org.deleted", { actorId, orgId: id });
-      audit({ actorId, action: "org.deleted", targetType: "org", targetId: id, before: { id: row.id, name: row.name } });
+      return repo.transaction(async (tx) => {
+        const row = await tx.findOrgById(id);
+        if (!row) throw AppError.notFound(`Org "${id}" not found`);
+        if ((await tx.listRules()).some((rule) => rule.orgId === id))
+          throw AppError.conflict("Remove organization rules before deleting");
+        const deleted = await tx.deleteOrg(id);
+        if (!deleted) throw AppError.conflict("Cannot delete an org that has members or child orgs");
+        log.info("rbac.org.deleted", { actorId, orgId: id });
+        await tx.writeAuditLog({
+          actorId,
+          action: "org.deleted",
+          targetType: "org",
+          targetId: id,
+          before: { id: row.id, name: row.name },
+        });
+        await tx.bumpVersion();
+      });
     },
 
     // ── Rule management ──────────────────────────────────────────────────────
     async listRulesAdmin(): Promise<RbacRuleView[]> {
-      const [rules, roles, orgs, grantRows] = await Promise.all([
+      const [rules, roles, orgs, grantRows, users] = await Promise.all([
         repo.listRules(),
         repo.listRoles(),
         repo.listOrgs(),
         repo.getAllUserRoles(),
+        repo.listUserSummaries(),
       ]);
       const roleMap = new Map(roles.map((r) => [r.id, r.name]));
       const orgMap = new Map(orgs.map((o) => [o.id, o.name]));
-      const grantCounts: Record<string, number> = {};
+      const activeUsers = new Set(users.filter((user) => user.status === "active").map((user) => user.id));
+      const activeRoles = new Set(roles.filter((role) => role.status === "active").map((role) => role.id));
+      const grantCounts: Record<string, Set<string>> = {};
       for (const g of grantRows) {
-        if (g.source === "rule" && g.ruleId) grantCounts[g.ruleId] = (grantCounts[g.ruleId] ?? 0) + 1;
+        if (g.source === "rule" && g.ruleId && activeUsers.has(g.userId) && activeRoles.has(g.roleId))
+          (grantCounts[g.ruleId] ??= new Set()).add(g.userId);
       }
       return rules.map((r) => ({
-        id: r.id, name: r.name, orgId: r.orgId, includeChildren: r.includeChildren,
-        roleId: r.roleId, enabled: r.enabled, excludedUserIds: r.excludedUserIds,
+        id: r.id,
+        name: r.name,
+        orgId: r.orgId,
+        includeChildren: r.includeChildren,
+        roleId: r.roleId,
+        enabled: r.enabled,
+        excludedUserIds: r.excludedUserIds,
         orgName: orgMap.get(r.orgId) ?? null,
         roleName: roleMap.get(r.roleId) ?? r.roleId,
-        grantCount: grantCounts[r.id] ?? 0,
+        grantCount: grantCounts[r.id]?.size ?? 0,
       }));
     },
 
-    async createRuleAdmin(input: NewRbacRule, actorId: string): Promise<RbacRule> {
-      const org = await repo.findOrgById(input.orgId);
-      if (!org) throw AppError.notFound(`Org "${input.orgId}" not found`);
-      const role = await repo.findRoleById(input.roleId);
-      if (!role) throw AppError.notFound(`Role "${input.roleId}" not found`);
-      const id = input.id ?? [input.orgId, input.roleId, Date.now()].join("-");
-      const ruleRow: Parameters<typeof repo.upsertRule>[0] = {
-        id,
-        name: input.name,
-        orgId: input.orgId,
-        includeChildren: input.includeChildren ?? true,
-        roleId: input.roleId,
-        enabled: true,
-        excludedUserIds: input.excludedUserIds ?? [],
-      };
-      await repo.upsertRule(ruleRow);
-      log.info("rbac.rule.created", { actorId, ruleId: id });
-      audit({ actorId, action: "rule.created", targetType: "rule", targetId: id, after: { id, orgId: input.orgId, roleId: input.roleId } });
-      return ruleRow;
+    async createRuleAdmin(input, actorId) {
+      return repo.transaction(async (tx) => {
+        if (input.expectedVersion !== undefined && input.expectedVersion !== (await tx.getVersion()))
+          throw AppError.conflict("Authorization changed; preview again");
+        const rule = {
+          id: input.id ?? crypto.randomUUID(),
+          name: input.name,
+          orgId: input.orgId,
+          roleId: input.roleId,
+          includeChildren: input.includeChildren ?? true,
+          enabled: input.enabled ?? true,
+          excludedUserIds: input.excludedUserIds ?? [],
+        };
+        if (await tx.findRuleById(rule.id)) throw AppError.conflict("Rule already exists");
+        await previewRbacRule(tx, rule);
+        await tx.upsertRule(rule);
+        await synchronizeRbacRules(tx, [rule.id]);
+        await tx.writeAuditLog({ actorId, action: "rule.created", targetType: "rule", targetId: rule.id, after: rule });
+        await tx.bumpVersion();
+        return rule;
+      });
     },
-
-    async updateRuleAdmin(id: string, input: RuleUpdate, actorId: string): Promise<void> {
-      const existing = await repo.findRuleById(id);
-      if (!existing) throw AppError.notFound(`Rule "${id}" not found`);
-      if (input.orgId !== undefined) {
-        const org = await repo.findOrgById(input.orgId);
-        if (!org) throw AppError.notFound(`Org "${input.orgId}" not found`);
-      }
-      if (input.roleId !== undefined) {
-        const role = await repo.findRoleById(input.roleId);
-        if (!role) throw AppError.notFound(`Role "${input.roleId}" not found`);
-      }
-      const updated: Parameters<typeof repo.upsertRule>[0] = {
-        ...existing,
-        name: input.name ?? existing.name,
-        orgId: input.orgId ?? existing.orgId,
-        includeChildren: input.includeChildren ?? existing.includeChildren,
-        roleId: input.roleId ?? existing.roleId,
-        enabled: input.enabled ?? existing.enabled,
-        excludedUserIds: input.excludedUserIds ?? existing.excludedUserIds,
-      };
-      await repo.upsertRule(updated);
-      log.info("rbac.rule.updated", { actorId, ruleId: id });
+    async updateRuleAdmin(id, input, actorId) {
+      await repo.transaction(async (tx) => {
+        if (input.expectedVersion !== undefined && input.expectedVersion !== (await tx.getVersion()))
+          throw AppError.conflict("Authorization changed; preview again");
+        const before = await tx.findRuleById(id);
+        if (!before) throw AppError.notFound("Rule not found");
+        const rule = { ...before, ...input, id };
+        await previewRbacRule(tx, rule);
+        await tx.upsertRule(rule);
+        await synchronizeRbacRules(tx, [id]);
+        await tx.writeAuditLog({
+          actorId,
+          action: "rule.updated",
+          targetType: "rule",
+          targetId: id,
+          before,
+          after: rule,
+        });
+        await tx.bumpVersion();
+      });
     },
-
-    async deleteRuleAdmin(id: string, actorId: string): Promise<void> {
-      const existing = await repo.findRuleById(id);
-      if (!existing) throw AppError.notFound(`Rule "${id}" not found`);
-      // Revoke all grants produced by this rule before deleting it.
-      await repo.revokeRolesByRule(id);
-      await repo.deleteRule(id);
-      log.info("rbac.rule.deleted", { actorId, ruleId: id });
-      audit({ actorId, action: "rule.deleted", targetType: "rule", targetId: id, before: { id: existing.id, orgId: existing.orgId, roleId: existing.roleId } });
+    async deleteRuleAdmin(id, actorId) {
+      await repo.transaction(async (tx) => {
+        const before = await tx.findRuleById(id);
+        if (!before) throw AppError.notFound("Rule not found");
+        if (
+          before.roleId === "admin" &&
+          !(await tx.getAllUserRoles()).some((grant) => grant.roleId === "admin" && grant.ruleId !== id)
+        )
+          throw AppError.forbidden("The last administrator identity cannot be removed");
+        await tx.revokeRolesByRule(id);
+        await tx.deleteRule(id);
+        await tx.writeAuditLog({ actorId, action: "rule.deleted", targetType: "rule", targetId: id, before });
+        await tx.bumpVersion();
+      });
     },
-
-    // ── Rule engine ─────────────────────────────────────────────────────────
-    async applyRule(rule: RbacRule, actor = "system"): Promise<number> {
-      const ruleRow = toRbacRuleRow(rule);
-      await repo.upsertRule(ruleRow);
-      if (!rule.enabled) return 0;
-      const users = await repo.listUserSummaries();
-      const chain = await orgChainFor(rule.orgId);
-      let count = 0;
-      for (const u of users) {
-        if (!ruleMatchesUser(ruleRow, u, () => chain)) continue;
-        try {
-          await repo.grantRoleByRule(u.id, rule.roleId, rule.id);
-          count++;
-        } catch {
-          // idempotent — already granted
-        }
-      }
-      log.info("rbac.rule.applied", { actor, ruleId: rule.id, granted: count });
+    async applyRule(rule, actor = "system") {
+      return repo.transaction(async (tx) => {
+        await previewRbacRule(tx, rule);
+        await tx.upsertRule(toRbacRuleRow(rule));
+        await synchronizeRbacRules(tx, [rule.id]);
+        await tx.bumpVersion();
+        const count = (await previewRbacRule(tx, rule)).grantedUserIds.length;
+        await tx.writeAuditLog({
+          actorId: actor,
+          action: "rule.applied",
+          targetType: "rule",
+          targetId: rule.id,
+          after: { count },
+        });
+        return count;
+      });
+    },
+    async disableRule(ruleId, actor = "system") {
+      const rule = await repo.findRuleById(ruleId);
+      if (!rule) throw AppError.notFound("Rule not found");
+      const count = (await previewRbacRule(repo, rule)).grantedUserIds.length;
+      await createRbacService(repo).updateRuleAdmin(ruleId, { enabled: false }, actor);
       return count;
     },
-
-    async disableRule(ruleId: string, actor = "system"): Promise<number> {
-      await repo.disableRule(ruleId);
-      const count = await repo.revokeRolesByRule(ruleId);
-      log.info("rbac.rule.disabled", { actor, ruleId, revoked: count });
-      return count;
+    async updateRule(rule, actor = "system") {
+      return createRbacService(repo).applyRule(rule, actor);
+    },
+    async onUserJoin(userId, actor = "hr-sync") {
+      await repo.transaction(async (tx) => {
+        if (!(await tx.findUserSummary(userId))) throw AppError.notFound("Member not found");
+        await tx.setUserStatus(userId, "active");
+        await synchronizeRbacRules(tx);
+        await tx.writeAuditLog({
+          actorId: actor,
+          action: "member.enabled",
+          targetType: "user_role",
+          targetId: userId,
+          after: { status: "active" },
+        });
+        await tx.bumpVersion();
+      });
+    },
+    async onUserMove(userId, newOrgId, actor = "hr-sync") {
+      await repo.transaction(async (tx) => {
+        const before = await tx.findUserSummary(userId);
+        if (!before || !(await tx.findOrgById(newOrgId))) throw AppError.notFound("Member or organization not found");
+        await tx.addOrgMember(newOrgId, userId, actor);
+        for (const oldId of before.orgIds) if (oldId !== newOrgId) await tx.removeOrgMember(oldId, userId);
+        await tx.markManualGrantsNeedsReview(userId);
+        await synchronizeRbacRules(tx);
+        await tx.writeAuditLog({
+          actorId: actor,
+          action: "org.member.transfer",
+          targetType: "org",
+          targetId: newOrgId,
+          before,
+          after: { userId, orgIds: [newOrgId] },
+        });
+        await tx.bumpVersion();
+      });
     },
 
-    async updateRule(rule: RbacRule, actor = "system"): Promise<number> {
-      const revoked = await repo.revokeRolesByRule(rule.id);
-      const granted = await createRbacService(repo).applyRule({ ...rule, enabled: rule.enabled !== false }, actor);
-      log.info("rbac.rule.updated", { actor, ruleId: rule.id, revoked, granted });
-      return granted;
+    async onUserDisable(userId, actor = "hr-sync") {
+      return repo.transaction(async (tx) => {
+        const before = await tx.findUserSummary(userId);
+        if (!before) throw AppError.notFound("Member not found");
+        const grants = await tx.listUserRoles(userId);
+        if (grants.some((grant) => grant.roleId === "admin"))
+          throw AppError.forbidden("Manage administrator identities in user administration");
+        await tx.setUserStatus(userId, "disabled");
+        const count = await tx.revokeAllUserRoles(userId);
+        await tx.writeAuditLog({
+          actorId: actor,
+          action: "member.disabled",
+          targetType: "user_role",
+          targetId: userId,
+          before: { grants },
+          after: { status: "disabled", count },
+        });
+        await tx.bumpVersion();
+        return count;
+      });
     },
-
-    async onUserJoin(userId: string, actor = "hr-sync"): Promise<void> {
-      const user = await repo.findUserSummary(userId);
-      if (!user || !user.orgId) return;
-      const rules = await repo.listRules();
-      for (const rule of rules) {
-        if (!ruleMatchesUser(rule, user, (orgId) => [orgId])) continue;
-        try {
-          await repo.grantRoleByRule(userId, rule.roleId, rule.id);
-        } catch {
-          // idempotent
+    async expireManual(actor = "scheduler") {
+      return repo.transaction(async (tx) => {
+        const count = await tx.expireManualGrants(new Date());
+        if (count) {
+          await tx.writeAuditLog({
+            actorId: actor,
+            action: "grant.expired",
+            targetType: "user_role",
+            targetId: "expired",
+            after: { count },
+          });
+          await tx.bumpVersion();
         }
-      }
-      log.info("rbac.user.joined", { actor, userId });
-    },
-
-    async onUserMove(userId: string, newOrgId: string, actor = "hr-sync"): Promise<void> {
-      const user = await repo.findUserSummary(userId);
-      if (!user) return;
-      // Revoke rule grants that no longer apply
-      const rules = await repo.listRules();
-      const userRoles = await repo.getAllUserRoles();
-      const updatedUser = { ...user, orgId: newOrgId };
-      for (const ur of userRoles.filter((r) => r.userId === userId && r.source === "rule")) {
-        const rule = rules.find((r) => r.id === ur.ruleId);
-        if (!rule || !ruleMatchesUser(rule, updatedUser, (orgId) => [orgId])) {
-          await repo.revokeRolesByRule(ur.ruleId ?? "");
-        }
-      }
-      // Mark manual grants for review
-      await repo.markManualGrantsNeedsReview(userId);
-      // Apply rules for new org
-      for (const rule of rules) {
-        if (!ruleMatchesUser(rule, updatedUser, (orgId) => [orgId])) continue;
-        try {
-          await repo.grantRoleByRule(userId, rule.roleId, rule.id);
-        } catch {
-          // idempotent
-        }
-      }
-      log.info("rbac.user.moved", { actor, userId, newOrgId });
-    },
-
-    async onUserDisable(userId: string, actor = "hr-sync"): Promise<number> {
-      const count = await repo.revokeAllUserRoles(userId);
-      log.info("rbac.user.disabled", { actor, userId, revoked: count });
-      return count;
-    },
-
-    async expireManual(actor = "scheduler"): Promise<number> {
-      const count = await repo.expireManualGrants(new Date());
-      if (count > 0) log.info("rbac.grants.expired", { actor, count });
-      return count;
+        return count;
+      });
     },
 
     async queryAuditLog(params: RbacAuditQuery): Promise<RbacAuditPage> {
@@ -569,6 +793,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
           before: r.before,
           after: r.after,
           at: r.at.toISOString(),
+          requestId: r.requestId,
         })),
         total,
         page: params.page,
@@ -580,44 +805,138 @@ export function createRbacService(repo: RbacRepository): RbacService {
     async getDraft(userId: string): Promise<RbacDraft | null> {
       const row = await repo.getDraft(userId);
       if (!row) return null;
-      return { userId: row.userId, draft: row.draft as RbacChangeSet, baseVersion: row.baseVersion, updatedAt: row.updatedAt.toISOString() };
+      return {
+        userId: row.userId,
+        draft: row.draft as RbacChangeSet,
+        baseVersion: row.baseVersion,
+        updatedAt: row.updatedAt.toISOString(),
+      };
     },
 
-    async saveDraft(userId: string, draft: RbacChangeSet, baseVersion: number): Promise<void> {
-      await repo.upsertDraft(userId, draft, baseVersion);
+    async saveDraft(userId: string, draft: RbacChangeSet, baseVersion: number, roleId?: string): Promise<void> {
+      const parsed = rbacChangeSetSchema.parse(draft);
+      if (parsed.baseVersion !== baseVersion) throw AppError.validation("Draft version mismatch");
+      await repo.transaction(async (tx) => {
+        if (baseVersion !== (await tx.getVersion()))
+          throw AppError.conflict("Configuration changed; refresh the draft");
+        let next = parsed;
+        if (roleId) {
+          const previous = await tx.getDraft(userId);
+          const stored = previous ? rbacChangeSetSchema.parse(previous.draft) : { baseVersion, reason: "" };
+          if (previous && previous.baseVersion !== baseVersion && changeSetToItems(stored).length)
+            throw AppError.conflict("Draft is outdated; review again");
+          next = {
+            ...stored,
+            baseVersion,
+            rolePermissions: {
+              grant: [
+                ...(stored.rolePermissions?.grant ?? []).filter((item) => item.roleId !== roleId),
+                ...(parsed.rolePermissions?.grant ?? []).filter((item) => item.roleId === roleId),
+              ],
+              revoke: [
+                ...(stored.rolePermissions?.revoke ?? []).filter((item) => item.roleId !== roleId),
+                ...(parsed.rolePermissions?.revoke ?? []).filter((item) => item.roleId === roleId),
+              ],
+            },
+          };
+        }
+        await validateChangeSet(tx, next);
+        await tx.upsertDraft(userId, next, baseVersion);
+      });
     },
 
-    async clearDraft(userId: string): Promise<void> {
-      await repo.deleteDraft(userId);
+    async clearDraft(userId: string, roleId?: string): Promise<void> {
+      await repo.transaction(async (tx) => {
+        if (!roleId) {
+          await tx.deleteDraft(userId);
+          return;
+        }
+        const row = await tx.getDraft(userId);
+        if (!row) return;
+        const stored = rbacChangeSetSchema.parse(row.draft);
+        const remaining = {
+          ...stored,
+          rolePermissions: {
+            grant: (stored.rolePermissions?.grant ?? []).filter((item) => item.roleId !== roleId),
+            revoke: (stored.rolePermissions?.revoke ?? []).filter((item) => item.roleId !== roleId),
+          },
+        };
+        if (changeSetToItems(remaining).length) await tx.upsertDraft(userId, remaining, row.baseVersion);
+        else await tx.deleteDraft(userId);
+      });
     },
 
     async submitDraft(userId: string, opts: RbacSubmitDraft): Promise<RbacChangeRequestDetail> {
-      const draftRow = await repo.getDraft(userId);
-      if (!draftRow) throw AppError.notFound("No draft to submit");
-      const changeSet = draftRow.draft as RbacChangeSet;
-      const items = changeSetToItems(changeSet);
-      if (!items.length) throw AppError.validation("Draft has no changes");
-      const request = await repo.createChangeRequest({
-        authorId: userId,
-        baseVersion: draftRow.baseVersion,
-        reason: opts.reason,
-        notifyUsers: opts.notifyUsers ?? false,
+      return repo.transaction(async (tx) => {
+        const draftRow = await tx.getDraft(userId);
+        if (!draftRow) throw AppError.notFound("No draft to submit");
+        const stored = rbacChangeSetSchema.parse(draftRow.draft);
+        if (opts.expectedDraftUpdatedAt && draftRow.updatedAt.toISOString() !== opts.expectedDraftUpdatedAt)
+          throw AppError.conflict("Draft changed; preview again");
+        const changeSet = opts.roleId
+          ? {
+              baseVersion: stored.baseVersion,
+              reason: opts.reason,
+              rolePermissions: {
+                grant: (stored.rolePermissions?.grant ?? []).filter((item) => item.roleId === opts.roleId),
+                revoke: (stored.rolePermissions?.revoke ?? []).filter((item) => item.roleId === opts.roleId),
+              },
+            }
+          : stored;
+        const remaining = {
+          ...stored,
+          rolePermissions: {
+            grant: (stored.rolePermissions?.grant ?? []).filter((item) => item.roleId !== opts.roleId),
+            revoke: (stored.rolePermissions?.revoke ?? []).filter((item) => item.roleId !== opts.roleId),
+          },
+        };
+        if (draftRow.baseVersion !== (await tx.getVersion()))
+          throw AppError.conflict("Draft is outdated; review a refreshed draft");
+        await validateChangeSet(tx, changeSet);
+        const items = changeSetToItems(changeSet);
+        if (!items.length) throw AppError.validation("Draft has no changes");
+        const request = await tx.createChangeRequest({
+          authorId: userId,
+          baseVersion: draftRow.baseVersion,
+          reason: opts.reason,
+          impact: await buildRbacChangeImpact(tx, changeSet),
+        });
+        await tx.createChangeItems(
+          items.map((item) => ({ requestId: request.id, type: item.type, payload: item.payload })),
+        );
+        if (opts.roleId && changeSetToItems(remaining).length)
+          await tx.upsertDraft(userId, remaining, draftRow.baseVersion);
+        else await tx.deleteDraft(userId);
+        await tx.writeAuditLog({
+          actorId: userId,
+          action: "change_request.submitted",
+          requestId: request.id,
+          targetType: "change_request",
+          targetId: String(request.id),
+        });
+        const detail = await tx.getChangeRequestWithItems(request.id);
+        if (!detail) throw AppError.notFound("Change request not found after creation");
+        return {
+          ...toRequestSummary(request, detail.items.length),
+          items: detail.items.map((it) => ({
+            id: it.id,
+            type: it.type as RbacChangeItemType,
+            payload: it.payload,
+            status: it.status,
+          })),
+        };
       });
-      await repo.createChangeItems(items.map((item) => ({ requestId: request.id, type: item.type, payload: item.payload })));
-      await repo.deleteDraft(userId);
-      audit({ actorId: userId, action: "change_request.submitted", targetType: "change_request", targetId: String(request.id) });
-      const detail = await repo.getChangeRequestWithItems(request.id);
-      if (!detail) throw AppError.notFound("Change request not found after creation");
-      return {
-        ...toRequestSummary(request, detail.items.length),
-        items: detail.items.map((it) => ({ id: it.id, type: it.type as RbacChangeItemType, payload: it.payload, status: it.status })),
-      };
     },
 
     // ── Change requests ──────────────────────────────────────────────────────
     async listChangeRequests(params: RbacChangeRequestQuery): Promise<RbacChangeRequestPage> {
       const { items, total } = await repo.listChangeRequests(params);
-      return { items: items.map((r) => toRequestSummary(r, r.itemCount)), total, page: params.page, pageSize: params.pageSize };
+      return {
+        items: items.map((r) => toRequestSummary(r, r.itemCount)),
+        total,
+        page: params.page,
+        pageSize: params.pageSize,
+      };
     },
 
     async getChangeRequestDetail(id: number): Promise<RbacChangeRequestDetail> {
@@ -626,52 +945,116 @@ export function createRbacService(repo: RbacRepository): RbacService {
       const { request, items } = result;
       return {
         ...toRequestSummary(request, items.length),
-        items: items.map((it) => ({ id: it.id, type: it.type as RbacChangeItemType, payload: it.payload, status: it.status })),
+        items: items.map((it) => ({
+          id: it.id,
+          type: it.type as RbacChangeItemType,
+          payload: it.payload,
+          status: it.status,
+        })),
       };
     },
 
-    async approveChangeRequest(id: number, actorId: string): Promise<void> {
-      const result = await repo.getChangeRequestWithItems(id);
-      if (!result) throw AppError.notFound(`Change request ${id} not found`);
-      const { request, items } = result;
-      if (request.status !== "submitted" && request.status !== "pending") {
-        throw AppError.conflict(`Change request is ${request.status} and cannot be approved`);
+    async approveChangeRequest(id, actorId, review) {
+      try {
+        await repo.transaction(async (tx) => {
+          const result = await tx.getChangeRequestWithItems(id);
+          if (!result) throw AppError.notFound("Request not found");
+          const { request, items } = result;
+          if (!["submitted", "pending"].includes(request.status)) throw AppError.conflict("Request no longer pending");
+          if (request.authorId === actorId) throw AppError.forbidden("Authors cannot approve their own changes");
+          if (
+            (review && review.expectedVersion !== (await tx.getVersion())) ||
+            request.baseVersion !== (await tx.getVersion())
+          )
+            throw AppError.conflict("Authorization changed; submit a refreshed draft");
+          const changes = parseChangeItems(items, request.baseVersion, request.reason);
+          await validateChangeSet(tx, changes);
+          const impact = await buildRbacChangeImpact(tx, changes);
+          for (const item of items) await applyChangeItem(tx, item.type, item.payload, actorId);
+          for (const roleId of new Set(
+            items
+              .filter((item) => ["grant", "revoke"].includes(item.type))
+              .map((item) => String((item.payload as Record<string, unknown>).roleId)),
+          )) {
+            const keys = await tx.listPermissionsForRole(roleId);
+            if (
+              keys.some((k) => !allCatalogKeys.includes(k)) ||
+              expandAdminPermissions(keys).some((k) => !keys.includes(k))
+            )
+              throw AppError.validation("Unknown capabilities or missing dependencies");
+          }
+          await synchronizeRbacRules(tx);
+          await tx.setChangeItemStatus(id, "applied");
+          await tx.updateChangeRequestStatus(id, "applied", { actorId, reason: review?.reason, impact });
+          await tx.writeAuditLog({
+            actorId,
+            action: "change_request.approved",
+            requestId: id,
+            targetType: "change_request",
+            targetId: String(id),
+            before: { status: request.status },
+            after: {
+              status: "applied",
+              reason: request.reason,
+              items: items.map((i) => ({ type: i.type, payload: i.payload })),
+            },
+          });
+          await tx.bumpVersion();
+        });
+      } catch (error) {
+        if (!(error instanceof AppError) || [400, 409].includes(error.status))
+          await repo
+            .writeAuditLog({
+              actorId,
+              action:
+                error instanceof AppError && error.status === 409 ? "change_request.conflict" : "change_request.failed",
+              requestId: id,
+              targetType: "change_request",
+              targetId: String(id),
+              after: { reason: error instanceof AppError ? error.message : "Unable to apply the request" },
+            })
+            .catch((auditError) => log.error("rbac.audit.write.failed", { auditError }));
+        throw error;
       }
-      // Apply items in order; errors on individual items are logged but don't abort the batch
-      for (const item of items) {
-        try {
-          await applyChangeItem(item.type, item.payload, actorId);
-        } catch (err) {
-          log.error("rbac.change_request.item.failed", { requestId: id, itemId: item.id, type: item.type, err });
-        }
-      }
-      await repo.updateChangeRequestStatus(id, "applied");
-      audit({ actorId, action: "change_request.approved", targetType: "change_request", targetId: String(id) });
-      log.info("rbac.change_request.approved", { actorId, requestId: id });
     },
-
-    async rejectChangeRequest(id: number, actorId: string): Promise<void> {
-      const result = await repo.getChangeRequestWithItems(id);
-      if (!result) throw AppError.notFound(`Change request ${id} not found`);
-      if (result.request.status !== "submitted" && result.request.status !== "pending") {
-        throw AppError.conflict(`Change request is ${result.request.status} and cannot be rejected`);
-      }
-      await repo.updateChangeRequestStatus(id, "rejected");
-      audit({ actorId, action: "change_request.rejected", targetType: "change_request", targetId: String(id) });
+    async rejectChangeRequest(id, actorId, reason = "") {
+      if (!reason.trim()) throw AppError.validation("Rejection reason required");
+      await repo.transaction(async (tx) => {
+        const result = await tx.getChangeRequestWithItems(id);
+        if (!result) throw AppError.notFound("Request not found");
+        if (result.request.authorId === actorId) throw AppError.forbidden("Withdraw your own request instead");
+        if (!["submitted", "pending"].includes(result.request.status))
+          throw AppError.conflict("Request no longer pending");
+        await tx.setChangeItemStatus(id, "rejected");
+        await tx.updateChangeRequestStatus(id, "rejected", { actorId, reason });
+        await tx.writeAuditLog({
+          actorId,
+          action: "change_request.rejected",
+          requestId: id,
+          targetType: "change_request",
+          targetId: String(id),
+          after: { reason },
+        });
+      });
     },
-
-    async withdrawChangeRequest(id: number, actorId: string): Promise<void> {
-      const result = await repo.getChangeRequestWithItems(id);
-      if (!result) throw AppError.notFound(`Change request ${id} not found`);
-      const { request } = result;
-      const currentPerms = await repo.getEffectivePermissions(actorId);
-      const isAdmin = currentPerms.includes("*:*");
-      if (request.authorId !== actorId && !isAdmin) throw AppError.forbidden("Only the author or an admin can withdraw");
-      if (request.status !== "submitted" && request.status !== "pending") {
-        throw AppError.conflict(`Change request is ${request.status} and cannot be withdrawn`);
-      }
-      await repo.updateChangeRequestStatus(id, "withdrawn");
-      audit({ actorId, action: "change_request.withdrawn", targetType: "change_request", targetId: String(id) });
+    async withdrawChangeRequest(id, actorId, reason = "") {
+      await repo.transaction(async (tx) => {
+        const result = await tx.getChangeRequestWithItems(id);
+        if (!result) throw AppError.notFound("Request not found");
+        if (result.request.authorId !== actorId) throw AppError.forbidden("Only author can withdraw");
+        if (!["submitted", "pending"].includes(result.request.status))
+          throw AppError.conflict("Request no longer pending");
+        await tx.setChangeItemStatus(id, "withdrawn");
+        await tx.updateChangeRequestStatus(id, "withdrawn", { actorId, reason });
+        await tx.writeAuditLog({
+          actorId,
+          action: "change_request.withdrawn",
+          requestId: id,
+          targetType: "change_request",
+          targetId: String(id),
+          after: { reason },
+        });
+      });
     },
 
     // ── Overview endpoints (Phase B) ─────────────────────────────────────────
@@ -680,7 +1063,7 @@ export function createRbacService(repo: RbacRepository): RbacService {
       const [users, roles, perms, rules, grants, rolePerms] = await Promise.all([
         repo.listUserSummaries(),
         repo.listRoles(),
-        repo.listPermissions(),
+        Promise.resolve(getRbacPermissionCatalog()),
         repo.listRules(),
         repo.getAllUserRoles(),
         repo.listRolePermissions(),
@@ -744,12 +1127,17 @@ export function createRbacService(repo: RbacRepository): RbacService {
     async getMatrix(): Promise<RbacMatrix> {
       const [roles, perms, grants] = await Promise.all([
         repo.listRoles(),
-        repo.listPermissions(),
+        Promise.resolve(getRbacPermissionCatalog()),
         repo.listRolePermissions(),
       ]);
       return {
         roles: roles.map((r) => ({ id: r.id, name: r.name, isSystem: r.isSystem, description: r.description })),
-        permissions: perms.map((p) => ({ id: p.id, name: p.name, module: p.module, riskLevel: p.riskLevel as "low" | "medium" | "high" })),
+        permissions: perms.map((p) => ({
+          id: p.id,
+          name: p.name,
+          module: p.module,
+          riskLevel: p.riskLevel as "low" | "medium" | "high",
+        })),
         grants,
       };
     },
@@ -775,7 +1163,15 @@ export function createRbacService(repo: RbacRepository): RbacService {
         const adminGrant = grants.find((g) => g.roleId === "admin")!;
         return {
           allowed: true,
-          paths: [{ roleId: "admin", roleName: roleMap.get("admin") ?? "admin", source: adminGrant.source as RbacUserRoleSource, ruleId: adminGrant.ruleId, ruleName: null }],
+          paths: [
+            {
+              roleId: "admin",
+              roleName: roleMap.get("admin") ?? "admin",
+              source: adminGrant.source as RbacUserRoleSource,
+              ruleId: adminGrant.ruleId,
+              ruleName: null,
+            },
+          ],
           candidateRoles: [],
         };
       }
@@ -801,12 +1197,8 @@ export function createRbacService(repo: RbacRepository): RbacService {
     },
 
     async getOrgsTree(parentId?: string | null): Promise<RbacOrgTreeNode[]> {
-      const [orgs, users] = await Promise.all([repo.listOrgs(), repo.listUserSummaries()]);
+      const [orgs, memberCounts] = await Promise.all([repo.listOrgs(), repo.orgMemberCounts()]);
 
-      const memberCounts: Record<string, number> = {};
-      for (const u of users) {
-        if (u.orgId && u.status === "active") memberCounts[u.orgId] = (memberCounts[u.orgId] ?? 0) + 1;
-      }
       const childCounts: Record<string, number> = {};
       for (const o of orgs) {
         if (o.parentId) childCounts[o.parentId] = (childCounts[o.parentId] ?? 0) + 1;
@@ -815,39 +1207,52 @@ export function createRbacService(repo: RbacRepository): RbacService {
       const targetParentId = parentId === undefined ? null : parentId;
       return orgs
         .filter((o) => o.parentId === targetParentId)
-        .map((o) => ({ id: o.id, name: o.name, parentId: o.parentId, childCount: childCounts[o.id] ?? 0, memberCount: memberCounts[o.id] ?? 0 }));
+        .map((o) => ({
+          id: o.id,
+          name: o.name,
+          parentId: o.parentId,
+          childCount: childCounts[o.id] ?? 0,
+          memberCount: memberCounts[o.id] ?? 0,
+        }));
     },
 
     async previewChangeRequest(id: number): Promise<RbacChangeSetPreview> {
-      const result = await repo.getChangeRequestWithItems(id);
-      if (!result) throw AppError.notFound(`Change request ${id} not found`);
-      const { items } = result;
-
-      const perms = await repo.listPermissions();
-      const highRiskPermIds = new Set(perms.filter((p) => p.riskLevel === "high").map((p) => p.id));
-
-      const affectedUserIds = new Set<string>();
-      let highRiskItems = 0;
-      let hasRuleChange = false;
-
-      for (const item of items) {
-        const p = item.payload as Record<string, unknown>;
-        if (item.type === "assign" || item.type === "unassign") {
-          affectedUserIds.add(String(p.userId));
-        } else if ((item.type === "grant" || item.type === "revoke") && highRiskPermIds.has(String(p.permissionId))) {
-          highRiskItems++;
-        } else if (item.type.startsWith("rule_")) {
-          hasRuleChange = true;
+      return repo.transaction(async (tx) => {
+        const result = await tx.getChangeRequestWithItems(id);
+        if (!result) throw AppError.notFound(`Change request ${id} not found`);
+        if (!["submitted", "pending"].includes(result.request.status)) {
+          if (!result.request.impact) throw AppError.notFound("No recorded impact snapshot");
+          return result.request.impact;
         }
-      }
+        return buildRbacChangeImpact(
+          tx,
+          parseChangeItems(result.items, result.request.baseVersion, result.request.reason),
+        );
+      });
+    },
 
-      return {
-        items: items.length,
-        affectedUsers: affectedUserIds.size,
-        affectedUserIds: [...affectedUserIds],
-        highRiskItems,
-        approver: highRiskItems > 0 || hasRuleChange ? "security" : "org_admin",
-      };
+    async listOrgMembers(orgId: string): Promise<RbacOrgMember[]> {
+      const rows = await repo.listOrgMembers(orgId);
+      return rows.map((r) => ({
+        orgId,
+        userId: r.userId,
+        displayName: r.displayName,
+        joinedAt: r.joinedAt.toISOString(),
+        addedBy: r.addedBy,
+      }));
+    },
+
+    async addOrgMember(orgId, userId, actorId) {
+      await createRbacService(repo).changeMembership(
+        { mode: "add", userIds: [userId], targetOrgId: orgId, expectedVersion: await repo.getVersion() },
+        actorId,
+      );
+    },
+    async removeOrgMember(orgId, userId, actorId) {
+      await createRbacService(repo).changeMembership(
+        { mode: "remove", userIds: [userId], sourceOrgId: orgId, expectedVersion: await repo.getVersion() },
+        actorId,
+      );
     },
   };
 
@@ -869,7 +1274,24 @@ export function createRbacService(repo: RbacRepository): RbacService {
     return items;
   }
 
-  function toRequestSummary(row: { id: number; authorId: string; authorName: string | null; status: string; baseVersion: number; reason: string; notifyUsers: boolean; approverGroup: string | null; createdAt: Date; updatedAt: Date; itemCount: number }, itemCount: number): RbacChangeRequestSummary {
+  function toRequestSummary(
+    row: {
+      impact?: RbacChangeSetPreview | null;
+      id: number;
+      authorId: string;
+      authorName: string | null;
+      status: string;
+      baseVersion: number;
+      reason: string;
+      reviewedBy: string | null;
+      reviewedAt: Date | null;
+      reviewReason: string | null;
+      createdAt: Date;
+      updatedAt: Date;
+      itemCount: number;
+    },
+    itemCount: number,
+  ): RbacChangeRequestSummary {
     return {
       id: row.id,
       authorId: row.authorId,
@@ -877,55 +1299,187 @@ export function createRbacService(repo: RbacRepository): RbacService {
       status: row.status as RbacChangeRequestStatus,
       baseVersion: row.baseVersion,
       reason: row.reason,
-      notifyUsers: row.notifyUsers,
-      approverGroup: row.approverGroup,
+      reviewedBy: row.reviewedBy,
+      reviewedAt: row.reviewedAt?.toISOString() ?? null,
+      reviewReason: row.reviewReason,
       itemCount,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
+      impact: row.impact
+        ? {
+            affectedUsers: row.impact.affectedUsers,
+            addedPermissionIds: row.impact.addedPermissionIds,
+            removedPermissionIds: row.impact.removedPermissionIds,
+          }
+        : null,
     };
   }
 
-  async function applyChangeItem(type: string, payload: unknown, actorId: string): Promise<void> {
+  function parseChangeItems(
+    items: { type: string; payload: unknown }[],
+    baseVersion: number,
+    reason: string,
+  ): RbacChangeSet {
+    const payloads = (type: string) => items.filter((item) => item.type === type).map((item) => item.payload);
+    const known = [
+      "create_role",
+      "create_permission",
+      "grant",
+      "revoke",
+      "rule_create",
+      "rule_update",
+      "rule_disable",
+      "assign",
+      "unassign",
+    ];
+    if (items.some((item) => !known.includes(item.type))) throw AppError.validation("Unsupported change item");
+    const normalizeRule = (value: unknown) =>
+      value && typeof value === "object" ? { includeChildren: true, enabled: true, ...value } : value;
+    const result = rbacChangeSetSchema.safeParse({
+      baseVersion,
+      reason,
+      createdRoles: payloads("create_role"),
+      createdPermissions: payloads("create_permission"),
+      rolePermissions: { grant: payloads("grant"), revoke: payloads("revoke") },
+      rules: {
+        create: payloads("rule_create").map(normalizeRule),
+        update: payloads("rule_update").map(normalizeRule),
+        disable: payloads("rule_disable").map((value) =>
+          value && typeof value === "object" && "ruleId" in value ? value.ruleId : null,
+        ),
+      },
+      manualGrants: { assign: payloads("assign"), unassign: payloads("unassign") },
+    });
+    if (!result.success) throw AppError.validation("Request contains invalid changes; submit a new draft");
+    return result.data;
+  }
+
+  async function validateChangeSet(tx: RbacRepository, changes: RbacChangeSet): Promise<void> {
+    const roles = await tx.listRoles();
+    const available = new Map(roles.map((role) => [role.id, role]));
+    for (const role of changes.createdRoles ?? []) {
+      if (["admin", "user"].includes(role.id)) throw AppError.forbidden("Reserved role identity");
+      if (available.has(role.id) || [...available.values()].some((item) => item.name === role.name))
+        throw AppError.conflict("Role already exists");
+      available.set(role.id, { ...role, status: "active", isSystem: false, updatedAt: new Date() });
+    }
+    const changedRoles = new Set(
+      [...(changes.rolePermissions?.grant ?? []), ...(changes.rolePermissions?.revoke ?? [])].map(
+        (item) => item.roleId,
+      ),
+    );
+    for (const id of changedRoles) {
+      const role = available.get(id);
+      if (!role || role.status !== "active") throw AppError.notFound("Active role not found");
+      if (role.isSystem) throw AppError.forbidden("System roles are protected");
+      const current = roles.some((item) => item.id === id) ? await tx.listPermissionsForRole(id) : [];
+      const keys = [
+        ...new Set([
+          ...current,
+          ...(changes.rolePermissions?.grant ?? [])
+            .filter((item) => item.roleId === id)
+            .map((item) => item.permissionId),
+        ]),
+      ].filter(
+        (key) =>
+          !(changes.rolePermissions?.revoke ?? []).some((item) => item.roleId === id && item.permissionId === key),
+      );
+      if (
+        keys.some((key) => !allCatalogKeys.includes(key)) ||
+        expandAdminPermissions(keys).some((key) => !keys.includes(key))
+      )
+        throw AppError.validation("Unknown permission or missing prerequisites");
+    }
+    for (const grant of [...(changes.manualGrants?.assign ?? []), ...(changes.manualGrants?.unassign ?? [])]) {
+      const role = available.get(grant.roleId);
+      if (!role || role.status !== "active") throw AppError.notFound("Active role not found");
+      if (role.id === "admin") throw AppError.forbidden("Protected administrator identity");
+      const user = await tx.findUserSummary(grant.userId);
+      if (!user || user.status !== "active") throw AppError.notFound("Active member not found");
+    }
+    for (const grant of changes.manualGrants?.assign ?? []) {
+      if (grant.expiresAt && new Date(grant.expiresAt).getTime() <= Date.now())
+        throw AppError.validation("Expiry must be in the future");
+    }
+    for (const rule of [...(changes.rules?.create ?? []), ...(changes.rules?.update ?? [])]) {
+      if (!available.has(rule.roleId) || !(await tx.findOrgById(rule.orgId)))
+        throw AppError.notFound("Rule organization or role not found");
+      if (rule.roleId === "admin") throw AppError.forbidden("Rules cannot grant the administrator identity");
+    }
+  }
+
+  async function applyChangeItem(tx: RbacRepository, type: string, payload: unknown, actorId: string): Promise<void> {
     const p = payload as Record<string, unknown>;
+    if (["grant", "revoke", "assign", "unassign"].includes(type)) {
+      const role = await tx.findRoleById(String(p.roleId));
+      if (!role) throw AppError.notFound("Role not found");
+      if ((["grant", "revoke"].includes(type) && role.isSystem) || role.id === "admin")
+        throw AppError.forbidden("Protected role");
+      if (["assign", "unassign"].includes(type) && !(await tx.findUserSummary(String(p.userId))))
+        throw AppError.notFound("Member not found");
+    }
     switch (type) {
       case "create_role":
-        await repo.createRole({ id: String(p.id), name: String(p.name), description: String(p.description ?? "") });
+        if (["admin", "user"].includes(String(p.id))) throw AppError.forbidden("Reserved role");
+        await tx.createRole({
+          id: String(p.id),
+          name: String(p.name),
+          description: String(p.description ?? ""),
+          purpose: String(p.purpose ?? ""),
+          translations: p.translations as RbacRoleTranslations | undefined,
+        });
         break;
       case "create_permission":
-        await repo.upsertPermissions([{ id: String(p.id), name: String(p.name), module: String(p.module), riskLevel: String(p.riskLevel ?? "low") }]);
-        break;
+        throw AppError.forbidden("Permission catalog is application-owned");
       case "grant": {
-        const roleId = String(p.roleId), permId = String(p.permissionId);
-        const current = await repo.listPermissionsForRole(roleId);
-        if (!current.includes(permId)) await repo.setRolePermissions(roleId, [...current, permId]);
+        const roleId = String(p.roleId),
+          permId = String(p.permissionId);
+        const current = await tx.listPermissionsForRole(roleId);
+        if (!current.includes(permId)) await tx.setRolePermissions(roleId, [...current, permId]);
         break;
       }
       case "revoke": {
-        const roleId = String(p.roleId), permId = String(p.permissionId);
-        const current = await repo.listPermissionsForRole(roleId);
-        await repo.setRolePermissions(roleId, current.filter((k) => k !== permId));
+        const roleId = String(p.roleId),
+          permId = String(p.permissionId);
+        const current = await tx.listPermissionsForRole(roleId);
+        await tx.setRolePermissions(
+          roleId,
+          current.filter((k) => k !== permId),
+        );
         break;
       }
       case "rule_create":
       case "rule_update": {
-        await repo.upsertRule({
-          id: String(p.id), name: String(p.name), orgId: String(p.orgId),
-          includeChildren: Boolean(p.includeChildren ?? true), roleId: String(p.roleId),
-          enabled: Boolean(p.enabled ?? true), excludedUserIds: (p.excludedUserIds as string[]) ?? [],
+        await tx.upsertRule({
+          id: p.id ? String(p.id) : crypto.randomUUID(),
+          name: String(p.name),
+          orgId: String(p.orgId),
+          includeChildren: Boolean(p.includeChildren ?? true),
+          roleId: String(p.roleId),
+          enabled: Boolean(p.enabled ?? true),
+          excludedUserIds: (p.excludedUserIds as string[]) ?? [],
         });
         break;
       }
       case "rule_disable":
-        await repo.disableRule(String(p.ruleId));
+        await tx.disableRule(String(p.ruleId));
         break;
       case "assign":
-        await repo.grantRoleManual({ userId: String(p.userId), roleId: String(p.roleId), grantedBy: actorId, reason: "change request" });
+        if (p.expiresAt && new Date(String(p.expiresAt)).getTime() <= Date.now())
+          throw AppError.validation("Expiry must be in the future");
+        await tx.grantRoleManual({
+          userId: String(p.userId),
+          roleId: String(p.roleId),
+          grantedBy: actorId,
+          expiresAt: p.expiresAt ? new Date(String(p.expiresAt)) : null,
+          reason: "change request",
+        });
         break;
       case "unassign":
-        await repo.revokeRoleManual(String(p.userId), String(p.roleId));
+        await tx.revokeRoleManual(String(p.userId), String(p.roleId));
         break;
       default:
-        log.warn("rbac.change_request.unknown_item_type", { type });
+        throw AppError.validation("Unsupported change item");
     }
   }
 }

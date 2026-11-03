@@ -15,7 +15,9 @@ import { useApiKeyList, useUserModelList } from "@aibuddy/app";
 const zh = navigator.language.toLowerCase().startsWith("zh");
 const S = {
   needKey: zh ? "先添加并验证一个 API Key 才能开始。" : "Add and validate an API key to get started.",
-  needModel: zh ? "就差一步 —— 再添加至少一个模型即可完成设置。" : "Almost there — add at least one model to finish setup.",
+  needModel: zh
+    ? "就差一步 —— 再添加至少一个模型即可完成设置。"
+    : "Almost there — add at least one model to finish setup.",
   openApiKeys: zh ? "去设置" : "Set up",
 };
 

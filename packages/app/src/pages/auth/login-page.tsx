@@ -5,12 +5,14 @@ import { AibuddyWordmark } from "@/components/aibuddy-wordmark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SaveButton } from "@/components/ui/save-button";
 import { Separator } from "@/components/ui/separator";
 import githubLogo from "@/assets/logos/github.svg";
 import googleLogo from "@/assets/logos/google.svg";
 import { useRouter } from "@/context/router-context";
 import { useAuthClient } from "@/context/service-context";
 import { useLogin } from "@/hooks/use-auth";
+import { useTurnstile } from "@/hooks/use-turnstile";
 
 /** Restrict returnUrl to relative paths on this origin to avoid open-redirect abuse. */
 function resolveReturnUrl(): string {
@@ -27,15 +29,19 @@ export function LoginPage() {
   const { navigate, Link } = useRouter();
   const login = useLogin();
   const auth = useAuthClient();
+  const turnstile = useTurnstile();
 
   const handleSubmit = async (formData: FormData) => {
+    if (!turnstile.ready) return;
     const email = formData.get("email") as string;
     const password = formData.get("password") as string;
     try {
-      await login.mutateAsync({ email, password });
+      await login.mutateAsync({ email, password, captchaToken: turnstile.token });
       navigate(resolveReturnUrl());
     } catch {
       // error available via login.error
+    } finally {
+      turnstile.reset();
     }
   };
 
@@ -99,7 +105,7 @@ export function LoginPage() {
 
         {login.error && (
           <div className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-center text-sm">
-            {t("invalidCredentials")}
+            {t("loginFailed")}
           </div>
         )}
 
@@ -137,9 +143,15 @@ export function LoginPage() {
             />
           </div>
 
-          <Button type="submit" disabled={login.isPending} className="h-10 w-full">
-            {login.isPending ? t("loggingIn") : t("login")}
-          </Button>
+          {turnstile.widget}
+          <SaveButton
+            type="submit"
+            pending={login.isPending}
+            disabled={!turnstile.ready}
+            label={t("login")}
+            savingLabel={t("loggingIn")}
+            className="h-10 w-full"
+          />
         </form>
 
         <p className="text-muted-foreground text-center text-sm">

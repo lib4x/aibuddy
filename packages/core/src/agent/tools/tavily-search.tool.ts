@@ -9,9 +9,7 @@ import { zodSchema } from "ai";
 import { withDeadline } from "@aibuddy/common";
 import type { TavilySearchOutput } from "@aibuddy/common/tools/tavily-search.tool";
 import { tavilySearchBaseConfig, tavilySearchInputSchema } from "@aibuddy/common/tools/tavily-search.tool";
-
-import { defineTool } from "@aibuddy/tool";
-import { compacted } from "@aibuddy/tool";
+import { compacted, defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig } from "@aibuddy/tool";
 
 const TAVILY_SEARCH_INSTRUCTIONS = `### Web Search: \`tavily_search\`

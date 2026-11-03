@@ -207,9 +207,7 @@ function ChartTooltipContent({
                         <span className="text-muted-foreground">{itemConfig?.label || item.name}</span>
                       </div>
                       {item.value && (
-                        <span className="text-foreground font-medium tabular-nums">
-                          {item.value.toLocaleString()}
-                        </span>
+                        <span className="text-foreground font-medium tabular-nums">{item.value.toLocaleString()}</span>
                       )}
                     </div>
                   </>

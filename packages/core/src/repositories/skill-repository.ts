@@ -1,4 +1,4 @@
-import type { UserTier, SkillSource } from "@aibuddy/common";
+import type { SkillSource, UserTier } from "@aibuddy/common";
 
 /**
  * SkillRepository — DB persistence for the skill subsystem.

@@ -1,4 +1,16 @@
-import { doublePrecision, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  doublePrecision,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+import type { TaskEvidenceReview } from "@aibuddy/common";
 
 import { task } from "./task";
 
@@ -76,6 +88,8 @@ export const taskRunEval = pgTable(
     costByPhase: jsonb("cost_by_phase"),
     /** [{kind, text}] findings (process/cost/risk/action). */
     findings: jsonb("findings"),
+    /** Requirements, evidence and failures captured at review time, with linked criteria. */
+    evidenceReview: jsonb("evidence_review").$type<TaskEvidenceReview>(),
     /** Error message when status = "error". */
     errorMessage: text("error_message"),
     judgedAt: timestamp("judged_at", { withTimezone: true }).defaultNow().notNull(),

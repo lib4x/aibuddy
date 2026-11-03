@@ -1,8 +1,5 @@
 import type { AgentDetail, StudioSpec } from "@aibuddy/common";
 
-export const STUDIO_SECTIONS = ["profile", "instructions", "capabilities"] as const;
-export type StudioSection = (typeof STUDIO_SECTIONS)[number];
-
 export type ExpertForm = StudioSpec;
 
 export function buildExpertForm(agent?: AgentDetail): ExpertForm {

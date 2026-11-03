@@ -4,6 +4,7 @@ import type {
   AdminMcpTestResult,
   AdminSystemMcpServer,
   AdminSystemSkill,
+  AdminTaskUsageOverview,
   AdminTestMcpServerInput,
   AdminUpdateMcpServerInput,
   AdminUsersQuery,
@@ -14,7 +15,7 @@ import type {
   EvaluationSource,
   EvaluationTaskList,
   EvaluationVersionTaskList,
-  MonitoringSnapshot,
+  MessageData,
   SkillDetail,
   SkillMetaPatch,
   SkillSyncResult,
@@ -25,6 +26,7 @@ import type {
   StudioSpec,
   TaskBudgetSnapshot,
   TaskEvalResult,
+  TaskEvaluationSnapshot,
   TaskLoadout,
   TaskRunEvalDetail,
   UpdateAppSettingsInput,
@@ -307,6 +309,9 @@ export interface AdminCompactionPass {
   index: number;
   /** Chronological step ordinal (1-based) this pass fired at — pass as `step` to select it. */
   step: number;
+  messageId?: string | null;
+  stepIndex?: number;
+  changedKeys?: string[];
   /** Context size before this pass compacted (pre-compaction peak). Null when telemetry is missing.
    *  `before → after` is the pass's effect; the shed amount is `before − after`. */
   beforeTokens: number | null;
@@ -332,6 +337,9 @@ export interface AdminTaskContext {
   passes: AdminCompactionPass[];
   budget: TaskBudgetSnapshot | null;
   inspection: AdminContextInspection | null;
+  /** Uncompressed conversation, available even without durable compression snapshots. */
+  transcript?: AdminContextInspection;
+  messages?: MessageData[];
 }
 
 export interface AdminSessionItem {
@@ -514,9 +522,10 @@ export interface AdminClient {
   getScheduleRunsByDay(days: number): Promise<AdminScheduleRunsByDay[]>;
   forceDisableSchedule(id: string, reason?: string): Promise<void>;
 
-  // Tasks (oversight only — metadata + token metrics, never message content)
+  // Tasks (oversight; evidence/message inspection is lazy and task-scoped).
   listTasks(params?: AdminTasksQuery): Promise<PaginatedResult<AdminTaskListItem>>;
   getTaskStats(): Promise<AdminTaskStats>;
+  getTaskUsageOverview(days: number): Promise<AdminTaskUsageOverview>;
   getTaskRunsByDay(days: number): Promise<AdminTaskRunsByDay[]>;
   getTaskDetail(id: string): Promise<AdminTaskDetail>;
   /** Lazy — fetched when the Steps tab opens. */
@@ -550,6 +559,7 @@ export interface AdminClient {
   judgeTasksBatch(): Promise<{ queued: number }>;
   /** Fetch the deep run evaluation for a task; null when none has been requested yet. */
   getTaskRunEval(taskId: string): Promise<TaskRunEvalDetail | null>;
+  getTaskEvaluationEvidence(taskId: string): Promise<TaskEvaluationSnapshot>;
   /** Request a deep run evaluation — fires the judge async, returns status. */
   requestTaskRunJudge(taskId: string): Promise<{ status: "queued" | "pending" }>;
 
@@ -581,13 +591,6 @@ export interface AdminClient {
   getAnalyticsTopUsers(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsTopUser[]>;
   getAnalyticsDailyTrend(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsDailyTrend[]>;
   getAnalyticsAgentUsage(period?: AdminAnalyticsPeriod): Promise<AdminAnalyticsAgentUsage[]>;
-
-  // Runtime monitoring
-  /**
-   * Every reporting instance's process metrics plus cluster-wide queue counts.
-   * Server-side cached ~2s, so polling faster than that returns the same object.
-   */
-  getMonitoringSnapshot(): Promise<MonitoringSnapshot>;
 
   getStudio(agentId: string): Promise<StudioDocument>;
   saveStudio(

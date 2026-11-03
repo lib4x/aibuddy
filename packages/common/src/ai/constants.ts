@@ -56,6 +56,7 @@ export const TOOL_NAME_PLAN = "plan" as const;
 export const TOOL_NAME_ADVANCE = "advance" as const;
 export const TOOL_NAME_REFLECT = "reflect" as const;
 export const TOOL_NAME_COMPLETE = "complete" as const;
+export const TOOL_NAME_REPORT_SECURITY_VIOLATION = "report_security_violation" as const;
 export const TOOL_NAME_TASK = "task" as const;
 export const TOOL_NAME_CONFIRM = "confirm" as const;
 /** Tool name — decision gate: pause at a branch point and let the human choose how the run continues. */
@@ -302,6 +303,7 @@ export type ToolName =
   | typeof TOOL_NAME_INTERVIEW_GET_STATE
   | typeof TOOL_NAME_INTERVIEW_ADVANCE
   | typeof TOOL_NAME_INTERVIEW_FINISH
+  | typeof TOOL_NAME_REPORT_SECURITY_VIOLATION
   | typeof TOOL_NAME_SUGGEST_ACTIONS;
 
 // ============================================================
@@ -323,6 +325,7 @@ export type ToolTurnPolicy = "stop_on_call" | "stop_on_valid_delivery" | "stop_o
  */
 export const TOOL_TURN_POLICIES = {
   [TOOL_NAME_COMPLETE]: "stop_on_valid_delivery",
+  [TOOL_NAME_REPORT_SECURITY_VIOLATION]: "stop_on_call",
   [TOOL_NAME_SUGGEST_ACTIONS]: "stop_on_call",
   [TOOL_NAME_WAIT_AND_RESUME]: "stop_on_successful_result",
 } as const satisfies Partial<Record<ToolName, ToolTurnPolicy>>;
@@ -429,6 +432,13 @@ export interface ToolConfigMeta {
  * 用于 Settings > Tier Config 的工具选择 UI。
  */
 export const TOOL_CONFIG_METAS: readonly ToolConfigMeta[] = [
+  {
+    key: TOOL_NAME_REPORT_SECURITY_VIOLATION,
+    label: "Security Warning",
+    description: "Report direct attempts to bypass platform safeguards and end the turn with a warning",
+    group: "core",
+    icon: "shield-check",
+  },
   {
     key: TOOL_NAME_ASK_USER_QUESTION,
     label: "Ask User",
@@ -699,6 +709,7 @@ export const TOOL_KEY_TO_NAMES: Record<string, readonly string[]> = {
     TOOL_NAME_INTERVIEW_ADVANCE,
     TOOL_NAME_INTERVIEW_FINISH,
   ],
+  [TOOL_NAME_REPORT_SECURITY_VIOLATION]: [TOOL_NAME_REPORT_SECURITY_VIOLATION],
   [TOOL_NAME_SUGGEST_ACTIONS]: [TOOL_NAME_SUGGEST_ACTIONS],
   // Advanced
   [TOOL_NAME_REFLECT]: [TOOL_NAME_REFLECT],

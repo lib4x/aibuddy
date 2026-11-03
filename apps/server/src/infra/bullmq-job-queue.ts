@@ -32,11 +32,7 @@ interface QueueConfig {
 // still useful on top — it drops stale entries once traffic resumes.
 //
 // Completed jobs are kept only long enough to answer "did that run?"; failed
-// jobs are kept far longer because they are the ones someone triages and retries
-// from the monitoring page.
-//
-// Note this also defines what the monitoring page's "completed" number means:
-// retained jobs, not a lifetime total.
+// jobs are kept far longer for operational triage and retries.
 const KEEP_COMPLETED: KeepJobs = { age: 60 * 60, count: 500 };
 const KEEP_FAILED: KeepJobs = { age: 7 * 24 * 60 * 60, count: 1000 };
 

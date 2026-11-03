@@ -9,6 +9,7 @@ import { createRbacRepository } from "../repositories/rbac-repository";
 function setup(results: unknown[][]) {
   let writes = 0;
   const tx = {
+    execute: async () => [],
     select() {
       const result = Promise.resolve(results.shift() ?? []);
       const chain = Object.assign(result, {
@@ -31,7 +32,7 @@ function setup(results: unknown[][]) {
     },
     insert() {
       writes++;
-      return { values: async () => [] };
+      return { values: () => ({ onConflictDoUpdate: async () => [] }) };
     },
   };
   const db = {
@@ -56,12 +57,12 @@ test("unknown role rejects the entire profile update", async () => {
 test("removing administrator access is allowed when another administrator remains", async () => {
   const fake = setup([[{ id: "admin" }], [{ id: "u" }], [{ userId: "u" }, { userId: "other" }]]);
   assert.equal(await createAdminUserAccessRepository(fake.db).update("u", { roles: [] }), "updated");
-  assert.equal(fake.writes(), 2);
+  assert.equal(fake.writes(), 3);
 });
 test("role deletion succeeds when the role has no active members", async () => {
   const fake = setup([[{ id: "role", isSystem: false }], []]);
   assert.equal(await createRbacRepository(fake.db).deleteRole("role"), true);
-  assert.equal(fake.writes(), 2);
+  assert.equal(fake.writes(), 3);
 });
 test("role deletion rechecks membership inside the locked transaction", async () => {
   const fake = setup([[{ id: "role", isSystem: false }], [{ userId: "concurrently_assigned" }]]);
@@ -73,10 +74,7 @@ test("effective permissions deduplicates role permission ids across multiple rol
     [{ roleId: "support" }, { roleId: "ops" }],
     [{ permissionId: "users:read" }, { permissionId: "users:read" }, { permissionId: "tasks:manage" }],
   ]);
-  assert.deepEqual(await createRbacRepository(fake.db).getEffectivePermissions("u"), [
-    "users:read",
-    "tasks:manage",
-  ]);
+  assert.deepEqual(await createRbacRepository(fake.db).getEffectivePermissions("u"), ["users:read", "tasks:manage"]);
 });
 test("administrator role returns wildcard shortcut without querying permissions", async () => {
   const fake = setup([[{ roleId: "admin" }]]);

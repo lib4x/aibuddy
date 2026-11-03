@@ -28,10 +28,10 @@
  */
 
 import type { SkillScope, SkillTreeNode } from "@aibuddy/common";
-
-import type { ISandbox } from "@aibuddy/sandbox";
 import type { Logger } from "@aibuddy/logger";
 import { noopLogger } from "@aibuddy/logger";
+import type { ISandbox } from "@aibuddy/sandbox";
+
 import { skillRegistry } from "./skill-registry";
 
 /** Workspace-relative directory holding copied skills inside the sandbox. */

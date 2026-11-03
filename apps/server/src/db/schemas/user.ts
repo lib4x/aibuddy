@@ -1,5 +1,5 @@
-import { relations } from "drizzle-orm";
-import { boolean, index, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import { boolean, check, index, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 import { rbacRole, rbacUserRole } from "./rbac";
 
@@ -22,15 +22,13 @@ export const user = pgTable(
     isInvited: boolean("is_invited").default(false).notNull(),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     // RBAC extensions
-    /** Org membership — links user into the org tree for rule-based role grants. */
-    orgId: varchar("org_id", { length: 64 }),
     /** "active" | "disabled" — mirrors rbac_user_role engine status. */
     rbacStatus: varchar("rbac_status", { length: 20 }).notNull().default("active"),
   },
   (t) => [
     index("user_email_idx").on(t.email),
     index("user_username_idx").on(t.username),
-    index("user_org_idx").on(t.orgId),
+    check("user_rbac_status_check", sql`${t.rbacStatus} in ('active', 'disabled')`),
   ],
 );
 

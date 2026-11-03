@@ -4,8 +4,8 @@ import relativeTime from "dayjs/plugin/relativeTime";
 import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@aibuddy/app/components/ui/avatar";
 import { Button } from "@aibuddy/app/components/ui/button";
+import { UserAvatar } from "@aibuddy/app/components/user-avatar";
 import type { AdminUserItem } from "@aibuddy/web-admin/contracts/admin.contract";
 
 import { RoleBadge, TierBadge, VerifiedBadge } from "../users-cell-renderers";
@@ -41,10 +41,7 @@ export function IdentityHero({ user }: { user: AdminUserItem }) {
 
   return (
     <div className="flex items-start gap-3 py-2">
-      <Avatar size="lg">
-        {user.avatar && <AvatarImage src={user.avatar} alt={displayName} />}
-        <AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <UserAvatar user={user} name={displayName} size="lg" />
 
       <div className="min-w-0 flex-1">
         {/* Name + badges */}

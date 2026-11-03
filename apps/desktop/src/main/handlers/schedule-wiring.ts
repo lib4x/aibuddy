@@ -14,6 +14,7 @@
  *   not a window is open, and its result shows up in the task list.
  */
 
+import type { ReceivedMessageInput } from "@aibuddy/common";
 import {
   createScheduleFireHandler,
   createScheduleService,
@@ -23,7 +24,6 @@ import {
   type ScheduleService,
   type TaskService,
 } from "@aibuddy/core";
-import type { ReceivedMessageInput } from "@aibuddy/common";
 
 import type { DesktopDatabase } from "../db";
 import { createIntervalScheduler } from "../infra/interval-scheduler";

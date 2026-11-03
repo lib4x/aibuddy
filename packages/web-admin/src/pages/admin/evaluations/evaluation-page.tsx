@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 
 import type { ConfigVersionBreakdown, EvaluationSignal, EvaluationSource } from "@aibuddy/common";
 import { NavPanelHeader } from "@aibuddy/app/components/layout/nav-panel-header";
@@ -29,11 +30,25 @@ const SOURCES: EvaluationSource[] = ["all", "manual", "scheduled"];
  */
 export function EvaluationPage() {
   const { t } = useTranslation("evaluation");
-  const [view, setView] = useState<ViewMode>("overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view: ViewMode = searchParams.get("view") === "run" ? "run" : "overview";
+  const selectedTaskId = searchParams.get("taskId");
+  function setView(value: ViewMode) {
+    setSearchParams((prev) => {
+      prev.set("view", value);
+      return prev;
+    });
+  }
+  function setSelectedTaskId(id: string) {
+    setSearchParams((prev) => {
+      prev.set("view", "run");
+      prev.set("taskId", id);
+      return prev;
+    });
+  }
   const [range, setRange] = useState<RangeValue>("30");
   const [source, setSource] = useState<EvaluationSource>("all");
   const [drill, setDrill] = useState<DrillTarget | null>(null);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   const handleDrillSignal = (signal: EvaluationSignal) => setDrill({ kind: "signal", signal });
   const handleDrillVersion = (v: ConfigVersionBreakdown) =>

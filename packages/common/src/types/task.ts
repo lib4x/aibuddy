@@ -249,3 +249,32 @@ export interface TaskDetail {
    *  legacy rows that terminated before this column existed. See {@link TaskFinishReason}. */
   lastFinishReason?: TaskFinishReason | null;
 }
+
+/** Actual task debits. A ledger snapshot is not a settlement guarantee. */
+export interface TaskCreditSummary {
+  consumed: number;
+  transactionCount: number;
+  isActive: boolean;
+}
+
+export type TaskRatingReason = "inaccurate" | "incomplete" | "slow" | "unusable";
+export interface TaskRating {
+  score: number;
+  reasons: TaskRatingReason[];
+  comment: string;
+  executionId: string | null;
+  messageId: string | null;
+  allowTaskDataUsage: boolean;
+  ratedExecutionEndedAt: number;
+  updatedAt: number;
+}
+export interface TaskOverview extends TaskCreditSummary {
+  executionDurationMs: number | null;
+  measuredAt: number;
+  isExecuting: boolean;
+  timingPartial: boolean;
+  latestCompletedExecutionId: string | null;
+  latestCompletedMessageId: string | null;
+  canRate: boolean;
+  rating: TaskRating | null;
+}

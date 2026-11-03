@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>人员授权 · 员工</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      a {
+        color: #2563eb;
+      }
+      a:hover {
+        color: #1d4ed8;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e3e6eb;
+        border-radius: 10px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid #dadde3;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 12px;
+        background: #ffffff;
+        color: #1b1f24;
+        line-height: 18px;
+        white-space: nowrap;
+      }
+      .sw {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        display: inline-block;
+        flex: none;
+      }
+      .rd {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #dc2626;
+        display: inline-block;
+        flex: none;
+      }
+      .btn {
+        font-family: inherit;
+        font-size: 13px;
+        border: 1px solid #d4d8de;
+        background: #ffffff;
+        color: #1b1f24;
+        border-radius: 8px;
+        padding: 0 14px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .btn.pri {
+        background: #1b1f24;
+        border-color: #1b1f24;
+        color: #ffffff;
+      }
+      .btn.sm {
+        height: 28px;
+        font-size: 12px;
+        padding: 0 10px;
+      }
+      .inp {
+        font-family: inherit;
+        font-size: 13px;
+        border: 1px solid #d4d8de;
+        border-radius: 8px;
+        height: 34px;
+        padding: 0 12px;
+        background: #ffffff;
+        color: #1b1f24;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+      }
+      .t-rule {
+        font-size: 11px;
+        color: #0f766e;
+        border: 1px solid #0f766e;
+        border-radius: 4px;
+        padding: 0 5px;
+        line-height: 17px;
+        white-space: nowrap;
+      }
+      .t-man {
+        font-size: 11px;
+        color: #1d4ed8;
+        border: 1px solid #2563eb;
+        border-radius: 4px;
+        padding: 0 5px;
+        line-height: 17px;
+        white-space: nowrap;
+      }
+      .r-low {
+        font-size: 11px;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        background: #eef0f3;
+        color: #4a525c;
+      }
+      .r-mid {
+        font-size: 11px;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .r-high {
+        font-size: 11px;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        background: #fee2e2;
+        color: #b91c1c;
+      }
+      .new {
+        font-size: 10px;
+        line-height: 14px;
+        color: #15803d;
+        border: 1px solid #15803d;
+        border-radius: 4px;
+        padding: 0 3px;
+      }
+      .muted {
+        color: #5b6470;
+      }
+      .cap {
+        font-size: 12px;
+      }
+      .th {
+        font-size: 12px;
+        color: #5b6470;
+        font-weight: 500;
+        background: #f6f7f9;
+      }
+      .row {
+        display: grid;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        font-size: 13px;
+        border-top: 1px solid #eef0f3;
+      }
+      .tab {
+        padding: 8px 2px;
+        font-size: 14px;
+        color: #5b6470;
+        border-bottom: 2px solid transparent;
+      }
+      .tab.on {
+        color: #1b1f24;
+        font-weight: 600;
+        border-bottom-color: #1b1f24;
+      }
+      .tg {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px dashed #d4d8de;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 12px;
+        color: #5b6470;
+        background: #ffffff;
+        line-height: 18px;
+      }
+      .tg::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        border: 1px solid #9aa1aa;
+        box-sizing: border-box;
+      }
+      .tg.on {
+        border-style: solid;
+        border-color: #7c3aed;
+        background: #f5f1fe;
+        color: #1b1f24;
+      }
+      .tg.on::before {
+        background: #7c3aed;
+        border-color: #7c3aed;
+      }
+      .tg.chg {
+        box-shadow: 0 0 0 1.5px #ca8a04;
+      }
+      .stat b {
+        display: block;
+        font-size: 22px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat span {
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .tr {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        border-radius: 6px;
+        padding-right: 8px;
+        font-size: 13px;
+        color: #1b1f24;
+      }
+      .tr .ct {
+        margin-left: auto;
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .car {
+        width: 16px;
+        text-align: center;
+        color: #8a929c;
+        font-size: 10px;
+      }
+      .cb {
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid #9aa1aa;
+        border-radius: 3px;
+        box-sizing: border-box;
+        flex: none;
+      }
+      .cb.on {
+        background: #1b1f24;
+        border-color: #1b1f24;
+      }
+      .navg {
+        font-size: 11px;
+        color: #8a929c;
+        padding: 14px 12px 4px;
+        letter-spacing: 1px;
+      }
+      .navi {
+        display: flex;
+        align-items: center;
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 8px;
+        color: #4a525c;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      .navi.on {
+        background: #f1f3f6;
+        color: #1b1f24;
+        font-weight: 600;
+      }
+      .badge {
+        margin-left: auto;
+        font-size: 11px;
+        background: #dc2626;
+        color: #ffffff;
+        border-radius: 999px;
+        padding: 0 7px;
+        line-height: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      style="
+        width: 1440px;
+        height: 900px;
+        box-sizing: border-box;
+        background: #f6f7f9;
+        display: flex;
+        flex-direction: column;
+        font-family:
+          &quot;Noto Sans SC&quot;, &quot;Noto Sans CJK SC&quot;, &quot;PingFang SC&quot;, &quot;Microsoft YaHei&quot;,
+          sans-serif;
+        color: #1b1f24;
+      "
+    >
+      <header
+        style="
+          height: 56px;
+          flex: none;
+          background: #ffffff;
+          border-bottom: 1px solid #e3e6eb;
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          padding: 0 20px;
+        "
+      >
+        <div
+          style="
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: #1b1f24;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 700;
+          "
+        >
+          权
+        </div>
+        <div style="font-size: 15px; font-weight: 600">权限中心</div>
+        <div class="muted" style="font-size: 13px">/ 人员授权</div>
+        <div class="inp" style="margin-left: auto; width: 300px; color: #8a929c">搜索员工、部门、角色、权限编码</div>
+        <div
+          style="
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #e6e9ee;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 600;
+            color: #4a525c;
+          "
+        >
+          管
+        </div>
+      </header>
+      <div style="flex: 1; display: flex; min-height: 0">
+        <nav
+          aria-label="主导航"
+          style="
+            width: 200px;
+            flex: none;
+            background: #ffffff;
+            border-right: 1px solid #e3e6eb;
+            padding: 4px 12px 16px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+          "
+        >
+          <div class="navg">工作台</div>
+          <a class="navi" href="P1-home.html">概览</a>
+          <div class="navg">授权</div>
+          <a class="navi on" href="P2-people.html">人员授权</a>
+          <a class="navi" href="P3-rules.html">入职规则</a>
+          <div class="navg">定义</div>
+          <a class="navi" href="P4-roles.html">角色管理</a>
+          <a class="navi" href="P5-permissions.html">权限点</a>
+          <div class="navg">治理</div>
+          <a class="navi" href="P6-query.html">权限查询</a>
+          <a class="navi" href="P7-changes.html">
+            变更单
+            <span class="badge">1</span>
+          </a>
+          <a class="navi" href="P8-audit.html">审计日志</a>
+        </nav>
+        <main style="flex: 1; min-width: 0; padding: 20px 28px 28px; display: flex; flex-direction: column; gap: 16px">
+          <div
+            style="
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-left: 4px solid #ca8a04;
+              border-radius: 10px;
+              padding: 8px 14px;
+              display: flex;
+              align-items: center;
+              gap: 12px;
+            "
+          >
+            <div style="flex: 1">
+              <span style="font-size: 14px; font-weight: 600">6 项待提交变更</span>
+              <span class="muted cap" style="margin-left: 10px">
+                影响 32 人 · 含 1 项高危 · 全局栏，任意编辑页面都会出现
+              </span>
+            </div>
+            <button class="btn sm">查看明细</button>
+            <button class="btn sm">全部撤销</button>
+            <a class="btn sm pri" href="F2-submit-flow.html" style="text-decoration: none">提交审核</a>
+          </div>
+          <div style="display: flex; align-items: flex-end; gap: 10px">
+            <div style="flex: 1">
+              <h1 style="font-size: 22px; font-weight: 600; margin: 0">人员授权</h1>
+              <div class="muted" style="font-size: 13px; margin-top: 4px">
+                给人授予或移除角色。左边选部门，中间选人，右边管理他的角色。
+              </div>
+            </div>
+            <a class="btn" href="P2b-people-batch.html" style="text-decoration: none">按部门批量授权</a>
+          </div>
+          <div style="display: flex; gap: 16px; align-items: start; flex: 1; min-height: 0">
+            <div
+              class="card"
+              style="
+                width: 240px;
+                flex: none;
+                padding: 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                box-sizing: border-box;
+              "
+            >
+              <div class="inp" style="color: #8a929c">搜索部门</div>
+              <div style="display: flex; flex-direction: column">
+                <div class="tr" style="padding-left: 4px; font-weight: 600">
+                  <span class="car">▾</span>
+                  星河科技
+                  <span class="ct">118 人</span>
+                </div>
+                <div class="tr" style="padding-left: 20px; font-weight: 600">
+                  <span class="car">▾</span>
+                  技术中心
+                  <span class="ct">47 人</span>
+                </div>
+                <div class="tr" style="padding-left: 36px">
+                  <span class="car"></span>
+                  平台研发部
+                  <span class="ct">18 人</span>
+                </div>
+                <div class="tr" style="padding-left: 36px">
+                  <span class="car"></span>
+                  业务研发部
+                  <span class="ct">22 人</span>
+                </div>
+                <div class="tr" style="padding-left: 36px; background: #e6f4f2; font-weight: 600">
+                  <span class="car"></span>
+                  运维部
+                  <span class="ct">6 人</span>
+                </div>
+                <div class="tr" style="padding-left: 20px">
+                  <span class="car">▸</span>
+                  运营中心
+                  <span class="ct">42 人</span>
+                </div>
+                <div class="tr" style="padding-left: 20px">
+                  <span class="car"></span>
+                  财务部
+                  <span class="ct">8 人</span>
+                </div>
+                <div class="tr" style="padding-left: 20px">
+                  <span class="car"></span>
+                  风控审计部
+                  <span class="ct">5 人</span>
+                </div>
+                <div class="tr" style="padding-left: 20px">
+                  <span class="car"></span>
+                  市场部
+                  <span class="ct">9 人</span>
+                </div>
+                <div class="tr" style="padding-left: 20px">
+                  <span class="car"></span>
+                  人力行政部
+                  <span class="ct">6 人</span>
+                </div>
+              </div>
+              <div
+                class="muted"
+                style="font-size: 11.5px; border-top: 1px solid #eef0f3; padding-top: 8px; line-height: 17px"
+              >
+                组织只用来找人，不显示权限。
+              </div>
+            </div>
+            <div class="card" style="width: 230px; flex: none; overflow: hidden">
+              <div style="padding: 10px 12px; display: flex; align-items: center">
+                <span style="font-weight: 600; font-size: 14px">运维部</span>
+                <span class="muted cap" style="margin-left: 6px">6 人</span>
+                <a href="P2b-people-batch.html" class="cap" style="margin-left: auto">批量授权</a>
+              </div>
+              <div style="padding: 0 12px 8px">
+                <div class="inp" style="height: 30px; color: #8a929c; font-size: 12px">筛选成员</div>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 9px 12px;
+                  border-top: 1px solid #eef0f3;
+                  font-size: 13px;
+                  background: #eef3fe;
+                  box-shadow: inset 3px 0 0 #2563eb;
+                "
+              >
+                <span style="font-weight: 600">杨悦</span>
+                <span class="muted cap" style="margin-left: auto">2 个角色</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 9px 12px;
+                  border-top: 1px solid #eef0f3;
+                  font-size: 13px;
+                "
+              >
+                <span style="font-weight: 400">陈一鸣</span>
+                <span class="muted cap" style="margin-left: auto">2 个角色</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 9px 12px;
+                  border-top: 1px solid #eef0f3;
+                  font-size: 13px;
+                "
+              >
+                <span style="font-weight: 400">朱娜</span>
+                <span class="muted cap" style="margin-left: auto">1 个角色</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 9px 12px;
+                  border-top: 1px solid #eef0f3;
+                  font-size: 13px;
+                "
+              >
+                <span style="font-weight: 400">彭静</span>
+                <span class="muted cap" style="margin-left: auto">1 个角色</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 9px 12px;
+                  border-top: 1px solid #eef0f3;
+                  font-size: 13px;
+                "
+              >
+                <span style="font-weight: 400">唐俊杰</span>
+                <span class="muted cap" style="margin-left: auto">1 个角色</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 9px 12px;
+                  border-top: 1px solid #eef0f3;
+                  font-size: 13px;
+                "
+              >
+                <span style="font-weight: 400">罗昊</span>
+                <span class="muted cap" style="margin-left: auto">1 个角色</span>
+              </div>
+            </div>
+            <div class="card" style="flex: 1; min-width: 0">
+              <div
+                style="
+                  padding: 16px 20px;
+                  display: flex;
+                  align-items: flex-end;
+                  gap: 22px;
+                  border-bottom: 1px solid #eef0f3;
+                "
+              >
+                <div style="flex: 1">
+                  <div class="muted cap" style="display: flex; align-items: center; gap: 6px">
+                    <span class="sw" style="background: #2563eb"></span>
+                    员工 · 启用 · u043
+                  </div>
+                  <div style="font-size: 22px; font-weight: 600">杨悦</div>
+                  <div class="muted cap">星河科技 / 技术中心 / 运维部 · 部门管理员：马敏</div>
+                </div>
+                <div class="stat" style="text-align: right">
+                  <b>2</b>
+                  <span>角色</span>
+                </div>
+                <div class="stat" style="text-align: right">
+                  <b>9</b>
+                  <span>有效权限</span>
+                </div>
+                <div class="stat" style="text-align: right">
+                  <b style="color: #dc2626">3</b>
+                  <span>高危</span>
+                </div>
+              </div>
+              <div
+                style="
+                  padding: 16px 20px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 10px;
+                  border-bottom: 1px solid #eef0f3;
+                "
+              >
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <span style="font-size: 15px; font-weight: 600">角色</span>
+                  <span class="muted cap">本页唯一可编辑的区域</span>
+                  <button class="btn sm pri" style="margin-left: auto">＋ 授予角色</button>
+                </div>
+                <div style="border: 1px solid #eef0f3; border-radius: 8px">
+                  <div
+                    class="row th"
+                    style="
+                      grid-template-columns: 150px minmax(0, 1fr) 150px 70px;
+                      border-top: 0;
+                      border-radius: 8px 8px 0 0;
+                    "
+                  >
+                    <span>角色</span>
+                    <span>来源</span>
+                    <span>有效期</span>
+                    <span>操作</span>
+                  </div>
+                  <div class="row" style="grid-template-columns: 150px minmax(0, 1fr) 150px 70px">
+                    <span class="chip" style="justify-self: start">
+                      <span class="sw" style="background: #7c3aed"></span>
+                      研发
+                    </span>
+                    <span style="display: flex; gap: 6px; align-items: center">
+                      <span class="t-rule">规则</span>
+                      <a href="P3-rules.html">技术中心 · 默认研发</a>
+                    </span>
+                    <span class="muted">随规则</span>
+                    <span class="muted cap">由规则维护</span>
+                  </div>
+                  <div class="row" style="grid-template-columns: 150px minmax(0, 1fr) 150px 70px">
+                    <span class="chip" style="justify-self: start">
+                      <span class="sw" style="background: #7c3aed"></span>
+                      系统管理员
+                    </span>
+                    <span style="display: flex; gap: 6px; align-items: center">
+                      <span class="t-man">手动</span>
+                      <span class="muted">经变更单授予</span>
+                    </span>
+                    <span>
+                      长期
+                      <a href="#" class="cap">修改</a>
+                    </span>
+                    <a href="#">移除</a>
+                  </div>
+                </div>
+              </div>
+              <div
+                style="
+                  padding: 16px 20px;
+                  background: #fafbfc;
+                  border-radius: 0 0 10px 10px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 10px;
+                "
+              >
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <span style="font-size: 15px; font-weight: 600">生效权限</span>
+                  <span class="muted cap">只读 · 9 项，由上面 2 个角色合并；每项后面是来自哪个角色</span>
+                  <a href="P6-query.html" class="cap" style="margin-left: auto">在权限查询中查看链路 ›</a>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+                  <span class="muted cap" style="width: 64px">用户管理</span>
+                  <span class="chip">
+                    查看用户
+                    <span class="muted" style="font-size: 11px">研发、系统管理员</span>
+                  </span>
+                  <span class="chip">
+                    创建用户
+                    <span class="muted" style="font-size: 11px">系统管理员</span>
+                  </span>
+                  <span class="chip">
+                    编辑用户
+                    <span class="muted" style="font-size: 11px">系统管理员</span>
+                  </span>
+                  <span class="chip">
+                    删除用户
+                    <span class="rd"></span>
+                    <span class="muted" style="font-size: 11px">系统管理员</span>
+                  </span>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+                  <span class="muted cap" style="width: 64px">角色权限</span>
+                  <span class="chip">
+                    查看角色
+                    <span class="muted" style="font-size: 11px">系统管理员</span>
+                  </span>
+                  <span class="chip">
+                    分配角色
+                    <span class="rd"></span>
+                    <span class="muted" style="font-size: 11px">系统管理员</span>
+                  </span>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+                  <span class="muted cap" style="width: 64px">订单</span>
+                  <span class="chip">
+                    查看订单
+                    <span class="muted" style="font-size: 11px">研发</span>
+                  </span>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+                  <span class="muted cap" style="width: 64px">系统</span>
+                  <span class="chip">
+                    查看审计日志
+                    <span class="muted" style="font-size: 11px">研发、系统管理员</span>
+                  </span>
+                  <span class="chip">
+                    系统配置
+                    <span class="rd"></span>
+                    <span class="muted" style="font-size: 11px">系统管理员</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

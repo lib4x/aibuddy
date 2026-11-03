@@ -4,6 +4,7 @@ import type {
   AdminMcpTestResult,
   AdminSystemMcpServer,
   AdminSystemSkill,
+  AdminTaskUsageOverview,
   AdminTestMcpServerInput,
   AdminUpdateMcpServerInput,
   AdminUsersQuery,
@@ -13,7 +14,6 @@ import type {
   EvaluationSource,
   EvaluationTaskList,
   EvaluationVersionTaskList,
-  MonitoringSnapshot,
   SkillDetail,
   SkillMetaPatch,
   SkillSyncResult,
@@ -21,6 +21,7 @@ import type {
   StudioDocument,
   StudioPreviewResult,
   TaskEvalResult,
+  TaskEvaluationSnapshot,
   TaskLoadout,
   TaskRunEvalDetail,
   UpdateAppSettingsInput,
@@ -188,6 +189,8 @@ export function createAdminModule(request: RequestFn) {
       return request<PaginatedResult<AdminTaskListItem>>(`/api/admin/tasks${query}`);
     },
     getTaskStats: () => request<AdminTaskStats>("/api/admin/tasks/stats"),
+    getTaskUsageOverview: (days: number) =>
+      request<AdminTaskUsageOverview>(`/api/admin/tasks/usage-overview?days=${days}`),
     getTaskRunsByDay: (days: number) => request<AdminTaskRunsByDay[]>(`/api/admin/tasks/runs-by-day?days=${days}`),
     getTaskDetail: (id: string) => request<AdminTaskDetail>(`/api/admin/tasks/${id}`),
     getTaskSteps: (id: string) => request<AdminTaskStep[]>(`/api/admin/tasks/${id}/steps`),
@@ -226,6 +229,8 @@ export function createAdminModule(request: RequestFn) {
       return request<EvaluationVersionTaskList>(`/api/admin/evaluations/tasks/by-version?${qs}`);
     },
     judgeTasksBatch: () => request<{ queued: number }>("/api/admin/tasks/judge-batch", { method: "POST" }),
+    getTaskEvaluationEvidence: (taskId: string) =>
+      request<TaskEvaluationSnapshot>(`/api/admin/tasks/${taskId}/evaluation-evidence`),
     getTaskRunEval: (taskId: string) => request<TaskRunEvalDetail | null>(`/api/admin/tasks/${taskId}/run-eval`),
     requestTaskRunJudge: (taskId: string) =>
       request<{ status: "queued" | "pending" | "exists" }>(`/api/admin/tasks/${taskId}/run-eval`, { method: "POST" }),
@@ -281,8 +286,6 @@ export function createAdminModule(request: RequestFn) {
       request<AdminAnalyticsDailyTrend[]>(`/api/admin/analytics/daily-trend?period=${period}`),
     getAnalyticsAgentUsage: (period: AdminAnalyticsPeriod = "today") =>
       request<AdminAnalyticsAgentUsage[]>(`/api/admin/analytics/agent-usage?period=${period}`),
-
-    getMonitoringSnapshot: () => request<MonitoringSnapshot>("/api/admin/monitoring"),
 
     // Studio
     getStudio: (id: string) => request<StudioDocument>(`/api/admin/studio/${id}`),

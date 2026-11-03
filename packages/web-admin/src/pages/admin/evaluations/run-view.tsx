@@ -17,6 +17,7 @@ import { MilestoneCostChart } from "./charts";
 // ============================================================================
 
 import type { LongHorizonRun } from "./run-sample";
+import { TaskEvidencePanel } from "./task-evidence-panel";
 import { TurnTrace } from "./turn-trace";
 
 const LEVEL_TEXT = {
@@ -35,42 +36,25 @@ const LEVEL_DOT = {
 // UI states
 // ============================================================================
 
-function EmptyState({
-  taskId,
-  detail,
-}: {
-  taskId: string;
-  detail?: { turns: number; steps: number; cost: number | null };
-}) {
+function EmptyState({ taskId, allowJudge }: { taskId: string; allowJudge: boolean }) {
   const { t } = useTranslation("evaluation");
   const canManage = useAdminAction("evaluations.run");
   const trigger = useRequestTaskRunJudge();
-
-  const subtitle =
-    detail && detail.cost != null
-      ? t("run.empty.subtitle", { turns: detail.turns, steps: detail.steps, cost: detail.cost.toFixed(2) })
-      : detail
-        ? t("run.empty.subtitleNoCost", { turns: detail.turns, steps: detail.steps })
-        : null;
-
   return (
-    <div className="flex flex-col items-center gap-5 py-14 text-center">
-      <div className="bg-muted flex size-12 items-center justify-center rounded-xl">
-        <Zap className="text-muted-foreground size-6" />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-medium">{t("run.empty.title")}</p>
-        {subtitle && <p className="text-muted-foreground text-xs">{subtitle}</p>}
-        <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-xs leading-relaxed">{t("run.empty.note")}</p>
-      </div>
-      <Button
+    <div className="space-y-3">
+      <SaveButton
         size="sm"
+        icon={Zap}
+        label={t("run.empty.trigger")}
+        pending={trigger.isPending}
+        disabled={!canManage || !allowJudge}
         onClick={() => trigger.mutate(taskId)}
-        disabled={!canManage || trigger.isPending}
-        className="min-w-[160px]"
-      >
-        {trigger.isPending ? <Loader2 className="size-3.5 animate-spin" /> : t("run.empty.trigger")}
-      </Button>
+      />
+      {trigger.isError && (
+        <p role="alert" className="text-destructive text-sm">
+          {t("page.loadError")}
+        </p>
+      )}
     </div>
   );
 }
@@ -88,7 +72,7 @@ function PendingState() {
   );
 }
 
-function ErrorState({ taskId, message }: { taskId: string; message: string | null }) {
+function ErrorState({ taskId, message, allowJudge }: { taskId: string; message: string | null; allowJudge: boolean }) {
   const { t } = useTranslation("evaluation");
   const canManage = useAdminAction("evaluations.run");
   const trigger = useRequestTaskRunJudge();
@@ -106,10 +90,15 @@ function ErrorState({ taskId, message }: { taskId: string; message: string | nul
         variant="outline"
         size="sm"
         onClick={() => trigger.mutate(taskId)}
-        disabled={!canManage || trigger.isPending}
+        disabled={!canManage || !allowJudge || trigger.isPending}
       >
         {t("run.error.retry")}
       </Button>
+      {trigger.isError && (
+        <p role="alert" className="text-destructive text-sm">
+          {t("page.loadError")}
+        </p>
+      )}
     </div>
   );
 }
@@ -126,7 +115,7 @@ function turnToolCalls(turn: TaskRunEvalTurn): number {
   return turn.steps.reduce((sum, s) => sum + s.tools.length, 0);
 }
 
-function RunResult({ run }: { run: TaskRunEvalDetail }) {
+function RunResult({ run, allowJudge }: { run: TaskRunEvalDetail; allowJudge: boolean }) {
   const { t } = useTranslation("evaluation");
   const canManage = useAdminAction("evaluations.run");
   const trigger = useRequestTaskRunJudge();
@@ -191,7 +180,7 @@ function RunResult({ run }: { run: TaskRunEvalDetail }) {
                   icon={RefreshCw}
                   label={t("run.reeval")}
                   pending={trigger.isPending}
-                  disabled={!canManage}
+                  disabled={!canManage || !allowJudge}
                   onClick={() => trigger.mutate(run.taskId)}
                   title={t("run.reevalTitle")}
                   className="-ml-2 h-7 text-xs"
@@ -466,10 +455,15 @@ function adaptRunForChart(run: TaskRunEvalDetail): LongHorizonRun {
 
 interface RunViewProps {
   taskId: string;
+  allowJudge?: boolean;
 }
 
-export function RunView({ taskId }: RunViewProps) {
-  const { data: eval_, isLoading } = useAdminTaskRunEval(taskId);
+function RunEvaluationView({
+  taskId,
+  allowJudge = true,
+  query,
+}: RunViewProps & { query: ReturnType<typeof useAdminTaskRunEval> }) {
+  const { data: eval_, isLoading, isError, refetch } = query;
 
   if (isLoading) {
     return (
@@ -479,9 +473,11 @@ export function RunView({ taskId }: RunViewProps) {
     );
   }
 
+  if (isError) return <RunLoadError onRetry={() => void refetch()} />;
+
   // No eval row exists yet — show empty state with basic task stats if we can
   if (!eval_) {
-    return <EmptyState taskId={taskId} />;
+    return <EmptyState taskId={taskId} allowJudge={allowJudge} />;
   }
 
   if (eval_.status === "pending") {
@@ -489,8 +485,66 @@ export function RunView({ taskId }: RunViewProps) {
   }
 
   if (eval_.status === "error") {
-    return <ErrorState taskId={taskId} message={eval_.errorMessage} />;
+    return <ErrorState taskId={taskId} message={eval_.errorMessage} allowJudge={allowJudge} />;
   }
 
-  return <RunResult run={eval_} />;
+  return <CompletedReview run={eval_} allowJudge={allowJudge && eval_.taskStatus !== "active"} />;
+}
+
+function RunLoadError({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation("evaluation");
+  return (
+    <div className="space-y-3 py-8">
+      <p role="alert" className="text-destructive text-sm">
+        {t("page.loadError")}
+      </p>
+      <Button variant="outline" onClick={onRetry}>
+        {t("run.error.retry")}
+      </Button>
+    </div>
+  );
+}
+
+export function RunView(props: RunViewProps) {
+  const query = useAdminTaskRunEval(props.taskId);
+  return (
+    <div className="space-y-5">
+      <TaskEvidencePanel
+        taskId={props.taskId}
+        review={query.data?.status === "done" ? (query.data.evidenceReview ?? null) : null}
+        loading={query.isLoading || query.isError || query.data?.status === "pending"}
+      />
+      <RunEvaluationView {...props} query={query} />
+    </div>
+  );
+}
+
+function CompletedReview({ run, allowJudge }: { run: TaskRunEvalDetail; allowJudge: boolean }) {
+  const { t } = useTranslation("evaluation");
+  const canManage = useAdminAction("evaluations.run");
+  const trigger = useRequestTaskRunJudge();
+  return (
+    <div className="space-y-4">
+      <SaveButton
+        variant="outline"
+        size="sm"
+        icon={RefreshCw}
+        label={t("run.reeval")}
+        pending={trigger.isPending}
+        disabled={!canManage || !allowJudge}
+        onClick={() => trigger.mutate(run.taskId)}
+      />
+      {trigger.isError && (
+        <p role="alert" className="text-destructive text-sm">
+          {t("page.loadError")}
+        </p>
+      )}
+      <details>
+        <summary className="text-muted-foreground cursor-pointer text-sm">{t("evidence.fullAnalysis")}</summary>
+        <div className="mt-4">
+          <RunResult run={run} allowJudge={allowJudge} />
+        </div>
+      </details>
+    </div>
+  );
 }

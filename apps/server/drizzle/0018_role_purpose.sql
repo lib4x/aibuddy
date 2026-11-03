@@ -1,0 +1,1 @@
+ALTER TABLE "rbac_role" ADD COLUMN "purpose" varchar(240) DEFAULT '' NOT NULL;

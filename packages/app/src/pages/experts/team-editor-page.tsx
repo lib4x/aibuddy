@@ -310,7 +310,12 @@ export function TeamEditorPage({ id, returnTo }: { id?: string; returnTo?: { hre
                         key={m.agentSlug}
                         className="border-border bg-card flex items-center gap-3 rounded-lg border p-2.5"
                       >
-                        <AgentAvatar size="default" name={agent?.name ?? m.agentSlug} avatar={agent?.avatar} />
+                        <AgentAvatar
+                          size="default"
+                          name={agent?.name ?? m.agentSlug}
+                          avatar={agent?.avatar}
+                          agent={agent}
+                        />
                         <span className="text-foreground w-28 shrink-0 truncate text-sm font-medium">
                           {agent?.name ?? m.agentSlug}
                         </span>

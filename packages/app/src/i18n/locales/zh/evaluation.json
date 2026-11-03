@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "Agent 评估",
-    "sampleSummary": "近 {{days}} 天创建的 {{count}} 个任务 · 规则口径（未接 judge）",
+    "sampleSummary": "近 {{days}} 天创建的 {{count}} 个任务 · 运行统计与 AI 初评",
     "runSampleSummary": "示例数据 · 演示长程任务的评估口径",
     "rangeDays": "{{days}} 天",
     "sourceLabel": "任务来源",
@@ -25,7 +25,7 @@
   },
   "kpi": {
     "tasks": "任务数",
-    "successRate": "任务成功率",
+    "successRate": "正常完成且无差评率",
     "interventionRate": "人工介入率",
     "negativeFeedbackRate": "差评率",
     "costPerTask": "单任务成本",
@@ -212,7 +212,7 @@
       "safety": "安全合规"
     },
     "progressTitle": "里程碑达成与累计成本",
-    "progressSubtitle": "轮内的“完成度”无法客观测量，所以只在里程碑处判定：黑线是阶梯式达成数，灰虚线是累计成本",
+    "progressSubtitle": "里程碑达成为 AI 推断；成本包含模型估算，不代表客观验收进度。",
     "progressNote": "第 6–8 轮平台期：同题连问三轮，里程碑一个没推进，成本照常累积；两次人工纠偏后下一轮内即恢复。",
     "milestonesAchieved": "里程碑达成数",
     "cumulativeCost": "累计成本",
@@ -263,7 +263,7 @@
     "judgeCommentText": "四天内目标持续推进，未出现目标漂移；主要损耗在第 6–8 轮 —— 同题连问三轮，首答缺失季节因素，最终由人工纠偏解开。报告可溯源、整改项已建立，但交付比承诺时间晚 4 小时。",
     "footer": "{{turns}} 轮 · {{steps}} 步 · {{corrections}} 次人工纠偏 · 模型耗时 {{minutes}} 分钟",
     "specTitle": "里程碑定义 · 评估口径",
-    "specSubtitle": "任务开始时随计划一并确认；判定实现即开发要落的检查",
+    "specSubtitle": "模型根据截取的轮次内容事后推断，尚未经预设验收标准或交付物检查验证。",
     "specTurnRange": "跨第 {{from}}–{{to}} 轮",
     "specColumn": {
       "milestone": "里程碑",
@@ -279,7 +279,7 @@
     "achievedLate": "逾期达成",
     "rollbackRule": "回退规则：后续轮次推翻已达成里程碑（结论被否、数据回滚、跟踪项撤销）时，阶梯降一级并记一次里程碑回退，防止“先声称达成”刷指标。",
     "costTitle": "Token 与成本分布",
-    "costSubtitle": "按派生阶段（按轮分组）拆解 · 定位成本集中的环节",
+    "costSubtitle": "阶段划分与费用分摊为模型估算，不是逐轮实际计费。",
     "findingsTitle": "归因与改进建议",
     "findingsSubtitle": "每条结论都指向一个可改的地方",
     "finding": {
@@ -314,5 +314,47 @@
       "costly": "高于中位数成本的任务",
       "slow": "高于中位数延迟的任务"
     }
+  },
+  "evidence": {
+    "title": "待解决事项",
+    "description": "从用户原话提取待核对的验收条件，关联交付证据和失败记录，并给出具体改进与验证方式。",
+    "loading": "正在读取任务来源记录…",
+    "snapshot": "来源快照 {{id}} · {{time}}",
+    "stale": "任务已有变化，请重新评估。",
+    "partial": "部分来源被截断或省略。",
+    "requirements": "原始需求与后续修正",
+    "noRequirements": "没有可读取的用户文本需求，不能根据任务标题编造验收条件。",
+    "criteria": "验收条件与改进动作",
+    "criteriaHint": "条件由 AI 根据用户原话提取，尚未经人工确认；“可能满足”仍是模型判断，不等于独立验证或用户验收。",
+    "noReview": "运行评估后查看具体问题与验证动作。",
+    "sourceRequirement": "需求原文",
+    "nextAction": "下一步",
+    "verification": "验证方式",
+    "outputs": "交付与执行证据",
+    "outputsHint": "文件登记与交付摘要只证明曾登记交付；没有读取文件内容，助手自述也不等于客观验证。",
+    "noOutputs": "未记录可用的交付或执行证据，不能推断没有交付。",
+    "failures": "失败记录与负反馈",
+    "failuresHint": "记录工具报错、步骤异常、任务停止和用户负反馈。这些是现象，不能直接认定根因或认为用户中止就是质量失败。",
+    "noFailures": "当前快照未记录失败信号，不代表任务已通过验收。",
+    "truncated": "内容已截断",
+    "kind": {
+      "requirement": "用户需求",
+      "reply": "助手自述",
+      "tool-result": "工具输出",
+      "delivery": "交付事件",
+      "artifact": "文件登记",
+      "failure": "失败或反馈记录"
+    },
+    "status": {
+      "met": "可能已满足",
+      "unmet": "待改进",
+      "unknown": "待核实"
+    },
+    "aiNote": "AI 分析 · 待验证",
+    "noPending": "本次评估未列出待解决事项。",
+    "noActions": "本次评估未生成可执行的改进建议。",
+    "metCount": "可能已满足（{{count}}）",
+    "diagnostics": "来源与技术详情",
+    "fullAnalysis": "完整分析与运行轨迹"
   }
 }

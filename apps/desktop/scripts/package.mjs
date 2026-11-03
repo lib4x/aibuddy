@@ -38,9 +38,7 @@ const stageDir = join(repoRoot, ".desktop-package-stage"); // deploy target (git
 // Final artifacts land here. Overridable via PACKAGE_OUTPUT_DIR — handy on Windows
 // when a prior build's app.asar is still memory-mapped (AV/indexer) and release/
 // can't be cleared; point at a fresh dir to sidestep the lock.
-const outputDir = process.env.PACKAGE_OUTPUT_DIR
-  ? resolve(process.env.PACKAGE_OUTPUT_DIR)
-  : join(appDir, "release");
+const outputDir = process.env.PACKAGE_OUTPUT_DIR ? resolve(process.env.PACKAGE_OUTPUT_DIR) : join(appDir, "release");
 
 // electron is a devDep, so `--prod` deploy strips it. electron-builder then can't
 // read the electron version from node_modules and refuses a range ("^41.2.0") — so
@@ -62,12 +60,9 @@ rmSync(stageDir, { recursive: true, force: true });
 //    CI=true: `pnpm deploy` runs `install --production` internally, which pnpm 11
 //    blocks non-interactively ("confirmModulesPurge") unless it thinks it's in CI.
 console.log("• pnpm deploy → self-contained app copy");
-run(
-  "pnpm",
-  ["--filter=@aibuddy/desktop", "deploy", "--prod", "--legacy", "--ignore-scripts", stageDir],
-  repoRoot,
-  { CI: "true" },
-);
+run("pnpm", ["--filter=@aibuddy/desktop", "deploy", "--prod", "--legacy", "--ignore-scripts", stageDir], repoRoot, {
+  CI: "true",
+});
 
 // 2b. The stage was deployed with --ignore-scripts, so the native better-sqlite3
 //     addon wasn't (re)built there. Copy the Electron-ABI better_sqlite3.node the repo
@@ -88,11 +83,7 @@ console.log("• electron-builder");
 const ebBin = join(appDir, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
 run(
   ebBin,
-  [
-    ...process.argv.slice(2),
-    `--config.electronVersion=${electronVersion}`,
-    `--config.directories.output=${outputDir}`,
-  ],
+  [...process.argv.slice(2), `--config.electronVersion=${electronVersion}`, `--config.directories.output=${outputDir}`],
   stageDir,
   // Unsigned build: don't let electron-builder hunt for a signing certificate.
   { CSC_IDENTITY_AUTO_DISCOVERY: "false" },

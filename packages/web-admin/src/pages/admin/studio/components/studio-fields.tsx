@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { AGENT_CATEGORIES } from "@aibuddy/common";
@@ -7,13 +7,10 @@ import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Input } from "@aibuddy/app/components/ui/input";
 import { Label } from "@aibuddy/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
-import { Textarea } from "@aibuddy/app/components/ui/textarea";
 import { useModelList } from "@aibuddy/app/hooks/queries/use-model";
 import { AvatarUploader } from "@aibuddy/app/pages/experts/components/avatar-uploader";
 
-import type { ExpertForm, StudioSection } from "../studio-form";
-import { StudioMethod } from "./studio-method";
-import { ToolsConfig } from "./tools-config";
+import type { ExpertForm } from "../studio-form";
 
 function HighlightsField({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
   const { t } = useTranslation("studio");
@@ -24,8 +21,8 @@ function HighlightsField({ value, onChange }: { value: string[]; onChange: (valu
     setText("");
   }
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {value.map((tag) => (
           <Badge key={tag} variant="secondary" className="gap-1">
             {tag}
@@ -61,25 +58,23 @@ function HighlightsField({ value, onChange }: { value: string[]; onChange: (valu
 
 export function StudioFields({
   form,
-  step,
+  section,
   isNew,
-  methodRaw,
   change,
 }: {
   form: ExpertForm;
-  step: StudioSection;
+  section: "identity" | "model";
   isNew: boolean;
-  methodRaw: boolean;
   change: <K extends keyof ExpertForm>(key: K, value: ExpertForm[K]) => void;
 }) {
   const { t } = useTranslation("studio");
   const models = useModelList();
-  if (step === "profile")
+  if (section === "identity")
     return (
       <>
-        <div className="flex items-end gap-4">
+        <div className="flex items-center gap-3">
           <AvatarUploader value={form.avatar} name={form.name} onChange={(value) => change("avatar", value)} />
-          <div className="min-w-0 flex-1 space-y-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <Label htmlFor="studio-name">{t("identity.displayName")}</Label>
             <Input
               id="studio-name"
@@ -89,10 +84,10 @@ export function StudioFields({
               placeholder={t("workbench.namePlaceholder")}
               onChange={(event) => change("name", event.target.value)}
             />
-            <p className="text-muted-foreground text-xs leading-relaxed">{t("identity.nameHint")}</p>
+            <p className="text-muted-foreground text-xs leading-5">{t("identity.nameHint")}</p>
           </div>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="studio-slug">{t("identity.identifier")}</Label>
           <Input
             id="studio-slug"
@@ -107,7 +102,7 @@ export function StudioFields({
             aria-invalid={isNew && !/^[a-z0-9-]{2,50}$/.test(form.slug)}
             onChange={(event) => change("slug", event.target.value)}
           />
-          <p id="studio-slug-hint" className="text-muted-foreground text-xs leading-relaxed">
+          <p id="studio-slug-hint" className="text-muted-foreground text-xs leading-5">
             {t(isNew ? "identity.identifierHint" : "identity.identifierLocked")}
           </p>
           {isNew && !/^[a-z0-9-]{2,50}$/.test(form.slug) && (
@@ -116,28 +111,12 @@ export function StudioFields({
             </p>
           )}
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="studio-description">{t("design.mission")}</Label>
-          <Textarea
-            id="studio-description"
-            rows={4}
-            maxLength={500}
-            value={form.description}
-            placeholder={t("design.missionPlaceholder")}
-            onChange={(event) => change("description", event.target.value)}
-          />
-          <p className="text-muted-foreground text-xs leading-relaxed">{t("workbench.descriptionHint")}</p>
-        </div>
-        <details className="group/details @container/details border-t pt-4">
-          <summary className="text-muted-foreground inline-flex cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
-            <ChevronRight
-              aria-hidden="true"
-              className="size-4 shrink-0 transition-transform group-open/details:rotate-90"
-            />
-            <span>{t("workbench.optional")}</span>
-          </summary>
-          <div className="mt-4 grid items-start gap-x-5 gap-y-4 @md/details:grid-cols-2">
-            <div className="space-y-2">
+        <section className="@container/details space-y-3 border-t pt-3" aria-labelledby="studio-optional-title">
+          <h3 id="studio-optional-title" className="text-muted-foreground text-xs font-medium">
+            {t("workbench.optional")}
+          </h3>
+          <div className="grid items-start gap-3 @md/details:grid-cols-2">
+            <div className="space-y-1.5">
               <Label htmlFor="studio-persona">{t("identity.nickname")}</Label>
               <Input
                 id="studio-persona"
@@ -146,7 +125,7 @@ export function StudioFields({
                 onChange={(event) => change("persona", event.target.value)}
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="studio-category">{t("editor.settings.category")}</Label>
               <Select value={form.category} onValueChange={(value) => change("category", value)}>
                 <SelectTrigger id="studio-category" className="w-full">
@@ -161,18 +140,18 @@ export function StudioFields({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5 @md/details:col-span-2">
               <Label>{t("editor.settings.highlights")}</Label>
               <HighlightsField value={form.highlights} onChange={(value) => change("highlights", value)} />
             </div>
           </div>
-        </details>
+        </section>
       </>
     );
-  if (step === "instructions")
+  if (section === "model")
     return (
       <>
-        <div className="w-full max-w-sm space-y-2">
+        <div className="w-full max-w-sm space-y-1.5">
           <Label htmlFor="studio-model">{t("editor.model.label")}</Label>
           <Select
             value={form.modelId ?? "__default"}
@@ -199,17 +178,6 @@ export function StudioFields({
             {t(models.isError ? "workbench.modelsError" : "workbench.modelHint")}
           </p>
         </div>
-        <StudioMethod raw={methodRaw} value={form.instructions} onChange={(value) => change("instructions", value)} />
-      </>
-    );
-  if (step === "capabilities")
-    return (
-      <>
-        <div className="space-y-3">
-          <Label>{t("editor.tools.label")}</Label>
-          <ToolsConfig tools={form.tools} onChange={(value) => change("tools", value)} />
-        </div>
-        <p className="text-muted-foreground text-xs leading-5">{t("design.knowledgeHint")}</p>
       </>
     );
   return null;

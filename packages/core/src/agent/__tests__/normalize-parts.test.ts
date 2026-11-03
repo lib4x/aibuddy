@@ -6,12 +6,11 @@ import { describe, expect, it } from "vitest";
 
 import type { AskUserQuestionInput } from "@aibuddy/common/tools/ask-user-question.tool";
 import type { ConfirmInput } from "@aibuddy/common/tools/confirm.tool";
+import type { PartMessage, ToolNormalizeFn, UIPart } from "@aibuddy/compaction";
+import { normalizeParts } from "@aibuddy/compaction";
 
-import type { ToolNormalizeFn } from "@aibuddy/compaction";
 import { askUserQuestionServerConfig } from "../tools/ask-user-question.tool";
 import { confirmServerConfig } from "../tools/confirm.tool";
-import { normalizeParts } from "@aibuddy/compaction";
-import type { PartMessage, UIPart } from "@aibuddy/compaction";
 
 const toolPm = (toolName: string, input: unknown, output: unknown, answered = true): PartMessage => ({
   role: "assistant",

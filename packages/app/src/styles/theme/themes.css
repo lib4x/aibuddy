@@ -356,10 +356,14 @@ html.dark[data-theme-primary="teal"] {
 
 /* Card shadow — the design's subtle blue-tinted elevation (light only; dark keeps the app's stronger shadow). */
 html:not(.dark) [data-surface="product"] .shadow-sm {
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 1px 3px rgba(16, 24, 40, 0.06);
 }
 html:not(.dark) [data-surface="product"] .hover\:shadow-md:hover {
-  box-shadow: 0 4px 8px -2px rgba(16, 24, 40, 0.06), 0 2px 4px -2px rgba(16, 24, 40, 0.05);
+  box-shadow:
+    0 4px 8px -2px rgba(16, 24, 40, 0.06),
+    0 2px 4px -2px rgba(16, 24, 40, 0.05);
 }
 
 /* 主色 - Amber */

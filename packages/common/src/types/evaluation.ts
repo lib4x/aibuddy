@@ -320,4 +320,44 @@ export interface TaskRunEvalDetail {
   judgedAt: number | null;
   modelId: string | null;
   errorMessage: string | null;
+  /** Evidence-linked review; null for evaluations created before this feature. */
+  evidenceReview?: TaskEvidenceReview | null;
+}
+
+export interface TaskEvaluationEvidence {
+  id: string;
+  kind: "requirement" | "reply" | "tool-result" | "delivery" | "artifact" | "failure";
+  text: string;
+  messageId: string | null;
+  stepIndex: number | null;
+  truncated: boolean;
+}
+
+/** Bounded source material. A snapshot hash identifies content, not a success verdict. */
+export interface TaskEvaluationSnapshot {
+  taskId: string;
+  snapshotId: string;
+  capturedAt: number;
+  isActive: boolean;
+  items: TaskEvaluationEvidence[];
+  omitted: boolean;
+}
+
+export interface TaskEvidenceCriterion {
+  id: string;
+  requirementId: string;
+  requirementQuote: string;
+  condition: string;
+  status: "met" | "unmet" | "unknown";
+  evidenceIds: string[];
+  failureIds: string[];
+  rationale: string;
+  nextAction: string;
+  verification: string;
+}
+
+export interface TaskEvidenceReview {
+  snapshot: TaskEvaluationSnapshot;
+  /** Extracted by the model, not confirmed acceptance conditions. */
+  criteria: TaskEvidenceCriterion[];
 }

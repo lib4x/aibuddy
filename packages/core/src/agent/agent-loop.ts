@@ -13,6 +13,7 @@ import {
   AgentStateKey,
   DataPartEvent,
   TOOL_NAME_EXECUTE,
+  TOOL_NAME_REPORT_SECURITY_VIOLATION,
   TOOL_NAME_TASK,
   withDeadline,
   type LoadoutTool,
@@ -38,6 +39,8 @@ import type { RuntimeContext } from "./context";
 import { instructionsBuilder } from "./instructions-builder";
 import { applyNativeDeferral } from "./tool-defer";
 import { toolRegistry } from "./tools";
+import type { SecurityViolationToolDeps } from "./tools/report-security-violation.tool";
+import { stopOnToolCall } from "./tools/stop-conditions";
 import {
   type AgentLoopParams,
   type AgentToolServices,
@@ -109,6 +112,7 @@ function createPrepareStep(
   beforeStep: (() => Promise<void> | void) | undefined,
   policy: BudgetPolicy,
   carry: StepCarry,
+  hasSecurityTool: boolean,
 ): PrepareStepFunction<ToolSet, RuntimeContext> {
   return async ({ messages: stepMessages, steps, runtimeContext: ctx }) => {
     carry.stepStartedAt = Date.now();
@@ -148,7 +152,12 @@ function createPrepareStep(
     const pool = ctx.toolDiscovery;
     // 历史消息引用的延迟工具仍需保持激活。
     if (pool?.active) pool.discover(referencedDeferredToolNames(compactedMessages, pool));
-    const activeTools = pool?.active ? pool.getActiveToolNames() : undefined;
+    const activeTools = pool?.active
+      ? pool.getActiveToolNames().filter((name) => name !== TOOL_NAME_REPORT_SECURITY_VIOLATION)
+      : undefined;
+    if (hasSecurityTool && activeTools && !activeTools.includes(TOOL_NAME_REPORT_SECURITY_VIOLATION)) {
+      activeTools.push(TOOL_NAME_REPORT_SECURITY_VIOLATION);
+    }
     carry.activeToolCount = activeTools?.length;
 
     return {
@@ -255,11 +264,18 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
   const { mcpTools, instructions: constitution, memory } = input;
 
   const model = models.execution;
-  const deps: ToolBuildDeps & AgentToolServices = {
+  // Platform safety is independent of user/tier/scenario loadouts. Delegated runs
+  // cannot attribute their briefs or external findings to a direct user violation.
+  const securityViolationMessageId =
+    (input.kind ?? "main") === "main" ? input.messages.findLast((message) => message.role === "user")?.id : undefined;
+  const toolKeys = config.toolKeys.filter((key) => key !== TOOL_NAME_REPORT_SECURITY_VIOLATION);
+  if (securityViolationMessageId) toolKeys.push(TOOL_NAME_REPORT_SECURITY_VIOLATION);
+  const deps: ToolBuildDeps & AgentToolServices & SecurityViolationToolDeps = {
     ...toolServices,
+    securityViolationMessageId,
     toolCompactionRepo: compactionRepos?.toolCompactionRepo,
     userId: context.userId,
-    toolKeys: config.toolKeys,
+    toolKeys,
     sandbox: context.sandbox,
     toolDiscovery: context.toolDiscovery,
     teamRole: context.team ? (context.team.memberId ? "member" : "lead") : undefined,
@@ -267,16 +283,18 @@ async function buildAgentInputs(params: AgentLoopParams): Promise<AgentInputs> {
   };
   const [instructions, coreTools] = await withDeadline(
     [
-      instructionsBuilder.build(
-        { context, toolKeys: config.toolKeys, memory, instructions: constitution, deps },
-        model,
-      ),
-      toolRegistry.buildToolSet(config.toolKeys, deps),
+      instructionsBuilder.build({ context, toolKeys, memory, instructions: constitution, deps }, model),
+      toolRegistry.buildToolSet(toolKeys, deps),
     ],
     { ms: AGENT_SETUP_TIMEOUT_MS, signal: control?.abortSignal, label: "agent-setup" },
   );
-  const baseTools = mcpTools ? { ...coreTools, ...mcpTools } : coreTools;
+  // Reserve the platform tool name: an MCP tool must never shadow it.
+  const { [TOOL_NAME_REPORT_SECURITY_VIOLATION]: _shadowedSecurityTool, ...externalTools } = mcpTools ?? {};
+  const baseTools = { ...coreTools, ...externalTools };
   const tools = context.nativeDeferral ? applyNativeDeferral(baseTools, context.nativeDeferral) : baseTools;
+  if (coreTools[TOOL_NAME_REPORT_SECURITY_VIOLATION]) {
+    tools[TOOL_NAME_REPORT_SECURITY_VIOLATION] = coreTools[TOOL_NAME_REPORT_SECURITY_VIOLATION];
+  }
 
   return { model, instructions, tools };
 }
@@ -480,8 +498,15 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     instructions: inputs.instructions,
     tools: inputs.tools,
     telemetry: aiTelemetry(`agent.${input.kind ?? "main"}`),
-    stopWhen: config.stopConditions,
-    prepareStep: createPrepareStep(stepCompactor, context.taskId, control?.beforeStep, budgetPolicy, carry),
+    stopWhen: [...config.stopConditions, stopOnToolCall(TOOL_NAME_REPORT_SECURITY_VIOLATION)],
+    prepareStep: createPrepareStep(
+      stepCompactor,
+      context.taskId,
+      control?.beforeStep,
+      budgetPolicy,
+      carry,
+      Boolean(inputs.tools[TOOL_NAME_REPORT_SECURITY_VIOLATION]),
+    ),
     runtimeContext: context,
     // ToolSet 擦除了动态工具的 context 泛型；上面的显式类型保证运行时值仍为 ToolContext。
     toolsContext: toolsContext as unknown as never,

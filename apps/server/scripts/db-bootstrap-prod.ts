@@ -20,7 +20,6 @@
 import "dotenv/config";
 
 import { randomBytes, randomUUID } from "node:crypto";
-
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 

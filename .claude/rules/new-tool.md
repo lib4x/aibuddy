@@ -12,6 +12,26 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 - **Tool name** — the name the model calls (e.g. `"save_memory"`, `"read_file"`). Declared in `createTools()`'s return
   object. Maps back to a config key via `TOOL_KEY_TO_NAMES` in `@aibuddy/common`.
 
+## Tool prompts: constitution vs. usage manual (REQUIRED)
+
+Keep these responsibilities separate for every new or updated tool:
+
+| Surface                                              | Responsibility                                                                                                                             | Exclude                                                                                                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `{TOOL}_INSTRUCTIONS` → `instructions()`             | **Constitution**: concise principles, obligations, authority and judgment boundaries. Name the tool when stating its responsibility.       | Invocation steps, parameter reference, return structures, implementation details, and long lists of examples.       |
+| `{TOOL}_DESCRIPTION` → `defineTool({ description })` | **Usage manual**: concrete invocation scenarios, relevant exceptions, sequencing, and observable effects needed to use the tool correctly. | Repeated constitutional policy, schema reference, and runtime details that do not affect the model's next decision. |
+| `inputSchema`                                        | **Input contract**: field meanings, types, enum values, defaults, and constraints. Put parameter explanations in schema descriptions.      | Parallel parameter definitions in either prompt.                                                                    |
+
+- Do not reuse one prompt constant for both `instructions()` and `description`, or copy the same text into both.
+- Keep the constitution short. Put how to operate the tool in its usage manual; return `""` from `instructions()` when
+  the tool has no additional principles to establish.
+- The usage manual must be specific enough to distinguish applicable requests from likely misuse. Explain scenarios and
+  workflow rather than restating `inputSchema` fields, enum lists, defaults, or validation constraints.
+- Do not reproduce complete return JSON or output types. Describe only outcomes or result semantics the model needs for
+  its next decision; keep the structural contract in output types/schemas.
+- Review the three surfaces together: each fact has one authoritative home, and a change must not leave conflicting
+  copies in another surface.
+
 ## Phase 1: Backend — Server Config
 
 1. **Schemas** — `@aibuddy/common/src/schemas/{name}.ts` (input schemas for every tool name) → export from
@@ -81,8 +101,8 @@ Example: adding the `memory` tool (exposing `save_memory` + `recall_memory` to t
 ## Phase 6: Documentation
 
 13. **Architecture doc** — if the tool introduces a new concept (new sandbox type, new context field, new subsystem),
-    document it in the `aibuddy-web` repo's docs (`src/content/docs/{en,zh-cn}/architecture/`). Simple additions
-    don't need new docs.
+    document it in the `aibuddy-web` repo's docs (`src/content/docs/{en,zh-cn}/architecture/`). Simple additions don't
+    need new docs.
 
 ## Files touched — quick checklist
 
@@ -139,8 +159,8 @@ loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY
    - Factory `create{Name}Subagent(deps)` that returns a `SubagentDefinition | null`. The tier's `allowedTools` list is
      the gate — return null if the tier's gate tool is absent.
    - `{NAME}_SUBAGENT_INSTRUCTIONS` — **role-specific** guidance only: identity, delivery contract (`complete` shape),
-     terminal-error escalation. Do NOT duplicate tool-level reference material that the tool's own `{TOOL}_PROMPT`
-     (or equivalent) already covers.
+     terminal-error escalation. Do NOT duplicate tool-level reference material that the tool's own `{TOOL}_PROMPT` (or
+     equivalent) already covers.
 3. Register the factory in `subagents/index.ts`:
    - Add to `createBuiltInSubagents()`
    - Add the tool key to `INTERNAL_ONLY_TOOLS_SET` (so it's stripped from main-agent loadouts)
@@ -154,7 +174,8 @@ loop-bearing tool is filtered out of the main agent's loadout via `INTERNAL_ONLY
 
 **Prompt split** (critical — avoids 2× bloat):
 
-- **Tool prompt** (`{TOOL}_PROMPT` in the tool file): role-neutral reference — actions, schema, error codes.
+- **Tool prompts**: the constitution and usage manual above remain role-neutral. The manual covers actions and
+  actionable error handling; parameter definitions stay in `inputSchema`.
 - **Subagent instructions**: role-specific — "you are X, deliver via `complete`, escalate terminal errors by ...".
 
 Both are assembled together for the subagent, but each avoids duplicating the other.

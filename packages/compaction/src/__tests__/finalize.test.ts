@@ -7,9 +7,9 @@ import type { LanguageModelUsage } from "ai";
 import { describe, expect, it } from "vitest";
 
 import type { SnapshotRepository } from "../compaction-repository";
+import type { CompactionDeps } from "../contracts";
 import { saveTurnAnchor } from "../engine";
 import { ANCHOR_KEY, type SnapshotEntry } from "../snapshot/snapshot-store";
-import type { CompactionDeps } from "../contracts";
 
 const usage = (inputTokens: number, outputTokens: number): LanguageModelUsage =>
   ({ inputTokens, outputTokens }) as LanguageModelUsage;

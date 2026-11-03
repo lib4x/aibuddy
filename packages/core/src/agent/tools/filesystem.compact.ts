@@ -22,7 +22,6 @@ import {
   TOOL_NAME_READ_FILE,
   TOOL_NAME_WRITE_FILE,
 } from "@aibuddy/common/ai/constants";
-
 import { compacted, skipCompaction } from "@aibuddy/tool";
 import type { ToolCompactParams } from "@aibuddy/tool";
 

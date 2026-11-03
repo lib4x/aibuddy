@@ -6,7 +6,6 @@ import {
   type TodoItem,
   type WriteTodosOutput,
 } from "@aibuddy/common/tools/write-todos.tool";
-
 import { defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 

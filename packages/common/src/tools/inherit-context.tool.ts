@@ -54,7 +54,9 @@ export const inheritedConclusionSchema = z.object({
   why: z
     .string()
     .min(1)
-    .describe("The judgment behind the verdict — why it applies / was set aside / no longer holds. Never a restatement."),
+    .describe(
+      "The judgment behind the verdict — why it applies / was set aside / no longer holds. Never a restatement.",
+    ),
 });
 
 export const inheritContextInputSchema = z.object({

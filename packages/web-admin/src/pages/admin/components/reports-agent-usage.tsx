@@ -26,9 +26,7 @@ export function ReportsAgentUsage({ data }: { data: AgentTypeUsage[] }) {
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex items-center justify-between">
                     <span className="text-foreground truncate text-sm font-medium">{item.agentType}</span>
-                    <span className="text-muted-foreground ml-3 shrink-0 text-xs tabular-nums">
-                      {item.executions}
-                    </span>
+                    <span className="text-muted-foreground ml-3 shrink-0 text-xs tabular-nums">{item.executions}</span>
                   </div>
                   <Progress value={(item.executions / maxExec) * 100} className="h-1.5" />
                 </div>

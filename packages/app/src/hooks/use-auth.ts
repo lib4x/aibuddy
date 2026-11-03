@@ -43,7 +43,7 @@ export function useLogin() {
   const auth = useAuthClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (credentials: { email: string; password: string }) => auth.login(credentials),
+    mutationFn: (credentials: Parameters<typeof auth.login>[0]) => auth.login(credentials),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     },
@@ -54,7 +54,7 @@ export function useRegister() {
   const auth = useAuthClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { email: string; password: string; username?: string; name?: string }) => auth.register(data),
+    mutationFn: (data: Parameters<typeof auth.register>[0]) => auth.register(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     },

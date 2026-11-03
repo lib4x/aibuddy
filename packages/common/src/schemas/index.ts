@@ -27,3 +27,8 @@ export * from "./setting";
 export * from "./studio";
 
 export * from "./admin-mcp";
+export * from "./task-evidence-review";
+
+export * from "./proactive";
+
+export * from "./proactive-control";

@@ -3,17 +3,14 @@ import { useTranslation } from "react-i18next";
 
 import type { EvaluationSignal, EvaluationSource, EvaluationTaskRow, TaskEvalVerdict } from "@aibuddy/common";
 import { Badge } from "@aibuddy/app/components/ui/badge";
-import { cn } from "@aibuddy/app/lib/utils";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@aibuddy/app/components/ui/sheet";
 import { Skeleton } from "@aibuddy/app/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
 import { useRouter } from "@aibuddy/app/context/router-context";
+import { cn } from "@aibuddy/app/lib/utils";
 import type { AdminTaskStatus } from "@aibuddy/web-admin/contracts/admin.contract";
-import {
-  useAdminEvaluationTasks,
-  useAdminEvaluationTasksByVersion,
-} from "@aibuddy/web-admin/hooks/use-admin";
+import { useAdminEvaluationTasks, useAdminEvaluationTasksByVersion } from "@aibuddy/web-admin/hooks/use-admin";
 
 import { formatDateTime } from "../components/task-format";
 import { TaskStatusBadge } from "../components/task-status";
@@ -33,15 +30,7 @@ const VERDICT_BADGE: Record<TaskEvalVerdict, string> = {
 const statusOf = (row: EvaluationTaskRow): AdminTaskStatus =>
   row.isActive ? "running" : ((row.finishReason ?? "completed") as AdminTaskStatus);
 
-function SignalSheet({
-  days,
-  source,
-  signal,
-}: {
-  days: number;
-  source: EvaluationSource;
-  signal: EvaluationSignal;
-}) {
+function SignalSheet({ days, source, signal }: { days: number; source: EvaluationSource; signal: EvaluationSignal }) {
   const { t, i18n } = useTranslation("evaluation");
   const { navigate } = useRouter();
   const list = useAdminEvaluationTasks(days, source, signal);
@@ -49,14 +38,21 @@ function SignalSheet({
 
   return (
     <>
-      <SheetHeader className="border-b">
+      <SheetHeader className="pr-12">
         <SheetTitle>{t(`drill.signal.${signal}`)}</SheetTitle>
         <SheetDescription>
           {data ? t("drill.subtitle", { total: data.total, shown: data.items.length, days }) : t("drill.loading")}
         </SheetDescription>
       </SheetHeader>
-      <ScrollAreaShadow className="flex-1">
-        <TaskRows items={data?.items} signal={signal} days={days} i18nLanguage={i18n.language} t={t} navigate={navigate} />
+      <ScrollAreaShadow className="min-h-0 flex-1">
+        <TaskRows
+          items={data?.items}
+          signal={signal}
+          days={days}
+          i18nLanguage={i18n.language}
+          t={t}
+          navigate={navigate}
+        />
       </ScrollAreaShadow>
     </>
   );
@@ -82,16 +78,21 @@ function VersionSheet({
 
   return (
     <>
-      <SheetHeader className="border-b">
+      <SheetHeader className="pr-12">
         <SheetTitle>{t("configVersions.drillTitle", { label })}</SheetTitle>
         <SheetDescription>
-          {data
-            ? t("drill.subtitle", { total: data.total, shown: data.items.length, days })
-            : t("drill.loading")}
+          {data ? t("drill.subtitle", { total: data.total, shown: data.items.length, days }) : t("drill.loading")}
         </SheetDescription>
       </SheetHeader>
-      <ScrollAreaShadow className="flex-1">
-        <TaskRows items={data?.items} signal={null} days={days} i18nLanguage={i18n.language} t={t} navigate={navigate} />
+      <ScrollAreaShadow className="min-h-0 flex-1">
+        <TaskRows
+          items={data?.items}
+          signal={null}
+          days={days}
+          i18nLanguage={i18n.language}
+          t={t}
+          navigate={navigate}
+        />
       </ScrollAreaShadow>
     </>
   );
@@ -137,11 +138,7 @@ function TaskRows({
       </TableHeader>
       <TableBody>
         {items.map((row) => (
-          <TableRow
-            key={row.id}
-            className="cursor-pointer"
-            onClick={() => navigate(`/admin/tasks/${row.id}?tab=eval`)}
-          >
+          <TableRow key={row.id} className="cursor-pointer" onClick={() => navigate(`/admin/tasks/${row.id}?tab=eval`)}>
             <TableCell>
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="flex min-w-0 items-center gap-1.5 text-sm">
@@ -180,9 +177,7 @@ function TaskRows({
             <TableCell className="text-right text-xs tabular-nums">
               {row.turns} / {row.steps}
             </TableCell>
-            <TableCell className="text-right text-xs tabular-nums">
-              {orDash(row.maxTurnMs, formatDuration)}
-            </TableCell>
+            <TableCell className="text-right text-xs tabular-nums">{orDash(row.maxTurnMs, formatDuration)}</TableCell>
             <TableCell className="text-right text-xs tabular-nums">{orDash(row.cost, formatUsd)}</TableCell>
           </TableRow>
         ))}
@@ -208,10 +203,8 @@ export function EvaluationTaskSheet({
 }) {
   return (
     <Sheet open={target != null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full gap-0 sm:max-w-3xl">
-        {target?.kind === "signal" && (
-          <SignalSheet days={days} source={source} signal={target.signal} />
-        )}
+      <SheetContent side="right" variant="island" className="sm:max-w-3xl">
+        {target?.kind === "signal" && <SignalSheet days={days} source={source} signal={target.signal} />}
         {target?.kind === "version" && (
           <VersionSheet
             days={days}

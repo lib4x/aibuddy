@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { customSession, jwt } from "better-auth/plugins";
+import { captcha, customSession, jwt } from "better-auth/plugins";
+import { eq } from "drizzle-orm";
 
+import { turnstileConfig } from "@/lib/turnstile";
+import { getUserPermissions, getUserRolesDetailed } from "@/lib/user-roles";
 import { webOrigins } from "@/lib/web-origins";
-import { getUserRolesDetailed, getUserPermissions } from "@/lib/user-roles";
 
 import { db } from "./db";
 import * as schema from "./db/schemas";
@@ -23,6 +24,15 @@ export const auth = betterAuth({
   // JWT 是业务路由的唯一鉴权凭证;cookie 只在 /api/auth/* 内部用来换 JWT。
   // /api/auth/get-session 响应里会带 set-auth-jwt 头,把签名好的 JWT 抛给浏览器。
   plugins: [
+    ...(turnstileConfig.enabled
+      ? [
+          captcha({
+            provider: "cloudflare-turnstile",
+            secretKey: turnstileConfig.secretKey,
+            endpoints: ["/sign-up/email", "/sign-in/email"],
+          }),
+        ]
+      : []),
     jwt({
       jwt: {
         // 长 token + 无 refresh —— 接受"删了 session 行也吊销不掉,要等 30d 到期"的代价
@@ -69,10 +79,7 @@ export const auth = betterAuth({
     session: {
       create: {
         after: async (session) => {
-          await db
-            .update(user)
-            .set({ lastLoginAt: new Date() })
-            .where(eq(user.id, session.userId));
+          await db.update(user).set({ lastLoginAt: new Date() }).where(eq(user.id, session.userId));
         },
       },
     },

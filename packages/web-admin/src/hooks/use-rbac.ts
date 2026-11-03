@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { NewOrg, NewRbacRule, NewRole, OrgUpdate, RoleUpdate, RuleUpdate } from "@aibuddy/common";
+import type { NewOrg, NewRbacRule, NewRole, OrgUpdate, RbacApprove, RoleUpdate, RuleUpdate } from "@aibuddy/common";
 import { useRbacClient } from "@aibuddy/web-admin/context/admin-clients";
 
 const CATALOG_KEY = ["rbac", "catalog"];
@@ -109,7 +109,9 @@ export function useCreateOrg() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: NewOrg) => rbac.createOrg(input),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ORGS_KEY }); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ORGS_KEY });
+    },
   });
 }
 
@@ -118,7 +120,9 @@ export function useUpdateOrg() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: OrgUpdate }) => rbac.updateOrg(id, data),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ORGS_KEY }); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ORGS_KEY });
+    },
   });
 }
 
@@ -130,6 +134,37 @@ export function useDeleteOrg() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ORGS_KEY });
       await qc.invalidateQueries({ queryKey: ["rbac", "rules"] });
+    },
+  });
+}
+
+export function useOrgMembers(orgId: string | null) {
+  const rbac = useRbacClient();
+  return useQuery({
+    enabled: Boolean(orgId),
+    queryKey: ["rbac", "org-members", orgId],
+    queryFn: () => rbac.listOrgMembers(orgId!),
+  });
+}
+
+export function useAddOrgMember(orgId: string) {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => rbac.addOrgMember(orgId, userId),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "org-members", orgId] });
+    },
+  });
+}
+
+export function useRemoveOrgMember(orgId: string) {
+  const rbac = useRbacClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => rbac.removeOrgMember(orgId, userId),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "org-members", orgId] });
     },
   });
 }
@@ -148,7 +183,9 @@ export function useCreateRule() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: NewRbacRule) => rbac.createRule(input),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: RULES_KEY }); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: RULES_KEY });
+    },
   });
 }
 
@@ -157,7 +194,9 @@ export function useUpdateRule() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: RuleUpdate }) => rbac.updateRule(id, data),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: RULES_KEY }); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: RULES_KEY });
+    },
   });
 }
 
@@ -166,7 +205,9 @@ export function useDeleteRule() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => rbac.deleteRule(id),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: RULES_KEY }); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: RULES_KEY });
+    },
   });
 }
 
@@ -192,9 +233,11 @@ export function useSaveDraft() {
   const rbac = useRbacClient();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ draft, baseVersion }: { draft: unknown; baseVersion: number }) =>
-      rbac.saveDraft(draft, baseVersion),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "draft"] }); },
+    mutationFn: ({ draft, baseVersion, roleId }: { draft: unknown; baseVersion: number; roleId?: string }) =>
+      rbac.saveDraft(draft, baseVersion, roleId),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "draft"] });
+    },
   });
 }
 
@@ -203,7 +246,9 @@ export function useClearDraft() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => rbac.clearDraft(),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "draft"] }); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "draft"] });
+    },
   });
 }
 
@@ -211,8 +256,7 @@ export function useSubmitDraft() {
   const rbac = useRbacClient();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ reason, notifyUsers }: { reason: string; notifyUsers?: boolean }) =>
-      rbac.submitDraft(reason, notifyUsers),
+    mutationFn: ({ reason }: { reason: string }) => rbac.submitDraft(reason),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["rbac", "draft"] });
       await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] });
@@ -243,7 +287,7 @@ export function useApproveChangeRequest() {
   const rbac = useRbacClient();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => rbac.approveChangeRequest(id),
+    mutationFn: ({ id, ...review }: RbacApprove & { id: number }) => rbac.approveChangeRequest(id, review),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] });
       await qc.invalidateQueries({ queryKey: ["rbac"] });
@@ -255,8 +299,10 @@ export function useRejectChangeRequest() {
   const rbac = useRbacClient();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => rbac.rejectChangeRequest(id),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] }); },
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => rbac.rejectChangeRequest(id, reason),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] });
+    },
   });
 }
 
@@ -265,7 +311,9 @@ export function useWithdrawChangeRequest() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => rbac.withdrawChangeRequest(id),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] }); },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["rbac", "change-requests"] });
+    },
   });
 }
 

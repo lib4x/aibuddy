@@ -42,12 +42,12 @@ in the admin DB (product lane). Spans carry only skeleton + metrics: step, durat
 
 ## Consequences
 
-- New deps (`@ai-sdk/otel`, `@opentelemetry/*`) live in `apps/server` only. `packages/core` stays telemetry-agnostic
-  — model calls just tag `telemetry: { functionId, recordInputs, recordOutputs }` via the shared `aiTelemetry()` helper
+- New deps (`@ai-sdk/otel`, `@opentelemetry/*`) live in `apps/server` only. `packages/core` stays telemetry-agnostic —
+  model calls just tag `telemetry: { functionId, recordInputs, recordOutputs }` via the shared `aiTelemetry()` helper
   (`agent/telemetry.ts`), which is inert until a process calls `registerTelemetry`. Desktop never registers it → zero
-  spans, zero egress, unchanged bundle. `recordInputs`/`recordOutputs` default to ON in the AI SDK and the `OpenTelemetry`
-  integration exposes no global off switch, so `aiTelemetry()` forces them OFF on every call (env `OTEL_CAPTURE_CONTENT`
-  to override for debugging).
+  spans, zero egress, unchanged bundle. `recordInputs`/`recordOutputs` default to ON in the AI SDK and the
+  `OpenTelemetry` integration exposes no global off switch, so `aiTelemetry()` forces them OFF on every call (env
+  `OTEL_CAPTURE_CONTENT` to override for debugging).
 - Export is off the hot path (BatchSpanProcessor drains on a background timer); a slow/down Grafana Cloud drops spans at
   the queue cap rather than blocking agent execution.
 - Grafana Cloud's OTLP-gateway credentials (Tempo) are a **different** instance-id/token pair from the Loki credentials

@@ -13,11 +13,8 @@ import { zodSchema, type ToolSet } from "ai";
 import { z } from "zod";
 
 import { TOOL_NAME_TOOL_SEARCH } from "@aibuddy/common";
-
-import type { DiscoverableToolEntry } from "@aibuddy/tool";
-import { defineTool } from "@aibuddy/tool";
-import { compacted } from "@aibuddy/tool";
-import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
+import type { DiscoverableToolEntry, ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
+import { compacted, defineTool } from "@aibuddy/tool";
 
 // ── Input / Output schemas ──────────────────────────────────────
 

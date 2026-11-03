@@ -1,0 +1,1 @@
+ALTER TABLE "rbac_role" ADD COLUMN "translations" jsonb DEFAULT '{}'::jsonb NOT NULL;

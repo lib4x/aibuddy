@@ -46,8 +46,7 @@ app.post(
 
 ## Service Pattern
 
-Shared services from `@aibuddy/core`: `create{Domain}Service(repo)` — depends on repository interface, not DB
-directly.
+Shared services from `@aibuddy/core`: `create{Domain}Service(repo)` — depends on repository interface, not DB directly.
 
 Route-local assembly (preferred for route-only services):
 
@@ -66,9 +65,9 @@ Server-only services (execution, admin, title) still use: `create{Domain}Service
 
 ### Contract-first services (REQUIRED)
 
-`core` is the contract-based stable layer: every public surface it exports is an **authored interface**, declared
-before — and independently of — its implementation. Services are no part of the exception. Author
-`interface {Domain}Service`, then annotate the factory's return type with it so the compiler enforces conformance:
+`core` is the contract-based stable layer: every public surface it exports is an **authored interface**, declared before
+— and independently of — its implementation. Services are no part of the exception. Author `interface {Domain}Service`,
+then annotate the factory's return type with it so the compiler enforces conformance:
 
 ```typescript
 // ① Contract — authored first. This is the reviewable, documented public surface.
@@ -86,8 +85,8 @@ export function createTaskService(repo: TaskRepository): TaskService {
 }
 ```
 
-- **Do NOT** use `export type TaskService = ReturnType<typeof createTaskService>` — that derives the "contract" from
-  the implementation, so the public surface changes silently and can't be reviewed or documented as a contract. It is
+- **Do NOT** use `export type TaskService = ReturnType<typeof createTaskService>` — that derives the "contract" from the
+  implementation, so the public surface changes silently and can't be reviewed or documented as a contract. It is
   retired for all `core` services.
 - The `: TaskService` **return-type annotation** (not `satisfies`) is the enforcement mechanism: it widens the public
   type to exactly the interface and fails the build the moment the impl drifts. Zero drift risk.
@@ -95,10 +94,10 @@ export function createTaskService(repo: TaskRepository): TaskService {
 - Injected collaborator ports (`ApiKeyValidator`, `KnowledgeSummarizer`, `CredentialInjector`, …) and `{Name}Deps` /
   `{Name}Options` bags are already authored interfaces — keep them that way.
 
-> **Tension with "never an indirection layer with one implementation" (CLAUDE.md core requirement):** that rule
-> targets **runtime** indirection — a delegating wrapper that adds a call hop. An authored service interface adds **no
-> runtime hop**; it is a pure type declaration. Its justification is not "swap implementations" (services have one) but
-> **an explicit, stable, reviewable public surface** — a first-class goal of the `core` layer. The two do not conflict.
+> **Tension with "never an indirection layer with one implementation" (CLAUDE.md core requirement):** that rule targets
+> **runtime** indirection — a delegating wrapper that adds a call hop. An authored service interface adds **no runtime
+> hop**; it is a pure type declaration. Its justification is not "swap implementations" (services have one) but **an
+> explicit, stable, reviewable public surface** — a first-class goal of the `core` layer. The two do not conflict.
 
 ### Factory function organization — three levels
 

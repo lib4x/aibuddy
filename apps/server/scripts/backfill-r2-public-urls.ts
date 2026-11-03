@@ -111,16 +111,13 @@ async function main() {
   total += agentFixed;
 
   // 3. chat_conversation.avatar
-  const chats = await db
-    .select({ id: chatConversation.id, avatar: chatConversation.avatar })
-    .from(chatConversation);
+  const chats = await db.select({ id: chatConversation.id, avatar: chatConversation.avatar }).from(chatConversation);
   let chatFixed = 0;
   for (const ch of chats) {
     if (!isBareKey(ch.avatar)) continue;
     const correct = `${base}/${ch.avatar}`;
     console.log(`chat ${ch.id}: ${ch.avatar} -> ${correct}`);
-    if (APPLY)
-      await db.update(chatConversation).set({ avatar: correct }).where(eq(chatConversation.id, ch.id));
+    if (APPLY) await db.update(chatConversation).set({ avatar: correct }).where(eq(chatConversation.id, ch.id));
     chatFixed++;
   }
   console.log(`chat_conversation.avatar: ${chatFixed} row(s)\n`);

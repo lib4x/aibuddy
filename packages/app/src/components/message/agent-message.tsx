@@ -3,16 +3,16 @@ import { isTextUIPart, isToolUIPart } from "ai";
 import { useTranslation } from "react-i18next";
 
 import type { AppMessage, AppMessagePart, AppToolPart, MessageData, ToolComponentProps } from "@aibuddy/common";
-import { extractToolName, isHiddenPart } from "@aibuddy/common";
+import { extractToolName, isHiddenPart, TOOL_NAME_REPORT_SECURITY_VIOLATION } from "@aibuddy/common";
 
 import { Message, MessageBranch, MessageBranchContent, MessageCopyButton } from "@/components/ai-elements/message";
-import { clientToolConfigs } from "@/tools/client-tool-configs";
 import {
   computeProcessStats,
   findStageChainEnd,
   findStageChainStart,
   useAgentMessage,
 } from "@/hooks/use-agent-message";
+import { clientToolConfigs } from "@/tools/client-tool-configs";
 
 import { AgentThinkingIndicator } from "./agent-thinking-indicator";
 import { MessageBody } from "./message-body";
@@ -190,6 +190,18 @@ function AgentMessageView({
     () => message.role === "assistant" && isAwaitingUser(message.parts as AppMessagePart[]),
     [message.role, message.parts],
   );
+  const hasSecurityWarning = message.parts.some((part) => {
+    if (!isToolUIPart(part) || part.state !== "output-available") return false;
+    const toolName = part.type === "dynamic-tool" ? part.toolName : extractToolName(part.type);
+    const output = part.output;
+    return (
+      toolName === TOOL_NAME_REPORT_SECURITY_VIOLATION &&
+      typeof output === "object" &&
+      output !== null &&
+      "noticeCode" in output &&
+      output.noticeCode === "SECURITY_WARNING"
+    );
+  });
 
   return (
     <MessageBranch defaultBranch={0} key={message.id}>
@@ -215,7 +227,7 @@ function AgentMessageView({
             )}
             {message.role === "assistant" && <AssistantTerminalStatus metadata={metadata} />}
           </div>
-          {message.role === "assistant" && (
+          {message.role === "assistant" && !hasSecurityWarning && (
             <MessageFooter messageId={message.id} taskId={taskId} metadata={metadata} awaitingUser={awaitingUser} />
           )}
           {message.role === "user" && <UserCopyToolbar parts={parts} />}

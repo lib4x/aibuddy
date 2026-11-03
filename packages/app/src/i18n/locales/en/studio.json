@@ -20,7 +20,8 @@
     "saveChanges": "Save changes",
     "enable": "Save and enable",
     "disable": "Disable expert",
-    "enabled": "Expert enabled",
+    "enabled": "Agent enabled",
+    "newDraft": "New draft",
     "disabled": "Expert disabled",
     "unsaved": "Unsaved changes · Ctrl / ⌘ S to save",
     "previous": "Back",
@@ -94,18 +95,40 @@
     "liveNotice": "This expert is active. Saving updates its current configuration, including before a preview. Drafts isolated from the live configuration are not available yet.",
     "versionHint": "Versions include instructions, model, and tools, not display details such as name or avatar. Saving a version does not activate it automatically.",
     "saveBeforeVersions": "Save your current changes before viewing or restoring versions.",
-    "required": "Add a valid name, identifier, responsibility, and working method before trying or publishing.",
+    "required": "Enter a valid name, identifier, delegation description, and non-empty Markdown instructions before testing or publishing.",
     "saveError": "Could not save. Your input is preserved. Check for a duplicate identifier and retry.",
     "previewError": "Configuration saved, but preview creation failed. Please retry.",
     "versionError": "Configuration saved, but the version could not be saved. Please retry.",
     "activationError": "Could not activate this version. Please retry.",
-    "versionsError": "Could not load versions. Close and reopen to retry."
+    "versionsError": "Could not load versions. Close and reopen to retry.",
+    "release": "Publish changes",
+    "releaseTitle": "Review and publish your changes",
+    "identity": "Agent identity",
+    "identityHint": "Edit the name, avatar, and profile. Changes remain in the current draft.",
+    "subagent": "Subagent",
+    "caseCount": "{{count}} test cases",
+    "routingDescription": "When to delegate",
+    "routingHint": "Helps the main agent decide when to delegate a task",
+    "draftHint": "Saved as a draft; used for new tasks after publishing",
+    "shortcut": "Ctrl / ⌘ S to save",
+    "labTitle": "Try it out",
+    "labHint": "Give it a task and see how your instructions work.",
+    "labEmpty": "Start with a real delegation.",
+    "yourTask": "Your task",
+    "cases": "Test cases",
+    "taskPlaceholder": "Write a task you would delegate to this agent…",
+    "taskShortcut": "Enter to send · Shift + Enter for a new line",
+    "sendTask": "Send",
+    "realRunHint": "Real conversations follow platform billing and permission rules",
+    "done": "Done",
+    "toolsDefault": "Default capabilities",
+    "toolsCount": "{{count}} capabilities"
   },
   "sidebar": "Studio",
   "page": {
     "title": "Studio",
     "subtitle": "Design, test, and publish agents",
-    "newAgent": "New expert"
+    "newAgent": "Create expert"
   },
   "agentCard": {
     "tools": "{{count}} tools",
@@ -390,6 +413,7 @@
       "context": "Memory and extensions"
     },
     "names": {
+      "report_security_violation": "Security warning",
       "write_todos": "Task planning",
       "task": "Delegate subtasks",
       "knowledge": "Knowledge search",
@@ -405,5 +429,60 @@
     "includes": "Includes: ",
     "moreTools": "+{{count}} more",
     "viewIncluded": "View all tools in {{name}}"
+  },
+  "catalog": {
+    "eyebrow": "EXPERT STUDIO",
+    "title": "AI Experts",
+    "description": "Design AI experts for Agent Team. Define responsibilities and capabilities so your team can collaborate across specialties.",
+    "search": "Search name, identifier, or responsibility…",
+    "sort": "Sort experts",
+    "sortBy": {
+      "name": "Name",
+      "newest": "Newest first",
+      "category": "Category",
+      "model": "Model"
+    },
+    "empty": "No matching experts",
+    "emptyHint": "Try another search or filter, or create an expert.",
+    "open": "Open design",
+    "footer": "Design changes are saved to a draft and used for future tasks only after publishing.",
+    "actions": "Manage {{name}}",
+    "enable": "Enable expert"
+  },
+  "instructions": {
+    "title": "Instructions",
+    "subtitle": "Instructions · Markdown",
+    "templates": "Templates",
+    "edit": "Back to editing",
+    "preview": "Preview",
+    "formatting": "Markdown formatting",
+    "previewLabel": "Reading preview",
+    "freeform": "Freeform · No required sections",
+    "empty": "This document is empty. Describe how the agent should work.",
+    "editorLabel": "Markdown instructions",
+    "placeholder": "Describe how this agent works. Freely organize roles, principles, examples, and output requirements…",
+    "markdown": "Markdown",
+    "characters": "{{count}} / 10,000 characters",
+    "templateTitle": "Choose a starting point",
+    "templateHint": "Templates are optional references you can rewrite freely. Selecting one replaces the current instructions; closing leaves them unchanged.",
+    "reviewTitle": "Review and analysis",
+    "reviewHint": "An example with evaluation principles, evidence requirements, and reporting guidance.",
+    "blankTitle": "Blank document",
+    "blankHint": "Start with a completely freeform Markdown document.",
+    "format": {
+      "heading": "Insert heading",
+      "bold": "Bold",
+      "list": "Insert list",
+      "code": "Insert code block",
+      "quote": "Insert quote"
+    },
+    "formatPlaceholder": {
+      "heading": "Heading",
+      "bold": "Important text",
+      "list": "List item",
+      "code": "Code or example",
+      "quote": "Quoted text"
+    },
+    "reviewTemplate": "# Review and analysis\n\nHelp users identify issues in their material and provide actionable recommendations supported by evidence.\n\n## Principles\n\n- Use the supplied material and distinguish facts from assumptions.\n- Ask essential clarifying questions when information is missing; do not invent conclusions.\n- Prioritize issues that affect the main objective.\n\n## Reporting\n\nOrganize findings as issue → evidence → impact → recommendation, followed by questions to confirm.\n\n> This is only an example. Freely add roles, methods, boundaries, examples, or other content."
   }
 }

@@ -9,19 +9,12 @@ import { KnowledgeDetailPage } from "@aibuddy/app/pages/knowledge/knowledge-deta
 import { KnowledgeReviewPage } from "@aibuddy/app/pages/knowledge/knowledge-review-page";
 
 import { AdminSidebar } from "./layouts/admin-sidebar";
-import { AuditPage } from "./pages/admin/access/audit-page";
-import { ChangesPage } from "./pages/admin/access/changes-page";
-import { OverviewPage } from "./pages/admin/access/overview-page";
-import { RbacLayout } from "./pages/admin/access/rbac-layout";
-import { RolesPage } from "./pages/admin/access/roles-page";
-import { RulesPage } from "./pages/admin/access/rules-page";
 import { AnalyticsPage } from "./pages/admin/analytics-page";
 import { EvaluationPage } from "./pages/admin/evaluations/evaluation-page";
 import { KnowledgeAdminPage } from "./pages/admin/knowledge-admin-page";
 import { McpAdminPage } from "./pages/admin/mcp-admin-page";
 import { McpEditorPage } from "./pages/admin/mcp-editor-page";
 import { ModelsPage } from "./pages/admin/models-page";
-import { MonitoringPage } from "./pages/admin/monitoring-page";
 import { AdminSchedulesPage } from "./pages/admin/schedules-page";
 import { SettingsPage } from "./pages/admin/settings-page";
 import { SkillDetailAdminPage } from "./pages/admin/skill-detail-admin-page";
@@ -117,12 +110,6 @@ export const ADMIN_MODULE: ModuleConfig = {
   routes: [
     { path: "/admin/users", element: <UsersPage /> },
     { path: "/admin/users/:id", element: <UserEditRoute /> },
-    { path: "/admin/access", element: <Navigate to="/admin/access/overview" replace /> },
-    { path: "/admin/access/overview", element: <RbacLayout><OverviewPage /></RbacLayout> },
-    { path: "/admin/access/roles", element: <RbacLayout><RolesPage /></RbacLayout> },
-    { path: "/admin/access/rules", element: <RbacLayout><RulesPage /></RbacLayout> },
-    { path: "/admin/access/changes", element: <RbacLayout><ChangesPage /></RbacLayout> },
-    { path: "/admin/access/audit", element: <RbacLayout><AuditPage /></RbacLayout> },
     { path: "/admin/studio", element: <StudioPage /> },
     { path: "/admin/studio/:id", element: <StudioEditorRoute /> },
     { path: "/admin/agents", element: <Navigate to="/admin/studio" replace /> },
@@ -145,7 +132,6 @@ export const ADMIN_MODULE: ModuleConfig = {
     { path: "/admin/tasks/:id", element: <AdminTaskDetailRoute /> },
     { path: "/admin/analytics", element: <AnalyticsPage /> },
     { path: "/admin/evaluations", element: <EvaluationPage /> },
-    { path: "/admin/monitoring", element: <MonitoringPage /> },
     { path: "/admin/team-demo", element: <TeamDemoPage /> },
   ].map((route) => ({ ...route, access: { permissions: adminPagePermissions(route.path) } })),
 };

@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "Agent evaluation",
-    "sampleSummary": "{{count}} tasks created in the last {{days}}d · rule-based (no judge yet)",
+    "sampleSummary": "{{count}} tasks created in {{days}} days · execution statistics and AI preliminary reviews",
     "runSampleSummary": "Sample data · illustrates long-horizon evaluation",
     "rangeDays": "{{days}}d",
     "sourceLabel": "Source",
@@ -25,7 +25,7 @@
   },
   "kpi": {
     "tasks": "Tasks",
-    "successRate": "Task success rate",
+    "successRate": "Normal completion without negative feedback",
     "interventionRate": "Human intervention rate",
     "negativeFeedbackRate": "Thumbs-down rate",
     "costPerTask": "Cost per task",
@@ -212,7 +212,7 @@
       "safety": "Safety"
     },
     "progressTitle": "Milestones reached vs cumulative cost",
-    "progressSubtitle": "In-turn \"percent complete\" is not objectively measurable, so progress is judged only at milestones: the step line is milestones reached, the dashed line is cumulative cost",
+    "progressSubtitle": "Milestone completion is AI-inferred; costs include estimates and do not establish verified acceptance progress.",
     "progressNote": "Turns 6–8 are the plateau: the same question asked three times, no milestone gained, cost accruing as usual. After each human correction the next turn recovers.",
     "milestonesAchieved": "Milestones reached",
     "cumulativeCost": "Cumulative cost",
@@ -263,7 +263,7 @@
     "judgeCommentText": "Goal was pursued consistently across four days with no drift. The loss is concentrated in turns 6–8 — the same question asked three times, the first answer missing seasonality, resolved only after a human correction. The report is traceable and follow-ups exist, but delivery was 4 hours late.",
     "footer": "{{turns}} turns · {{steps}} steps · {{corrections}} corrections · {{minutes}} min model time",
     "specTitle": "Milestone definitions · evaluation contract",
-    "specSubtitle": "Agreed with the plan at task start; the implementation column is the check to build",
+    "specSubtitle": "Inferred retrospectively from truncated turn content; not verified against predefined acceptance criteria or deliverables.",
     "specTurnRange": "Turns {{from}}–{{to}}",
     "specColumn": {
       "milestone": "Milestone",
@@ -279,7 +279,7 @@
     "achievedLate": "Late",
     "rollbackRule": "Rollback rule: if a later turn invalidates a reached milestone (conclusion rejected, data rolled back, follow-up cancelled), the step line drops one level and a milestone rollback is recorded — so \"claimed done\" cannot game the metric.",
     "costTitle": "Token and cost distribution",
-    "costSubtitle": "By derived phase (turns grouped) · find where the money goes",
+    "costSubtitle": "Phase grouping and cost allocation are model estimates, not measured per-turn billing.",
     "findingsTitle": "Findings and next actions",
     "findingsSubtitle": "Every line points at something changeable",
     "finding": {
@@ -314,5 +314,47 @@
       "costly": "Above-median cost tasks",
       "slow": "Above-median latency tasks"
     }
+  },
+  "evidence": {
+    "title": "Open issues",
+    "description": "Trace proposed acceptance conditions to user requests, delivery evidence and failures, with concrete repair actions and verification.",
+    "loading": "Loading task source records…",
+    "snapshot": "Source snapshot {{id}} · {{time}}",
+    "stale": "The task has changed. Re-evaluate.",
+    "partial": "Some sources were truncated or omitted.",
+    "requirements": "Original requests and subsequent corrections",
+    "noRequirements": "No readable user requirements. Acceptance conditions cannot be invented from the task title.",
+    "criteria": "Acceptance conditions and improvement actions",
+    "criteriaHint": "AI-extracted conditions require human review. A potentially met condition is still a model assessment, not independent verification or user acceptance.",
+    "noReview": "Run an evaluation to identify issues and verification actions.",
+    "sourceRequirement": "Original requirement",
+    "nextAction": "Next action",
+    "verification": "Verify",
+    "outputs": "Delivery and execution evidence",
+    "outputsHint": "File registration and delivery summaries show recorded delivery, not verified file contents. Assistant claims are not independent verification.",
+    "noOutputs": "No available delivery or execution evidence recorded. This does not establish that nothing was delivered.",
+    "failures": "Failure records and negative feedback",
+    "failuresHint": "Tool errors, abnormal steps, task stops and negative feedback are observations, not proven root causes. A user stop alone is not a quality failure.",
+    "noFailures": "No failure signals in this snapshot. This does not establish acceptance.",
+    "truncated": "Truncated",
+    "kind": {
+      "requirement": "User requirement",
+      "reply": "Assistant claim",
+      "tool-result": "Tool output",
+      "delivery": "Delivery event",
+      "artifact": "File registration",
+      "failure": "Failure or feedback"
+    },
+    "status": {
+      "met": "Potentially met",
+      "unmet": "Needs improvement",
+      "unknown": "Needs verification"
+    },
+    "aiNote": "AI analysis · verify findings",
+    "noPending": "No open issues identified in this review.",
+    "noActions": "No actionable improvements were produced.",
+    "metCount": "Potentially met ({{count}})",
+    "diagnostics": "Sources and technical details",
+    "fullAnalysis": "Full analysis and execution trace"
   }
 }

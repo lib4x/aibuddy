@@ -7,6 +7,7 @@ import { Label } from "@aibuddy/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aibuddy/app/components/ui/select";
 import { Switch } from "@aibuddy/app/components/ui/switch";
 import { useIsAdmin } from "@aibuddy/app/hooks/use-auth";
+import { useRolePresentation } from "@aibuddy/app/hooks/use-role-presentation";
 import type { AdminUserItem } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 import { useAssignableRoles } from "@aibuddy/web-admin/hooks/use-rbac";
@@ -36,6 +37,7 @@ export function OverviewPanel({
   const canBill = useAdminAction("billing.manage");
   const isAdmin = useIsAdmin();
   const roles = useAssignableRoles(canAssign);
+  const presentRole = useRolePresentation();
 
   const set = <K extends keyof OverviewFormState>(key: K, value: OverviewFormState[K]) =>
     onChange({ ...form, [key]: value });
@@ -114,13 +116,11 @@ export function OverviewPanel({
                         onCheckedChange={(checked) =>
                           set(
                             "roles",
-                            checked === true
-                              ? [...form.roles, role.id]
-                              : form.roles.filter((id) => id !== role.id),
+                            checked === true ? [...form.roles, role.id] : form.roles.filter((id) => id !== role.id),
                           )
                         }
                       />
-                      {role.name}
+                      {presentRole(role).name}
                     </label>
                   ))}
                 </div>

@@ -25,7 +25,13 @@
     { "id": "u002", "name": "马敏", "permission_count": 18, "high_risk_count": 7 }
   ],
   "checks": [
-    { "user": "u021", "name": "刘晓东", "permission": "order.refund", "allowed": false, "candidates": ["super_admin", "finance"] },
+    {
+      "user": "u021",
+      "name": "刘晓东",
+      "permission": "order.refund",
+      "allowed": false,
+      "candidates": ["super_admin", "finance"]
+    },
     { "user": "u043", "name": "杨悦", "permission": "user.delete", "allowed": true },
     { "user": "u042", "name": "（停用员工）", "permission": "user.view", "allowed": false }
   ],
@@ -61,7 +67,15 @@
         "revoke": []
       },
       "rules": {
-        "create": [{ "name": "平台研发部 · 默认数据分析师", "org_id": "o21", "include_children": true, "role_id": "data_analyst", "excluded_user_ids": [] }],
+        "create": [
+          {
+            "name": "平台研发部 · 默认数据分析师",
+            "org_id": "o21",
+            "include_children": true,
+            "role_id": "data_analyst",
+            "excluded_user_ids": []
+          }
+        ],
         "update": [],
         "disable": []
       },
@@ -69,10 +83,20 @@
     },
     "preview": { "items": 6, "affected_users": 32, "high_risk_items": 1, "approver": "security" },
     "after": [
-      { "users_in_org": "o21", "count": 18, "permission": "fin.view", "allowed": true, "role_source": { "role_id": "data_analyst", "source": "rule", "rule_id": "R8" } },
+      {
+        "users_in_org": "o21",
+        "count": 18,
+        "permission": "fin.view",
+        "allowed": true,
+        "role_source": { "role_id": "data_analyst", "source": "rule", "rule_id": "R8" }
+      },
       { "users_with_role": "ops", "count": 14, "permission": "order.refund", "allowed": true }
     ],
-    "new_hire": { "user": { "id": "u999", "name": "新员工", "org_id": "o21", "status": "启用" }, "expect_role": "data_analyst", "expect_source": "rule" }
+    "new_hire": {
+      "user": { "id": "u999", "name": "新员工", "org_id": "o21", "status": "启用" },
+      "expect_role": "data_analyst",
+      "expect_source": "rule"
+    }
   },
   "service_level": [
     "冲突检测：两人基于同一 base_version 修改「运营」的权限，后提交者收到冲突提示",

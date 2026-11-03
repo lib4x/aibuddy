@@ -12,12 +12,7 @@
 
 import { eq } from "drizzle-orm";
 
-import {
-  installTeamWakeRouter,
-  teamServicesRegistry,
-  type TeamCoordinator,
-  type TeamHostContext,
-} from "@aibuddy/core";
+import { installTeamWakeRouter, teamServicesRegistry, type TeamCoordinator, type TeamHostContext } from "@aibuddy/core";
 
 import type { DesktopDatabase } from "../db";
 import { chatConversation } from "../db/schemas";

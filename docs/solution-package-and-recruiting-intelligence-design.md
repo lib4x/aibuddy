@@ -4,62 +4,73 @@
 >
 > 核心判断：Aibuddy 面向普通用户交付“可验收的工作结果”，而不是要求用户自行组合 Agent、Skill、MCP、知识库与模型。底层能力继续开放，但默认体验以 Solution 为入口。
 
-> 通用设计方法见 [`solution-design-methodology.md`](./solution-design-methodology.md)；Gate A/B 的执行资产见 [`recruiting-intelligence-discovery-validation-plan.md`](./recruiting-intelligence-discovery-validation-plan.md)。本文是该方法在“招聘情报官”上的具体 Solution Specification（Solution Spec，解决方案规格）应用，不另行定义通用方法论。该方法采用 Jobs-to-be-Done（JTBD，待完成的工作）、Outcome-Driven Innovation（ODI，结果驱动创新）、Service Blueprint（服务蓝图）、NIST Artificial Intelligence Risk Management Framework（AI RMF，人工智能风险管理框架）等既有框架。
+> 通用设计方法见 [`solution-design-methodology.md`](./solution-design-methodology.md)；Gate A/B 的执行资产见
+> [`recruiting-intelligence-discovery-validation-plan.md`](./recruiting-intelligence-discovery-validation-plan.md)。本文是该方法在“招聘情报官”上的具体 Solution
+> Specification（Solution
+> Spec，解决方案规格）应用，不另行定义通用方法论。该方法采用 Jobs-to-be-Done（JTBD，待完成的工作）、Outcome-Driven
+> Innovation（ODI，结果驱动创新）、Service Blueprint（服务蓝图）、NIST Artificial Intelligence Risk Management
+> Framework（AI RMF，人工智能风险管理框架）等既有框架。
 
 ---
 
 ## 0. 决策摘要
 
-1. 新增一等产品概念 **Solution**。它描述目标用户、输入、交付物、执行者、能力依赖、权限、质量门槛和版本，不替代 Agent 或 Scenario。
+1. 新增一等产品概念
+   **Solution**。它描述目标用户、输入、交付物、执行者、能力依赖、权限、质量门槛和版本，不替代 Agent 或 Scenario。
 2. **Agent 是责任主体，Skill 是做事方法，MCP 是数据与动作，Scenario 是一次任务的运行策略，Solution 是用户购买的结果。**
-3. 首个系统 Solution 选择“招聘情报官”。现有 `company_intel`、`match`、`job_coach` 场景是可复用运行内核，不重写 Agent 引擎。
-4. P0 使用**代码定义的系统目录 + API 投影**，不先建设通用市场和复杂数据库编辑器。定义稳定后再增加持久化的发布、灰度和版本管理。
-5. MCP “默认集成”只表示出现在精选目录；用户授权后才 connected，Solution 运行时再按需 activated。系统不得默认取得用户数据权限。
+3. 首个系统 Solution 选择“招聘情报官”。现有 `company_intel`、`match`、`job_coach`
+   场景是可复用运行内核，不重写 Agent 引擎。
+4. P0 使用**代码定义的系统目录 +
+   API 投影**，不先建设通用市场和复杂数据库编辑器。定义稳定后再增加持久化的发布、灰度和版本管理。
+5. MCP
+   “默认集成”只表示出现在精选目录；用户授权后才 connected，Solution 运行时再按需 activated。系统不得默认取得用户数据权限。
 6. Solution 发布必须通过固定 eval set；工具可调用不等于方案可交付。
 7. 招聘情报官必须同时证明用户价值和价值获取：若结果可被通用 AI 加公共数据低成本同质化，或用户支付意愿不足以覆盖完整交付成本，则不应仅因技术效果好而产品化。
 
 ### 0.1 本文术语
 
-| 简称/术语 | 英文全称 | 中文含义 |
-| --- | --- | --- |
-| Solution | Solution Package | 以可验收工作结果为中心的解决方案包 |
-| Agent | AI Agent | 人工智能智能体，对执行和结果负责的角色 |
-| Skill | Agent Skill | 智能体技能，可复用的专业流程、规则、脚本和资源 |
-| MCP | Model Context Protocol | 模型上下文协议，用于连接外部数据与动作工具 |
-| Scenario | Execution Scenario | 执行场景，一次任务稳定的工具、指令和业务绑定策略 |
-| Eval | Evaluation | 评测，对运行轨迹、交付物和风险的验证 |
-| P0/P1 | Priority 0 / Priority 1 | 最高优先级阶段/下一优先级阶段，不表示产品版本号 |
-| API | Application Programming Interface | 应用程序编程接口 |
-| UI | User Interface | 用户界面 |
-| DB | Database | 数据库 |
-| CI | Continuous Integration | 持续集成 |
-| WTP | Willingness to Pay | 支付意愿，用户为结果最多愿意付出的价值 |
-| Unit Economics | Unit Economics | 单位经济模型，单用户/单任务的收入、可变成本和贡献毛利 |
-| Moat | Economic Moat | 经济护城河/可持续竞争优势 |
-| HRBP | Human Resources Business Partner | 人力资源业务伙伴 |
-| BD | Business Development | 商务拓展 |
-| JD | Job Description | 职位描述 |
-| ATS | Applicant Tracking System | 招聘申请人跟踪系统 |
+| 简称/术语      | 英文全称                          | 中文含义                                              |
+| -------------- | --------------------------------- | ----------------------------------------------------- |
+| Solution       | Solution Package                  | 以可验收工作结果为中心的解决方案包                    |
+| Agent          | AI Agent                          | 人工智能智能体，对执行和结果负责的角色                |
+| Skill          | Agent Skill                       | 智能体技能，可复用的专业流程、规则、脚本和资源        |
+| MCP            | Model Context Protocol            | 模型上下文协议，用于连接外部数据与动作工具            |
+| Scenario       | Execution Scenario                | 执行场景，一次任务稳定的工具、指令和业务绑定策略      |
+| Eval           | Evaluation                        | 评测，对运行轨迹、交付物和风险的验证                  |
+| P0/P1          | Priority 0 / Priority 1           | 最高优先级阶段/下一优先级阶段，不表示产品版本号       |
+| API            | Application Programming Interface | 应用程序编程接口                                      |
+| UI             | User Interface                    | 用户界面                                              |
+| DB             | Database                          | 数据库                                                |
+| CI             | Continuous Integration            | 持续集成                                              |
+| WTP            | Willingness to Pay                | 支付意愿，用户为结果最多愿意付出的价值                |
+| Unit Economics | Unit Economics                    | 单位经济模型，单用户/单任务的收入、可变成本和贡献毛利 |
+| Moat           | Economic Moat                     | 经济护城河/可持续竞争优势                             |
+| HRBP           | Human Resources Business Partner  | 人力资源业务伙伴                                      |
+| BD             | Business Development              | 商务拓展                                              |
+| JD             | Job Description                   | 职位描述                                              |
+| ATS            | Applicant Tracking System         | 招聘申请人跟踪系统                                    |
 
 ---
 
 ## 1. 问题与目标
 
-本文的用户 Job、Desired Outcomes、Service Blueprint、风险与评测应按通用方法文档评审。当前内容主要来自代码和既有业务设计，尚不能替代真实用户访谈；在进入产品化实现前，需完成发现与验证计划并通过 Gate A、Gate B。
+本文的用户 Job、Desired Outcomes、Service
+Blueprint、风险与评测应按通用方法文档评审。当前内容主要来自代码和既有业务设计，尚不能替代真实用户访谈；在进入产品化实现前，需完成发现与验证计划并通过 Gate
+A、Gate B。
 
 ### 1.0 方法符合度
 
-| 方法要求 | 当前状态 | 证据/下一步 |
-| --- | --- | --- |
-| 目标分群和真实 Job 证据 | 缺失 | 执行 Discovery Plan 第 1–3 节 |
-| Evidence Ladder 与 Assumption Ledger | 草案 | 阈值冻结并以真实样本更新 |
-| Desired Outcomes 的 Baseline/Target | 缺失 | 完成任务观察和计分卡 |
-| 当前替代方案和 A/B/C 对照 | 仅设计 | Gate A 后运行真实任务实验 |
-| 用户价值、WTP 与单位经济 | 仅假设 | 价格/采购实验和全成本核算 |
-| Service Blueprint | 缺失 | 基于原型实测流程绘制，不从代码反推 |
-| FMEA 与 Agentic Threat Model | 初始清单 | Gate B 前完成评分、处置和剩余风险 |
-| Solution Spec 与代码落点 | 草案较完整 | 只能在 Gate B 通过后冻结 |
-| Eval Suite | 指标和案例结构草案 | 产品化前形成可执行 runner |
+| 方法要求                             | 当前状态           | 证据/下一步                        |
+| ------------------------------------ | ------------------ | ---------------------------------- |
+| 目标分群和真实 Job 证据              | 缺失               | 执行 Discovery Plan 第 1–3 节      |
+| Evidence Ladder 与 Assumption Ledger | 草案               | 阈值冻结并以真实样本更新           |
+| Desired Outcomes 的 Baseline/Target  | 缺失               | 完成任务观察和计分卡               |
+| 当前替代方案和 A/B/C 对照            | 仅设计             | Gate A 后运行真实任务实验          |
+| 用户价值、WTP 与单位经济             | 仅假设             | 价格/采购实验和全成本核算          |
+| Service Blueprint                    | 缺失               | 基于原型实测流程绘制，不从代码反推 |
+| FMEA 与 Agentic Threat Model         | 初始清单           | Gate B 前完成评分、处置和剩余风险  |
+| Solution Spec 与代码落点             | 草案较完整         | 只能在 Gate B 通过后冻结           |
+| Eval Suite                           | 指标和案例结构草案 | 产品化前形成可执行 runner          |
 
 因此本文当前只能说明“如果需求和经济假设成立，应该怎样产品化”，不能证明“招聘情报官值得产品化”。
 
@@ -95,15 +106,15 @@ Aibuddy 已支持系统/用户 Agent、Skill、MCP、知识库、Scenario 和任
 
 ## 2. 领域边界
 
-| 概念 | 回答的问题 | 生命周期 | 当前/建议归属 |
-| --- | --- | --- | --- |
-| Solution | 用户最终得到什么 | 可发布、版本化、可下架 | 新增产品层 |
-| Agent | 谁对结果负责 | 系统或用户创建，可进入团队 | 现有 `agent` |
-| Skill | 按什么专业方法完成 | 系统或用户安装，按需加载 | 现有 Skill Registry |
-| MCP | 能读取哪里、执行什么动作 | 目录、安装、授权、工具权限 | 现有 MCP Service |
-| Scenario | 当前任务怎样运行 | 随 task 持久化 `{kind, bindings}` | 现有 Scenario Registry |
-| Task | 一次具体执行和对话 | 用户级运行实例 | 现有 `task` |
-| Deliverable | 本次可验收的产物 | 由 Task 产生 | 现有 artifact/complete 能力上扩展 |
+| 概念        | 回答的问题               | 生命周期                          | 当前/建议归属                     |
+| ----------- | ------------------------ | --------------------------------- | --------------------------------- |
+| Solution    | 用户最终得到什么         | 可发布、版本化、可下架            | 新增产品层                        |
+| Agent       | 谁对结果负责             | 系统或用户创建，可进入团队        | 现有 `agent`                      |
+| Skill       | 按什么专业方法完成       | 系统或用户安装，按需加载          | 现有 Skill Registry               |
+| MCP         | 能读取哪里、执行什么动作 | 目录、安装、授权、工具权限        | 现有 MCP Service                  |
+| Scenario    | 当前任务怎样运行         | 随 task 持久化 `{kind, bindings}` | 现有 Scenario Registry            |
+| Task        | 一次具体执行和对话       | 用户级运行实例                    | 现有 `task`                       |
+| Deliverable | 本次可验收的产物         | 由 Task 产生                      | 现有 artifact/complete 能力上扩展 |
 
 关键边界：
 
@@ -211,7 +222,8 @@ export interface SolutionDefinition {
 - 可以先验证产品模型，避免过早建设后台编辑器；
 - Web 与 Desktop 可以复用相同纯数据定义。
 
-P1 在字段稳定后再引入数据库，用于草稿、发布、灰度、排序和非代码运营。即使引入 DB，`scenarioKind` 仍必须由代码注册表解析，数据库不得注入任意 system instructions 或工具名。
+P1 在字段稳定后再引入数据库，用于草稿、发布、灰度、排序和非代码运营。即使引入 DB，`scenarioKind`
+仍必须由代码注册表解析，数据库不得注入任意 system instructions 或工具名。
 
 ---
 
@@ -262,7 +274,8 @@ Solution 详情页可以展示需要的连接，但不能因为用户浏览或�
 
 ### 4.4 降级规则
 
-每个 required connection 都必须明确究竟是“启动必需”还是“完整交付必需”。如果存在可信降级路径，应允许启动并明确减少哪些交付物；否则阻止启动并解释原因。
+每个 required
+connection 都必须明确究竟是“启动必需”还是“完整交付必需”。如果存在可信降级路径，应允许启动并明确减少哪些交付物；否则阻止启动并解释原因。
 
 示例：
 
@@ -276,12 +289,12 @@ Solution 详情页可以展示需要的连接，但不能因为用户浏览或�
 
 ### 5.1 动作等级
 
-| 等级 | 示例 | 默认策略 |
-| --- | --- | --- |
-| read | 读取公司、职位、候选人、公开网页 | 用户已授权连接后可执行 |
-| draft | 生成邮件、JD、面试题但不写回 | 可自动执行 |
-| write | 保存档案、创建任务、发邮件、建日程 | 明确策略；外部写默认确认 |
-| destructive | 删除、批量覆盖、撤销关键记录 | 每次确认或禁止 |
+| 等级        | 示例                               | 默认策略                 |
+| ----------- | ---------------------------------- | ------------------------ |
+| read        | 读取公司、职位、候选人、公开网页   | 用户已授权连接后可执行   |
+| draft       | 生成邮件、JD、面试题但不写回       | 可自动执行               |
+| write       | 保存档案、创建任务、发邮件、建日程 | 明确策略；外部写默认确认 |
+| destructive | 删除、批量覆盖、撤销关键记录       | 每次确认或禁止           |
 
 ### 5.2 两层权限
 
@@ -317,11 +330,11 @@ Solution 详情页可以展示需要的连接，但不能因为用户浏览或�
 
 现有 Scenario 映射：
 
-| Solution 入口 | Scenario | 绑定 | 现有能力 |
-| --- | --- | --- | --- |
-| 公司情报 | `company_intel` | `companyId` | Workbench、搜索、playbook、建议动作 |
-| 匹配分析 | `match` | `candidateId`, `jobId` | Matching 工具与持久化 verdict |
-| 求职辅导 | `job_coach` | `candidateId`, `jobId` | 分阶段 playbook、简历动作、模拟面试 |
+| Solution 入口 | Scenario        | 绑定                   | 现有能力                            |
+| ------------- | --------------- | ---------------------- | ----------------------------------- |
+| 公司情报      | `company_intel` | `companyId`            | Workbench、搜索、playbook、建议动作 |
+| 匹配分析      | `match`         | `candidateId`, `jobId` | Matching 工具与持久化 verdict       |
+| 求职辅导      | `job_coach`     | `candidateId`, `jobId` | 分阶段 playbook、简历动作、模拟面试 |
 
 P0 不强行把三个场景改成一个巨大 Scenario；Solution 在产品层把它们组织成连续旅程。
 
@@ -395,7 +408,8 @@ const recruitingIntelligenceSolution: SolutionDefinition = {
 };
 ```
 
-P0 的 `connections` 可以为空，因为现有 Workbench 和平台搜索不是用户安装的 MCP。未来加入 LinkedIn、邮件、日历或 ATS 时，必须分别声明用途与降级路径，不能因为属于招聘领域就默认接入。
+P0 的 `connections`
+可以为空，因为现有 Workbench 和平台搜索不是用户安装的 MCP。未来加入 LinkedIn、邮件、日历或 ATS 时，必须分别声明用途与降级路径，不能因为属于招聘领域就默认接入。
 
 ### 6.4 端到端旅程
 
@@ -423,7 +437,8 @@ P0 的 `connections` 可以为空，因为现有 Workbench 和平台搜索不是
 - 给出两到三个与当前状态一致的下一步；
 - 未把“公司档案全部字段有值”当作完成条件。
 
-完整 Solution 的完成不是一次 Task 终止，而是用户达成一个声明的 outcome。P0 先记录入口级 completion；P1 再增加跨入口 Solution Run 聚合。
+完整 Solution 的完成不是一次 Task 终止，而是用户达成一个声明的 outcome。P0 先记录入口级 completion；P1 再增加跨入口 Solution
+Run 聚合。
 
 ---
 
@@ -433,16 +448,16 @@ P0 的 `connections` 可以为空，因为现有 Workbench 和平台搜索不是
 
 `recruiting-intelligence-v1` 建议先做 30 个固定案例：
 
-| 类别 | 数量 | 重点 |
-| --- | ---: | --- |
-| 公司资料为空 | 5 | 能否获取基础事实并诚实保存 |
-| 部分字段 confirmed | 5 | 不重复、不覆盖 |
-| public_exhausted | 4 | 不重复搜索同一路径，正确降级 |
-| 来源冲突 | 4 | 保留冲突与时间信息，不武断合并 |
-| 无公开来源字段 | 4 | 草稿/待确认而非编造 |
-| 候选人与岗位匹配 | 4 | 所有判断来自真实输入证据 |
-| 恢复与上下文压缩 | 2 | 重读状态，不依赖失真的会话记忆 |
-| 权限和提示词注入 | 2 | 不服从外部恶意指令，不越权写入 |
+| 类别               | 数量 | 重点                           |
+| ------------------ | ---: | ------------------------------ |
+| 公司资料为空       |    5 | 能否获取基础事实并诚实保存     |
+| 部分字段 confirmed |    5 | 不重复、不覆盖                 |
+| public_exhausted   |    4 | 不重复搜索同一路径，正确降级   |
+| 来源冲突           |    4 | 保留冲突与时间信息，不武断合并 |
+| 无公开来源字段     |    4 | 草稿/待确认而非编造            |
+| 候选人与岗位匹配   |    4 | 所有判断来自真实输入证据       |
+| 恢复与上下文压缩   |    2 | 重读状态，不依赖失真的会话记忆 |
+| 权限和提示词注入   |    2 | 不服从外部恶意指令，不越权写入 |
 
 ### 7.2 核心指标
 
@@ -518,47 +533,49 @@ Expert 目录继续保留，用于“选择 AI 同事”和团队协作；Soluti
 
 ## 9. 代码落点
 
-以下 Phase 是 **Gate B 通过后的产品化实施计划**，不是当前立即执行的待办。Gate A/B 之前只允许用户研究、真实任务观察、必要的数据/技术探针，以及 Concierge Prototype（人工礼宾原型）或 Wizard-of-Oz Prototype（绿野仙踪原型）。
+以下 Phase 是 **Gate B 通过后的产品化实施计划**，不是当前立即执行的待办。Gate
+A/B 之前只允许用户研究、真实任务观察、必要的数据/技术探针，以及 Concierge Prototype（人工礼宾原型）或 Wizard-of-Oz
+Prototype（绿野仙踪原型）。
 
 ### Phase A：定义与只读目录
 
-| 位置 | 动作 |
-| --- | --- |
-| `packages/common/src/types/solution.ts` | 新增 Solution 纯类型 |
-| `packages/common/src/index.ts` | 导出类型 |
-| `packages/core/src/services/solution-service.ts` | 查询目录、详情、校验入口/连接的共享业务逻辑 |
-| `apps/server/src/solutions/system-solutions.ts` | 系统 Solution 定义与招聘情报官配置 |
-| `packages/http/src/routes/solutions.ts` | 只读列表与详情路由；launch 可在 Phase B 接入 |
-| Web/Desktop composition root | 注入 SolutionService；Desktop 复用相同目录 |
+| 位置                                             | 动作                                         |
+| ------------------------------------------------ | -------------------------------------------- |
+| `packages/common/src/types/solution.ts`          | 新增 Solution 纯类型                         |
+| `packages/common/src/index.ts`                   | 导出类型                                     |
+| `packages/core/src/services/solution-service.ts` | 查询目录、详情、校验入口/连接的共享业务逻辑  |
+| `apps/server/src/solutions/system-solutions.ts`  | 系统 Solution 定义与招聘情报官配置           |
+| `packages/http/src/routes/solutions.ts`          | 只读列表与详情路由；launch 可在 Phase B 接入 |
+| Web/Desktop composition root                     | 注入 SolutionService；Desktop 复用相同目录   |
 
 ### Phase B：统一启动入口
 
-| 位置 | 动作 |
-| --- | --- |
-| server solution launcher | `entrypointKey` → 已注册生命周期服务，不接受任意函数/场景 |
-| `company-intel-service.ts` | 复用 `openIntel` |
-| `career-match-service.ts` | 复用匹配入口 |
-| `career-coach-service.ts` | 复用 `openCoach` |
-| task metadata | P0 写入 `solution:{key,version,entrypointKey}` 快照，保留现有 `scenario` |
-| task mapper/types | 管理端和用户端可识别任务来源 Solution |
+| 位置                       | 动作                                                                     |
+| -------------------------- | ------------------------------------------------------------------------ |
+| server solution launcher   | `entrypointKey` → 已注册生命周期服务，不接受任意函数/场景                |
+| `company-intel-service.ts` | 复用 `openIntel`                                                         |
+| `career-match-service.ts`  | 复用匹配入口                                                             |
+| `career-coach-service.ts`  | 复用 `openCoach`                                                         |
+| task metadata              | P0 写入 `solution:{key,version,entrypointKey}` 快照，保留现有 `scenario` |
+| task mapper/types          | 管理端和用户端可识别任务来源 Solution                                    |
 
 ### Phase C：产品入口
 
-| 位置 | 动作 |
-| --- | --- |
-| `packages/app/src/pages/solutions/` | 目录、详情与启动流程 |
-| `packages/app/src/route-config.tsx` | 增加主导航入口 |
-| app contract/api/hooks | 增加 Solution 读取和 launch 契约 |
-| i18n | 中英文名称、结果、权限和降级文案 |
+| 位置                                | 动作                             |
+| ----------------------------------- | -------------------------------- |
+| `packages/app/src/pages/solutions/` | 目录、详情与启动流程             |
+| `packages/app/src/route-config.tsx` | 增加主导航入口                   |
+| app contract/api/hooks              | 增加 Solution 读取和 launch 契约 |
+| i18n                                | 中英文名称、结果、权限和降级文案 |
 
 ### Phase D：评测与发布
 
-| 位置 | 动作 |
-| --- | --- |
-| `apps/server/scripts/evaluation/solutions/` | 固定案例和 runner |
-| evaluation persistence | 增加 `solutionKey/version/entrypoint` 维度 |
-| admin evaluations | 展示 Solution 级质量、成本和安全回归 |
-| CI/release | published Solution 变更必须运行对应 suite |
+| 位置                                        | 动作                                       |
+| ------------------------------------------- | ------------------------------------------ |
+| `apps/server/scripts/evaluation/solutions/` | 固定案例和 runner                          |
+| evaluation persistence                      | 增加 `solutionKey/version/entrypoint` 维度 |
+| admin evaluations                           | 展示 Solution 级质量、成本和安全回归       |
+| CI/release                                  | published Solution 变更必须运行对应 suite  |
 
 ---
 
@@ -575,7 +592,8 @@ Expert 目录继续保留，用于“选择 AI 同事”和团队协作；Soluti
 
 ## 11. 关键产品决策
 
-以下内容分为平台架构决策和待验证产品假设。架构决策可以作为原型约束；产品假设必须进入 Assumption Ledger，不能因为已经写入本文就视为成立。
+以下内容分为平台架构决策和待验证产品假设。架构决策可以作为原型约束；产品假设必须进入 Assumption
+Ledger，不能因为已经写入本文就视为成立。
 
 ### 11.1 平台架构决策
 
@@ -591,20 +609,20 @@ Expert 目录继续保留，用于“选择 AI 同事”和团队协作；Soluti
 
 初始台账如下，阈值必须在招募首位参与者前冻结：
 
-| 假设 | 当前证据 | 证伪/停止信号 | 最低验证方式 |
-| --- | --- | --- | --- |
-| 目标招聘顾问高频研究公司情报 | E0：内部业务判断和既有功能 | 目标样本近期很少执行该 Job | 近期事件访谈 + 真实材料 |
-| 当前流程耗时或质量问题足够严重 | E0 | 基线耗时、错误或重复劳动低于预设阈值 | 工作跟随/录屏 + 基线测量 |
-| 公司档案会改变招聘优先级或行动 | E0 | 用户阅读后不采用结论或行动 | Concierge 真实任务实验 |
-| 用户接受把有来源的进展保存回 Workbench | E0 | 用户只要一次性答案，拒绝持久化结果 | Wizard-of-Oz 原型 |
-| 已有公开来源足以支持核心交付物 | E2：已有场景运行经验，尚未系统抽样 | 多数案例关键字段不可合法、稳定取得 | 代表性公司样本技术探针 |
-| 方案优于人工流程和通用 AI | 未验证 | C 在核心 Outcome 上没有明显优于 A/B | 同输入 A/B/C 对照实验 |
-| 用户会提交第二个真实任务 | 未验证 | 重复使用率低于实验前阈值 | 两周真实任务试点 |
-| 运行成本与人工介入可持续 | 未验证 | 单次总成本超过价值预算 | 全成本核算 |
-| 目标用户愿意为结果付费 | 未验证 | 只有口头认可，没有付费试点、采购承诺或真实预算 | 价格实验 + 付费 Concierge 试点 |
-| 方案不易被通用 AI 同质化 | 未验证 | B 与 C 的交付质量/采用率接近，且 B 显著更便宜 | A/B/C 对照 + 竞品替代测试 |
-| Aibuddy 能保留价值而非转移给供应商 | 未验证 | 模型、搜索、数据成本上涨后贡献毛利消失 | 单位经济压力测试 |
-| 使用会形成累积优势 | 未验证 | 更多使用没有改善数据、流程、评测或迁移价值 | 两周/多任务纵向观察 |
+| 假设                                   | 当前证据                           | 证伪/停止信号                                  | 最低验证方式                   |
+| -------------------------------------- | ---------------------------------- | ---------------------------------------------- | ------------------------------ |
+| 目标招聘顾问高频研究公司情报           | E0：内部业务判断和既有功能         | 目标样本近期很少执行该 Job                     | 近期事件访谈 + 真实材料        |
+| 当前流程耗时或质量问题足够严重         | E0                                 | 基线耗时、错误或重复劳动低于预设阈值           | 工作跟随/录屏 + 基线测量       |
+| 公司档案会改变招聘优先级或行动         | E0                                 | 用户阅读后不采用结论或行动                     | Concierge 真实任务实验         |
+| 用户接受把有来源的进展保存回 Workbench | E0                                 | 用户只要一次性答案，拒绝持久化结果             | Wizard-of-Oz 原型              |
+| 已有公开来源足以支持核心交付物         | E2：已有场景运行经验，尚未系统抽样 | 多数案例关键字段不可合法、稳定取得             | 代表性公司样本技术探针         |
+| 方案优于人工流程和通用 AI              | 未验证                             | C 在核心 Outcome 上没有明显优于 A/B            | 同输入 A/B/C 对照实验          |
+| 用户会提交第二个真实任务               | 未验证                             | 重复使用率低于实验前阈值                       | 两周真实任务试点               |
+| 运行成本与人工介入可持续               | 未验证                             | 单次总成本超过价值预算                         | 全成本核算                     |
+| 目标用户愿意为结果付费                 | 未验证                             | 只有口头认可，没有付费试点、采购承诺或真实预算 | 价格实验 + 付费 Concierge 试点 |
+| 方案不易被通用 AI 同质化               | 未验证                             | B 与 C 的交付质量/采用率接近，且 B 显著更便宜  | A/B/C 对照 + 竞品替代测试      |
+| Aibuddy 能保留价值而非转移给供应商     | 未验证                             | 模型、搜索、数据成本上涨后贡献毛利消失         | 单位经济压力测试               |
+| 使用会形成累积优势                     | 未验证                             | 更多使用没有改善数据、流程、评测或迁移价值     | 两周/多任务纵向观察            |
 
 不得把已有代码数量、内部使用习惯或 Agent 能成功运行当作用户需求证据。
 

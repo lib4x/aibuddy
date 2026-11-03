@@ -46,6 +46,7 @@ import {
   injectUserSkills,
   MAIN_INSTRUCTIONS,
   runAgentLoop,
+  sanitizeUserReminders,
   toAgentUIMessageStream,
   toStreamWriter,
   tryAttachToolDiscovery,
@@ -155,6 +156,8 @@ export interface TaskTurnContextDeps {
 
 /** Host-owned effects emitted at task-turn lifecycle boundaries. */
 export interface TaskTurnLifecycle {
+  /** Optional host execution clock. Called inside the task lock, once per resume; cleanup receives the stream end time. */
+  onExecutionStart?(taskId: string, userId: string, messageId: string): Promise<(endedAt: number) => Promise<void>>;
   /** Release host resources after the stream settles. */
   onCleanup?(taskId: string): void;
   /** Emit the turn-end lifecycle event. */
@@ -387,6 +390,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
   const lockAcquired = await deps.control.taskLock.acquire(taskId);
   if (!lockAcquired) throw AppError.conflict("Task is already being processed");
 
+  let stopExecution: ((endedAt: number) => Promise<void>) | undefined;
   try {
     // 1. Load the task row for model / planning binding + credit check. The inbound
     // message was persisted synchronously in preflight on the request path — NOT here.
@@ -396,6 +400,8 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
 
     // 2. Load task data (raw message stream; prefix rebuilt by buildTurnInput).
     const { uiMessages, assistantMessageId, oldAssistantMessage } = await deps.taskService.loadTaskData(taskId);
+
+    stopExecution = await deps.lifecycle?.onExecutionStart?.(taskId, userId, assistantMessageId);
 
     log?.info("stream.starting", { taskId, msgCount: uiMessages.length });
 
@@ -566,7 +572,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
         // User-explicit skill activation (`/skill-name`) — validate names, produce a
         // directive reminder; failures surface as a reminder block, don't abort the round.
         const injectedMessages = await injectUserSkills({
-          messages: uiMessages as AppMessage[],
+          messages: sanitizeUserReminders(uiMessages as AppMessage[]),
           context,
           toolKeys,
         });
@@ -621,6 +627,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
       },
 
       onEnd: async ({ messages, isAborted }) => {
+        const endedAt = Date.now();
         try {
           await finalizeTurnTail(
             deps,
@@ -634,6 +641,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
         } catch (error) {
           log?.error("assistant.persist_failed", { taskId, error });
         } finally {
+          await stopExecution?.(endedAt).catch((error) => log?.error("execution.finish_failed", { taskId, error }));
           unsubscribeAbort();
           deps.control.abortRegistry.remove(taskId);
           deps.lifecycle?.onCleanup?.(taskId);
@@ -658,6 +666,7 @@ export async function runTaskTurn(deps: RunTaskTurnDeps, params: RunTaskTurnPara
     });
   } catch (error) {
     // Setup threw before the stream's onEnd could wire up (which normally releases).
+    await stopExecution?.(Date.now()).catch((err) => log?.error("execution.finish_failed", { taskId, error: err }));
     deps.control.abortRegistry.remove(taskId);
     await deps.control.taskLock.release(taskId);
     throw error;

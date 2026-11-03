@@ -6,12 +6,12 @@ import { aiGenerateText } from "@aibuddy/ai";
 import { getLogger } from "@aibuddy/logger";
 
 import { COMPACTION_SUMMARIZE_TIMEOUT_MS } from "./config";
+import type { CompactionDeps } from "./contracts";
 import { addressKey, canonicalizeText, type PartMessage, type UIPart } from "./part-message";
 import type { SnapshotEntry, SnapshotStore, SummarySnapshot } from "./snapshot/snapshot-store";
 import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_TOKENS, SUMMARY_OVER_BUDGET_NOTE } from "./summary-instructions";
 import { estimateTokens } from "./token-utils";
 import type { ToolCompactor, ToolPart } from "./tool-compactor";
-import type { CompactionDeps } from "./contracts";
 import { cap, extractSummaryBlock, stringifyValue } from "./utils/text";
 
 const log = getLogger("compaction-reducers");

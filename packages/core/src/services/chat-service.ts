@@ -1,9 +1,9 @@
 import type { ChatConversation, ChatMessageItem } from "@aibuddy/common";
 import { CHAT_ADMIN_ROLES } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
-import type { NudgeScheduler } from "../infra/nudge-scheduler";
 import { getLogger } from "@aibuddy/logger";
+
+import type { NudgeScheduler } from "../infra/nudge-scheduler";
 import type {
   AddMemberInput,
   AgentMemberInfo,
@@ -45,10 +45,7 @@ const log = getLogger("chat-service");
  */
 export interface ChatService {
   list(userId: string): Promise<ChatConversation[]>;
-  create(
-    userId: string,
-    data: { type?: "direct" | "group"; name?: string; agentId?: string },
-  ): Promise<string>;
+  create(userId: string, data: { type?: "direct" | "group"; name?: string; agentId?: string }): Promise<string>;
   get(userId: string, conversationId: string): Promise<ChatConversation & { members?: ChatMemberInfo[] }>;
   remove(userId: string, conversationId: string): Promise<void>;
   /** Clear the transcript (messages + compaction state), keeping the conversation, members, and settings. */

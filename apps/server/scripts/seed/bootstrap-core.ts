@@ -11,7 +11,8 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { ADMIN_PERMISSION_CATALOG, MODEL_CATALOG, TOOL_CONFIG_METAS } from "@aibuddy/common";
+import { MODEL_CATALOG, TOOL_CONFIG_METAS } from "@aibuddy/common";
+import { getRbacPermissionCatalog } from "@aibuddy/core";
 
 import { db } from "../../src/db";
 import {
@@ -20,12 +21,12 @@ import {
   featuredScenario,
   mcpServer,
   model,
-  rbacPermission,
   rbacRole,
   rbacRolePermission,
   rbacVersion,
   tierConfig,
 } from "../../src/db/schemas";
+import { createRbacRepository } from "../../src/repositories/rbac-repository";
 
 // ============================================================================
 // Helper
@@ -190,9 +191,21 @@ async function seedRoles() {
   console.log("\n--- Roles ---");
 
   const roles = [
-    { id: "admin", name: "Admin", description: "Full system access", isSystem: true },
-    { id: "user", name: "User", description: "Standard user account", isSystem: true },
-    { id: "guest", name: "Guest", description: "Read-only access", isSystem: true },
+    {
+      id: "admin",
+      name: "Admin",
+      purpose: "System administration and access governance",
+      description: "Full system access",
+      isSystem: true,
+    },
+    {
+      id: "user",
+      name: "User",
+      purpose: "Personal work and collaboration",
+      description: "Standard user account",
+      isSystem: true,
+    },
+    { id: "guest", name: "Guest", purpose: "Read shared information", description: "Read-only access", isSystem: true },
   ];
 
   for (const r of roles) {
@@ -527,25 +540,10 @@ async function seedMcpServers() {
 async function seedRbac() {
   console.log("\n--- RBAC (permissions) ---");
 
-  // Sync the static catalog into rbac_permission (upsert-safe).
-  const allPerms = ADMIN_PERMISSION_CATALOG.flatMap((group) =>
-    group.permissions.map((p) => ({
-      id: p.key,               // e.g. "users:read"
-      name: p.name,
-      module: p.key.split(":")[0], // e.g. "users"
-      riskLevel: "low" as const,
-    })),
-  );
-
-  for (const p of allPerms) {
-    await upsert(
-      `perm ${p.id}`,
-      () => db.query.rbacPermission.findFirst({ where: eq(rbacPermission.id, p.id) }),
-      async () => {
-        await db.insert(rbacPermission).values(p);
-      },
-    );
-  }
+  const allPerms = getRbacPermissionCatalog();
+  await createRbacRepository(db).transaction(async (tx) => {
+    if (await tx.synchronizePermissions(allPerms)) await tx.bumpVersion();
+  });
 
   // admin role holds every permission (role.id = "admin").
   for (const p of allPerms) {

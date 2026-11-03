@@ -137,8 +137,16 @@
         "hiring": "Hiring",
         "reputation": "Reputation"
       },
-      "conf": { "high": "High confidence", "medium": "Medium confidence", "low": "Low confidence" },
-      "prio": { "P0": "Act now", "P1": "Follow up soon", "P2": "Watch" },
+      "conf": {
+        "high": "High confidence",
+        "medium": "Medium confidence",
+        "low": "Low confidence"
+      },
+      "prio": {
+        "P0": "Act now",
+        "P1": "Follow up soon",
+        "P2": "Watch"
+      },
       "dataStatus": {
         "needs_review": "Needs review",
         "confirmed": "Confirmed",
@@ -355,8 +363,15 @@
       "collapse": "Collapse",
       "summary": "{{carried}} carried · {{retained}} set aside · {{dropped}} dropped · {{persisted}} saved",
       "supersededMeta": "{{count}} superseded",
-      "scope": { "own": "this task", "client": "this client", "generic": "general" },
-      "savedTo": { "project": "memory · project", "reference": "memory · reference" }
+      "scope": {
+        "own": "this task",
+        "client": "this client",
+        "generic": "general"
+      },
+      "savedTo": {
+        "project": "memory · project",
+        "reference": "memory · reference"
+      }
     },
     "browser": {
       "navigate": "Navigate",
@@ -406,6 +421,7 @@
     "notifications": "Notifications",
     "billing": "Billing",
     "admin": "Admin",
+    "access": "Permission center",
     "more": "More",
     "logout": "Log out",
     "loggingOut": "Logging out..."
@@ -417,5 +433,15 @@
     "later": "Not now",
     "blockedTitle": "Notifications blocked",
     "blockedSubtitle": "Re-enable them in your browser's site settings"
+  },
+  "memberPicker": {
+    "search": "Search member name or account",
+    "all": "All members",
+    "selected": "Selected",
+    "empty": "No matching members.",
+    "count": "{{count}} selected",
+    "help": "Select members and confirm to update the selection.",
+    "cancel": "Cancel",
+    "confirm": "Confirm selection"
   }
 }

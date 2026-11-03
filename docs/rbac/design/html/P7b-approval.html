@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>变更单详情</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      a {
+        color: #2563eb;
+      }
+      a:hover {
+        color: #1d4ed8;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e3e6eb;
+        border-radius: 10px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid #dadde3;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 12px;
+        background: #ffffff;
+        color: #1b1f24;
+        line-height: 18px;
+        white-space: nowrap;
+      }
+      .sw {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        display: inline-block;
+        flex: none;
+      }
+      .rd {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #dc2626;
+        display: inline-block;
+        flex: none;
+      }
+      .btn {
+        font-family: inherit;
+        font-size: 13px;
+        border: 1px solid #d4d8de;
+        background: #ffffff;
+        color: #1b1f24;
+        border-radius: 8px;
+        padding: 0 14px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .btn.pri {
+        background: #1b1f24;
+        border-color: #1b1f24;
+        color: #ffffff;
+      }
+      .btn.sm {
+        height: 28px;
+        font-size: 12px;
+        padding: 0 10px;
+      }
+      .inp {
+        font-family: inherit;
+        font-size: 13px;
+        border: 1px solid #d4d8de;
+        border-radius: 8px;
+        height: 34px;
+        padding: 0 12px;
+        background: #ffffff;
+        color: #1b1f24;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+      }
+      .t-rule {
+        font-size: 11px;
+        color: #0f766e;
+        border: 1px solid #0f766e;
+        border-radius: 4px;
+        padding: 0 5px;
+        line-height: 17px;
+        white-space: nowrap;
+      }
+      .t-man {
+        font-size: 11px;
+        color: #1d4ed8;
+        border: 1px solid #2563eb;
+        border-radius: 4px;
+        padding: 0 5px;
+        line-height: 17px;
+        white-space: nowrap;
+      }
+      .r-low {
+        font-size: 11px;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        background: #eef0f3;
+        color: #4a525c;
+      }
+      .r-mid {
+        font-size: 11px;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .r-high {
+        font-size: 11px;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        background: #fee2e2;
+        color: #b91c1c;
+      }
+      .new {
+        font-size: 10px;
+        line-height: 14px;
+        color: #15803d;
+        border: 1px solid #15803d;
+        border-radius: 4px;
+        padding: 0 3px;
+      }
+      .muted {
+        color: #5b6470;
+      }
+      .cap {
+        font-size: 12px;
+      }
+      .th {
+        font-size: 12px;
+        color: #5b6470;
+        font-weight: 500;
+        background: #f6f7f9;
+      }
+      .row {
+        display: grid;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        font-size: 13px;
+        border-top: 1px solid #eef0f3;
+      }
+      .tab {
+        padding: 8px 2px;
+        font-size: 14px;
+        color: #5b6470;
+        border-bottom: 2px solid transparent;
+      }
+      .tab.on {
+        color: #1b1f24;
+        font-weight: 600;
+        border-bottom-color: #1b1f24;
+      }
+      .tg {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px dashed #d4d8de;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 12px;
+        color: #5b6470;
+        background: #ffffff;
+        line-height: 18px;
+      }
+      .tg::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        border: 1px solid #9aa1aa;
+        box-sizing: border-box;
+      }
+      .tg.on {
+        border-style: solid;
+        border-color: #7c3aed;
+        background: #f5f1fe;
+        color: #1b1f24;
+      }
+      .tg.on::before {
+        background: #7c3aed;
+        border-color: #7c3aed;
+      }
+      .tg.chg {
+        box-shadow: 0 0 0 1.5px #ca8a04;
+      }
+      .stat b {
+        display: block;
+        font-size: 22px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat span {
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .tr {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        border-radius: 6px;
+        padding-right: 8px;
+        font-size: 13px;
+        color: #1b1f24;
+      }
+      .tr .ct {
+        margin-left: auto;
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .car {
+        width: 16px;
+        text-align: center;
+        color: #8a929c;
+        font-size: 10px;
+      }
+      .cb {
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid #9aa1aa;
+        border-radius: 3px;
+        box-sizing: border-box;
+        flex: none;
+      }
+      .cb.on {
+        background: #1b1f24;
+        border-color: #1b1f24;
+      }
+      .navg {
+        font-size: 11px;
+        color: #8a929c;
+        padding: 14px 12px 4px;
+        letter-spacing: 1px;
+      }
+      .navi {
+        display: flex;
+        align-items: center;
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 8px;
+        color: #4a525c;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      .navi.on {
+        background: #f1f3f6;
+        color: #1b1f24;
+        font-weight: 600;
+      }
+      .badge {
+        margin-left: auto;
+        font-size: 11px;
+        background: #dc2626;
+        color: #ffffff;
+        border-radius: 999px;
+        padding: 0 7px;
+        line-height: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      style="
+        width: 1440px;
+        height: 860px;
+        box-sizing: border-box;
+        background: #f6f7f9;
+        display: flex;
+        flex-direction: column;
+        font-family:
+          &quot;Noto Sans SC&quot;, &quot;Noto Sans CJK SC&quot;, &quot;PingFang SC&quot;, &quot;Microsoft YaHei&quot;,
+          sans-serif;
+        color: #1b1f24;
+      "
+    >
+      <header
+        style="
+          height: 56px;
+          flex: none;
+          background: #ffffff;
+          border-bottom: 1px solid #e3e6eb;
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          padding: 0 20px;
+        "
+      >
+        <div
+          style="
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: #1b1f24;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 700;
+          "
+        >
+          权
+        </div>
+        <div style="font-size: 15px; font-weight: 600">权限中心</div>
+        <div class="muted" style="font-size: 13px">/ 变更单详情</div>
+        <div class="inp" style="margin-left: auto; width: 300px; color: #8a929c">搜索员工、部门、角色、权限编码</div>
+        <div
+          style="
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #e6e9ee;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 600;
+            color: #4a525c;
+          "
+        >
+          管
+        </div>
+      </header>
+      <div style="flex: 1; display: flex; min-height: 0">
+        <nav
+          aria-label="主导航"
+          style="
+            width: 200px;
+            flex: none;
+            background: #ffffff;
+            border-right: 1px solid #e3e6eb;
+            padding: 4px 12px 16px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+          "
+        >
+          <div class="navg">工作台</div>
+          <a class="navi" href="P1-home.html">概览</a>
+          <div class="navg">授权</div>
+          <a class="navi" href="P2-people.html">人员授权</a>
+          <a class="navi" href="P3-rules.html">入职规则</a>
+          <div class="navg">定义</div>
+          <a class="navi" href="P4-roles.html">角色管理</a>
+          <a class="navi" href="P5-permissions.html">权限点</a>
+          <div class="navg">治理</div>
+          <a class="navi" href="P6-query.html">权限查询</a>
+          <a class="navi on" href="P7-changes.html">
+            变更单
+            <span class="badge">1</span>
+          </a>
+          <a class="navi" href="P8-audit.html">审计日志</a>
+        </nav>
+        <main style="flex: 1; min-width: 0; padding: 20px 28px 28px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; align-items: flex-end; gap: 10px">
+            <div style="flex: 1">
+              <h1 style="font-size: 22px; font-weight: 600; margin: 0">变更单详情</h1>
+              <div class="muted" style="font-size: 13px; margin-top: 4px">
+                审批人在这里查看改动与影响，决定通过或驳回。
+              </div>
+            </div>
+          </div>
+          <div class="muted" style="font-size: 13px; margin-top: -8px">
+            <a href="P7-changes.html">变更单</a>
+            / CR-1015-03 ·
+            <span
+              style="
+                font-size: 12px;
+                background: #fff8e6;
+                color: #92400e;
+                border: 1px solid #f3d58a;
+                border-radius: 999px;
+                padding: 1px 8px;
+              "
+            >
+              待审批
+            </span>
+            · 提交人 运营中心管理员 · 审批人 安全团队
+          </div>
+          <div class="card" style="padding: 12px 16px; font-size: 13px; color: #4a525c; line-height: 20px">
+            <b style="color: #1b1f24; font-weight: 600">理由：</b>
+            Q4 经营分析需要，平台研发部只读查看订单与财务报表；运营在大促期间协助处理退款。
+          </div>
+          <div style="display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start">
+            <div style="display: flex; flex-direction: column; gap: 16px">
+              <div class="card" style="overflow: hidden">
+                <div style="padding: 12px 16px; font-size: 15px; font-weight: 600">变更内容 · 6</div>
+                <div class="row th" style="grid-template-columns: 20px 150px minmax(0, 1fr) 100px">
+                  <span></span>
+                  <span>对象</span>
+                  <span>改动</span>
+                  <span style="text-align: right">影响</span>
+                </div>
+                <div class="row" style="grid-template-columns: 20px 150px minmax(0, 1fr) 100px">
+                  <span style="color: #15803d; font-weight: 700">＋</span>
+                  <span>新建角色</span>
+                  <span>数据分析师（data_analyst）</span>
+                  <span class="muted" style="text-align: right">—</span>
+                </div>
+                <div class="row" style="grid-template-columns: 20px 150px minmax(0, 1fr) 100px">
+                  <span style="color: #15803d; font-weight: 700">＋</span>
+                  <span>角色 · 数据分析师</span>
+                  <span>查看用户、查看订单、查看财务报表（0 → 3）</span>
+                  <span class="muted" style="text-align: right">随规则生效</span>
+                </div>
+                <div class="row" style="grid-template-columns: 20px 150px minmax(0, 1fr) 100px">
+                  <span style="color: #15803d; font-weight: 700">＋</span>
+                  <span>入职规则</span>
+                  <span>平台研发部（含下级）→ 数据分析师</span>
+                  <span style="text-align: right">18 人</span>
+                </div>
+                <div class="row" style="grid-template-columns: 20px 150px minmax(0, 1fr) 100px; background: #fef6f6">
+                  <span style="color: #15803d; font-weight: 700">＋</span>
+                  <span>角色 · 运营</span>
+                  <span>
+                    订单退款
+                    <span class="r-high">高危</span>
+                    （5 → 6）
+                  </span>
+                  <span style="text-align: right">14 人</span>
+                </div>
+              </div>
+              <div
+                class="card"
+                style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13px"
+              >
+                <div style="font-size: 15px; font-weight: 600">影响的员工 · 32</div>
+                <div class="muted">
+                  平台研发部 18 人将通过新规则获得「数据分析师」 ·
+                  <a href="#">名单</a>
+                </div>
+                <div class="muted">
+                  拥有「运营」的 14 人将获得「订单退款」：规则 12 人、手动 2 人（孙杰、邓勇） ·
+                  <a href="#">名单</a>
+                </div>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 16px">
+              <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+                <div style="font-size: 15px; font-weight: 600">审批</div>
+                <div class="muted cap">审批意见（驳回时必填）</div>
+                <div class="inp" style="height: 72px; align-items: flex-start; padding-top: 8px">
+                  订单退款建议加有效期至 12 月 31 日。
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+                  <button class="btn" style="justify-content: center; color: #b91c1c; border-color: #fca5a5">
+                    驳回
+                  </button>
+                  <button
+                    class="btn"
+                    style="justify-content: center; background: #15803d; border-color: #15803d; color: #ffffff"
+                  >
+                    通过并生效
+                  </button>
+                </div>
+                <div class="muted cap" style="line-height: 18px">
+                  通过后在一个事务内执行 6 项，写审计日志，刷新 32 人的鉴权缓存。可逐项驳回。
+                </div>
+              </div>
+              <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+                <div style="font-size: 15px; font-weight: 600">进度</div>
+                <div style="display: flex; gap: 8px; align-items: center">
+                  <span style="width: 10px; height: 10px; border-radius: 50%; background: #15803d"></span>
+                  已提交 · 运营中心管理员
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center">
+                  <span style="width: 10px; height: 10px; border-radius: 50%; background: #ca8a04"></span>
+                  安全团队审批中（含高危、含规则变更）
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center" class="muted">
+                  <span style="width: 10px; height: 10px; border-radius: 50%; background: #d4d8de"></span>
+                  生效并通知员工
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

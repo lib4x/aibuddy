@@ -31,6 +31,9 @@ x-server-env: &server-env
   NODE_ENV: production
   DATABASE_URL: postgresql://${POSTGRES_USER:-aibuddy}:${POSTGRES_PASSWORD:-aibuddy}@postgres:5432/${POSTGRES_DB:-aibuddy}
   REDIS_URL: redis://redis:6379/0
+  TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-false}
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
   BASE_URL: ${BASE_URL:-http://localhost:8001}
   # AI

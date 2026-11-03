@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import type { UserTier, ReasoningEffort } from "@aibuddy/common";
+import type { ReasoningEffort, UserTier } from "@aibuddy/common";
 import type { ModelRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";

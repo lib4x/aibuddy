@@ -123,12 +123,8 @@ describe("team task revision history", () => {
     await repo.transitionTaskStatus(task.id, ["claimable"], "in_progress");
     await repo.completeTask(task.id, { summary: "Delivered", artifactPaths: [] });
 
-    await expect(repo.failTask(task.id, "errored", "late error")).rejects.toThrow(
-      "cannot transition to failed",
-    );
-    await expect(repo.cancelTask(task.id, "late cancellation")).rejects.toThrow(
-      "cannot transition to cancelled",
-    );
+    await expect(repo.failTask(task.id, "errored", "late error")).rejects.toThrow("cannot transition to failed");
+    await expect(repo.cancelTask(task.id, "late cancellation")).rejects.toThrow("cannot transition to cancelled");
     await expect(repo.getTask(task.id)).resolves.toMatchObject({
       status: "completed",
       result: { summary: "Delivered" },

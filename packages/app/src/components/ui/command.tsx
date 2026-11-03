@@ -68,7 +68,7 @@ function CommandInput({
       className={cn(
         "flex items-center gap-2",
         filled
-          ? "m-2 mb-1 h-9 rounded-lg border px-2.5 transition-colors bg-muted/40 focus-within:bg-background focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15"
+          ? "bg-muted/40 focus-within:bg-background focus-within:border-primary focus-within:ring-primary/15 m-2 mb-1 h-9 rounded-lg border px-2.5 transition-colors focus-within:ring-2"
           : "h-9 border-b px-3",
       )}
     >

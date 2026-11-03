@@ -28,8 +28,8 @@ import "dotenv/config";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { createWorkbenchService } from "@aibuddy/workbench";
 import type { Company, RecordSignalInput, UpsertCompanyInput } from "@aibuddy/common";
+import { createWorkbenchService } from "@aibuddy/workbench";
 
 import { db } from "../src/db";
 import { createWorkbenchRepository } from "../src/repositories/workbench-repository";
@@ -127,7 +127,9 @@ async function main() {
 
   for (const file of files) {
     const path = resolve(process.cwd(), file);
-    const lines = readFileSync(path, "utf8").split("\n").filter((l) => l.trim().length > 0);
+    const lines = readFileSync(path, "utf8")
+      .split("\n")
+      .filter((l) => l.trim().length > 0);
     console.log(`\n${path} — ${lines.length} 条记录${dryRun ? "（dry-run，不写库）" : ""}\n`);
 
     for (const line of lines) {
@@ -184,9 +186,7 @@ async function main() {
         // New companies land `needs_review` (the service enforces this) — the
         // human backstop for auto-filed entities stays intact.
         const company = await service.upsertCompany(
-          resolution.kind === "create"
-            ? record.company
-            : { ...record.company, id: resolution.company.id },
+          resolution.kind === "create" ? record.company : { ...record.company, id: resolution.company.id },
         );
         if (resolution.kind === "create") stats.created++;
         else stats.matched++;

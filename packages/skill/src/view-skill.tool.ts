@@ -26,23 +26,22 @@
 import { zodSchema } from "ai";
 import { z } from "zod";
 
+import { renderTemplate } from "@aibuddy/common";
 import {
   viewSkillBaseConfig,
   type ViewSkillError,
   type ViewSkillInput,
   type ViewSkillOutput,
 } from "@aibuddy/common/tools/view-skill.tool";
+import { compacted, defineTool, skipCompaction } from "@aibuddy/tool";
+import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
-import { renderTemplate } from "@aibuddy/common";
 import { createSkillActivations } from "./activation";
 import { buildSkillAuditEvent, emitSkillAuditEvent } from "./audit";
 import { filterByAllowedTools, trustLevelFor, wrapWithTrustBoundary } from "./policy";
 import { copySkillIntoSandbox, createSkillCopyTracker, skillMountPath } from "./sandbox-mount";
 import { stripFrontmatter, type SkillMetadata } from "./skill-parser";
 import { defaultSkillScopes, skillRegistry } from "./skill-registry";
-import { defineTool } from "@aibuddy/tool";
-import { compacted, skipCompaction } from "@aibuddy/tool";
-import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 
 // ============================================================================
 // Prompt templates

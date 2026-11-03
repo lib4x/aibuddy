@@ -127,7 +127,7 @@ export function ScoreDial(props: ScoreDialProps) {
             {props.from} → <span className="text-foreground font-semibold">{props.to}</span>
           </span>
           {lift > 0 ? (
-            <span className="text-success bg-success/10 rounded-full px-1.5 font-mono text-2xs font-bold tabular-nums">
+            <span className="text-success bg-success/10 text-2xs rounded-full px-1.5 font-mono font-bold tabular-nums">
               +{lift}
             </span>
           ) : null}
@@ -161,7 +161,7 @@ export function VerdictBar({ met, partial, unmet }: { met: number; partial: numb
         {partial > 0 ? <span className="bg-warning" style={{ flexGrow: partial }} /> : null}
         {unmet > 0 ? <span className="bg-destructive" style={{ flexGrow: unmet }} /> : null}
       </span>
-      <span className="flex gap-2 font-mono text-2xs tabular-nums">
+      <span className="text-2xs flex gap-2 font-mono tabular-nums">
         <span className="text-success">{t("tools.matching.metN", { count: met, defaultValue: `${met} 满足` })}</span>
         {partial > 0 ? (
           <span className="text-warning">
@@ -235,7 +235,7 @@ export function VerdictRow({
       <div className="min-w-0">
         <div className="text-foreground text-xs">{requirement}</div>
         {evidence ? (
-          <div className="border-border text-muted-foreground mt-1 border-l-2 pl-2 text-2xs leading-relaxed">
+          <div className="border-border text-muted-foreground text-2xs mt-1 border-l-2 pl-2 leading-relaxed">
             {evidenceSource ? <span className="text-primary font-semibold">{evidenceSource}：</span> : null}
             {evidence}
           </div>

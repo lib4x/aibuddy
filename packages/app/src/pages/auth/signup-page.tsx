@@ -4,21 +4,25 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SaveButton } from "@/components/ui/save-button";
 import { Separator } from "@/components/ui/separator";
 import githubLogo from "@/assets/logos/github.svg";
 import googleLogo from "@/assets/logos/google.svg";
 import { useRouter } from "@/context/router-context";
 import { useAuthClient } from "@/context/service-context";
 import { useRegister } from "@/hooks/use-auth";
+import { useTurnstile } from "@/hooks/use-turnstile";
 
 export function SignupPage() {
   const { t } = useTranslation("auth");
   const { navigate, Link } = useRouter();
   const register = useRegister();
   const auth = useAuthClient();
+  const turnstile = useTurnstile();
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const handleSubmit = async (formData: FormData) => {
+    if (!turnstile.ready) return;
     setValidationError(null);
     const email = formData.get("email") as string;
     const password = formData.get("password") as string;
@@ -35,10 +39,12 @@ export function SignupPage() {
     }
 
     try {
-      await register.mutateAsync({ email, password, name });
+      await register.mutateAsync({ email, password, name, captchaToken: turnstile.token });
       navigate("/tasks");
     } catch {
       // error available via register.error
+    } finally {
+      turnstile.reset();
     }
   };
 
@@ -152,9 +158,15 @@ export function SignupPage() {
             />
           </div>
 
-          <Button type="submit" disabled={register.isPending} className="h-10 w-full">
-            {register.isPending ? t("signingUp", "Creating account...") : t("signup")}
-          </Button>
+          {turnstile.widget}
+          <SaveButton
+            type="submit"
+            pending={register.isPending}
+            disabled={!turnstile.ready}
+            label={t("signup")}
+            savingLabel={t("signingUp")}
+            className="h-10 w-full"
+          />
         </form>
 
         <p className="text-muted-foreground text-center text-sm">

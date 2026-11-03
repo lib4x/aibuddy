@@ -21,6 +21,7 @@
     "enable": "保存并启用",
     "disable": "停用专家",
     "enabled": "专家已启用",
+    "newDraft": "新建草稿",
     "disabled": "专家已停用",
     "unsaved": "有未保存的内容 · Ctrl / ⌘ S 保存",
     "previous": "上一步",
@@ -94,18 +95,40 @@
     "liveNotice": "此专家已启用。保存会直接更新当前配置；试用前也会保存。当前不提供与线上配置隔离的草稿。",
     "versionHint": "版本保存工作指令、模型和工具配置，不包含名称、头像等展示信息。保存版本不会自动切换激活版本。",
     "saveBeforeVersions": "请先保存当前更改，再查看或恢复版本。",
-    "required": "请填写有效名称、标识、核心职责与工作方法后再试用或发布。",
+    "required": "请填写有效名称、标识、调用说明和非空 Markdown 指令后再试跑或发布。",
     "saveError": "保存失败，输入已保留。请检查专家标识是否重复后重试。",
     "previewError": "配置已保存，但试用创建失败，请重试。",
     "versionError": "配置已保存，但版本保存失败，请重试。",
     "activationError": "版本激活失败，请重试。",
-    "versionsError": "版本列表加载失败，请重新打开。"
+    "versionsError": "版本列表加载失败，请重新打开。",
+    "release": "发布变更",
+    "releaseTitle": "准备发布这次改进",
+    "identity": "专家身份",
+    "identityHint": "编辑名称、头像和展示资料。这些修改将保留在当前草稿中。",
+    "subagent": "团队专家",
+    "caseCount": "{{count}} 个验证案例",
+    "routingDescription": "调用说明",
+    "routingHint": "帮助主助手判断何时委派任务",
+    "draftHint": "仅保存为草稿，发布后用于新任务",
+    "shortcut": "Ctrl / ⌘ S 保存",
+    "labTitle": "试跑",
+    "labHint": "给它一项工作，看看你的指令如何执行。",
+    "labEmpty": "从一次真实委派开始。",
+    "yourTask": "你的任务",
+    "cases": "验证案例",
+    "taskPlaceholder": "把你会交给它的任务，写在这里…",
+    "taskShortcut": "Enter 发送 · Shift + Enter 换行",
+    "sendTask": "发送",
+    "realRunHint": "使用真实对话运行，沿用平台计费与权限规则",
+    "done": "完成",
+    "toolsDefault": "默认能力",
+    "toolsCount": "{{count}} 项能力"
   },
   "sidebar": "设计台",
   "page": {
     "title": "设计台",
-    "subtitle": "设计、测试并发布 Agent",
-    "newAgent": "新建专家"
+    "subtitle": "为 Agent Team 设计、测试并发布 AI 专家",
+    "newAgent": "创建专家"
   },
   "agentCard": {
     "tools": "{{count}} 个工具",
@@ -320,7 +343,7 @@
     "adjust": "需要调整",
     "awaitingReview": "待人工评审",
     "notRun": "尚未运行",
-    "runHint": "填写请求与预期后，点击右上角“准备运行”。对话将使用已保存的草稿快照。",
+    "runHint": "填写请求与预期后，点击“准备运行”。对话将使用已保存的草稿快照。",
     "verdictHint": "等待专家完整回复后，对照左侧预期给出人工结论。创建对话本身不代表验证通过。",
     "readyToRun": "草稿快照已准备好，发送案例请求以开始实际运行。",
     "sendTask": "发送案例请求",
@@ -389,6 +412,7 @@
       "context": "记忆与扩展"
     },
     "names": {
+      "report_security_violation": "安全提醒",
       "ask_user_question": "向用户澄清",
       "write_todos": "任务规划",
       "complete": "完成任务",
@@ -452,5 +476,60 @@
     "includes": "包含工具：",
     "moreTools": "另有 {{count}} 个",
     "viewIncluded": "查看 {{name}} 包含的全部工具"
+  },
+  "catalog": {
+    "eyebrow": "EXPERT STUDIO",
+    "title": "AI 专家",
+    "description": "为 Agent Team 设计 AI 专家，定义职责、配置能力，让团队按专业分工协作。",
+    "search": "搜索名称、标识或职责…",
+    "sort": "专家排序",
+    "sortBy": {
+      "name": "按名称排序",
+      "newest": "最近创建优先",
+      "category": "按分类排序",
+      "model": "按模型排序"
+    },
+    "empty": "没有匹配的专家",
+    "emptyHint": "调整搜索或筛选条件，也可以创建一个新的专家。",
+    "open": "打开设计",
+    "footer": "设计修改先保存至草稿，发布后才用于后续任务。",
+    "actions": "管理 {{name}}",
+    "enable": "启用专家"
+  },
+  "instructions": {
+    "title": "指令",
+    "subtitle": "Instructions · Markdown",
+    "templates": "模板",
+    "edit": "返回编辑",
+    "preview": "预览",
+    "formatting": "Markdown 格式辅助",
+    "previewLabel": "阅读预览",
+    "freeform": "自由编写 · 不限定章节",
+    "empty": "这份指令还是空白，可以自由写下它如何工作。",
+    "editorLabel": "Markdown 指令",
+    "placeholder": "写下这个专家如何工作。可以自由组织角色、原则、示例、输出要求……",
+    "markdown": "Markdown",
+    "characters": "{{count}} / 10,000 字符",
+    "templateTitle": "选择一个起点",
+    "templateHint": "模板只是参考，可自由改写和重组。选择模板会替换当前指令；关闭弹窗不会更改内容。",
+    "reviewTitle": "审阅与分析",
+    "reviewHint": "包含判断原则、证据要求和结果表达的示例。",
+    "blankTitle": "空白文档",
+    "blankHint": "从一份完全自由的 Markdown 开始。",
+    "format": {
+      "heading": "插入标题",
+      "bold": "加粗",
+      "list": "插入列表",
+      "code": "插入代码块",
+      "quote": "插入引用"
+    },
+    "formatPlaceholder": {
+      "heading": "标题",
+      "bold": "重点内容",
+      "list": "列表内容",
+      "code": "代码或示例",
+      "quote": "引用内容"
+    },
+    "reviewTemplate": "# 审阅与分析\n\n你帮助用户发现材料中的问题，形成有依据、可执行的建议。\n\n## 工作原则\n\n- 以用户提供的材料为依据，区分事实与假设。\n- 信息不足时先提出必要的澄清问题，不编造结论。\n- 优先讨论影响核心目标的问题。\n\n## 结果表达\n\n按「问题 → 依据 → 影响 → 建议」组织结果，最后汇总需要确认的事项。\n\n> 以上仅为示例。可自由添加角色、方法、边界、示例或其他内容。"
   }
 }

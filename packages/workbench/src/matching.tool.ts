@@ -17,7 +17,7 @@
 import type { ToolSet } from "ai";
 import { z } from "zod";
 
-import { type Candidate, saveJobMatchSchema } from "@aibuddy/common";
+import { saveJobMatchSchema, type Candidate } from "@aibuddy/common";
 import {
   TOOL_NAME_MATCHING_GET_CANDIDATE,
   TOOL_NAME_MATCHING_GET_JOB,

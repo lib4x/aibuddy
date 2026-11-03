@@ -7,12 +7,14 @@ import type { AdminSchedulesQuery } from "@aibuddy/web-admin/contracts/admin.con
 // Schedules (oversight)
 // ---------------------------------------------------------------------------
 
-export function useAdminSchedules(params?: AdminSchedulesQuery) {
+export function useAdminSchedules(params?: AdminSchedulesQuery, enabled = true) {
   const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "schedules", params],
     placeholderData: keepPreviousData,
     queryFn: () => admin.listSchedules(params),
+    enabled,
+    refetchInterval: 30_000,
   });
 }
 
@@ -25,11 +27,12 @@ export function useAdminScheduleStats() {
   });
 }
 
-export function useAdminScheduleRunsByDay(days: number) {
+export function useAdminScheduleRunsByDay(days: number, enabled = true) {
   const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "schedules", "runsByDay", days],
     queryFn: () => admin.getScheduleRunsByDay(days),
+    enabled,
     refetchInterval: 60_000,
     // Keep showing the previous range's data while the new one fetches —
     // avoids the chart blank-flash + height jump when toggling 7d/14d/30d.

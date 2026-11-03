@@ -92,17 +92,17 @@ used in diff/git visualizations, not for action buttons.
   reference `var(--token-*)`. Both layers must exist in `tokens.css`
 - **Sidebar** — uses `SidebarProvider asContext` + `Sidebar embedded` mode within the flex layout. Never use the default
   `SidebarProvider` wrapper (it has `w-full min-h-svh` that breaks nested flex layouts)
-- **Async action buttons never resize on state change** — any button tied to an in-flight API call MUST NOT change
-  width when it enters/leaves the busy state. Use the shared `SaveButton` (`components/ui/save-button.tsx`), which
-  offers two width-stable patterns; pick by intent:
+- **Async action buttons never resize on state change** — any button tied to an in-flight API call MUST NOT change width
+  when it enters/leaves the busy state. Use the shared `SaveButton` (`components/ui/save-button.tsx`), which offers two
+  width-stable patterns; pick by intent:
   1. **Label-swap** (`label` ≠ `savingLabel`, e.g. `Save`→`Saving…`) — both labels are stacked in one grid cell so the
      button sizes to the wider (busy) state. Use when the changed text is the point.
   2. **Icon-morph** (pass `icon`, keep the label constant) — the leading icon becomes the spinner while the text stays
-     put; width is trivially constant. Use when space is tight or the label alone carries the meaning.
-  Do NOT hand-roll `{pending ? "Saving…" : "Save"}` on a raw `<Button>`, and do NOT patch a jump with a magic `min-w-*`.
-  Same principle for any bespoke state-swapping control: reserve for the widest content (or hold the text and morph a
-  fixed-size icon), never let width follow the current text.
-- **Corner radius — one ladder, keyed to footprint + nesting depth.** Radius is a *derived* value, not a per-component
+     put; width is trivially constant. Use when space is tight or the label alone carries the meaning. Do NOT hand-roll
+     `{pending ? "Saving…" : "Save"}` on a raw `<Button>`, and do NOT patch a jump with a magic `min-w-*`. Same
+     principle for any bespoke state-swapping control: reserve for the widest content (or hold the text and morph a
+     fixed-size icon), never let width follow the current text.
+- **Corner radius — one ladder, keyed to footprint + nesting depth.** Radius is a _derived_ value, not a per-component
   taste call. Five steps off `--radius` (10px): `sm` 6 · `md` 8 · `lg` 10 · `xl` 14 · `full` ∞. Three governing laws:
   (A) radius grows with the element's area — a bigger surface carries a bigger radius without losing its center; a
   smaller element stays closer to square so it never looks bloated. (B) A nested element's radius must be **≤ its

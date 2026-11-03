@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import {
+  addOrgMemberSchema,
   ADMIN_API_BINDINGS,
   adminAdjustCreditsSchema,
   adminAnalyticsPeriodSchema,
@@ -46,12 +47,17 @@ import {
   orgUpdateSchema,
   permissionGroupUpdateSchema,
   permissionUpdateSchema,
+  rbacApproveSchema,
   rbacAuditQuerySchema,
   rbacChangeRequestQuerySchema,
   rbacCheckQuerySchema,
   rbacDraftSaveSchema,
+  rbacDraftScopeSchema,
+  rbacGrantReviewSchema,
+  rbacMembershipSchema,
   rbacOrgTreeQuerySchema,
   rbacRejectSchema,
+  rbacRulePreviewSchema,
   rbacSubmitDraftSchema,
   roleUpdateSchema,
   ruleUpdateSchema,
@@ -68,16 +74,17 @@ import { UnzipError, unzipToSkillFiles } from "@aibuddy/skill";
 
 import { abortManager } from "@/lib/abort-manager";
 import { h } from "@/lib/h";
-import { getQueues, QUEUE_NAMES } from "@/lib/queues";
 import type { AppEnv } from "@/lib/types";
 import { getUserRoles } from "@/lib/user-roles";
 import { wsHub } from "@/lib/ws-hub";
 import { db } from "@/db";
 import { requireAuth } from "@/middleware/auth";
 import { requirePermission } from "@/middleware/require-permission";
+import { createAdminTaskUsageRepository } from "@/repositories/admin-task-usage-repository";
 import { createStudioRepository } from "@/repositories/studio-repository";
 import { serverRepos, serverServices } from "@/service-registry";
 import { createAdminStudioService } from "@/services/admin/admin-studio-service";
+import { createAdminTaskUsageService } from "@/services/admin/admin-task-usage-service";
 import { judgeTaskById } from "@/services/task-eval-judge-service";
 
 // Multipart upload cap for system skill zips. Matches the user-upload cap on
@@ -611,41 +618,6 @@ app.post(
 );
 
 // =========================================================================
-// Queue Metrics
-// =========================================================================
-
-// GET /api/admin/queue-metrics
-app.get(
-  ADMIN_API_BINDINGS["GET /queue-metrics"].path,
-  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /queue-metrics"].permissions } }, async () => {
-    const queues = getQueues();
-    if (!queues) return { available: false, queues: [] };
-
-    const metrics = await Promise.all(
-      QUEUE_NAMES.map(async (name) => {
-        const q = queues[name];
-        const [counts, completed, failed] = await Promise.all([
-          q.getJobCounts("active", "waiting", "delayed", "failed"),
-          q.getCompletedCount(),
-          q.getFailedCount(),
-        ]);
-        return {
-          name,
-          active: counts.active ?? 0,
-          waiting: counts.waiting ?? 0,
-          delayed: counts.delayed ?? 0,
-          failed: counts.failed ?? 0,
-          completedTotal: completed,
-          failedTotal: failed,
-        };
-      }),
-    );
-
-    return { available: true, queues: metrics };
-  }),
-);
-
-// =========================================================================
 // Schedules — read-mostly oversight + emergency force-disable
 // =========================================================================
 
@@ -718,6 +690,18 @@ app.get(
   h({ auth: { permissions: ADMIN_API_BINDINGS["GET /tasks/stats"].permissions } }, async () => {
     return adminService.getTaskStats();
   }),
+);
+
+const taskUsageService = createAdminTaskUsageService(createAdminTaskUsageRepository(db));
+app.get(
+  ADMIN_API_BINDINGS["GET /tasks/usage-overview"].path,
+  h(
+    {
+      auth: { permissions: ADMIN_API_BINDINGS["GET /tasks/usage-overview"].permissions },
+      query: adminRunsByDayQuerySchema,
+    },
+    async ({ validQuery }) => taskUsageService.getOverview(validQuery.days),
+  ),
 );
 
 // GET /api/admin/tasks/runs-by-day?days=7 — per-day created counts bucketed by status
@@ -932,6 +916,16 @@ app.post(
   h({ auth: { permissions: ADMIN_API_BINDINGS["POST /tasks/:id/judge"].permissions } }, async ({ params }) => {
     return judgeTaskById(params.id);
   }),
+);
+
+app.get(
+  ADMIN_API_BINDINGS["GET /tasks/:id/evaluation-evidence"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["GET /tasks/:id/evaluation-evidence"].permissions } },
+    async ({ params }) => {
+      return adminService.getTaskEvaluationEvidence(params.id);
+    },
+  ),
 );
 
 // GET /api/admin/tasks/:id/run-eval — fetch the deep run evaluation (null when none exists)
@@ -1176,6 +1170,19 @@ app.post(
 );
 
 // DELETE /api/admin/rbac/users/:userId/roles/:roleId
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/users/:userId/roles/:roleId/review"].path,
+  h(
+    {
+      auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/users/:userId/roles/:roleId/review"].permissions },
+      body: rbacGrantReviewSchema,
+    },
+    async ({ params, body, user }) => {
+      await rbacService.confirmGrantReview(params.userId, params.roleId, body.expectedVersion, user.id);
+      return null;
+    },
+  ),
+);
 app.delete(
   ADMIN_API_BINDINGS["DELETE /rbac/users/:userId/roles/:roleId"].path,
   h(
@@ -1228,6 +1235,42 @@ app.delete(
   }),
 );
 
+// GET /api/admin/rbac/orgs/:id/members
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/orgs/:id/members"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/orgs/:id/members"].permissions } }, async ({ params }) => {
+    return rbacService.listOrgMembers(params.id);
+  }),
+);
+
+// POST /api/admin/rbac/orgs/:id/members
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/orgs/:id/members"].path,
+  h(
+    {
+      auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/orgs/:id/members"].permissions },
+      body: addOrgMemberSchema,
+      status: 201,
+    },
+    async ({ params, body, user }) => {
+      await rbacService.addOrgMember(params.id, body.userId, user.id);
+      return null;
+    },
+  ),
+);
+
+// DELETE /api/admin/rbac/orgs/:id/members/:userId
+app.delete(
+  ADMIN_API_BINDINGS["DELETE /rbac/orgs/:id/members/:userId"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["DELETE /rbac/orgs/:id/members/:userId"].permissions } },
+    async ({ params, user }) => {
+      await rbacService.removeOrgMember(params.id, params.userId, user.id);
+      return null;
+    },
+  ),
+);
+
 // ── rules ──
 // GET /api/admin/rbac/rules
 app.get(
@@ -1270,6 +1313,28 @@ app.delete(
 );
 
 // ── overview / matrix / check / orgs-tree (Phase B) ──
+app.get(
+  ADMIN_API_BINDINGS["GET /rbac/directory"].path,
+  h({ auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/directory"].permissions } }, () => rbacService.getDirectory()),
+);
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/rules/preview"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/rules/preview"].permissions }, body: rbacRulePreviewSchema },
+    ({ body }) => rbacService.previewRule(body),
+  ),
+);
+app.post(
+  ADMIN_API_BINDINGS["POST /rbac/memberships"].path,
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/memberships"].permissions }, body: rbacMembershipSchema },
+    async ({ body, user }) => {
+      await rbacService.changeMembership(body, user.id);
+      return null;
+    },
+  ),
+);
+
 // GET /api/admin/rbac/summary
 app.get(
   ADMIN_API_BINDINGS["GET /rbac/summary"].path,
@@ -1391,7 +1456,7 @@ app.put(
   h(
     { auth: { permissions: ADMIN_API_BINDINGS["PUT /rbac/draft"].permissions }, body: rbacDraftSaveSchema },
     async ({ body, user }) => {
-      await rbacService.saveDraft(user.id, body.draft as RbacChangeSet, body.baseVersion as number);
+      await rbacService.saveDraft(user.id, body.draft as RbacChangeSet, body.baseVersion as number, body.roleId);
       return null;
     },
   ),
@@ -1400,17 +1465,24 @@ app.put(
 // DELETE /api/admin/rbac/draft
 app.delete(
   ADMIN_API_BINDINGS["DELETE /rbac/draft"].path,
-  h({ auth: { permissions: ADMIN_API_BINDINGS["DELETE /rbac/draft"].permissions } }, async ({ user }) => {
-    await rbacService.clearDraft(user.id);
-    return null;
-  }),
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["DELETE /rbac/draft"].permissions }, query: rbacDraftScopeSchema },
+    async ({ user, query }) => {
+      await rbacService.clearDraft(user.id, query.roleId);
+      return null;
+    },
+  ),
 );
 
 // POST /api/admin/rbac/draft/submit
 app.post(
   ADMIN_API_BINDINGS["POST /rbac/draft/submit"].path,
   h(
-    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/draft/submit"].permissions }, body: rbacSubmitDraftSchema, status: 201 },
+    {
+      auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/draft/submit"].permissions },
+      body: rbacSubmitDraftSchema,
+      status: 201,
+    },
     async ({ body, user }) => {
       return rbacService.submitDraft(user.id, body);
     },
@@ -1422,7 +1494,10 @@ app.post(
 app.get(
   ADMIN_API_BINDINGS["GET /rbac/change-requests"].path,
   h(
-    { auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/change-requests"].permissions }, query: rbacChangeRequestQuerySchema },
+    {
+      auth: { permissions: ADMIN_API_BINDINGS["GET /rbac/change-requests"].permissions },
+      query: rbacChangeRequestQuerySchema,
+    },
     async ({ validQuery }) => {
       return rbacService.listChangeRequests(validQuery);
     },
@@ -1440,19 +1515,28 @@ app.get(
 // POST /api/admin/rbac/change-requests/:id/approve
 app.post(
   ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/approve"].path,
-  h({ auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/approve"].permissions } }, async ({ params, user }) => {
-    await rbacService.approveChangeRequest(Number(params.id), user.id);
-    return null;
-  }),
+  h(
+    {
+      auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/approve"].permissions },
+      body: rbacApproveSchema,
+    },
+    async ({ params, user, body }) => {
+      await rbacService.approveChangeRequest(Number(params.id), user.id, body);
+      return null;
+    },
+  ),
 );
 
 // POST /api/admin/rbac/change-requests/:id/reject
 app.post(
   ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/reject"].path,
   h(
-    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/reject"].permissions }, body: rbacRejectSchema },
-    async ({ params, user }) => {
-      await rbacService.rejectChangeRequest(Number(params.id), user.id);
+    {
+      auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/reject"].permissions },
+      body: rbacRejectSchema,
+    },
+    async ({ params, user, body }) => {
+      await rbacService.rejectChangeRequest(Number(params.id), user.id, body.reason);
       return null;
     },
   ),
@@ -1461,10 +1545,13 @@ app.post(
 // POST /api/admin/rbac/change-requests/:id/withdraw
 app.post(
   ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/withdraw"].path,
-  h({ auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/withdraw"].permissions } }, async ({ params, user }) => {
-    await rbacService.withdrawChangeRequest(Number(params.id), user.id);
-    return null;
-  }),
+  h(
+    { auth: { permissions: ADMIN_API_BINDINGS["POST /rbac/change-requests/:id/withdraw"].permissions } },
+    async ({ params, user }) => {
+      await rbacService.withdrawChangeRequest(Number(params.id), user.id);
+      return null;
+    },
+  ),
 );
 
 // =========================================================================

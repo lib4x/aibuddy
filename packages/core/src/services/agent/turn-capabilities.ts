@@ -9,10 +9,11 @@
  * Chat leaves `scheduleService` unset — it has no `wait_and_resume`.
  */
 
-import type { DeliveryService } from "../delivery-service";
 import type { KnowledgeService } from "@aibuddy/knowledge";
-import type { ScheduleService } from "../schedule/schedule-service";
 import type { MatchingService, WorkbenchService } from "@aibuddy/workbench";
+
+import type { DeliveryService } from "../delivery-service";
+import type { ScheduleService } from "../schedule/schedule-service";
 
 export interface TurnCapabilities {
   /** Aggregates `complete` deliverables (materialize bytes + index). */

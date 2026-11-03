@@ -21,7 +21,7 @@ export type SettingItemId = "general" | "appearance" | "notifications" | "sessio
 // knowledge, connections) visually separated from personal toggles.
 const GROUP_ORDER = ["account", "agent"] as const;
 
-export function SettingSidebar({ onBack }: { onBack?: () => void }) {
+export function SettingSidebar() {
   const { pathname, Link } = useRouter();
   const { excludeSettingItems = [] } = useAppConfig();
   const { t } = useTranslation("settings");
@@ -32,13 +32,13 @@ export function SettingSidebar({ onBack }: { onBack?: () => void }) {
   );
 
   return (
-    <ModuleSidebar title={t("sidebar.title", "Settings")} onBack={onBack}>
+    <ModuleSidebar title={t("sidebar.title", "Settings")}>
       <SidebarContent>
         {GROUP_ORDER.map((group) => {
           const items = visibleItems.filter((item) => (item.group ?? "account") === group);
           if (items.length === 0) return null;
           return (
-            <SidebarGroup key={group} className="pb-0 pt-1">
+            <SidebarGroup key={group} className="pt-1 pb-0">
               <SidebarGroupLabel className="text-sidebar-foreground/60 cursor-default font-semibold tracking-wider uppercase select-none">
                 {t(`sidebar.groups.${group}`, group)}
               </SidebarGroupLabel>

@@ -1,9 +1,5 @@
-import { adminPagePermissions } from "@aibuddy/app/lib/admin-access";
-import { hasAnyPermission } from "@aibuddy/app/lib/access";
-import { useSession } from "@aibuddy/app/hooks/use-auth";
 import type { LucideIcon } from "lucide-react";
 import {
-  Activity,
   BarChart3,
   Box,
   BrainCircuit,
@@ -19,7 +15,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ShieldKeyhole } from "@aibuddy/app/components/icons/shield-keyhole";
 import {
   SidebarContent,
   SidebarGroup,
@@ -29,7 +24,10 @@ import {
   SidebarMenuItem,
 } from "@aibuddy/app/components/ui/sidebar";
 import { useRouter } from "@aibuddy/app/context/router-context";
+import { useSession } from "@aibuddy/app/hooks/use-auth";
 import { ModuleSidebar } from "@aibuddy/app/layouts/module-sidebar";
+import { hasAnyPermission } from "@aibuddy/app/lib/access";
+import { adminPagePermissions } from "@aibuddy/app/lib/admin-access";
 
 type AdminItem = { labelKey: string; defaultLabel: string; icon: LucideIcon; href: string };
 type AdminGroup = { labelKey: string; defaultLabel: string; items: AdminItem[] };
@@ -37,10 +35,9 @@ type AdminGroup = { labelKey: string; defaultLabel: string; items: AdminItem[] }
 const ADMIN_GROUPS: AdminGroup[] = [
   {
     labelKey: "sidebar.groups.users",
-    defaultLabel: "Users & Access",
+    defaultLabel: "Users",
     items: [
       { labelKey: "sidebar.users", defaultLabel: "Users", icon: Users, href: "/admin/users" },
-      { labelKey: "sidebar.access", defaultLabel: "Access", icon: ShieldKeyhole, href: "/admin/access" },
       { labelKey: "sidebar.tiers", defaultLabel: "Tiers", icon: Layers, href: "/admin/tiers" },
     ],
   },
@@ -64,22 +61,24 @@ const ADMIN_GROUPS: AdminGroup[] = [
       { labelKey: "sidebar.schedules", defaultLabel: "Schedules", icon: CalendarClock, href: "/admin/schedules" },
       { labelKey: "sidebar.analytics", defaultLabel: "Analytics", icon: BarChart3, href: "/admin/analytics" },
       { labelKey: "sidebar.evaluations", defaultLabel: "Evaluations", icon: FlaskConical, href: "/admin/evaluations" },
-      { labelKey: "sidebar.monitoring", defaultLabel: "Monitoring", icon: Activity, href: "/admin/monitoring" },
     ],
   },
 ];
 
-export function AdminSidebar({ onBack }: { onBack?: () => void }) {
+export function AdminSidebar() {
   const { data: user } = useSession();
-  const visibleGroups = ADMIN_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => hasAnyPermission(user, adminPagePermissions(item.href))) })).filter((group) => group.items.length > 0);
+  const visibleGroups = ADMIN_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => hasAnyPermission(user, adminPagePermissions(item.href))),
+  })).filter((group) => group.items.length > 0);
   const { pathname, Link } = useRouter();
   const { t } = useTranslation("admin");
 
   return (
-    <ModuleSidebar title={t("sidebar.title")} onBack={onBack}>
+    <ModuleSidebar title={t("sidebar.title")}>
       <SidebarContent>
         {visibleGroups.map((group) => (
-          <SidebarGroup key={group.labelKey} className="pb-0 pt-1">
+          <SidebarGroup key={group.labelKey} className="pt-1 pb-0">
             <SidebarGroupLabel className="text-sidebar-foreground/60 cursor-default font-semibold tracking-wider uppercase select-none">
               {t(group.labelKey, group.defaultLabel)}
             </SidebarGroupLabel>

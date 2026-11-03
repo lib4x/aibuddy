@@ -51,9 +51,7 @@ export function createTalentPortraitService(db: Database): TalentPortraitService
         candidate.currentCompany ? `现任 ${candidate.currentCompany}` : null,
         candidate.func,
         candidate.years ? `${candidate.years} 年经验` : null,
-        candidate.expectedSalary
-          ? `期望 ${candidate.expectedSalary.min}-${candidate.expectedSalary.max} 万/年`
-          : null,
+        candidate.expectedSalary ? `期望 ${candidate.expectedSalary.min}-${candidate.expectedSalary.max} 万/年` : null,
         typeof candidate.marketPct === "number" ? `市场分位 ${candidate.marketPct}` : null,
         typeof candidate.expectationPct === "number" ? `期望分位 ${candidate.expectationPct}` : null,
         `流动意向 ${candidate.intent}`,

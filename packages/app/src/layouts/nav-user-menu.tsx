@@ -3,6 +3,7 @@ import {
   Check,
   ChevronsUpDown,
   Globe,
+  KeyRound,
   LogOut,
   Monitor,
   Moon,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { adminEntry } from "@/lib/admin-access";
+import { accessEntry, adminEntry } from "@/lib/admin-access";
 import { cn } from "@/lib/utils";
 import { AgentAvatar } from "@/components/agent-avatar";
 import {
@@ -49,7 +50,8 @@ const FLAGS: Record<string, string> = {
   zh: chinaFlag,
 };
 
-export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {}) {
+export function NavUserMenu({ collapsed = false, compact = false }: { collapsed?: boolean; compact?: boolean } = {}) {
+  const iconOnly = collapsed || compact;
   const { t, i18n } = useTranslation("common");
   const { t: tSettings } = useTranslation("settings");
   const { data: user } = useSession();
@@ -62,6 +64,7 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
   // Web-only: built-in admin retains the entry; delegated roles enter their first allowed page.
   const adminHref = adminEntry(user);
   const showAdmin = platform === "web" && Boolean(adminHref);
+  const accessHref = platform === "web" ? accessEntry(user) : null;
 
   if (!user) return null;
 
@@ -89,20 +92,23 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
   };
 
   return (
-    <div className={cn("p-2", collapsed && "flex justify-center")}>
+    <div className={cn(compact ? "shrink-0 pl-1" : "p-2", collapsed && "flex justify-center")}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
+            type="button"
+            aria-label={t("userMenu.account")}
+            title={iconOnly ? t("userMenu.account") : undefined}
             className={cn(
               "hover:bg-sidebar-accent focus-visible:ring-ring flex cursor-pointer items-center rounded-md text-left transition-colors outline-none focus-visible:ring-2",
-              collapsed ? "size-8 justify-center" : "w-full gap-2 p-1",
+              iconOnly ? "size-8 justify-center" : "w-full gap-2 p-1",
             )}
           >
             {/* Avatar stays size-6 (sm) in both states so toggling collapse never resizes it
                 (avoids flicker). Reuses AgentAvatar so it tracks the app-wide avatar treatment;
                 `flat` matches the sibling chat-sidebar avatars (subtle in the hover row). */}
             <AgentAvatar name={name} avatar={user.avatar} size="sm" shape="circle" flat className="shrink-0" />
-            {!collapsed && (
+            {!iconOnly && (
               <>
                 <div className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left text-sm leading-tight">
                   <span className="shrink-0 font-medium">{name}</span>
@@ -115,9 +121,9 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
         </DropdownMenuTrigger>
         <DropdownMenuContent
           side={collapsed ? "right" : "top"}
-          align={collapsed ? "end" : "start"}
+          align={iconOnly ? "end" : "start"}
           sideOffset={8}
-          className={cn("min-w-56", !collapsed && "w-(--radix-dropdown-menu-trigger-width)")}
+          className={cn("min-w-56", !iconOnly && "w-(--radix-dropdown-menu-trigger-width)")}
         >
           {nextTierLabel && (
             <>
@@ -184,15 +190,25 @@ export function NavUserMenu({ collapsed = false }: { collapsed?: boolean } = {})
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           </DropdownMenuGroup>
-          {showAdmin && (
+          {(showAdmin || accessHref) && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link to={adminHref ?? "/admin/users"}>
-                  <ShieldCheck className="mr-2 size-4" />
-                  {t("userMenu.admin", "Admin")}
-                </Link>
-              </DropdownMenuItem>
+              {showAdmin && (
+                <DropdownMenuItem asChild>
+                  <Link to={adminHref ?? "/admin/users"}>
+                    <ShieldCheck className="mr-2 size-4" />
+                    {t("userMenu.admin", "Admin")}
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {accessHref && (
+                <DropdownMenuItem asChild>
+                  <Link to={accessHref}>
+                    <KeyRound className="mr-2 size-4" />
+                    {t("userMenu.access", "Access control")}
+                  </Link>
+                </DropdownMenuItem>
+              )}
             </>
           )}
           <DropdownMenuSeparator />

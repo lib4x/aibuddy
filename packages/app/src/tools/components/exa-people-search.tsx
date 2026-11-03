@@ -11,11 +11,11 @@ import { buildVerbWithTarget } from "@/components/ai-elements/tool-compact-row";
 import { ToolErrorEmpty } from "@/components/ai-elements/tool-view";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CollapsibleToolLine } from "@/tools/components/collapsible-tool-line";
 import {
-  DETAIL_SHEET_CONTENT_CLASS,
   DetailMetaFooter,
   DetailSection,
   getInitials,
@@ -74,10 +74,10 @@ function PersonDetailSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className={DETAIL_SHEET_CONTENT_CLASS}>
+      <SheetContent side="right" variant="island">
         {result && (
           <>
-            <SheetHeader className="border-b">
+            <SheetHeader>
               <div className="flex items-start gap-3 pr-6">
                 <Avatar size="lg" className="shrink-0">
                   <AvatarFallback className="bg-muted text-muted-foreground text-sm">
@@ -102,37 +102,39 @@ function PersonDetailSheet({
               </div>
             </SheetHeader>
 
-            <div className="flex-1 space-y-4 overflow-y-auto p-4">
-              {result.summary && (
-                <DetailSection title={t("tools.search.summary", { defaultValue: "Summary" })}>
-                  <SummaryText text={result.summary} />
-                </DetailSection>
-              )}
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="space-y-4 p-4">
+                {result.summary && (
+                  <DetailSection title={t("tools.search.summary", { defaultValue: "Summary" })}>
+                    <SummaryText text={result.summary} />
+                  </DetailSection>
+                )}
 
-              {history.length > 0 && (
-                <DetailSection title={t("tools.search.workHistory", { defaultValue: "Work history" })}>
-                  <div className="mt-0.5">
-                    {history.map((entry, i) => (
-                      <WorkHistoryEntry
-                        key={i}
-                        entry={entry}
-                        last={i === history.length - 1}
-                        presentLabel={t("tools.search.present", { defaultValue: "Present" })}
-                      />
-                    ))}
-                  </div>
-                </DetailSection>
-              )}
+                {history.length > 0 && (
+                  <DetailSection title={t("tools.search.workHistory", { defaultValue: "Work history" })}>
+                    <div className="mt-0.5">
+                      {history.map((entry, i) => (
+                        <WorkHistoryEntry
+                          key={i}
+                          entry={entry}
+                          last={i === history.length - 1}
+                          presentLabel={t("tools.search.present", { defaultValue: "Present" })}
+                        />
+                      ))}
+                    </div>
+                  </DetailSection>
+                )}
 
-              {result.highlights && result.highlights.length > 0 && (
-                <HighlightsSection
-                  highlights={result.highlights}
-                  title={t("tools.search.highlights", { defaultValue: "Highlights" })}
-                />
-              )}
-            </div>
+                {result.highlights && result.highlights.length > 0 && (
+                  <HighlightsSection
+                    highlights={result.highlights}
+                    title={t("tools.search.highlights", { defaultValue: "Highlights" })}
+                  />
+                )}
+              </div>
+            </ScrollArea>
 
-            <SheetFooter className="border-t">
+            <SheetFooter className="bg-muted/25">
               <DetailMetaFooter
                 url={result.url}
                 source={person ? "exa" : undefined}

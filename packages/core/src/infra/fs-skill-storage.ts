@@ -19,7 +19,6 @@ import nodePath from "node:path";
 
 import type { SkillScope, SkillTreeNode } from "@aibuddy/common";
 import { isUnderRoot } from "@aibuddy/sandbox";
-
 import type { SkillRawEntry, SkillStorage } from "@aibuddy/skill";
 
 const isWin = process.platform === "win32";

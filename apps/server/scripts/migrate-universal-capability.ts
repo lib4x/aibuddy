@@ -36,7 +36,9 @@ async function main(): Promise<void> {
     .update(tierConfig)
     .set({ allowedTools: CAPABILITY_TOOLS, maxSteps: MAX_STEPS })
     .returning({ tier: tierConfig.tier });
-  console.log(`  ✓ ${tiers.length} tier(s): ${tiers.map((t) => t.tier).join(", ") || "(none)"}  →  ${CAPABILITY_TOOLS.length} tools each`);
+  console.log(
+    `  ✓ ${tiers.length} tier(s): ${tiers.map((t) => t.tier).join(", ") || "(none)"}  →  ${CAPABILITY_TOOLS.length} tools each`,
+  );
 
   console.log('→ Opening model access (all models → min_tier "lite")…');
   const models = await db.update(model).set({ minTier: "lite" }).returning({ slug: model.slug });

@@ -3,7 +3,6 @@ import { createContext, useContext } from "react";
 import type { AgentPromptClient } from "@/contracts/agent-prompt.contract";
 import type { AgentTeamClient } from "@/contracts/agent-team.contract";
 import type { AgentClient } from "@/contracts/agent.contract";
-import type { FeaturedScenarioClient } from "@/contracts/featured-scenario.contract";
 import type { AITextClient } from "@/contracts/ai-text.contract";
 import type { ApiKeyClient } from "@/contracts/api-key.contract";
 import type { AuthClient } from "@/contracts/auth.contract";
@@ -11,6 +10,7 @@ import type { CareerClient } from "@/contracts/career.contract";
 import type { ChatClient } from "@/contracts/chat.contract";
 import type { CreditClient } from "@/contracts/credit.contract";
 import type { DeliverablesClient } from "@/contracts/deliverables.contract";
+import type { FeaturedScenarioClient } from "@/contracts/featured-scenario.contract";
 import type { KnowledgeClient } from "@/contracts/knowledge.contract";
 import type { McpClient } from "@/contracts/mcp.contract";
 import type { MemoryClient } from "@/contracts/memory.contract";
@@ -153,4 +153,3 @@ export function useUploadClient() {
 export function useUploadClientOptional() {
   return useClients().upload;
 }
-

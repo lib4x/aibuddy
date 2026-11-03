@@ -4,16 +4,24 @@ import type {
   NewRole,
   OrgUpdate,
   PermissionGroupWithPermissions,
+  RbacApprove,
   RbacAuditPage,
+  RbacAuditQuery,
   RbacChangeRequestDetail,
   RbacChangeRequestPage,
+  RbacChangeRequestQuery,
   RbacChangeSetPreview,
   RbacCheckResult,
+  RbacDirectory,
   RbacDraft,
   RbacMatrix,
+  RbacMembershipInput,
   RbacOrg,
+  RbacOrgMember,
   RbacOrgTreeNode,
   RbacRule,
+  RbacRulePreview,
+  RbacRulePreviewInput,
   RbacRuleView,
   RbacSummary,
   RbacUserAccess,
@@ -25,12 +33,15 @@ import type {
 
 /** Client contract for RBAC v2 administration. */
 export interface RbacClient {
+  getDirectory(): Promise<RbacDirectory>;
+  previewRule(input: RbacRulePreviewInput): Promise<RbacRulePreview>;
+  changeMembership(input: RbacMembershipInput): Promise<void>;
   // ── Permission catalog (read-only) ─────────────────────────────────────────
   listPermissionGroups(): Promise<PermissionGroupWithPermissions[]>;
 
   // ── Roles ──────────────────────────────────────────────────────────────────
   listRoles(): Promise<Role[]>;
-  listAssignableRoles(): Promise<Pick<Role, "id" | "name">[]>;
+  listAssignableRoles(): Promise<Pick<Role, "id" | "name" | "isSystem" | "translations">[]>;
   createRole(input: NewRole): Promise<Role>;
   updateRole(id: string, input: RoleUpdate): Promise<void>;
   deleteRole(id: string): Promise<void>;
@@ -39,12 +50,16 @@ export interface RbacClient {
   listUserRoles(userId: string): Promise<RbacUserRoleView[]>;
   grantRole(userId: string, roleId: string, opts?: { expiresAt?: string; reason?: string }): Promise<void>;
   revokeRole(userId: string, roleId: string): Promise<void>;
+  confirmGrantReview(userId: string, roleId: string, expectedVersion: number): Promise<void>;
 
   // ── Org tree ────────────────────────────────────────────────────────────────
   listOrgs(): Promise<RbacOrg[]>;
   createOrg(input: NewOrg): Promise<RbacOrg>;
   updateOrg(id: string, input: OrgUpdate): Promise<void>;
   deleteOrg(id: string): Promise<void>;
+  listOrgMembers(orgId: string): Promise<RbacOrgMember[]>;
+  addOrgMember(orgId: string, userId: string): Promise<void>;
+  removeOrgMember(orgId: string, userId: string): Promise<void>;
 
   // ── Rules ──────────────────────────────────────────────────────────────────
   listRules(): Promise<RbacRuleView[]>;
@@ -53,19 +68,22 @@ export interface RbacClient {
   deleteRule(id: string): Promise<void>;
 
   // ── Audit log ──────────────────────────────────────────────────────────────
-  listAuditLog(params?: { page?: number; pageSize?: number; targetType?: string }): Promise<RbacAuditPage>;
+  listAuditLog(params?: Partial<RbacAuditQuery>): Promise<RbacAuditPage>;
 
   // ── Draft ───────────────────────────────────────────────────────────────────
   getDraft(): Promise<RbacDraft | null>;
-  saveDraft(draft: unknown, baseVersion: number): Promise<void>;
-  clearDraft(): Promise<void>;
-  submitDraft(reason: string, notifyUsers?: boolean): Promise<RbacChangeRequestDetail>;
+  saveDraft(draft: unknown, baseVersion: number, roleId?: string): Promise<void>;
+  clearDraft(roleId?: string): Promise<void>;
+  submitDraft(
+    reason: string,
+    options?: { roleId?: string; expectedDraftUpdatedAt?: string },
+  ): Promise<RbacChangeRequestDetail>;
 
   // ── Change requests ─────────────────────────────────────────────────────────
-  listChangeRequests(params?: { page?: number; pageSize?: number; status?: string }): Promise<RbacChangeRequestPage>;
+  listChangeRequests(params?: Partial<RbacChangeRequestQuery>): Promise<RbacChangeRequestPage>;
   getChangeRequest(id: number): Promise<RbacChangeRequestDetail>;
-  approveChangeRequest(id: number): Promise<void>;
-  rejectChangeRequest(id: number): Promise<void>;
+  approveChangeRequest(id: number, review: RbacApprove): Promise<void>;
+  rejectChangeRequest(id: number, reason: string): Promise<void>;
   withdrawChangeRequest(id: number): Promise<void>;
 
   // ── Overview read APIs ───────────────────────────────────────────────────────

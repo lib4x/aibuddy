@@ -1,6 +1,6 @@
 import type { AgentTeam, AgentTeamDetail, AgentTeamMember, AgentTeamMemberDetail } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
+
 import type { AgentRepository } from "../../repositories/agent-repository";
 import type { AgentTeamRepository } from "../../repositories/agent-team-repository";
 

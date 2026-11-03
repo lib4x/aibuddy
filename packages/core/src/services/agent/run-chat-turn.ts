@@ -54,6 +54,7 @@ import {
   injectUserSkills,
   MAIN_INSTRUCTIONS,
   runAgentLoop,
+  sanitizeUserReminders,
   saveTurnAnchor,
   TEAM_LEAD_OVERLAY,
   toAgentUIMessageStream,
@@ -293,7 +294,11 @@ export async function runChatTurn(deps: RunChatTurnDeps, params: RunChatTurnPara
 
       context.writeTransient(DataPartEvent.AGENT_STATE, { text: AgentStateKey.AGENT_BUILDING, type: "progress" });
 
-      const injectedMessages = await injectUserSkills({ messages: agentMessages, context, toolKeys });
+      const injectedMessages = await injectUserSkills({
+        messages: sanitizeUserReminders(agentMessages),
+        context,
+        toolKeys,
+      });
 
       const runResult = await runAgentLoop({
         context,

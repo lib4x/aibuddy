@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>新建角色并分配权限</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      a {
+        color: #2563eb;
+      }
+      a:hover {
+        color: #1d4ed8;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e3e6eb;
+        border-radius: 10px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        box-sizing: border-box;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid #dadde3;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 12px;
+        background: #ffffff;
+        color: #1b1f24;
+        line-height: 18px;
+        white-space: nowrap;
+      }
+      .tg {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px dashed #d4d8de;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 12px;
+        color: #5b6470;
+        background: #ffffff;
+        line-height: 18px;
+      }
+      .tg::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        border: 1px solid #9aa1aa;
+        box-sizing: border-box;
+      }
+      .tg.on {
+        border-style: solid;
+        border-color: #7c3aed;
+        background: #f5f1fe;
+        color: #1b1f24;
+      }
+      .tg.on::before {
+        background: #7c3aed;
+        border-color: #7c3aed;
+      }
+      .tg.chg {
+        box-shadow: 0 0 0 1.5px #ca8a04;
+      }
+      .sw {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        display: inline-block;
+        flex: none;
+      }
+      .rd {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #dc2626;
+        display: inline-block;
+        flex: none;
+      }
+      .new {
+        font-size: 10px;
+        line-height: 14px;
+        color: #15803d;
+        border: 1px solid #15803d;
+        border-radius: 4px;
+        padding: 0 3px;
+      }
+      .btn {
+        font-family: inherit;
+        font-size: 13px;
+        border: 1px solid #d4d8de;
+        background: #ffffff;
+        color: #1b1f24;
+        border-radius: 8px;
+        padding: 0 14px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn.pri {
+        background: #1b1f24;
+        border-color: #1b1f24;
+        color: #ffffff;
+      }
+      .fld {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .inp {
+        font-family: inherit;
+        font-size: 13px;
+        border: 1px solid #d4d8de;
+        border-radius: 8px;
+        height: 36px;
+        padding: 0 12px;
+        background: #ffffff;
+        color: #1b1f24;
+        box-sizing: border-box;
+        width: 100%;
+      }
+      .mod {
+        font-size: 12px;
+        color: #5b6470;
+        margin: 6px 0 2px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .step {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .step .n {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: #e11d74;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+      .step h2 {
+        font-size: 17px;
+        font-weight: 600;
+        margin: 2px 0 4px;
+      }
+      .step p {
+        font-size: 13px;
+        line-height: 20px;
+        color: #4a525c;
+        margin: 0;
+      }
+      .opt {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 10px;
+        font-size: 13px;
+        border-radius: 6px;
+      }
+      .opt span {
+        margin-left: auto;
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .stat b {
+        display: block;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .stat span {
+        font-size: 12px;
+        color: #5b6470;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      style="
+        width: 1920px;
+        height: 940px;
+        box-sizing: border-box;
+        padding: 44px 48px;
+        background: #ebedf0;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+        font-family: &quot;Noto Sans SC&quot;, &quot;Noto Sans CJK SC&quot;, &quot;PingFang SC&quot;, sans-serif;
+        color: #1b1f24;
+      "
+    >
+      <div>
+        <div style="font-size: 26px; font-weight: 700">02 新建角色并分配权限</div>
+        <div style="font-size: 14px; color: #4a525c; margin-top: 6px">
+          三步都发生在授权总览页内：表单行内展开 → 角色面板勾选权限 →
+          分配给员工（可同时保存为入职规则）。每一步都只写入草稿，顶部变更栏实时累加。
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; align-items: start">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div class="step">
+            <div class="n">1</div>
+            <div>
+              <h2>填写角色信息</h2>
+              <p>「＋新建角色」在矩阵上方展开表单，不用弹窗；编码可留空自动生成。可复制现有角色的权限作为起点。</p>
+            </div>
+          </div>
+          <div class="card">
+            <div style="display: flex; align-items: center">
+              <div style="font-size: 16px; font-weight: 600; flex: 1">新建角色</div>
+              <span style="font-size: 13px; color: #5b6470">关闭</span>
+            </div>
+            <label class="fld">
+              角色名称 *
+              <input class="inp" value="数据分析师" />
+            </label>
+            <label class="fld">
+              角色编码
+              <input class="inp" value="data_analyst" />
+              <span style="color: #8a929c">以字母开头，只用字母、数字和 _ . : -</span>
+            </label>
+            <label class="fld">
+              说明
+              <input class="inp" value="查看经营数据，不能修改" />
+            </label>
+            <label class="fld">
+              初始权限
+              <select class="inp">
+                <option>不复制，从空白开始</option>
+              </select>
+            </label>
+            <div style="display: flex; gap: 8px; padding-top: 4px">
+              <button class="btn pri">创建角色</button>
+              <button class="btn">取消</button>
+            </div>
+          </div>
+          <div
+            style="
+              font-size: 12.5px;
+              color: #4a525c;
+              line-height: 19px;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-radius: 8px;
+              padding: 10px 12px;
+            "
+          >
+            校验：名称、编码唯一；重复时字段下方红字提示，按钮保持可点，点击后定位到第一个错误。
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div class="step">
+            <div class="n">2</div>
+            <div>
+              <h2>勾选包含的权限</h2>
+              <p>
+                创建后自动选中新角色，右侧面板直接列出全部权限点，按模块分组。勾选即生效于预览；黄色描边表示本次改动。
+              </p>
+            </div>
+          </div>
+          <div class="card">
+            <div>
+              <div style="font-size: 12px; color: #5b6470; display: flex; align-items: center; gap: 6px">
+                <span class="sw" style="background: #7c3aed"></span>
+                角色
+                <span class="new">新建 · 未提交</span>
+              </div>
+              <div style="font-size: 22px; font-weight: 600; margin-top: 2px">数据分析师</div>
+              <div style="font-size: 12px; color: #5b6470">data_analyst · 查看经营数据，不能修改</div>
+            </div>
+            <div style="display: flex; gap: 28px">
+              <div class="stat">
+                <b>0</b>
+                <span>实际拥有的员工</span>
+              </div>
+              <div class="stat">
+                <b>0</b>
+                <span>入职规则</span>
+              </div>
+              <div class="stat">
+                <b>3</b>
+                <span>权限</span>
+              </div>
+            </div>
+            <div style="font-size: 12px; color: #5b6470">包含的权限 · 3（点击勾选或取消）</div>
+            <div>
+              <div class="mod">用户管理</div>
+              <div class="row">
+                <span class="tg on chg">查看用户</span>
+                <span class="tg">创建用户</span>
+                <span class="tg">编辑用户</span>
+                <span class="tg">
+                  删除用户
+                  <span class="rd"></span>
+                </span>
+              </div>
+              <div class="mod">角色权限</div>
+              <div class="row">
+                <span class="tg">查看角色</span>
+                <span class="tg">
+                  分配角色
+                  <span class="rd"></span>
+                </span>
+                <span class="tg">
+                  编辑角色权限
+                  <span class="rd"></span>
+                </span>
+              </div>
+              <div class="mod">订单</div>
+              <div class="row">
+                <span class="tg on chg">查看订单</span>
+                <span class="tg">修改订单</span>
+                <span class="tg">
+                  订单退款
+                  <span class="rd"></span>
+                </span>
+              </div>
+              <div class="mod">财务</div>
+              <div class="row">
+                <span class="tg on chg">查看财务报表</span>
+                <span class="tg">导出财务数据</span>
+                <span class="tg">
+                  审批付款
+                  <span class="rd"></span>
+                </span>
+              </div>
+              <div class="mod">内容 · 系统</div>
+              <div class="row">
+                <span class="tg">查看内容</span>
+                <span class="tg">发布内容</span>
+                <span class="tg">
+                  删除内容
+                  <span class="rd"></span>
+                </span>
+                <span class="tg">查看审计日志</span>
+                <span class="tg">
+                  系统配置
+                  <span class="rd"></span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div class="step">
+            <div class="n">3</div>
+            <div>
+              <h2>分配给员工</h2>
+              <p>
+                在角色面板点「分配给员工」，按部门勾选成员。勾选「同时保存为入职规则」，以后的新人就不必再手动授予。
+              </p>
+            </div>
+          </div>
+          <div class="card">
+            <div style="display: flex; align-items: center">
+              <div style="font-size: 16px; font-weight: 600; flex: 1">将「数据分析师」授予员工</div>
+              <span style="font-size: 13px; color: #5b6470">关闭</span>
+            </div>
+            <div
+              style="
+                display: inline-flex;
+                border: 1px solid #d4d8de;
+                border-radius: 8px;
+                overflow: hidden;
+                font-size: 12.5px;
+                align-self: flex-start;
+              "
+            >
+              <span style="padding: 5px 12px; background: #1b1f24; color: #ffffff">按部门选人</span>
+              <span style="padding: 5px 12px; color: #4a525c">搜索员工</span>
+            </div>
+            <label class="fld">
+              部门
+              <div class="inp" style="display: flex; align-items: center; justify-content: space-between">
+                星河科技 / 技术中心 / 平台研发部
+                <span style="color: #8a929c">18 人 ▾</span>
+              </div>
+            </label>
+            <div style="border: 1px solid #e3e6eb; border-radius: 8px; padding: 6px">
+              <div class="opt" style="gap: 10px; font-weight: 600">
+                <span
+                  style="width: 14px; height: 14px; border-radius: 3px; background: #1b1f24; flex: none; margin-left: 0"
+                ></span>
+                全选
+                <span>已选 18 / 18</span>
+              </div>
+              <div class="opt" style="gap: 10px">
+                <span
+                  style="width: 14px; height: 14px; border-radius: 3px; background: #1b1f24; flex: none; margin-left: 0"
+                ></span>
+                张嘉怡
+                <span>研发 · 规则</span>
+              </div>
+              <div class="opt" style="gap: 10px">
+                <span
+                  style="width: 14px; height: 14px; border-radius: 3px; background: #1b1f24; flex: none; margin-left: 0"
+                ></span>
+                刘凯
+                <span>研发 · 规则</span>
+              </div>
+              <div class="opt" style="gap: 10px">
+                <span
+                  style="width: 14px; height: 14px; border-radius: 3px; background: #1b1f24; flex: none; margin-left: 0"
+                ></span>
+                罗敏
+                <span>研发 · 规则</span>
+              </div>
+              <div class="opt" style="gap: 10px">
+                <span
+                  style="width: 14px; height: 14px; border-radius: 3px; background: #1b1f24; flex: none; margin-left: 0"
+                ></span>
+                曹思远
+                <span>研发 · 规则</span>
+              </div>
+              <div class="opt" style="gap: 10px">
+                <span
+                  style="width: 14px; height: 14px; border-radius: 3px; background: #1b1f24; flex: none; margin-left: 0"
+                ></span>
+                黄娜
+                <span>研发 · 规则</span>
+              </div>
+              <div class="opt" style="color: #5b6470">… 另 13 人</div>
+            </div>
+            <label
+              style="
+                display: flex;
+                gap: 10px;
+                align-items: flex-start;
+                font-size: 13px;
+                line-height: 20px;
+                background: #e6f4f2;
+                border: 1px solid #9fd3cb;
+                border-radius: 8px;
+                padding: 10px 12px;
+              "
+            >
+              <input
+                type="checkbox"
+                checked
+                style="width: 16px; height: 16px; margin-top: 2px; accent-color: #0f766e"
+              />
+              <span>
+                <b style="font-weight: 600">同时保存为入职规则</b>
+                <br />
+                <span style="color: #4a525c">
+                  以后加入平台研发部的人自动获得，离开时自动撤销。规则可在「入职规则」中管理。
+                </span>
+              </span>
+            </label>
+            <div style="display: flex; gap: 8px">
+              <button class="btn pri">加入待提交变更</button>
+              <button class="btn">取消</button>
+            </div>
+          </div>
+          <div
+            style="
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-left: 4px solid #ca8a04;
+              border-radius: 10px;
+              padding: 10px 14px;
+              display: flex;
+              align-items: center;
+              gap: 10px;
+            "
+          >
+            <div style="flex: 1">
+              <div style="font-size: 14px; font-weight: 600">5 项待提交变更</div>
+              <div style="font-size: 12px; color: #5b6470">新建角色 1 · 授予权限 3 · 新建规则 1 · 影响 18 人</div>
+            </div>
+            <button class="btn pri">提交审核</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -47,7 +47,8 @@ const ROLE_RE = /^\s*(you are|your role|你是|你的角色|职责是)/i;
 const STEP_RE = /^\s*(\d+[.、)]|第[一二三四五六七八九十]+步|first|首先)[\s:：,，]*/i;
 const GUARD_RE = /^\s*[-·•*]?\s*(never|do not|don't|must not|avoid|不得|不要|禁止|不允许|避免)\s*/i;
 const OUTPUT_RE = /^\s*(output|deliverable|returns?|format|fields?|产出|输出|返回|交回|形态|字段)[\s:：]/i;
-const FALLBACK_HIT_RE = /(insufficient|unclear|cannot determine|missing (information|data)|信息不足|无法判断|不确定|缺少)/i;
+const FALLBACK_HIT_RE =
+  /(insufficient|unclear|cannot determine|missing (information|data)|信息不足|无法判断|不确定|缺少)/i;
 const FALLBACK_ACTION_RE = /(stop|ask|report back|escalate|hand back|停下|回报|上报|询问|不要自行)/i;
 
 export function computeInstructionStructure(text: string): InstructionStructure {

@@ -6,10 +6,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CompactionDeps } from "../contracts";
 import type { PartMessage, UIPart } from "../part-message";
 import { createSummaryReducer, TASK_CONTEXT_HEADER } from "../reducers";
 import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_TOKENS, SUMMARY_TARGET_TOKENS } from "../summary-instructions";
-import type { CompactionDeps } from "../contracts";
 import { extractSummaryBlock } from "../utils/text";
 
 // agent/ai — the fold's "../ai" resolves here; this path resolves to the same module.

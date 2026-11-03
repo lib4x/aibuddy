@@ -199,11 +199,7 @@ describe("cross-turn address invariant — in-turn carry-forward re-entry stays 
       seq: 0,
       reducedTokens: 20,
     });
-    const raw: AppMessage[] = [
-      userAppMsg("u1", "old"),
-      toolAppMsg("a1", "tc_old", 40_000),
-      userAppMsg("u2", "recent"),
-    ];
+    const raw: AppMessage[] = [userAppMsg("u1", "old"), toolAppMsg("a1", "tc_old", 40_000), userAppMsg("u2", "recent")];
 
     // Turn's preflight folds → M0. The coverage anchor (tc_old) is now folded AWAY; the head is the
     // materialized "## Task Context" block. Re-entry can no longer find coverage by id — it must
@@ -234,11 +230,7 @@ describe("cross-turn address invariant — in-turn carry-forward re-entry stays 
       seq: 0,
       reducedTokens: 20,
     });
-    const raw: AppMessage[] = [
-      userAppMsg("u1", "old"),
-      toolAppMsg("a1", "tc_old", 40_000),
-      userAppMsg("u2", "recent"),
-    ];
+    const raw: AppMessage[] = [userAppMsg("u1", "old"), toolAppMsg("a1", "tc_old", 40_000), userAppMsg("u2", "recent")];
 
     const m0 = await runPreflight(raw, mkCtx(store));
     const { warnings } = captureWarnings();

@@ -39,10 +39,15 @@ function SheetContent({
   className,
   children,
   side = "right",
+  variant = "default",
   hideOverlay = false,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
+  /** Detached, inset detail surface. Navigation drawers keep the default edge-aligned variant. */
+  variant?: "default" | "island";
   /**
    * When true, skip the dark `SheetOverlay` backdrop. Pair with
    * `<Sheet modal={false}>` to get a non-blocking floating panel where the
@@ -51,27 +56,56 @@ function SheetContent({
    */
   hideOverlay?: boolean;
 }) {
+  const returnFocus = React.useRef<HTMLElement | null>(null);
   return (
     <SheetPortal>
-      {!hideOverlay && <SheetOverlay />}
+      {!hideOverlay && <SheetOverlay className={variant === "island" ? "bg-black/25 dark:bg-black/40" : undefined} />}
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        data-variant={variant}
+        onOpenAutoFocus={(event) => {
+          if (variant === "island")
+            returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (variant === "island" && !event.defaultPrevented && returnFocus.current?.isConnected) {
+            event.preventDefault();
+            returnFocus.current.focus({ preventScroll: true });
+          }
+        }}
         className={cn(
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex flex-col gap-4 shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500",
-          side === "right" &&
-            "data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right inset-y-0 right-0 h-full w-3/4 border-l sm:max-w-sm",
-          side === "left" &&
-            "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left inset-y-0 left-0 h-full w-3/4 border-r sm:max-w-sm",
-          side === "top" &&
-            "data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top inset-x-0 top-0 h-auto border-b",
-          side === "bottom" &&
-            "data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-0 h-auto border-t",
+          variant === "island" &&
+            "border-border/70 gap-0 overflow-hidden rounded-xl border shadow-xl data-[state=closed]:duration-150 data-[state=open]:duration-200 motion-reduce:animate-none motion-reduce:transition-none",
+          (side === "right" || side === "left") &&
+            (variant === "island"
+              ? "inset-y-2 h-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] sm:inset-y-3 sm:max-h-[calc(100dvh-1.5rem)] sm:w-[calc(100%-1.5rem)] sm:max-w-xl"
+              : "inset-y-0 h-full w-3/4 sm:max-w-sm"),
+          side === "right" && "data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+          side === "right" && (variant === "island" ? "right-2 sm:right-3" : "right-0 border-l"),
+          side === "left" && "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+          side === "left" && (variant === "island" ? "left-2 sm:left-3" : "left-0 border-r"),
+          (side === "top" || side === "bottom") &&
+            (variant === "island"
+              ? "inset-x-2 h-auto max-h-[calc(100dvh-1rem)] sm:inset-x-3 sm:max-h-[calc(100dvh-1.5rem)]"
+              : "inset-x-0 h-auto"),
+          side === "top" && "data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+          side === "top" && (variant === "island" ? "top-2 sm:top-3" : "top-0 border-b"),
+          side === "bottom" && "data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+          side === "bottom" && (variant === "island" ? "bottom-2 sm:bottom-3" : "bottom-0 border-t"),
           className,
         )}
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none">
+        <SheetPrimitive.Close
+          className={cn(
+            "ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none",
+            variant === "island" && "hover:bg-muted top-3 right-3 flex size-8 items-center justify-center rounded-md",
+          )}
+        >
           <XCircle className="size-4" />
           <span className="sr-only">Close</span>
         </SheetPrimitive.Close>
@@ -81,11 +115,13 @@ function SheetContent({
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sheet-header" className={cn("flex flex-col gap-1.5 p-4", className)} {...props} />;
+  return <div data-slot="sheet-header" className={cn("flex shrink-0 flex-col gap-1.5 p-4", className)} {...props} />;
 }
 
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sheet-footer" className={cn("mt-auto flex flex-col gap-2 p-4", className)} {...props} />;
+  return (
+    <div data-slot="sheet-footer" className={cn("mt-auto flex shrink-0 flex-col gap-2 p-4", className)} {...props} />
+  );
 }
 
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>) {

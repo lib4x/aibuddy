@@ -23,7 +23,7 @@ import { setLogger } from "@aibuddy/logger";
 import { abortManager, SHUTDOWN_ABORT_REASON } from "@/lib/abort-manager";
 import { createLogger, flushLogger, logger } from "@/lib/logger";
 import { initOtel, shutdownOtel } from "@/lib/otel";
-import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";
+import { QUEUE_CONCURRENCY } from "@/lib/queues";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
 import { runWithTrace } from "@/lib/trace-context";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
@@ -158,7 +158,7 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
         runWithUsageContext(usageContextForJob(job), () => processor(job)),
       );
     },
-    { connection, concurrency, metrics: { maxDataPoints: QUEUE_METRICS_POINTS } },
+    { connection, concurrency },
   );
 
   worker.on("active", (job) => {
@@ -210,9 +210,7 @@ function createQueueWorker(queueName: string, concurrency: number): Worker {
 
 // ── Start workers ──
 
-// Concurrency comes from QUEUE_CONCURRENCY so the monitoring route reports the
-// capacity these workers actually have. Agent runs are long-lived but IO-bound
-// (awaiting LLM / tools), so one worker handles many; scale by adding workers.
+// Agent runs are long-lived but IO-bound; scale by adding workers.
 const workers = (["critical", "llm", "indexing", "agent"] as const).map((name) =>
   createQueueWorker(name, QUEUE_CONCURRENCY[name]),
 );
@@ -226,7 +224,6 @@ log.info("worker.started", { queues: ["critical", "llm", "indexing", "agent"] })
 const stopRuntimeHeartbeat =
   process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true"
     ? startRuntimeHeartbeat({
-        publishAs: "worker",
         livenessFile: process.env.WORKER_LIVENESS_FILE ?? "/tmp/worker-heartbeat",
       })
     : null;

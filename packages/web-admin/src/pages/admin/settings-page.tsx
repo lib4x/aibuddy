@@ -65,18 +65,14 @@ export function SettingsPage() {
         }
       />
       <ScrollAreaShadow className="flex-1">
-        <div className="p-6">
-          <div className="mx-auto max-w-3xl space-y-6">
-            {/* Page hero — gives the page an identity, not just a breadcrumb. */}
-            <header className="space-y-1">
-              <h1 className="text-xl font-semibold">{t("sidebar.settings", "Settings")}</h1>
-              <p className="text-muted-foreground max-w-prose text-sm">
-                {t(
-                  "settings.description",
-                  "Deployment-wide defaults that server-created tasks (coaches, background passes) bind when there is no client to pick a model or planning mode.",
-                )}
-              </p>
-            </header>
+        <div className="px-3 py-2">
+          <div className="mx-auto max-w-4xl space-y-6">
+            <p className="text-muted-foreground text-sm">
+              {t(
+                "settings.description",
+                "Deployment-wide defaults that server-created tasks (coaches, background passes) bind when there is no client to pick a model or planning mode.",
+              )}
+            </p>
 
             {isLoading ? (
               <div className="flex h-40 items-center justify-center">

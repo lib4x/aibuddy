@@ -330,9 +330,7 @@ function MatchTab({ match }: { match: JobMatch }) {
                     style={{ width: `${Math.max(0, Math.min(100, d.value))}%` }}
                   />
                 </span>
-                <span className="text-foreground/90 text-right text-xs font-semibold tabular-nums">
-                  {d.value}
-                </span>
+                <span className="text-foreground/90 text-right text-xs font-semibold tabular-nums">{d.value}</span>
               </div>
             ))}
           </div>

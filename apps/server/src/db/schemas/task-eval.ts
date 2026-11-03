@@ -32,7 +32,5 @@ export const taskEval = pgTable(
     /** "auto_judge" | "human" */
     source: varchar("source", { length: 16 }).notNull().default("auto_judge"),
   },
-  (t) => [
-    index("task_eval_task_id_judged_at_idx").on(t.taskId, t.judgedAt),
-  ],
+  (t) => [index("task_eval_task_id_judged_at_idx").on(t.taskId, t.judgedAt)],
 );

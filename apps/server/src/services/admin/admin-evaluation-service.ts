@@ -38,8 +38,10 @@ import {
 } from "@aibuddy/common";
 
 import type { Database } from "@/db";
+import { createTaskEvaluationEvidenceRepository } from "@/repositories/task-evaluation-evidence-repository";
 import { createModelPriceTable } from "@/services/model-price-table";
 import { judgeTaskById } from "@/services/task-eval-judge-service";
+import { createTaskEvaluationEvidenceService } from "@/services/task-evaluation-evidence-service";
 import { judgeTaskRun, loadTaskRunEval } from "@/services/task-run-eval-judge-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -203,6 +205,7 @@ const DRILL_DOWN_LIMIT = 50;
 
 export function createAdminEvaluationService(db: Database) {
   const prices = createModelPriceTable(db);
+  const evidence = createTaskEvaluationEvidenceService(createTaskEvaluationEvidenceRepository(db));
   return {
     async getEvaluationOverview(query: { days: number; source: EvaluationSource }): Promise<EvaluationOverview> {
       const { days, source } = query;
@@ -220,8 +223,18 @@ export function createAdminEvaluationService(db: Database) {
            GROUP BY c.day, c.period, s.task_id, s.message_id
         )`;
 
-      const [taskDays, turnDays, turnPeriods, stepLatency, stepBins, tools, feedback, costs, judgeRows, configVersionRows] =
-        await Promise.all([
+      const [
+        taskDays,
+        turnDays,
+        turnPeriods,
+        stepLatency,
+        stepBins,
+        tools,
+        feedback,
+        costs,
+        judgeRows,
+        configVersionRows,
+      ] = await Promise.all([
         db.execute<TaskDayRow>(sql`
             WITH ${cohort}, ${FACTS_SQL}
             SELECT day, period,
@@ -374,7 +387,17 @@ export function createAdminEvaluationService(db: Database) {
               negative: acc.negative + r.negative,
               loopCount: acc.loopCount + r.loop_count,
             }),
-            { total: 0, settled: 0, succeeded: 0, intervened: 0, clarify: 0, approval: 0, userAbort: 0, negative: 0, loopCount: 0 },
+            {
+              total: 0,
+              settled: 0,
+              succeeded: 0,
+              intervened: 0,
+              clarify: 0,
+              approval: 0,
+              userAbort: 0,
+              negative: 0,
+              loopCount: 0,
+            },
           );
       const judgeRow = judgeRows[0];
       const buildKpis = (period: Period): EvaluationKpis => {
@@ -467,17 +490,19 @@ export function createAdminEvaluationService(db: Database) {
           .sort((a, b) => b.cost - a.cost),
         unpricedModels: [...unpriced],
         judgeStats: buildJudgeStats(judgeRows[0], current.settled),
-        configVersions: configVersionRows.map((r, i, arr): ConfigVersionBreakdown => ({
-          hash: r.config_hash,
-          label: `v${arr.length - i}`,
-          modelSlug: r.model_slug,
-          tasks: r.tasks,
-          settled: r.settled,
-          successRate: pct(r.succeeded, r.settled),
-          judgeSuccessRate: pct(r.judge_passed, r.judged),
-          judgeCoverage: pct(r.judged, r.settled),
-          latestTaskAt: Number(r.latest_task_at),
-        })),
+        configVersions: configVersionRows.map(
+          (r, i, arr): ConfigVersionBreakdown => ({
+            hash: r.config_hash,
+            label: `v${arr.length - i}`,
+            modelSlug: r.model_slug,
+            tasks: r.tasks,
+            settled: r.settled,
+            successRate: pct(r.succeeded, r.settled),
+            judgeSuccessRate: pct(r.judge_passed, r.judged),
+            judgeCoverage: pct(r.judged, r.settled),
+            latestTaskAt: Number(r.latest_task_at),
+          }),
+        ),
       };
     },
 
@@ -701,11 +726,14 @@ export function createAdminEvaluationService(db: Database) {
       return { configHash, modelSlug: modelSlug ?? null, total: items.length, items };
     },
 
+    getTaskEvaluationEvidence: evidence.getSnapshot,
+
     async getTaskRunEval(taskId: string): Promise<TaskRunEvalDetail | null> {
       return loadTaskRunEval(taskId);
     },
 
     async requestTaskRunJudge(taskId: string): Promise<{ status: "queued" | "pending" }> {
+      await evidence.getReviewSnapshot(taskId);
       const existing = await loadTaskRunEval(taskId);
       if (existing?.status === "pending") return { status: "pending" };
       // Fire-and-forget: insert pending row + run judge async (re-evaluation always allowed)

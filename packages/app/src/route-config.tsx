@@ -60,7 +60,16 @@ import { WorkbenchPage } from "@/pages/workbench/workbench-page";
 // Types
 // ============================================================================
 
-export type NavModule = "ai" | "chats" | "workbench" | "career" | "calendar" | "deliverables" | "admin" | "settings";
+export type NavModule =
+  | "ai"
+  | "chats"
+  | "workbench"
+  | "career"
+  | "calendar"
+  | "deliverables"
+  | "admin"
+  | "access"
+  | "settings";
 
 export interface RouteEntry {
   path: string;
@@ -377,9 +386,19 @@ export function isPlatformVisible(platform: Platform | undefined, current: "web"
   return platform === current;
 }
 
-/** 根据路径查找当前激活的模块 */
+/** 根据路径查找当前激活的模块 — 选最长前缀匹配，避免 /admin 吞掉 /admin/access */
 export function getModuleByPathname(pathname: string): ModuleConfig | null {
-  return allModules().find((m) => m.pathPrefixes.some((p) => pathname.startsWith(p))) ?? null;
+  let best: ModuleConfig | null = null;
+  let bestLen = 0;
+  for (const m of allModules()) {
+    for (const prefix of m.pathPrefixes) {
+      if (pathname.startsWith(prefix) && prefix.length > bestLen) {
+        best = m;
+        bestLen = prefix.length;
+      }
+    }
+  }
+  return best;
 }
 
 /** Look up a module by id across base + host-registered modules (e.g. the admin module). */

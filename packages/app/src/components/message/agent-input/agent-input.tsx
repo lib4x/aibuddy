@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useVolcengineAsr } from "@/hooks/use-volcengine-asr";
 import type { Editor } from "@tiptap/react";
 import type { ChatStatus } from "ai";
 import { AudioLines, CheckCheck, ChevronDown, KeyRound, Mic, Plus } from "lucide-react";
@@ -41,6 +40,7 @@ import {
   type PromptInputSubmitProps,
 } from "@/components/ai-elements/prompt-input";
 import { modelDisplayName, modelPickerValue, useSelectableModels } from "@/hooks/use-selectable-models";
+import { useVolcengineAsr } from "@/hooks/use-volcengine-asr";
 import { useInputText, useSelectedModelId, useTaskUIActions, useTaskUIStore } from "@/stores/task-ui-store";
 
 import { CapabilityBar, CapButton } from "./capability-bar";
@@ -818,7 +818,7 @@ function VoiceOrSendButton({
     // Primary = "active/hot", not red = "danger". Tap to stop.
     return (
       <PromptInputButton
-        className="size-7 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
+        className="bg-primary text-primary-foreground hover:bg-primary/90 size-7 rounded-full"
         type="button"
         aria-label={voiceStopLabel}
         onClick={onVoiceToggle}
@@ -847,9 +847,7 @@ function VoiceOrSendButton({
   return (
     <PromptInputSubmit
       disabled={
-        hitlActive ||
-        hasUploading ||
-        (submitStatus !== "streaming" && submitStatus !== "submitted" && !hasText)
+        hitlActive || hasUploading || (submitStatus !== "streaming" && submitStatus !== "submitted" && !hasText)
       }
       status={submitStatus}
       onStop={onStop}

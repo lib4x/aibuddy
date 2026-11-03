@@ -39,10 +39,7 @@ function toAdminSession(row: typeof session.$inferSelect): AdminSessionItem {
 
 export function createAdminSessionService(db: Database) {
   return {
-    async listUserSessions(
-      userId: string,
-      params: { page: number; pageSize: number },
-    ): Promise<AdminSessionsPage> {
+    async listUserSessions(userId: string, params: { page: number; pageSize: number }): Promise<AdminSessionsPage> {
       const { page, pageSize } = params;
       const offset = (page - 1) * pageSize;
 

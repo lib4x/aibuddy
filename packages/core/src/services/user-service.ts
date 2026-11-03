@@ -1,7 +1,7 @@
 import type { UserProfile, UserSearchResult } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
+
 import type { UserRepository } from "../repositories/user-repository";
 
 const log = getLogger("user-service");

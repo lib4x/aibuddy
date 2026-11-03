@@ -1,8 +1,8 @@
 import type { ApiKeyInfo } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
-import type { KeyEncryption } from "../infra/key-encryption";
 import { getLogger } from "@aibuddy/logger";
+
+import type { KeyEncryption } from "../infra/key-encryption";
 import type { ApiKeyRepository, ApiKeyRow } from "../repositories/api-key-repository";
 
 export interface ApiKeyValidateInput {
@@ -34,11 +34,7 @@ const log = getLogger("api-key-service");
 export interface ApiKeyService {
   list(userId: string): Promise<ApiKeyInfo[]>;
   upsert(userId: string, data: { provider: string; apiKey: string; baseUrl?: string }): Promise<ApiKeyInfo>;
-  update(
-    userId: string,
-    provider: string,
-    data: { enabled?: boolean; baseUrl?: string | null },
-  ): Promise<ApiKeyInfo>;
+  update(userId: string, provider: string, data: { enabled?: boolean; baseUrl?: string | null }): Promise<ApiKeyInfo>;
   remove(userId: string, provider: string): Promise<void>;
   validate(input: ApiKeyValidateInput): Promise<{ valid: boolean; error?: string }>;
   loadProviderKey(userId: string, provider: string): Promise<{ apiKey: string; baseUrl?: string } | null>;

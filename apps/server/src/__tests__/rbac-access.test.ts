@@ -104,6 +104,7 @@ function setup(builtin = false, memberCount = 0) {
   };
   const state = { writes: 0, saved: [] as string[] };
   const repo = {
+    listRules: async () => [],
     listRoles: async () => [row],
     listRolePermissions: async () => [{ roleId: row.id, permissionId: "users:*" }],
     roleUserCounts: async () => ({ [row.id]: memberCount }),
@@ -112,6 +113,10 @@ function setup(builtin = false, memberCount = 0) {
       state.writes++;
       return row;
     },
+    transaction: async (work: (tx: RbacRepository) => Promise<unknown>) => work(repo),
+    bumpVersion: async () => 1,
+    writeAuditLog: async () => {},
+    listPermissionsForRole: async () => state.saved,
     updateRole: async () => {},
     setRolePermissions: async (_id: string, ids: string[]) => {
       state.writes++;
@@ -172,7 +177,8 @@ test("role saves reject incomplete dependencies without writes", async () => {
 test("assignable role options exclude protected admin and omit grants", async () => {
   assert.deepEqual(await setup(true).service.listAssignableRoles(false), []);
   const options = await setup().service.listAssignableRoles(false);
-  assert.deepEqual(Object.keys(options[0]).sort(), ["id", "name"]);
+  assert.deepEqual(Object.keys(options[0]).sort(), ["id", "isSystem", "name", "translations"]);
+  assert(!("permissionIds" in options[0]));
 });
 test("system catalog is read-only and returned as a copy", async () => {
   const { service } = setup();

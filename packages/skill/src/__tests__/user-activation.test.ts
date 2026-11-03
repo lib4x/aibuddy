@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ISandbox } from "@aibuddy/sandbox";
 import type { Logger } from "@aibuddy/logger";
+import type { ISandbox } from "@aibuddy/sandbox";
+
 import type { RuntimeContext } from "../../context";
 import { skillRegistry } from "../index";
 import { validateUserSkills } from "../user-activation";

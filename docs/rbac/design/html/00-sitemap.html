@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>菜单与页面地图</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      a {
+        color: #2563eb;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      style="
+        width: 1920px;
+        height: 1160px;
+        box-sizing: border-box;
+        padding: 44px 48px;
+        background: #ebedf0;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        font-family:
+          &quot;Noto Sans SC&quot;, &quot;Noto Sans CJK SC&quot;, &quot;PingFang SC&quot;, &quot;Microsoft YaHei&quot;,
+          sans-serif;
+        color: #1b1f24;
+      "
+    >
+      <div>
+        <div style="font-size: 28px; font-weight: 700">菜单与页面地图</div>
+        <div style="font-size: 14px; color: #4a525c; margin-top: 6px">
+          8
+          个菜单，每个对应一个页面、只负责一件事。按左侧导航分为四组：工作台看全局，授权管「谁有什么」，定义管「角色和权限是什么」，治理管「查、批、追溯」。
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; align-items: start">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div style="font-size: 13px; font-weight: 600; color: #4a525c; letter-spacing: 2px">工作台</div>
+          <a
+            href="P1-home.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #4a525c;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #4a525c">P1</span>
+              <span style="font-size: 18px; font-weight: 600">概览</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">现在有什么风险、有什么待办？</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              6 项指标、待办清单、各角色人数
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              只读；每项跳转到负责它的菜单
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　不做任何编辑</div>
+          </a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div style="font-size: 13px; font-weight: 600; color: #2563eb; letter-spacing: 2px">授权</div>
+          <a
+            href="P2-people.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #2563eb;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #2563eb">P2</span>
+              <span style="font-size: 18px; font-weight: 600">人员授权</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">某个人有哪些角色？给人授权</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              组织树 → 部门成员 → 员工详情（角色 + 来源、生效权限）；选中部门可批量
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              授予 / 移除手动角色、改有效期；按部门批量授予，可存为入职规则
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　不改角色包含的权限</div>
+          </a>
+          <a
+            href="P3-rules.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #2563eb;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #2563eb">P3</span>
+              <span style="font-size: 18px; font-weight: 600">入职规则</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">谁会自动得到什么角色？</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              规则列表（条件、角色、覆盖人数）、编辑抽屉、预览
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              新建 / 修改 / 停用规则；排除人员
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　不逐个给人授权</div>
+          </a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div style="font-size: 13px; font-weight: 600; color: #7c3aed; letter-spacing: 2px">定义</div>
+          <a
+            href="P4-roles.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #7c3aed;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #7c3aed">P4</span>
+              <span style="font-size: 18px; font-weight: 600">角色管理</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">一个角色包含哪些权限？</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              角色列表、角色详情（权限 / 拥有者 / 规则引用）、权限矩阵视图
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              新建 / 复制 / 停用角色；勾选权限
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　不给人分配角色</div>
+          </a>
+          <a
+            href="P5-permissions.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #7c3aed;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #7c3aed">P5</span>
+              <span style="font-size: 18px; font-weight: 600">权限点</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">系统有哪些可控制的操作？风险多大？</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              按模块的权限点表、详情（包含它的角色、拥有者数）
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              新建权限点；改名称、模块、风险等级
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　不改角色、不改人</div>
+          </a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div style="font-size: 13px; font-weight: 600; color: #0f766e; letter-spacing: 2px">治理</div>
+          <a
+            href="P6-query.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #0f766e;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #0f766e">P6</span>
+              <span style="font-size: 18px; font-weight: 600">权限查询</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">谁能做什么？为什么？</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              某人能否做某事 · 谁能做某事 · 某人能做什么 · 访问清单导出
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              只读；导出
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　不做编辑（给出跳转）</div>
+          </a>
+          <a
+            href="P7-changes.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #0f766e;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #0f766e">P7</span>
+              <span style="font-size: 18px; font-weight: 600">变更单</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">改动走到哪一步了？</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              我的草稿 / 待我审批 / 我提交的 / 全部；详情审批页
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              提交、撤回、审批、驳回
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　不直接改权限关系</div>
+          </a>
+          <a
+            href="P8-audit.html"
+            style="
+              text-decoration: none;
+              color: inherit;
+              background: #ffffff;
+              border: 1px solid #e3e6eb;
+              border-top: 3px solid #0f766e;
+              border-radius: 10px;
+              padding: 16px 18px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="font-size: 12px; font-weight: 700; color: #0f766e">P8</span>
+              <span style="font-size: 18px; font-weight: 600">审计日志</span>
+              <span style="margin-left: auto; font-size: 12px; color: #2563eb">看页面 ›</span>
+            </div>
+            <div style="font-size: 14px; font-weight: 500; color: #1b1f24">谁在什么时候改了什么？</div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">内容　</span>
+              可按对象、操作人、类型、时间筛选的日志
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #4a525c">
+              <span style="color: #8a929c">操作　</span>
+              只读；导出
+            </div>
+            <div style="font-size: 12.5px; line-height: 19px; color: #8a929c">不做　只增不改</div>
+          </a>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start">
+        <div style="background: #ffffff; border: 1px solid #e3e6eb; border-radius: 10px; overflow: hidden">
+          <div style="padding: 12px 16px; font-size: 15px; font-weight: 600; background: #f6f7f9">我要……去哪里</div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>给某个人加或减角色</span>
+            <span style="font-weight: 600">P2 人员授权</span>
+          </div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>给一个部门的人一次性加角色</span>
+            <span style="font-weight: 600">P2 人员授权 · 部门批量</span>
+          </div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>以后入职的新人也自动有这个角色</span>
+            <span style="font-weight: 600">P3 入职规则</span>
+          </div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>修改某个角色能做的事</span>
+            <span style="font-weight: 600">P4 角色管理</span>
+          </div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>系统上线了新功能，需要控制谁能用</span>
+            <span style="font-weight: 600">P5 权限点 → P4 角色管理</span>
+          </div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>确认某人能不能退款 / 谁能退款</span>
+            <span style="font-weight: 600">P6 权限查询</span>
+          </div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>审批别人的权限改动</span>
+            <span style="font-weight: 600">P7 变更单</span>
+          </div>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) 220px;
+              gap: 12px;
+              padding: 9px 16px;
+              border-top: 1px solid #eef0f3;
+              font-size: 13.5px;
+            "
+          >
+            <span>查某次权限变化的来龙去脉</span>
+            <span style="font-weight: 600">P8 审计日志</span>
+          </div>
+        </div>
+        <div
+          style="
+            background: #ffffff;
+            border: 1px solid #e3e6eb;
+            border-radius: 10px;
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 13px;
+            line-height: 20px;
+            color: #4a525c;
+          "
+        >
+          <div style="font-size: 15px; font-weight: 600; color: #1b1f24">所有页面共用</div>
+          <div>
+            <b style="color: #1b1f24; font-weight: 600">左侧导航</b>
+            ：四组八项，当前页高亮；「变更单」显示待我审批数。
+          </div>
+          <div>
+            <b style="color: #1b1f24; font-weight: 600">顶栏搜索</b>
+            ：输入人名、部门、角色或权限编码，直接跳到对应页面并选中该对象。
+          </div>
+          <div>
+            <b style="color: #1b1f24; font-weight: 600">待提交变更栏</b>
+            ：在 P2 / P3 / P4 / P5 任意编辑后出现在内容区顶部，跨页面累积，统一在 P7 提交。
+          </div>
+          <div>
+            <b style="color: #1b1f24; font-weight: 600">只读页面</b>
+            （P1、P6、P8）不出现任何编辑按钮，需要修改时给出跳转链接。
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

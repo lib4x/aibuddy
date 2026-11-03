@@ -4,9 +4,9 @@ import { Check, Circle, Shield, SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@aibuddy/app/components/ui/avatar";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Button } from "@aibuddy/app/components/ui/button";
+import { UserAvatar } from "@aibuddy/app/components/user-avatar";
 import type { AdminUserItem } from "@aibuddy/web-admin/contracts/admin.contract";
 
 const ROLE_COLORS: Record<string, string> = {
@@ -61,14 +61,11 @@ export function VerifiedBadge({ isVerified }: { isVerified: boolean }) {
 // ── Cell Components ─────────────────────────────────────────────
 
 export function UserCell({ row }: { row: Row<AdminUserItem> }) {
-  const { name, avatar, username, email } = row.original;
+  const { name, username, email } = row.original;
   const displayName = name || username || email.split("@")[0];
   return (
     <div className="flex min-w-0 items-center gap-3 py-0.5">
-      <Avatar>
-        {avatar && <AvatarImage src={avatar} alt="" />}
-        <AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <UserAvatar user={row.original} name={displayName} />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium" title={displayName}>
           {displayName}

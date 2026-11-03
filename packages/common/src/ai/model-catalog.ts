@@ -1,4 +1,4 @@
-import type { UserTier, ReasoningEffort } from "../types/ai";
+import type { ReasoningEffort, UserTier } from "../types/ai";
 
 /**
  * Platform model catalog — the SINGLE source of truth for the built-in models,

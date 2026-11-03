@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, notInArray } from "drizzle-orm";
 
-import type { UserTier, SkillSource } from "@aibuddy/common";
+import type { SkillSource, UserTier } from "@aibuddy/common";
 import type { SkillEnabledRecord, SkillRepository, SystemSkillRecord, SystemSkillRecordInput } from "@aibuddy/core";
 
 import type { Database } from "@/db";

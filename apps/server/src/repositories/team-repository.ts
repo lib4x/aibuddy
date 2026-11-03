@@ -152,11 +152,7 @@ export function createTeamRepository(db: Database): TeamRepository {
         .update(teamMember)
         .set({ streamRunId: null, heartbeatAt: null })
         .where(
-          and(
-            eq(teamMember.id, memberId),
-            eq(teamMember.streamRunId, runId),
-            lt(teamMember.heartbeatAt, staleBefore),
-          ),
+          and(eq(teamMember.id, memberId), eq(teamMember.streamRunId, runId), lt(teamMember.heartbeatAt, staleBefore)),
         )
         .returning({ id: teamMember.id });
       return rows.length > 0;
@@ -194,7 +190,12 @@ export function createTeamRepository(db: Database): TeamRepository {
           await tx
             .update(teamMember)
             .set({ streamRunId: null, heartbeatAt: null })
-            .where(inArray(teamMember.id, claims.map((claim) => claim.memberId)));
+            .where(
+              inArray(
+                teamMember.id,
+                claims.map((claim) => claim.memberId),
+              ),
+            );
         }
         return claims;
       });

@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-Aibuddy is a multi-platform AI agent application (Web + Desktop) built as a pnpm monorepo with Turborepo. Core principle:
-**maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages. Only storage differs
-between platforms (PostgreSQL on server, SQLite on desktop).
+Aibuddy is a multi-platform AI agent application (Web + Desktop) built as a pnpm monorepo with Turborepo. Core
+principle: **maximum code reuse across platforms** — shared UI, hooks, contracts, and API client in packages. Only
+storage differs between platforms (PostgreSQL on server, SQLite on desktop).
 
 ## Core Requirement (applies to EVERYTHING)
 
@@ -58,6 +58,7 @@ packages/                                                                       
   knowledge/ @aibuddy/knowledge  — Knowledge base: service/outline/summarizer/extract+port SERVER (Node)
   compaction/@aibuddy/compaction — Context compression engine + token estimation + repo ports SERVER (Node)
   workbench/ @aibuddy/workbench  — Workbench domain: service + repo-port + workbench.tool (WorkbenchAccess) SERVER (Node)
+  trigger/   @aibuddy/trigger    — Schedule management + event matching/delivery + repository ports       SERVER (Node)
   core/      @aibuddy/core       — Shared backend: services, repositories, infra, agent  SERVER (Node)
   http/      @aibuddy/http       — Shared HTTP layer: h(), routing, auth, error handling SERVER (Node)
   app/       @aibuddy/app        — Client foundation: contracts, API client, UI, hooks   CLIENT (browser / Electron renderer)
@@ -69,14 +70,14 @@ apps/
   desktop/           @aibuddy/desktop  Electron app (electron-vite, port 8002)
 ```
 
-> **Browser capability (direction, 2026-08):** browser-use is desktop-only, via the user's own chrome-devtools MCP server
-> (installed per-user). There is no bundled browser extension; the web app offers no browser-use surface.
+> **Browser capability (direction, 2026-08):** browser-use is desktop-only, via the user's own chrome-devtools MCP
+> server (installed per-user). There is no bundled browser extension; the web app offers no browser-use surface.
 
-**Runtime tiers** — package names don't all spell out client vs server, so read them here:
-**CLIENT** (browser / Electron renderer) = `app` + `web-admin` · **SERVER** (Node) = `core` + `http` ·
-**SHARED** (isomorphic) = `common` + `logger`. Both client packages are frontend; `web-admin` depends on `app` and is
-imported only by `apps/web`. `logger` is a zero-dep leaf (like `common`): it holds only the `Logger` contract +
-ambient installer — the concrete impls (server pino wrapper, desktop console) stay in the apps and call `setLogger()`.
+**Runtime tiers** — package names don't all spell out client vs server, so read them here: **CLIENT** (browser /
+Electron renderer) = `app` + `web-admin` · **SERVER** (Node) = `core` + `http` · **SHARED** (isomorphic) = `common` +
+`logger`. Both client packages are frontend; `web-admin` depends on `app` and is imported only by `apps/web`. `logger`
+is a zero-dep leaf (like `common`): it holds only the `Logger` contract + ambient installer — the concrete impls (server
+pino wrapper, desktop console) stay in the apps and call `setLogger()`.
 
 ### Backend Package Structure
 
@@ -85,6 +86,12 @@ packages/core/src/
   index.ts           — barrel export
   repositories/      — data access interfaces
   services/          — business logic
+    proactive/
+      pipelines/     — typed composition: context, assessment, persistence, authorization, dispatch and execution
+      assessment/    — versioned prompt, structured model output, evidence/rule validation (no execution ports)
+      scenarios/     — host-defined scenario rules, context builders, existing native Nudge policy
+      control/       — authenticated human hold and explicit ownership management (no model or execution)
+      execution/     — readiness, atomic dispatch contracts, bounded reminder adapter and legacy durable chat wake
   infra/             — infrastructure interfaces
     file-storage.ts       FileStorage interface + createLocalFileStorage()
     key-encryption.ts     KeyEncryption interface + createPlaintextKeyEncryption()
@@ -117,7 +124,7 @@ packages/app/src/
 
 ## Dependency Rules (STRICT)
 
-**Direction**: `core` (+ `http`) → capability packages (`memory`/`knowledge`/`skill`/`workbench`) → `tool` →
+**Direction**: `core` (+ `http`) → capability packages (`memory`/`knowledge`/`skill`/`workbench`/`trigger`) → `tool` →
 leaves (`ai`/`sandbox`/`compaction`/`errors`/`logger`/`common`). Never a back-edge — a leaf never imports `core`.
 
 - `@aibuddy/common` — pure types + schemas; depended on by EVERYTHING.
@@ -128,8 +135,8 @@ leaves (`ai`/`sandbox`/`compaction`/`errors`/`logger`/`common`). Never a back-ed
 - `@aibuddy/ai` — Node leaf; the AI-SDK wrapper (`aiGenerateText/Structured`, `aiStream*`, `createModel`, retry,
   telemetry) — the **one** place `@ai-sdk/*` is imported for generation. Deps: `common`-tier + `errors` + `logger`.
   **Web/app must NEVER depend on this** (Node-only).
-- `@aibuddy/sandbox` — Node leaf; `ISandbox` + `createSandbox` (node/daytona/e2b). Deps: `common` + `logger`.
-  **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/sandbox` — Node leaf; `ISandbox` + `createSandbox` (node/daytona/e2b). Deps: `common` + `logger`. **Web/app
+  must NEVER depend on this** (Node-only).
 - `@aibuddy/compaction` — Node leaf; context-compression engine + `estimateTokens` + tool-compaction hook contract +
   compaction repo ports (`SnapshotRepository`/`ToolCompactionRepository`). Deps: `ai` + `common` + `errors` + `logger` +
   `sandbox`. **Web/app must NEVER depend on this** (Node-only).
@@ -148,6 +155,12 @@ leaves (`ai`/`sandbox`/`compaction`/`errors`/`logger`/`common`). Never a back-ed
 - `@aibuddy/workbench` — Node leaf; the workbench domain (recruiting/BD opportunity radar): `createWorkbenchService` +
   `WorkbenchRepository` port + its `workbench` tool. Deps: `common` + `errors` + `logger` + `tool`. The agent reaches it
   via the injected `WorkbenchAccess` port. **Web/app must NEVER depend on this** (Node-only).
+- `@aibuddy/trigger` — Node capability; schedule service/repository/scheduler contracts + cron utilities, event
+  matching, durable delivery service and lease ports. Deps: `common` + `errors` + `logger` + `cron-parser`; never
+  imports `core`. Core owns proactive policies and task-specific actions; hosts own transactions, queues and repository
+  implementations. Server Nudge is the first event subscriber (transactional activity outbox, PostgreSQL polling);
+  desktop events are not wired yet. Core's existing schedule exports are compatibility re-exports. **Web/app must NEVER
+  depend on this.**
 - `@aibuddy/core` — shared backend; **server and desktop only. Web/app must NEVER depend on this.**
 - `@aibuddy/app` — client foundation; **web and desktop ONLY. Server must NEVER depend on this.**
 - `@aibuddy/web-admin` — **web ONLY.** Deps: `app` + `common`. NEVER imported by desktop/app/core/server — this
@@ -157,32 +170,32 @@ leaves (`ai`/`sandbox`/`compaction`/`errors`/`logger`/`common`). Never a back-ed
 
 ## Where Things Go
 
-| What                          | Where                                      | Why                                                                                             |
-| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Pure types (User, Message)    | `@aibuddy/common/types/`                    | Shared by all                                                                                   |
-| Zod schemas                   | `@aibuddy/common/schemas/`                  | API boundary validation                                                                         |
-| Repository interfaces         | `@aibuddy/core/repositories/`            | Data access contracts (PG/SQLite agnostic)                                                      |
-| Shared business logic         | `@aibuddy/core/services/`                | Service logic shared by server + desktop                                                        |
-| Infra interfaces              | `@aibuddy/core/infra/`                   | FileStorage, KeyEncryption, OAuth, Sandbox                                                      |
-| Agent execution logic         | `@aibuddy/core/agent/`                   | AI streaming, tools, compaction, prompts                                                        |
-| Client behavior contracts     | `@aibuddy/app/contracts/`                   | Client-only                                                                                     |
-| API client modules            | `@aibuddy/app/api/modules/`                 | Method names MUST match contracts                                                               |
-| Shared React components       | `@aibuddy/app/components/`                  | Web + desktop                                                                                   |
-| Shared hooks                  | `@aibuddy/app/hooks/`                       | Web + desktop                                                                                   |
-| Shared pages                  | `@aibuddy/app/pages/{module}/`              | Web + desktop                                                                                   |
-| i18n config + locales         | `@aibuddy/app/i18n/`                        | Internationalization (en, zh)                                                                   |
-| Route + nav config            | `@aibuddy/app/route-config.tsx`             | Single source for nav + routing                                                                 |
-| Server routes (HTTP glue)     | `apps/server/src/routes/`                  | h() declarations + service call                                                                 |
-| Server PG repositories        | `apps/server/src/repositories/`            | PostgreSQL implementations of interfaces                                                        |
-| Server mappers                | `apps/server/src/mappers/`                 | PG row ↔ API type (inside repositories)                                                         |
-| Server-only services          | `apps/server/src/services/`                | Execution, title, admin (not shared)                                                            |
-| Server infra implementations  | `apps/server/src/infra/`                   | R2 storage, OAuth refresher                                                                     |
-| Server infra utilities        | `apps/server/src/lib/`                     | h(), logger, request context                                                                    |
-| Desktop IPC handlers          | `apps/desktop/src/main/handlers/`          | IPC glue → shared service call                                                                  |
-| Desktop SQLite repositories   | `apps/desktop/src/main/repositories/`      | SQLite implementations of interfaces                                                            |
-| Desktop infra implementations | `apps/desktop/src/main/infra/`             | SafeStorage encryption                                                                          |
-| Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`           | IPC call wrappers (like web api/modules)                                                        |
-| Documentation (Markdown)      | `aibuddy-web` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages                                |
+| What                          | Where                                 | Why                                                              |
+| ----------------------------- | ------------------------------------- | ---------------------------------------------------------------- |
+| Pure types (User, Message)    | `@aibuddy/common/types/`              | Shared by all                                                    |
+| Zod schemas                   | `@aibuddy/common/schemas/`            | API boundary validation                                          |
+| Repository interfaces         | `@aibuddy/core/repositories/`         | Data access contracts (PG/SQLite agnostic)                       |
+| Shared business logic         | `@aibuddy/core/services/`             | Service logic shared by server + desktop                         |
+| Infra interfaces              | `@aibuddy/core/infra/`                | FileStorage, KeyEncryption, OAuth, Sandbox                       |
+| Agent execution logic         | `@aibuddy/core/agent/`                | AI streaming, tools, compaction, prompts                         |
+| Client behavior contracts     | `@aibuddy/app/contracts/`             | Client-only                                                      |
+| API client modules            | `@aibuddy/app/api/modules/`           | Method names MUST match contracts                                |
+| Shared React components       | `@aibuddy/app/components/`            | Web + desktop                                                    |
+| Shared hooks                  | `@aibuddy/app/hooks/`                 | Web + desktop                                                    |
+| Shared pages                  | `@aibuddy/app/pages/{module}/`        | Web + desktop                                                    |
+| i18n config + locales         | `@aibuddy/app/i18n/`                  | Internationalization (en, zh)                                    |
+| Route + nav config            | `@aibuddy/app/route-config.tsx`       | Single source for nav + routing                                  |
+| Server routes (HTTP glue)     | `apps/server/src/routes/`             | h() declarations + service call                                  |
+| Server PG repositories        | `apps/server/src/repositories/`       | PostgreSQL implementations of interfaces                         |
+| Server mappers                | `apps/server/src/mappers/`            | PG row ↔ API type (inside repositories)                          |
+| Server-only services          | `apps/server/src/services/`           | Execution, title, admin (not shared)                             |
+| Server infra implementations  | `apps/server/src/infra/`              | R2 storage, OAuth refresher                                      |
+| Server infra utilities        | `apps/server/src/lib/`                | h(), logger, request context                                     |
+| Desktop IPC handlers          | `apps/desktop/src/main/handlers/`     | IPC glue → shared service call                                   |
+| Desktop SQLite repositories   | `apps/desktop/src/main/repositories/` | SQLite implementations of interfaces                             |
+| Desktop infra implementations | `apps/desktop/src/main/infra/`        | SafeStorage encryption                                           |
+| Desktop IPC wrappers          | `apps/desktop/src/renderer/ipc/`      | IPC call wrappers (like web api/modules)                         |
+| Documentation (Markdown)      | `aibuddy-web` repo (separate)         | Marketing site + docs; deploys independently to Cloudflare Pages |
 
 ### Keep Code-Coupled Docs in Sync (anti-rot)
 
@@ -190,14 +203,14 @@ Some docs **describe live code** and rot when that code's behavior changes. The 
 next to the code), so this rule is the agreed mitigation: when you materially change behavior in a mapped code area,
 update the matching doc **in the same session**, **both `en` and `zh-cn`**.
 
-`…/docs/` below = `../aibuddy-web/src/content/docs/` — the marketing site is now a separate repo, checked out
-alongside this one in a co-located workspace.
+`…/docs/` below = `../aibuddy-web/src/content/docs/` — the marketing site is now a separate repo, checked out alongside
+this one in a co-located workspace.
 
-| Code area (behavior change)                                                                                            | Doc to update (both langs)                                                                 |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Code area (behavior change)                                                                                         | Doc to update (both langs)                                                                 |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `packages/core/src/agent/**` — engine, compaction, tools, subagents, prompts, memory, sandbox, streaming, task loop | `…/docs/{en,zh-cn}/agent/**`                                                               |
-| auth wiring (better-auth, sessions, JWT)                                                                               | `…/docs/{en,zh-cn}/platform/auth.md`                                                       |
-| dev / deploy / env / ops scripts                                                                                       | `…/docs/{en,zh-cn}/operations/{production-deployment,self-host-aws-ec2,runtime-health}.md` |
+| auth wiring (better-auth, sessions, JWT)                                                                            | `…/docs/{en,zh-cn}/platform/auth.md`                                                       |
+| dev / deploy / env / ops scripts                                                                                    | `…/docs/{en,zh-cn}/operations/{production-deployment,self-host-aws-ec2,runtime-health}.md` |
 
 **Scope — only doc-visible behavior/interface changes**: new/removed tools, changed schemas, renamed config keys,
 altered lifecycle, new error codes. Pure refactors and renames with no doc-visible effect do NOT trigger this. The
@@ -210,17 +223,18 @@ context-engineering, claude-code, agent-skills, scenarios) are NOT code-coupled 
 ### Documentation Conventions
 
 Project documentation (architecture guides, technical references) lives in the separate **`aibuddy-web`** repo
-(co-located at `../aibuddy-web`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions —
-diagram tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG, the
-no-emoji rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live in
-that repo's `.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the
-matching doc there (see the "Keep Code-Coupled Docs in Sync" rule above).
+(co-located at `../aibuddy-web`), under `src/content/docs/{lang}/{section}/`. The doc-authoring conventions — diagram
+tool choice (Mermaid for sequence diagrams, hand-SVG otherwise), flat-modern SVG standards, dark-mode SVG, the no-emoji
+rule, translation / bilingual / Chinese-punctuation rules, and frontmatter `description` openings — live in that repo's
+`.claude/rules/docs.md` and `.claude/rules/doc-prose.md`. When a code change is doc-visible, update the matching doc
+there (see the "Keep Code-Coupled Docs in Sync" rule above).
 
 ### README Conventions
 
 Every `README.md` (root, `apps/*`, `packages/*`) is a 5-minute overview: 30-second pitch + key-numbers table,
 Why→What→How order, a required architecture visualization (not just a file tree), one end-to-end scenario, a mandatory
-"does NOT do" section, concrete numbers over adjectives. Full rules + anti-patterns: [`.claude/rules/readme.md`](.claude/rules/readme.md).
+"does NOT do" section, concrete numbers over adjectives. Full rules + anti-patterns:
+[`.claude/rules/readme.md`](.claude/rules/readme.md).
 
 ## Strict Rules (DO NOT violate)
 
@@ -271,8 +285,8 @@ Why→What→How order, a required architecture visualization (not just a file t
 | DB row types         | `{Entity}Row` (mapper-internal) | `TaskRow`, `MessageRow`                                                                                                                                   |
 | DB insert types      | `New{Entity}` (mapper-internal) | `NewTask`, `NewMessage`                                                                                                                                   |
 | Function-input bags  | `{Name}Params`                  | `AgentLoopParams`, `UIStreamParams`, `ValidateUserSkillsParams` — required per-call input data; passed as the **primary** argument                        |
-| Optional-config bags | `{Name}Options`                 | `CacheControlOptions`, `JobEnqueueOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument      |
-| Factory deps bags    | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps` — injected services / infra; the input to `createXxx(deps)` factories                      |
+| Optional-config bags | `{Name}Options`                 | `CacheControlOptions`, `JobEnqueueOptions` — optional behavioral knobs with defaults; passed as a **secondary** argument                                  |
+| Factory deps bags    | `{Name}Deps`                    | `CompactionDeps`, `WsServiceDeps` — injected services / infra; the input to `createXxx(deps)` factories                                                   |
 | Closure state bags   | `{Name}State`                   | `StepCompactorState` — mutable runtime state shared across calls within one factory closure; not Options (no defaults), not Params (not per-call payload) |
 
 ### Function Verb Choice — names must speak the real action
@@ -297,8 +311,8 @@ When you change a verb, rename its `{Name}Params` / `{Name}Result` companions in
 
 ### Icon Conventions (Lucide) & UI Patterns
 
-Standard action-icon map (Add→`Plus`, Edit→`SquarePen`, Delete→`Trash2`, …), page layout, CSS token layer, sidebar
-mode, width-stable async buttons (`SaveButton`), and the corner-radius ladder live in
+Standard action-icon map (Add→`Plus`, Edit→`SquarePen`, Delete→`Trash2`, …), page layout, CSS token layer, sidebar mode,
+width-stable async buttons (`SaveButton`), and the corner-radius ladder live in
 [`.claude/rules/client.md`](.claude/rules/client.md). Two invariants worth keeping in mind everywhere: **async action
 buttons never resize on state change**, and **a nested element's corner radius is always ≤ its parent's**.
 
@@ -319,14 +333,15 @@ Dev and prod use **different** paths, and that gap is the trap:
 - **Dev** — `db:push` syncs the schema straight into your local DB. It writes **no migration file**.
 - **Prod** — the container entrypoint runs `db:migrate`, which applies **only committed migration FILES** (drizzle
   tracks them in `drizzle.__drizzle_migrations`). A schema change shipped without a generated migration leaves prod's
-  schema **stale** → the app breaks on missing columns/tables. This is exactly what corrupted the migration chain
-  before it was squashed to a single baseline.
+  schema **stale** → the app breaks on missing columns/tables. This is exactly what corrupted the migration chain before
+  it was squashed to a single baseline.
 
 **The rule — every schema change that ships carries its migration:**
 
 1. Edit `apps/server/src/db/schemas/*.ts`.
 2. `pnpm --filter=@aibuddy/server db:generate` — generates `NNNN_name.sql` + updates the journal + snapshot.
-3. **Review the generated SQL** — drizzle can't detect a column *rename* and emits `drop + add` (data loss); catch it here.
+3. **Review the generated SQL** — drizzle can't detect a column _rename_ and emits `drop + add` (data loss); catch it
+   here.
 4. Commit the migration file **together with** the schema change (never one without the other).
 5. Deploy — the entrypoint's `db:migrate` applies it. Idempotent, forward-only.
 
@@ -334,9 +349,9 @@ Dev and prod use **different** paths, and that gap is the trap:
 with a restore + a new corrective migration, and always back up before migrating prod. Data backfills are **not** DDL —
 write them as separate one-off scripts, not inside a generated migration.
 
-CI enforces what drizzle can't (`.github/workflows/db-migrations.yml`): a **drift guard** (fails if `db:generate`
-would produce anything → schema changed without a committed migration), `drizzle-kit check` (collision detection), and
-an **empty-DB `db:migrate` + `db:bootstrap:prod`** apply test. Don't bypass a red migrations check — fix the gap.
+CI enforces what drizzle can't (`.github/workflows/db-migrations.yml`): a **drift guard** (fails if `db:generate` would
+produce anything → schema changed without a committed migration), `drizzle-kit check` (collision detection), and an
+**empty-DB `db:migrate` + `db:bootstrap:prod`** apply test. Don't bypass a red migrations check — fix the gap.
 
 ## Commands
 

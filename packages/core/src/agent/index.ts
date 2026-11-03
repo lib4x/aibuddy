@@ -30,6 +30,7 @@ export {
 // Agent
 export { runAgentLoop, buildCompactionDeps, type AgentLoopResult } from "./agent-loop";
 export { injectUserSkills } from "./inject-user-skills";
+export { sanitizeUserReminders } from "./sanitize-user-reminders";
 export { toAgentUIMessageStream } from "./agent-ui-stream";
 
 // Model resolution + AI generation moved to @aibuddy/ai — import directly from there.

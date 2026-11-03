@@ -1,12 +1,13 @@
 import { createAgentModule } from "./modules/agent";
 import { createAgentPromptModule } from "./modules/agent-prompt";
 import { createAgentTeamModule } from "./modules/agent-team";
-import { createFeaturedScenarioModule } from "./modules/featured-scenario";
 import { createAITextModule } from "./modules/ai-text";
 import { createApiKeyModule } from "./modules/api-key";
+import { createCareerModule } from "./modules/career";
 import { createChatModule } from "./modules/chat";
 import { createCreditModule } from "./modules/credit";
 import { createDeliverablesModule } from "./modules/deliverables";
+import { createFeaturedScenarioModule } from "./modules/featured-scenario";
 import { createKnowledgeModule } from "./modules/knowledge";
 import { createMcpModule } from "./modules/mcp";
 import { createMemoryModule } from "./modules/memory";
@@ -19,7 +20,6 @@ import { createTeamModule } from "./modules/team";
 import { createUploadModule } from "./modules/upload";
 import { createUserModule } from "./modules/user";
 import { createWorkbenchModule } from "./modules/workbench";
-import { createCareerModule } from "./modules/career";
 import { createRequest } from "./request";
 
 export function createApiClient(baseURL = "") {

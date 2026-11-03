@@ -69,8 +69,23 @@ function mapUser(u: {
 
 export function createAuthClient(): AuthClient {
   return {
+    async getTurnstileConfig() {
+      const response = await fetch(`${import.meta.env.AIBUDDY_API_URL || ""}/api/auth/turnstile-config`, {
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Failed to load security configuration");
+      const result = await response.json();
+      if (!result.success || !(result.data?.siteKey === null || typeof result.data?.siteKey === "string")) {
+        throw new Error("Invalid security configuration");
+      }
+      return { siteKey: result.data.siteKey as string | null };
+    },
     async login(credentials) {
-      const { data, error } = await betterAuthClient.signIn.email(credentials);
+      const { captchaToken, ...input } = credentials;
+      const { data, error } = await betterAuthClient.signIn.email({
+        ...input,
+        fetchOptions: { headers: captchaToken ? { "x-captcha-response": captchaToken } : {} },
+      });
       if (error || !data) throw new Error(error?.message || "Login failed");
       // signIn 响应没有 set-auth-jwt(jwt 插件 after-hook 只匹配 /get-session)。
       // 必须显式跑一次 getSession 让 JWT 落进 localStorage,否则后续 API 没 Bearer 一律 401。
@@ -83,6 +98,7 @@ export function createAuthClient(): AuthClient {
         email: input.email,
         password: input.password,
         name: input.name || input.email.split("@")[0],
+        fetchOptions: { headers: input.captchaToken ? { "x-captcha-response": input.captchaToken } : {} },
       });
       if (error || !data) throw new Error(error?.message || "Registration failed");
       await betterAuthClient.getSession();

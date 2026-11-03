@@ -11,7 +11,6 @@ import {
   type PlanState,
   type PlanToolOutput,
 } from "@aibuddy/common/tools/plan.tool";
-
 import { defineTool } from "@aibuddy/tool";
 import type { ServerToolConfig, ToolBuildDeps } from "@aibuddy/tool";
 

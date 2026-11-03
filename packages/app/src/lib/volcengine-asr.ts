@@ -52,7 +52,10 @@ async function gzipCompress(data: Uint8Array): Promise<Uint8Array> {
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const out = new Uint8Array(total);
   let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
   return out;
 }
 
@@ -77,7 +80,10 @@ async function gzipDecompress(data: Uint8Array): Promise<Uint8Array> {
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const out = new Uint8Array(total);
   let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
   return out;
 }
 
@@ -173,20 +179,31 @@ async function parseResponse(msg: ArrayBuffer): Promise<AsrResponse> {
   let isLastPackage = false;
   let event: number | undefined;
 
-  if (flags & 0x01) { payloadSeq = view.getInt32(offset, false); offset += 4; }
-  if (flags & 0x02) { isLastPackage = true; }
-  if (flags & 0x04) { event = view.getInt32(offset, false); offset += 4; }
+  if (flags & 0x01) {
+    payloadSeq = view.getInt32(offset, false);
+    offset += 4;
+  }
+  if (flags & 0x02) {
+    isLastPackage = true;
+  }
+  if (flags & 0x04) {
+    event = view.getInt32(offset, false);
+    offset += 4;
+  }
 
   void payloadSeq; // used only for diagnostics
 
   let payloadData: Uint8Array | null = null;
 
   if (msgType === MessageType.SERVER_FULL_RESPONSE) {
-    const size = view.getUint32(offset, false); offset += 4;
+    const size = view.getUint32(offset, false);
+    offset += 4;
     payloadData = data.slice(offset, offset + size);
   } else if (msgType === MessageType.SERVER_ERROR_RESPONSE) {
-    const code = view.getInt32(offset, false); offset += 4;
-    const size = view.getUint32(offset, false); offset += 4;
+    const code = view.getInt32(offset, false);
+    offset += 4;
+    const size = view.getUint32(offset, false);
+    offset += 4;
     payloadData = data.slice(offset, offset + size);
     return { isLastPackage, code, event };
   }
@@ -360,8 +377,14 @@ export function createAsrClient(config: AsrClientConfig): AsrClient {
         cleanup();
       }
     };
-    ws.onclose = () => { if (!stopped) config.onClose(); cleanup(); };
-    ws.onerror = () => { config.onError(new Error("WebSocket error")); cleanup(); };
+    ws.onclose = () => {
+      if (!stopped) config.onClose();
+      cleanup();
+    };
+    ws.onerror = () => {
+      config.onError(new Error("WebSocket error"));
+      cleanup();
+    };
 
     // 5. Open mic and start AudioWorklet.
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });

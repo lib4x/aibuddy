@@ -16,23 +16,59 @@ import { TALENTS, type Talent } from "../talents-data";
 const MGR_TOKENS: Record<string, { lineage: string[]; like: [string, string][]; dislike: [string, string][] }> = {
   p1: {
     lineage: ["云厂商", "芯片", "编译"],
-    like: [["编译", "编译器 / 底层背景"], ["架构", "系统架构经验"], ["Tech Lead", "带过技术团队"], ["负责人", "带过技术团队"], ["推理", "推理方向对口"], ["平台", "平台系统经验"]],
-    dislike: [["标注", "偏执行类背景"], ["销售", "非技术背景"]],
+    like: [
+      ["编译", "编译器 / 底层背景"],
+      ["架构", "系统架构经验"],
+      ["Tech Lead", "带过技术团队"],
+      ["负责人", "带过技术团队"],
+      ["推理", "推理方向对口"],
+      ["平台", "平台系统经验"],
+    ],
+    dislike: [
+      ["标注", "偏执行类背景"],
+      ["销售", "非技术背景"],
+    ],
   },
   p2: {
     lineage: ["云厂商"],
-    like: [["平台", "大规模平台经验"], ["架构", "架构能力"], ["负责人", "带过小团队"], ["Tech Lead", "带过小团队"], ["调度", "调度系统经验"]],
-    dislike: [["研究", "偏研究、缺线上经验"], ["工程师", "层级偏低，需确认能否带人"]],
+    like: [
+      ["平台", "大规模平台经验"],
+      ["架构", "架构能力"],
+      ["负责人", "带过小团队"],
+      ["Tech Lead", "带过小团队"],
+      ["调度", "调度系统经验"],
+    ],
+    dislike: [
+      ["研究", "偏研究、缺线上经验"],
+      ["工程师", "层级偏低，需确认能否带人"],
+    ],
   },
   p3: {
     lineage: ["外资器械"],
-    like: [["注册", "注册事务对口"], ["III", "有 III 类经验"], ["经理", "可独立带项目"], ["总监", "层级匹配"]],
-    dislike: [["CRO", "乙方背景，缺甲方取证主导"], ["主管", "层级偏低"]],
+    like: [
+      ["注册", "注册事务对口"],
+      ["III", "有 III 类经验"],
+      ["经理", "可独立带项目"],
+      ["总监", "层级匹配"],
+    ],
+    dislike: [
+      ["CRO", "乙方背景，缺甲方取证主导"],
+      ["主管", "层级偏低"],
+    ],
   },
   p4: {
     lineage: ["互联网", "商业化"],
-    like: [["大客户", "大客户经验"], ["总监", "带过团队"], ["销售", "销售出身"], ["云厂商", "云厂商销售体系"], ["SaaS", "SaaS 背景"]],
-    dislike: [["专员", "层级偏低"], ["中小", "客单价量级偏低"]],
+    like: [
+      ["大客户", "大客户经验"],
+      ["总监", "带过团队"],
+      ["销售", "销售出身"],
+      ["云厂商", "云厂商销售体系"],
+      ["SaaS", "SaaS 背景"],
+    ],
+    dislike: [
+      ["专员", "层级偏低"],
+      ["中小", "客单价量级偏低"],
+    ],
   },
 };
 
@@ -120,9 +156,15 @@ export function matchProfile(jid: string, tid: string) {
   const entry = (job.talents || []).find((x) => x.name === t.name);
 
   const hay = [
-    t.title, t.company, t.func, t.tags.join(" "), (t.highlights || []).join(" "),
+    t.title,
+    t.company,
+    t.func,
+    t.tags.join(" "),
+    (t.highlights || []).join(" "),
     rz ? rz.summary : "",
-    rz ? rz.res.map((r) => r.role + " " + (r.stack || []).join(" ") + " " + (r.projects || []).join(" ")).join(" ") : "",
+    rz
+      ? rz.res.map((r) => r.role + " " + (r.stack || []).join(" ") + " " + (r.projects || []).join(" ")).join(" ")
+      : "",
   ].join(" ");
 
   const evidenceFor = (tok: string) => {
@@ -138,8 +180,16 @@ export function matchProfile(jid: string, tid: string) {
     const yrs = r.match(/(\d+)\s*年以上/);
     if (yrs && t.years < +yrs[1]) {
       return {
-        req: r, verdict: "不满足", token: hit || "",
-        evidence: "年限 " + t.years + " 年 < 要求 " + yrs[1] + " 年" + (hit ? "；方向上有「" + hit + "」相关经验，可作为第二梯队人选" : ""),
+        req: r,
+        verdict: "不满足",
+        token: hit || "",
+        evidence:
+          "年限 " +
+          t.years +
+          " 年 < 要求 " +
+          yrs[1] +
+          " 年" +
+          (hit ? "；方向上有「" + hit + "」相关经验，可作为第二梯队人选" : ""),
       };
     }
     return {
@@ -151,7 +201,13 @@ export function matchProfile(jid: string, tid: string) {
   });
 
   const mf = mgr ? mgrFit(mgr, t.title + " · " + t.company, tid) : null;
-  const bars = entry ? entry.bars : ([["技能", 80], ["行业", 76], ["层级", 74]] as [string, number][]);
+  const bars = entry
+    ? entry.bars
+    : ([
+        ["技能", 80],
+        ["行业", 76],
+        ["层级", 74],
+      ] as [string, number][]);
   const dims = bars.map(([label, value]) => ({ label, value }));
   if (mf) dims.push({ label: "经理偏好", value: mf.score });
 
@@ -164,10 +220,18 @@ export function matchProfile(jid: string, tid: string) {
   if (jd && want) {
     if (want[0] > jd[1]) {
       payVerdict = "超出带宽";
-      payNote = "期望 " + want[0] + "-" + want[1] + " 万，JD 带宽约 " + jd[0] + "-" + jd[1] + " 万，需要先谈预算或调整层级";
+      payNote =
+        "期望 " + want[0] + "-" + want[1] + " 万，JD 带宽约 " + jd[0] + "-" + jd[1] + " 万，需要先谈预算或调整层级";
     } else if (want[1] < jd[0]) {
       payVerdict = "低于带宽";
-      payNote = "期望 " + want[0] + "-" + want[1] + " 万，低于 JD 带宽下限 " + jd[0] + " 万 —— 通常意味着层级低于岗位定位，需要复核；若人选本身够格，这是很有说服力的提薪空间";
+      payNote =
+        "期望 " +
+        want[0] +
+        "-" +
+        want[1] +
+        " 万，低于 JD 带宽下限 " +
+        jd[0] +
+        " 万 —— 通常意味着层级低于岗位定位，需要复核；若人选本身够格，这是很有说服力的提薪空间";
     } else if (want[1] <= jd[1]) {
       payVerdict = "在带宽内";
       payNote = "期望 " + want[0] + "-" + want[1] + " 万，落在 JD 带宽 " + jd[0] + "-" + jd[1] + " 万之内";
@@ -179,10 +243,23 @@ export function matchProfile(jid: string, tid: string) {
 
   const sat = reqs.filter((r) => r.verdict === "满足");
   const reasons: string[] = [];
-  if (sat.length) reasons.push("硬性要求命中 " + sat.length + "/" + reqs.length + " 条，其中「" + sat[0].token + "」有直接项目证据：" + sat[0].evidence);
+  if (sat.length)
+    reasons.push(
+      "硬性要求命中 " +
+        sat.length +
+        "/" +
+        reqs.length +
+        " 条，其中「" +
+        sat[0].token +
+        "」有直接项目证据：" +
+        sat[0].evidence,
+    );
   if (mf && mf.score >= 78 && mgr) reasons.push("与用人经理 " + mgr.name + " 的口味吻合 —— " + mf.reason);
   if (t.intent === "高") reasons.push("流动意向高：" + t.intentNote + "，推动速度快");
-  else reasons.push("当前意向为「" + (t.intent === "中" ? "观望" : "被动") + "」：" + t.intentNote + "，需要用机会本身打动他");
+  else
+    reasons.push(
+      "当前意向为「" + (t.intent === "中" ? "观望" : "被动") + "」：" + t.intentNote + "，需要用机会本身打动他",
+    );
 
   const gaps = reqs
     .filter((r) => r.verdict !== "满足")
@@ -205,15 +282,37 @@ export function matchProfile(jid: string, tid: string) {
     current: t.title + " · " + t.company,
     jobTitle: job.title,
     jobCompany: COMPANIES[job.co].name,
-    total, dims, reqs, reasons, gaps, payVerdict, payNote,
+    total,
+    dims,
+    reqs,
+    reasons,
+    gaps,
+    payVerdict,
+    payNote,
     mgr,
     mgrReason: mf ? mf.reason : "",
     mgrScore: mf ? mf.score : null,
     tips: mgr ? mgr.tips : [],
     pitch:
-      t.name + "，" + t.title + "（" + t.company + "），" + t.years + " 年经验。" +
-      (sat.length ? "核心匹配点：" + sat.slice(0, 2).map((s) => s.token).join("、") + "。" : "") +
-      (mgr ? "按 " + mgr.name + " 的口味，" + (mf && mf.score >= 78 ? "属于优先人选。" : "需要在推荐信里补强说明。") : ""),
+      t.name +
+      "，" +
+      t.title +
+      "（" +
+      t.company +
+      "），" +
+      t.years +
+      " 年经验。" +
+      (sat.length
+        ? "核心匹配点：" +
+          sat
+            .slice(0, 2)
+            .map((s) => s.token)
+            .join("、") +
+          "。"
+        : "") +
+      (mgr
+        ? "按 " + mgr.name + " 的口味，" + (mf && mf.score >= 78 ? "属于优先人选。" : "需要在推荐信里补强说明。")
+        : ""),
   };
 }
 

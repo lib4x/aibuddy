@@ -47,9 +47,7 @@ export const DESCRIPTION_MIN = 20;
 export const DESCRIPTION_MAX = 140;
 
 function toBigrams(text: string): Set<string> {
-  const compact = text
-    .toLowerCase()
-    .replace(/[\s，。、；：,.;:（）()"'`]/g, "");
+  const compact = text.toLowerCase().replace(/[\s，。、；：,.;:（）()"'`]/g, "");
   const grams = new Set<string>();
   for (let i = 0; i < compact.length - 1; i += 1) grams.add(compact.slice(i, i + 2));
   return grams;
@@ -70,7 +68,11 @@ export function computeDescriptionOverlap(a: string, b: string): number {
  * competes on equal terms with its siblings so the author can see themselves
  * lose a request they expected to win.
  */
-export function pickRoutingTarget(query: string, self: RoutingCandidate, siblings: readonly RoutingCandidate[]): RoutingProbe {
+export function pickRoutingTarget(
+  query: string,
+  self: RoutingCandidate,
+  siblings: readonly RoutingCandidate[],
+): RoutingProbe {
   if (query.trim().length === 0) return { verdict: "empty", top: null, runnerUp: null };
 
   const ranked: RoutingMatch[] = [self, ...siblings]
@@ -112,7 +114,10 @@ const DELIVERABLE_RE =
 /** Hints at when it applies. */
 const TRIGGER_RE = /(use when|when |after |before |applies|适用|当|需要|用于|之后|之前|时)/i;
 
-export function computeDescriptionQuality(description: string, siblings: readonly RoutingCandidate[]): DescriptionQuality {
+export function computeDescriptionQuality(
+  description: string,
+  siblings: readonly RoutingCandidate[],
+): DescriptionQuality {
   const text = description.trim();
   const charCount = text.length;
 

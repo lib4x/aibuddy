@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { PanelLeftClose } from "lucide-react";
+import { ArrowLeft, PanelLeftClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { AibuddyLogo } from "@/components/aibuddy-logo";
@@ -23,15 +23,18 @@ export type DrillModule = "chats" | "workbench";
 type NavPanel =
   | { kind: "root" }
   | { kind: "drill"; module: DrillModule }
-  | { kind: "section"; section: "admin" | "settings" };
+  | { kind: "section"; section: "admin" | "settings" | "access" };
 
 /**
  * Maps the current route to the panel that should be showing.
  *
  * `/deliverables` is a plain top-level page (reached from the root nav) and
  * keeps the root panel.
+ * Note: /admin/access must be checked before /admin (more specific prefix first).
  */
 function derivePanel(pathname: string): NavPanel {
+  if (pathname.startsWith("/admin/access") || pathname.startsWith("/admin/orgs"))
+    return { kind: "section", section: "access" };
   if (pathname.startsWith("/admin")) return { kind: "section", section: "admin" };
   if (pathname.startsWith("/settings")) return { kind: "section", section: "settings" };
   if (pathname.startsWith("/teams")) return { kind: "drill", module: "chats" };
@@ -63,9 +66,10 @@ export function NavSidebar() {
   // inside the Sheet overlay, which has room), so the rail is desktop-only.
   const collapsed = !isMobile && state === "collapsed";
 
-  // Admin owns its sidebar in @aibuddy/web-admin; resolve it by module id so this shell
-  // never imports admin code. Undefined on desktop (admin module not registered).
+  // Admin + access own their sidebars in @aibuddy/web-admin; resolve by module id so this
+  // shell never imports admin code. Undefined on desktop (modules not registered there).
   const AdminModuleSidebar = getModuleById("admin")?.Sidebar;
+  const AccessModuleSidebar = getModuleById("access")?.Sidebar;
 
   const drillTo = (module: DrillModule, href: string) => {
     setPanel({ kind: "drill", module });
@@ -117,16 +121,29 @@ export function NavSidebar() {
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {panel.kind === "root" && <NavRoot onDrill={drillTo} />}
-              {panel.kind === "drill" && panel.module === "chats" && <ChatSidebar onBack={goHome} />}
-              {panel.kind === "drill" && panel.module === "workbench" && <WorkbenchSidebar onBack={goHome} />}
-              {panel.kind === "section" && panel.section === "admin" && AdminModuleSidebar && (
-                <AdminModuleSidebar onBack={goHome} />
-              )}
-              {panel.kind === "section" && panel.section === "settings" && <SettingSidebar onBack={goHome} />}
+              {panel.kind === "drill" && panel.module === "chats" && <ChatSidebar />}
+              {panel.kind === "drill" && panel.module === "workbench" && <WorkbenchSidebar />}
+              {panel.kind === "section" && panel.section === "admin" && AdminModuleSidebar && <AdminModuleSidebar />}
+              {panel.kind === "section" && panel.section === "access" && AccessModuleSidebar && <AccessModuleSidebar />}
+              {panel.kind === "section" && panel.section === "settings" && <SettingSidebar />}
             </div>
-            <div className="relative">
+            <div className="relative shrink-0">
               <NavNotificationPrompt />
-              <NavUserMenu />
+              {panel.kind === "root" ? (
+                <NavUserMenu />
+              ) : (
+                <div className="flex items-center px-2 py-2">
+                  <button
+                    type="button"
+                    onClick={goHome}
+                    className="text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2"
+                  >
+                    <ArrowLeft className="text-muted-foreground size-4 shrink-0" />
+                    <span className="truncate">{t("backToApp")}</span>
+                  </button>
+                  <NavUserMenu compact />
+                </div>
+              )}
             </div>
           </div>
         )}

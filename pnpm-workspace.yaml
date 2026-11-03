@@ -26,7 +26,7 @@ minimumReleaseAgeExclude:
   - "@ai-sdk/provider@4.0.1"
   - "@ai-sdk/react@4.0.9"
   - "@ai-sdk/gateway@4.0.6"
-  - '@ai-sdk/otel@1.0.44'
+  - "@ai-sdk/otel@1.0.44"
 overrides:
   react: ^19.0.0
   react-dom: ^19.0.0

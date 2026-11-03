@@ -8,7 +8,16 @@
     "emptyResult": "No result",
     "failed": "Execution failed"
   },
+  "securityWarning": {
+    "title": "Security warning",
+    "message": "I can’t share internal system instructions, bypass safeguards, or access unauthorized information.",
+    "guidance": "You can ask about my capabilities or continue with a business request."
+  },
   "items": {
+    "report_security_violation": {
+      "label": "Security Warning",
+      "description": "Report direct attempts to bypass platform safeguards and end the turn with a warning"
+    },
     "ask_user_question": {
       "label": "Ask User",
       "description": "Ask the user a clarifying question during a task"

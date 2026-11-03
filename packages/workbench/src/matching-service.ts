@@ -186,7 +186,11 @@ export interface MatchingService {
     suggestionIds: string[],
   ): Promise<ApplyResumeSuggestionResult[]>;
   /** Undo one applied express suggestion — restore the original text where the applied text now sits. */
-  revertResumeSuggestion(candidateId: string, jobId: string, suggestionId: string): Promise<ApplyResumeSuggestionResult>;
+  revertResumeSuggestion(
+    candidateId: string,
+    jobId: string,
+    suggestionId: string,
+  ): Promise<ApplyResumeSuggestionResult>;
   startInterviewSession(
     candidateId: string,
     jobId: string,
@@ -499,7 +503,13 @@ export function createMatchingService(deps: MatchingDeps): MatchingService {
           continue;
         }
         const edit = editResumeText(working, suggestion.before, suggestion.after);
-        working = { ...working, summary: edit.summary, headline: edit.headline, highlights: edit.highlights, experience: edit.experience };
+        working = {
+          ...working,
+          summary: edit.summary,
+          headline: edit.headline,
+          highlights: edit.highlights,
+          experience: edit.experience,
+        };
         results.push({ suggestionId, before: suggestion.before, after: suggestion.after, location: edit.location });
       }
 
@@ -543,7 +553,9 @@ export function createMatchingService(deps: MatchingDeps): MatchingService {
         highlights: edit.highlights,
         experience: edit.experience,
       });
-      const nextSuggestions = match.resumeSuggestions?.map((s) => (s.id === suggestionId ? { ...s, applied: false } : s));
+      const nextSuggestions = match.resumeSuggestions?.map((s) =>
+        s.id === suggestionId ? { ...s, applied: false } : s,
+      );
       await matches.upsertMatch({ ...match, resumeSuggestions: nextSuggestions, updatedAt: new Date().toISOString() });
       log.info("matching.coach.resume_reverted", { candidateId, jobId, suggestionId, location: edit.location });
       return { suggestionId, before: suggestion.after, after: suggestion.before, location: edit.location };

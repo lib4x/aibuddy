@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 
 import { compactionEvalSchema, type CompactionEval } from "@aibuddy/common";
 import { getAuthToken } from "@aibuddy/app/api/auth-token";
+import { Button } from "@aibuddy/app/components/ui/button";
 import { ScrollAreaShadow } from "@aibuddy/app/components/ui/scroll-area-shadow";
 import { cn } from "@aibuddy/app/lib/utils";
 import type {
@@ -26,11 +27,13 @@ import type {
   AdminContextPart,
   AdminContextPartState,
   AdminContextSummaryGen,
+  AdminTaskStep,
 } from "@aibuddy/web-admin/contracts/admin.contract";
 import { useAdminTaskContext } from "@aibuddy/web-admin/hooks/use-admin";
 import { useAdminAction } from "@aibuddy/web-admin/hooks/use-admin-action";
 
 import { formatTokens } from "../task-format";
+import { StepsPanel } from "./steps-panel";
 
 // State → chip color. kept=sky (unchanged), trimmed=amber, llm=violet (rewritten),
 // dropped=rose (lossy pointer), folded=emerald (absorbed into the Task Context summary).
@@ -205,7 +208,7 @@ function Pane({ side, tokens, text, fill }: { side: "orig" | "comp"; tokens: num
 /** The before→after body for one part — side-by-side panes when compaction changed it, a single raw
  *  block when kept. Shared by PartRow (natural height) and PartTabs (`fill` → occupy a fixed frame so
  *  switching tabs never jumps the height; content scrolls inside instead). */
-function DiffBody({ part, fill }: { part: AdminContextPart; fill?: boolean }) {
+export function DiffBody({ part, fill }: { part: AdminContextPart; fill?: boolean }) {
   const changed = part.state !== "kept";
   return (
     <div className={cn("flex flex-col gap-2", fill && "h-full")}>
@@ -452,7 +455,9 @@ function PartTabs({
   defaultOpen,
   taskId,
   evalCache,
+  compact = false,
 }: {
+  compact?: boolean;
   parts: Array<{ part: AdminContextPart; idx: number }>;
   defaultOpen: boolean;
   taskId: string;
@@ -488,9 +493,11 @@ function PartTabs({
           {parts.length > 1 && ` · ${parts.length}`}
         </span>
         {firstNew >= 0 && <ActivePassBadge />}
-        <span className="text-muted-foreground/60 ml-auto text-xs tabular-nums">
-          {formatTokens(sumRaw)} → {formatTokens(sumComp)}
-        </span>
+        {!compact && (
+          <span className="text-muted-foreground/60 ml-auto text-xs tabular-nums">
+            {formatTokens(sumRaw)} → {formatTokens(sumComp)}
+          </span>
+        )}
       </button>
       {/* Tab strip — a horizontal scroller with left/right nav buttons that appear only when it overflows
           (a long multi-step response). Always visible: the collapsed peek of the response's parts +
@@ -532,11 +539,13 @@ function PartTabs({
                   {pt.toolName ?? pt.type}
                   {pt.activeThroughPass && <span className="bg-primary size-1.5 rounded-full" />}
                 </span>
-                <span className="text-2xs tabular-nums opacity-70">
-                  {ch
-                    ? `${formatTokens(pt.rawTokens)}→${formatTokens(pt.compactedTokens)}`
-                    : formatTokens(pt.rawTokens)}
-                </span>
+                {!compact && (
+                  <span className="text-2xs tabular-nums opacity-70">
+                    {ch
+                      ? `${formatTokens(pt.rawTokens)}→${formatTokens(pt.compactedTokens)}`
+                      : formatTokens(pt.rawTokens)}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -864,7 +873,7 @@ function Aside({ inspection }: { inspection: AdminContextInspection }) {
 
 // ── panel ────────────────────────────────────────────────────────────────────────
 
-export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boolean; poll?: boolean }) {
+function CompressionDetails({ id, enabled, poll }: { id: string; enabled: boolean; poll?: boolean }) {
   const { t } = useTranslation("admin");
   // Selected compaction pass, by its step ordinal. undefined = latest full state (all reductions, no
   // highlight). The pass nav sets / clears it directly — discrete clicks, no debounce.
@@ -873,7 +882,7 @@ export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boole
   // part). Task-scoped, GC'd when the panel unmounts.
   const evalCache = useRef(new Map<string, CompactionEval>()).current;
 
-  const { data, isLoading } = useAdminTaskContext(id, { enabled, poll, step });
+  const { data, isLoading, isError, refetch } = useAdminTaskContext(id, { enabled, poll, step });
 
   const inspection = data?.inspection ?? null;
   const passes = data?.passes ?? [];
@@ -893,6 +902,13 @@ export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boole
       </div>
     );
   }
+
+  if (isError)
+    return (
+      <Button variant="outline" onClick={() => void refetch()}>
+        {t("tasks.detail.execution.retry")}
+      </Button>
+    );
 
   if (!data || !data.supported) {
     return <p className="text-muted-foreground py-8 text-center text-sm">{t("tasks.detail.context.unsupported")}</p>;
@@ -956,6 +972,93 @@ export function ContextPanel({ id, enabled, poll }: { id: string; enabled: boole
         </div>
         <Aside inspection={inspection} />
       </div>
+    </div>
+  );
+}
+
+export function ContextPanel({
+  id,
+  enabled,
+  poll,
+  steps,
+  stepsLoading,
+}: {
+  id: string;
+  enabled: boolean;
+  poll?: boolean;
+  steps: AdminTaskStep[] | undefined;
+  stepsLoading: boolean;
+}) {
+  const { t } = useTranslation("admin");
+  const query = useAdminTaskContext(id, { enabled, poll });
+  const [compressionOpen, setCompressionOpen] = useState(false);
+  const [metricsOpen, setMetricsOpen] = useState(false);
+  const evalCache = useRef(new Map<string, CompactionEval>()).current;
+  const transcript = query.data?.transcript;
+  const turns = useMemo(() => (transcript ? groupIntoTurns(transcript.parts) : []), [transcript]);
+  const hasCompression = query.data?.supported === true;
+  return (
+    <div className="space-y-5">
+      {query.isLoading && (
+        <div className="flex justify-center py-8">
+          <Loader2 className="text-muted-foreground size-5 animate-spin" />
+        </div>
+      )}
+      {query.isError && (
+        <div role="alert" className="flex items-center gap-3">
+          <p className="text-destructive text-sm">{t("tasks.detail.execution.loadError")}</p>
+          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+            {t("tasks.detail.execution.retry")}
+          </Button>
+        </div>
+      )}
+      {!query.isLoading && !query.isError && turns.length === 0 && (
+        <p className="text-muted-foreground py-6 text-center text-sm">{t("tasks.detail.execution.empty")}</p>
+      )}
+      {turns.map((turn, index) => (
+        <section key={turn.userParts[0]?.part.key ?? turn.responseParts[0]?.part.key ?? index} className="space-y-2">
+          <h3 className="text-muted-foreground text-xs font-medium">
+            {t("tasks.detail.execution.turn", { index: index + 1 })}
+          </h3>
+          {turn.userParts.map(({ part }) => (
+            <details key={part.key} className="card p-3">
+              <summary className="cursor-pointer text-sm leading-relaxed">{firstLine(part.rawText)}</summary>
+              <pre className="mt-3 max-h-72 overflow-auto text-sm leading-relaxed break-words whitespace-pre-wrap">
+                {part.rawText}
+              </pre>
+            </details>
+          ))}
+          {turn.responseParts.length > 0 && (
+            <PartTabs
+              parts={turn.responseParts}
+              defaultOpen={turns.length === 1}
+              taskId={id}
+              evalCache={evalCache}
+              compact
+            />
+          )}
+        </section>
+      ))}
+      {hasCompression && (
+        <details onToggle={(event) => setCompressionOpen(event.currentTarget.open)}>
+          <summary className="text-muted-foreground cursor-pointer text-sm">
+            {t("tasks.detail.execution.compression")}
+            {query.data!.passes.length > 0 ? " · " + query.data!.passes.length : ""}
+          </summary>
+          <div className="mt-4">
+            {compressionOpen && <CompressionDetails id={id} enabled={enabled && compressionOpen} poll={poll} />}
+          </div>
+        </details>
+      )}
+      {(stepsLoading || (steps?.length ?? 0) > 0) && (
+        <details onToggle={(event) => setMetricsOpen(event.currentTarget.open)}>
+          <summary className="text-muted-foreground cursor-pointer text-sm">
+            {t("tasks.detail.execution.metrics")}
+            {steps?.length ? " · " + steps.length : ""}
+          </summary>
+          <div className="mt-4">{metricsOpen && <StepsPanel steps={steps} loading={stepsLoading} />}</div>
+        </details>
+      )}
     </div>
   );
 }

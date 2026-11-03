@@ -1,4 +1,3 @@
-import { useIsAdmin } from "@aibuddy/app/hooks/use-auth";
 import { useState } from "react";
 import type { Column, Table } from "@tanstack/react-table";
 import { Loader2, Plus } from "lucide-react";
@@ -7,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { TableConfig } from "@aibuddy/app/components/table";
 import { Button } from "@aibuddy/app/components/ui/button";
 import { SegmentedControl } from "@aibuddy/app/components/ui/segmented-control";
+import { useIsAdmin } from "@aibuddy/app/hooks/use-auth";
 import { FilterBar, FilterBarSearch } from "@aibuddy/web-admin/components/filter-bar";
 import type { AdminUserItem } from "@aibuddy/web-admin/contracts/admin.contract";
 
@@ -66,10 +66,12 @@ export function Toolbar({ table, fetching }: { table: Table<AdminUserItem>; fetc
             </Button>
           )}
           <TableConfig table={table} excludeColumns={["select", "actions", "user"]} />
-          {canCreate && <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" />
-            {t("users.create.title")}
-          </Button>}
+          {canCreate && (
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="size-4" />
+              {t("users.create.title")}
+            </Button>
+          )}
         </div>
       </FilterBar>
       {createOpen && <CreateUserDialog onClose={() => setCreateOpen(false)} />}

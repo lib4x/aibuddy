@@ -1,10 +1,10 @@
 /**
  * Nudge fire runner — boots a BullMQ Worker on the `nudge` queue and dispatches
- * `chat.nudge.fire` jobs to the platform-agnostic nudge execution service.
+ * legacy `chat.nudge.fire` jobs into the durable event-trigger outbox.
  *
  * Hosted in the API-server process (NOT the worker process) because firing a
- * nudge needs the full chat execution stack (db, agent service, wsHub) which
- * is already wired here. Mirrors the schedule-fire-runner pattern.
+ * adapter reads the current conversation and publishes a deduplicated event.
+ * New chat activity bypasses this queue entirely.
  */
 
 import { Worker, type Job } from "bullmq";
@@ -13,7 +13,7 @@ import type Redis from "ioredis";
 import { describeError } from "@aibuddy/errors";
 
 import { createLogger } from "@/lib/logger";
-import { QUEUE_CONCURRENCY, QUEUE_METRICS_POINTS } from "@/lib/queues";
+import { QUEUE_CONCURRENCY } from "@/lib/queues";
 import { runWithTrace } from "@/lib/trace-context";
 import type { NudgeExecutionService } from "@/services/nudge-execution-service";
 
@@ -35,10 +35,7 @@ export function startNudgeFireRunner(connection: Redis, service: NudgeExecutionS
       }
       await runWithTrace("nudge.fire", { scope: "nudge" }, () => service.fire(job.data.conversationId));
     },
-    // Concurrency lives in QUEUE_CONCURRENCY so this worker and the capacity
-    // the monitoring page reports cannot disagree. This queue is started by
-    // its own subsystem rather than worker.ts, which is how the two drifted.
-    { connection, concurrency: QUEUE_CONCURRENCY.nudge, metrics: { maxDataPoints: QUEUE_METRICS_POINTS } },
+    { connection, concurrency: QUEUE_CONCURRENCY.nudge },
   );
 
   worker.on("failed", (job, err) => {

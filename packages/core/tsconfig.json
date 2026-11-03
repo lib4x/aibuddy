@@ -25,10 +25,11 @@
       "@aibuddy/sandbox": ["../sandbox/src/index.ts"],
       "@aibuddy/sandbox/*": ["../sandbox/src/*"],
       "@aibuddy/skill": ["../skill/src/index.ts"],
-      "@aibuddy/skill/*": ["../skill/src/*"]
-,
+      "@aibuddy/skill/*": ["../skill/src/*"],
       "@aibuddy/tool": ["../tool/src/index.ts"],
-      "@aibuddy/tool/*": ["../tool/src/*"]
+      "@aibuddy/tool/*": ["../tool/src/*"],
+      "@aibuddy/trigger": ["../trigger/src/index.ts"],
+      "@aibuddy/trigger/*": ["../trigger/src/*"]
     }
   },
   "include": ["src"]

@@ -34,6 +34,8 @@ const SWEEP_INTERVAL_MS = 2 * 60 * 1000;
 export interface TaskReconcilerDeps {
   taskRepo: TaskRepository;
   log: Logger;
+  hasFreshExecution?: (taskId: string) => Promise<boolean>;
+  interruptExecution?: (taskId: string) => Promise<void>;
 }
 
 /**
@@ -49,14 +51,19 @@ export interface TaskReconcilerInstance {
   stop(): void;
 }
 
-export function createTaskReconciler({ taskRepo, log }: TaskReconcilerDeps): TaskReconcilerInstance {
+export function createTaskReconciler({
+  taskRepo,
+  log,
+  interruptExecution,
+  hasFreshExecution,
+}: TaskReconcilerDeps): TaskReconcilerInstance {
   let startupTimer: ReturnType<typeof setTimeout> | null = null;
   let sweepTimer: ReturnType<typeof setInterval> | null = null;
 
   async function isZombie(snap: ActiveTaskSnapshot): Promise<boolean> {
     // 主信号:Redis lock 是否还被持有
     const locked = await isTaskLocked(snap.id);
-    if (locked) return false;
+    if (locked || (await hasFreshExecution?.(snap.id))) return false;
 
     // Redis 不可用时 isTaskLocked 返回 false,可能误清 → 加 updatedAt 兜底
     // (Redis 可用时这条也无害:lock 都丢了,task 还能被 updatedAt 救回的概率约等于 0)
@@ -70,6 +77,7 @@ export function createTaskReconciler({ taskRepo, log }: TaskReconcilerDeps): Tas
         isActive: false,
         awaitingUserInputAt: null,
       });
+      await interruptExecution?.(snap.id);
       // 通知该用户所有活跃 tab:列表会刷新,详情页(如果开着)会看到 errored 状态
       wsHub.sendToUser(snap.userId, {
         type: "task:event",

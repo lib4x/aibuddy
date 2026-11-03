@@ -16,20 +16,9 @@
  * `apps/server/src/lib/wake-lock.ts` 抢分布式锁，每个事件只选出一个节点真正执行，
  * 其他节点 silent skip。
  *
- * ⚠️ **当前覆盖面有缺口（follow-up）**：wake-lock 只裹住了 `wake` / `wakeMember`
- * 这两个 entry point，**没裹住** `chatExecution.execute()` / `submitToolOutput()`
- * 和 `team-execution.launchMember()`。这意味着多节点真上线后，下面这条 race
- * 仍然成立：
- *
- *   节点 A：用户 POST → `execute()` 跑 agent，活在本地 activeStreams
- *   bus 事件 fan-out → 节点 B
- *   节点 B：wake() 看到本地 activeStreams 空 → 抢 wakeLocker（空的）→ 拿到
- *           → 重复跑同一个 conv 的 agent
- *
- * 修法是把锁下沉到 `runChatAgent` / `runMemberStream` 入口，让所有
- * caller（execute / submitToolOutput / wake / launchMember）都走同一把锁。
- * 当前 PR 只做"准备"阶段，没改 execute / launchMember 的契约（UX 与抛错语义
- * 都会变），单独 follow-up PR 完成。**单节点部署本身不受影响**，因为没有跨进程 race。
+ * Chat 的 execute / submitToolOutput / wake / durable wake 现在共用 runChatAgent 的会话锁。
+ * Team member 的 wakeMember 有独立 member 锁；launchMember 的共同入口锁仍需单独处理。
+ * 本 bus 本身仍是 at-most-once 广播，不提供持久化动作或执行成功确认。
  *
  * 这个抽象的范围：
  *   ✓ coordinator 的 task / member / message 状态迁移

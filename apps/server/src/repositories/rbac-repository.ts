@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 
 import type {
   RbacAuditEntryRow,
@@ -22,6 +22,7 @@ import {
   rbacChangeRequest,
   rbacDraft,
   rbacOrg,
+  rbacOrgMember,
   rbacPermission,
   rbacRole,
   rbacRolePermission,
@@ -45,6 +46,8 @@ function toOrgRow(r: OrgDbRow): RbacOrgRow {
 
 function toRoleRow(r: RoleDbRow): RbacRoleRow {
   return {
+    purpose: r.purpose,
+    translations: r.translations,
     id: r.id,
     name: r.name,
     description: r.description,
@@ -93,8 +96,18 @@ function notExpired(t: typeof rbacUserRole) {
 
 // ── Repository factory ────────────────────────────────────────────────────────
 
-export function createRbacRepository(db: Database): RbacRepository {
+export function createRbacRepository(db: Database, inTransaction = false): RbacRepository {
   return {
+    async transaction(work) {
+      if (inTransaction) return work(createRbacRepository(db, true));
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aibuddy-rbac-administration'))`);
+        return work(createRbacRepository(tx as unknown as Database, true));
+      });
+    },
+    async setChangeItemStatus(requestId, status) {
+      await db.update(rbacChangeItem).set({ status }).where(eq(rbacChangeItem.requestId, requestId));
+    },
     // ── Roles ──────────────────────────────────────────────────────────────
     async listRoles() {
       const rows = await db.select().from(rbacRole).orderBy(rbacRole.id);
@@ -107,7 +120,14 @@ export function createRbacRepository(db: Database): RbacRepository {
     async createRole(input) {
       const [row] = await db
         .insert(rbacRole)
-        .values({ id: input.id, name: input.name, description: input.description, isSystem: input.isSystem ?? false })
+        .values({
+          id: input.id,
+          name: input.name,
+          description: input.description,
+          purpose: input.purpose ?? "",
+          translations: input.translations ?? {},
+          isSystem: input.isSystem ?? false,
+        })
         .returning();
       return toRoleRow(row);
     },
@@ -115,6 +135,8 @@ export function createRbacRepository(db: Database): RbacRepository {
       const updates: Record<string, unknown> = { updatedAt: new Date() };
       if (patch.name !== undefined) updates.name = patch.name;
       if (patch.description !== undefined) updates.description = patch.description;
+      if (patch.purpose !== undefined) updates.purpose = patch.purpose;
+      if (patch.translations !== undefined) updates.translations = patch.translations;
       if (patch.status !== undefined) updates.status = patch.status;
       await db.update(rbacRole).set(updates).where(eq(rbacRole.id, id));
     },
@@ -128,6 +150,7 @@ export function createRbacRepository(db: Database): RbacRepository {
           .where(and(eq(rbacUserRole.roleId, id), notExpired(rbacUserRole)))
           .limit(1);
         if (member) return false;
+        await tx.delete(rbacUserRole).where(eq(rbacUserRole.roleId, id));
         await tx.delete(rbacRolePermission).where(eq(rbacRolePermission.roleId, id));
         await tx.delete(rbacRole).where(eq(rbacRole.id, id));
         return true;
@@ -139,20 +162,30 @@ export function createRbacRepository(db: Database): RbacRepository {
       const rows = await db.select().from(rbacPermission);
       return rows.map(toPermRow);
     },
-    async upsertPermissions(permissions) {
-      if (!permissions.length) return;
-      await db
+    async synchronizePermissions(permissions) {
+      if (!permissions.length) return 0;
+      const keys = permissions.map((p) => p.id);
+      const changed = await db
         .insert(rbacPermission)
-        .values(permissions.map((p) => ({ id: p.id, name: p.name, module: p.module, riskLevel: p.riskLevel })))
+        .values(permissions)
         .onConflictDoUpdate({
           target: rbacPermission.id,
-          set: { name: sql`excluded.name`, riskLevel: sql`excluded.risk_level` },
-        });
+          set: { name: sql`excluded.name`, module: sql`excluded.module`, riskLevel: sql`excluded.risk_level` },
+          setWhere: sql`(rbac_permission.name, rbac_permission.module, rbac_permission.risk_level) is distinct from (excluded.name, excluded.module, excluded.risk_level)`,
+        })
+        .returning({ id: rbacPermission.id });
+      const removedGrants = await db
+        .delete(rbacRolePermission)
+        .where(notInArray(rbacRolePermission.permissionId, keys))
+        .returning();
+      const obsolete = await db.delete(rbacPermission).where(notInArray(rbacPermission.id, keys)).returning();
+      return changed.length + removedGrants.length + obsolete.length;
     },
 
     // ── Role ↔ permission grants ───────────────────────────────────────────
     async listRolePermissions(): Promise<RbacRolePermissionRow[]> {
-      const rows = await db.select({ roleId: rbacRolePermission.roleId, permissionId: rbacRolePermission.permissionId })
+      const rows = await db
+        .select({ roleId: rbacRolePermission.roleId, permissionId: rbacRolePermission.permissionId })
         .from(rbacRolePermission);
       return rows;
     },
@@ -196,18 +229,47 @@ export function createRbacRepository(db: Database): RbacRepository {
           expiresAt: input.expiresAt ?? null,
           reason: input.reason ?? null,
         })
-        .onConflictDoNothing();
+        .onConflictDoUpdate({
+          target: [rbacUserRole.userId, rbacUserRole.roleId],
+          targetWhere: sql`source = 'manual'`,
+          set: {
+            expiresAt: input.expiresAt ?? null,
+            reason: input.reason ?? null,
+            grantedBy: input.grantedBy ?? null,
+            grantedAt: new Date(),
+            reviewStatus: "ok",
+          },
+        });
+    },
+    async confirmManualGrantReview(userId, roleId) {
+      await db
+        .update(rbacUserRole)
+        .set({ reviewStatus: "ok" })
+        .where(
+          and(eq(rbacUserRole.userId, userId), eq(rbacUserRole.roleId, roleId), eq(rbacUserRole.source, "manual")),
+        );
     },
     async revokeRoleManual(userId, roleId) {
       await db
         .delete(rbacUserRole)
-        .where(and(eq(rbacUserRole.userId, userId), eq(rbacUserRole.roleId, roleId), eq(rbacUserRole.source, "manual")));
+        .where(
+          and(eq(rbacUserRole.userId, userId), eq(rbacUserRole.roleId, roleId), eq(rbacUserRole.source, "manual")),
+        );
     },
     async grantRoleByRule(userId, roleId, ruleId) {
+      await db.insert(rbacUserRole).values({ userId, roleId, source: "rule", ruleId }).onConflictDoNothing();
+    },
+    async revokeRuleGrant(userId, roleId, ruleId) {
       await db
-        .insert(rbacUserRole)
-        .values({ userId, roleId, source: "rule", ruleId })
-        .onConflictDoNothing();
+        .delete(rbacUserRole)
+        .where(
+          and(
+            eq(rbacUserRole.userId, userId),
+            eq(rbacUserRole.roleId, roleId),
+            eq(rbacUserRole.source, "rule"),
+            eq(rbacUserRole.ruleId, ruleId),
+          ),
+        );
     },
     async revokeRolesByRule(ruleId) {
       const rows = await db
@@ -253,8 +315,17 @@ export function createRbacRepository(db: Database): RbacRepository {
       const rows = await db
         .select({ roleId: rbacUserRole.roleId })
         .from(rbacUserRole)
-        .where(and(eq(rbacUserRole.userId, userId), notExpired(rbacUserRole)));
-      return rows.map((r) => r.roleId);
+        .innerJoin(user, eq(user.id, rbacUserRole.userId))
+        .innerJoin(rbacRole, eq(rbacRole.id, rbacUserRole.roleId))
+        .where(
+          and(
+            eq(rbacUserRole.userId, userId),
+            eq(user.rbacStatus, "active"),
+            eq(rbacRole.status, "active"),
+            notExpired(rbacUserRole),
+          ),
+        );
+      return [...new Set(rows.map((r) => r.roleId))];
     },
 
     // ── Orgs ───────────────────────────────────────────────────────────────
@@ -282,15 +353,32 @@ export function createRbacRepository(db: Database): RbacRepository {
     async updateOrg(id, patch) {
       const updates: Record<string, unknown> = {};
       if (patch.name !== undefined) updates.name = patch.name;
-      if (patch.parentId !== undefined) updates.parentId = patch.parentId;
+      if (patch.parentId !== undefined) {
+        updates.parentId = patch.parentId;
+        const current = await db.query.rbacOrg.findFirst({ where: eq(rbacOrg.id, id) });
+        const parent = patch.parentId
+          ? await db.query.rbacOrg.findFirst({ where: eq(rbacOrg.id, patch.parentId) })
+          : null;
+        const nextPath = `${parent?.path ?? "/"}${id}/`;
+        updates.path = nextPath;
+        if (current) {
+          await db
+            .update(rbacOrg)
+            .set({ path: sql`${nextPath} || substring(${rbacOrg.path} from ${current.path.length + 1})` })
+            .where(sql`left(${rbacOrg.path}, ${current.path.length}) = ${current.path} and ${rbacOrg.id} <> ${id}`);
+        }
+      }
       if (patch.sort !== undefined) updates.sort = patch.sort;
       if (Object.keys(updates).length) await db.update(rbacOrg).set(updates).where(eq(rbacOrg.id, id));
     },
     async deleteOrg(id) {
-      // Refuse if has children or has members (users with this orgId)
       const [child] = await db.select({ id: rbacOrg.id }).from(rbacOrg).where(eq(rbacOrg.parentId, id)).limit(1);
       if (child) return false;
-      const [member] = await db.select({ id: user.id }).from(user).where(eq(user.orgId, id)).limit(1);
+      const [member] = await db
+        .select({ userId: rbacOrgMember.userId })
+        .from(rbacOrgMember)
+        .where(eq(rbacOrgMember.orgId, id))
+        .limit(1);
       if (member) return false;
       await db.delete(rbacOrg).where(eq(rbacOrg.id, id));
       return true;
@@ -338,27 +426,91 @@ export function createRbacRepository(db: Database): RbacRepository {
 
     // ── Users ──────────────────────────────────────────────────────────────
     async listUserSummaries(): Promise<RbacUserSummaryRow[]> {
-      const rows = await db
-        .select({ id: user.id, name: user.name, orgId: user.orgId, status: user.rbacStatus })
-        .from(user);
-      return rows.map((r) => ({ id: r.id, name: r.name, orgId: r.orgId ?? null, status: r.status }));
+      const [userRows, memberRows] = await Promise.all([
+        db.select({ id: user.id, name: user.name, email: user.email, status: user.rbacStatus }).from(user),
+        db.select({ userId: rbacOrgMember.userId, orgId: rbacOrgMember.orgId }).from(rbacOrgMember),
+      ]);
+      const orgMap = new Map<string, string[]>();
+      for (const m of memberRows) {
+        const arr = orgMap.get(m.userId) ?? [];
+        arr.push(m.orgId);
+        orgMap.set(m.userId, arr);
+      }
+      return userRows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        orgIds: orgMap.get(r.id) ?? [],
+        status: r.status,
+      }));
+    },
+    async setUserStatus(userId, status) {
+      await db.update(user).set({ rbacStatus: status, updatedAt: new Date() }).where(eq(user.id, userId));
     },
     async findUserSummary(userId): Promise<RbacUserSummaryRow | null> {
-      const row = await db
-        .select({ id: user.id, name: user.name, orgId: user.orgId, status: user.rbacStatus })
-        .from(user)
-        .where(eq(user.id, userId))
-        .limit(1)
-        .then((rows) => rows[0]);
-      return row ? { id: row.id, name: row.name, orgId: row.orgId ?? null, status: row.status } : null;
+      const [userRows, memberRows] = await Promise.all([
+        db
+          .select({ id: user.id, name: user.name, status: user.rbacStatus })
+          .from(user)
+          .where(eq(user.id, userId))
+          .limit(1),
+        db.select({ orgId: rbacOrgMember.orgId }).from(rbacOrgMember).where(eq(rbacOrgMember.userId, userId)),
+      ]);
+      const row = userRows[0];
+      if (!row) return null;
+      return { id: row.id, name: row.name, orgIds: memberRows.map((m) => m.orgId), status: row.status };
+    },
+
+    // ── Org membership ─────────────────────────────────────────────────────
+    async listOrgMembers(orgId) {
+      const rows = await db
+        .select({
+          userId: rbacOrgMember.userId,
+          displayName: user.name,
+          joinedAt: rbacOrgMember.joinedAt,
+          addedBy: rbacOrgMember.addedBy,
+        })
+        .from(rbacOrgMember)
+        .leftJoin(user, eq(rbacOrgMember.userId, user.id))
+        .where(eq(rbacOrgMember.orgId, orgId));
+      return rows.map((r) => ({
+        userId: r.userId,
+        displayName: r.displayName ?? null,
+        joinedAt: r.joinedAt,
+        addedBy: r.addedBy ?? null,
+      }));
+    },
+    async addOrgMember(orgId, userId, addedBy) {
+      await db.insert(rbacOrgMember).values({ orgId, userId, addedBy }).onConflictDoNothing();
+    },
+    async removeOrgMember(orgId, userId) {
+      await db.delete(rbacOrgMember).where(and(eq(rbacOrgMember.orgId, orgId), eq(rbacOrgMember.userId, userId)));
+    },
+    async getUserOrgIds(userId) {
+      const rows = await db
+        .select({ orgId: rbacOrgMember.orgId })
+        .from(rbacOrgMember)
+        .where(eq(rbacOrgMember.userId, userId));
+      return rows.map((r) => r.orgId);
+    },
+    async orgMemberCounts() {
+      const rows = await db
+        .select({ orgId: rbacOrgMember.orgId, cnt: count() })
+        .from(rbacOrgMember)
+        .groupBy(rbacOrgMember.orgId);
+      const out: Record<string, number> = {};
+      for (const r of rows) out[r.orgId] = Number(r.cnt);
+      return out;
     },
 
     // ── Rollups ────────────────────────────────────────────────────────────
     async roleUserCounts() {
       const rows = await db
-        .select({ roleId: rbacUserRole.roleId, cnt: count() })
+        .select({ roleId: rbacUserRole.roleId, cnt: sql<number>`count(distinct ${rbacUserRole.userId})` })
         .from(rbacUserRole)
-        .where(notExpired(rbacUserRole))
+        .innerJoin(user, eq(user.id, rbacUserRole.userId))
+        .innerJoin(rbacRole, eq(rbacRole.id, rbacUserRole.roleId))
+        .where(and(notExpired(rbacUserRole), eq(user.rbacStatus, "active"), eq(rbacRole.status, "active")))
         .groupBy(rbacUserRole.roleId);
       const out: Record<string, number> = {};
       for (const r of rows) out[r.roleId] = Number(r.cnt);
@@ -372,11 +524,11 @@ export function createRbacRepository(db: Database): RbacRepository {
     },
     async bumpVersion() {
       const [row] = await db
-        .update(rbacVersion)
-        .set({ version: sql`version + 1` })
-        .where(eq(rbacVersion.id, 1))
+        .insert(rbacVersion)
+        .values({ id: 1, version: 1 })
+        .onConflictDoUpdate({ target: rbacVersion.id, set: { version: sql`${rbacVersion.version} + 1` } })
         .returning({ version: rbacVersion.version });
-      return row?.version ?? 0;
+      return row.version;
     },
 
     // ── Draft ──────────────────────────────────────────────────────────────
@@ -399,17 +551,49 @@ export function createRbacRepository(db: Database): RbacRepository {
     async createChangeRequest(input): Promise<RbacChangeRequestRow> {
       const [row] = await db
         .insert(rbacChangeRequest)
-        .values({ authorId: input.authorId, baseVersion: input.baseVersion, reason: input.reason, notifyUsers: input.notifyUsers })
+        .values({
+          authorId: input.authorId,
+          baseVersion: input.baseVersion,
+          reason: input.reason,
+          impact: input.impact,
+        })
         .returning();
-      return { id: row.id, authorId: row.authorId, authorName: null, status: row.status, baseVersion: Number(row.baseVersion), reason: row.reason, notifyUsers: row.notifyUsers, approverGroup: row.approverGroup ?? null, itemCount: 0, createdAt: row.createdAt, updatedAt: row.updatedAt };
+      return {
+        id: row.id,
+        authorId: row.authorId,
+        authorName: null,
+        status: row.status,
+        baseVersion: Number(row.baseVersion),
+        reason: row.reason,
+        impact: row.impact,
+        reviewedBy: row.reviewedBy,
+        reviewedAt: row.reviewedAt,
+        reviewReason: row.reviewReason,
+        itemCount: 0,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      };
     },
     async createChangeItems(items) {
       if (!items.length) return;
-      await db.insert(rbacChangeItem).values(items.map((i) => ({ requestId: i.requestId, type: i.type, payload: i.payload })));
+      await db
+        .insert(rbacChangeItem)
+        .values(items.map((i) => ({ requestId: i.requestId, type: i.type, payload: i.payload })));
     },
     async listChangeRequests(params): Promise<{ items: RbacChangeRequestRow[]; total: number }> {
       const conditions = [];
-      if (params.status) conditions.push(eq(rbacChangeRequest.status, params.status));
+      if (params.status)
+        conditions.push(
+          params.status === "submitted"
+            ? inArray(rbacChangeRequest.status, ["submitted", "pending"])
+            : eq(rbacChangeRequest.status, params.status),
+        );
+      if (params.excludeAuthorId) conditions.push(sql`${rbacChangeRequest.authorId} <> ${params.excludeAuthorId}`);
+      if (params.authorId) conditions.push(eq(rbacChangeRequest.authorId, params.authorId));
+      if (params.search)
+        conditions.push(
+          sql`concat(${rbacChangeRequest.id}, ' ', ${rbacChangeRequest.reason}, ' ', (select name from "user" where id = ${rbacChangeRequest.authorId})) ilike ${`%${params.search}%`}`,
+        );
       const where = conditions.length ? and(...conditions) : undefined;
       const offset = (params.page - 1) * params.pageSize;
 
@@ -423,8 +607,10 @@ export function createRbacRepository(db: Database): RbacRepository {
             status: rbacChangeRequest.status,
             baseVersion: rbacChangeRequest.baseVersion,
             reason: rbacChangeRequest.reason,
-            notifyUsers: rbacChangeRequest.notifyUsers,
-            approverGroup: rbacChangeRequest.approverGroup,
+            impact: rbacChangeRequest.impact,
+            reviewedBy: rbacChangeRequest.reviewedBy,
+            reviewedAt: rbacChangeRequest.reviewedAt,
+            reviewReason: rbacChangeRequest.reviewReason,
             itemCount: sql<number>`(select count(*) from rbac_change_item where request_id = ${rbacChangeRequest.id})`,
             createdAt: rbacChangeRequest.createdAt,
             updatedAt: rbacChangeRequest.updatedAt,
@@ -439,7 +625,12 @@ export function createRbacRepository(db: Database): RbacRepository {
 
       return {
         total: Number(totalRows[0]?.total ?? 0),
-        items: rows.map((r) => ({ ...r, authorName: r.authorName ?? null, approverGroup: r.approverGroup ?? null, baseVersion: Number(r.baseVersion), itemCount: Number(r.itemCount) })),
+        items: rows.map((r) => ({
+          ...r,
+          authorName: r.authorName ?? null,
+          baseVersion: Number(r.baseVersion),
+          itemCount: Number(r.itemCount),
+        })),
       };
     },
     async getChangeRequestWithItems(id): Promise<{ request: RbacChangeRequestRow; items: RbacChangeItemRow[] } | null> {
@@ -451,8 +642,10 @@ export function createRbacRepository(db: Database): RbacRepository {
           status: rbacChangeRequest.status,
           baseVersion: rbacChangeRequest.baseVersion,
           reason: rbacChangeRequest.reason,
-          notifyUsers: rbacChangeRequest.notifyUsers,
-          approverGroup: rbacChangeRequest.approverGroup,
+          impact: rbacChangeRequest.impact,
+          reviewedBy: rbacChangeRequest.reviewedBy,
+          reviewedAt: rbacChangeRequest.reviewedAt,
+          reviewReason: rbacChangeRequest.reviewReason,
           createdAt: rbacChangeRequest.createdAt,
           updatedAt: rbacChangeRequest.updatedAt,
         })
@@ -461,16 +654,41 @@ export function createRbacRepository(db: Database): RbacRepository {
         .where(eq(rbacChangeRequest.id, id));
       if (!requestRow) return null;
 
-      const itemRows = await db.select().from(rbacChangeItem).where(eq(rbacChangeItem.requestId, id)).orderBy(rbacChangeItem.id);
-      const items: RbacChangeItemRow[] = itemRows.map((r) => ({ id: r.id, requestId: r.requestId, type: r.type, payload: r.payload, status: r.status }));
+      const itemRows = await db
+        .select()
+        .from(rbacChangeItem)
+        .where(eq(rbacChangeItem.requestId, id))
+        .orderBy(rbacChangeItem.id);
+      const items: RbacChangeItemRow[] = itemRows.map((r) => ({
+        id: r.id,
+        requestId: r.requestId,
+        type: r.type,
+        payload: r.payload,
+        status: r.status,
+      }));
 
       return {
-        request: { ...requestRow, authorName: requestRow.authorName ?? null, approverGroup: requestRow.approverGroup ?? null, baseVersion: Number(requestRow.baseVersion), itemCount: items.length },
+        request: {
+          ...requestRow,
+          authorName: requestRow.authorName ?? null,
+          baseVersion: Number(requestRow.baseVersion),
+          itemCount: items.length,
+        },
         items,
       };
     },
-    async updateChangeRequestStatus(id, status) {
-      await db.update(rbacChangeRequest).set({ status, updatedAt: new Date() }).where(eq(rbacChangeRequest.id, id));
+    async updateChangeRequestStatus(id, status, review) {
+      await db
+        .update(rbacChangeRequest)
+        .set({
+          status,
+          updatedAt: new Date(),
+          reviewedBy: review.actorId,
+          reviewedAt: new Date(),
+          reviewReason: review.reason ?? null,
+          ...(review.impact ? { impact: review.impact } : {}),
+        })
+        .where(eq(rbacChangeRequest.id, id));
     },
 
     // ── Audit log ──────────────────────────────────────────────────────────
@@ -482,13 +700,51 @@ export function createRbacRepository(db: Database): RbacRepository {
         targetId: entry.targetId,
         before: entry.before ?? null,
         after: entry.after ?? null,
+        requestId: entry.requestId ?? null,
       });
     },
 
     async queryAuditLog(params): Promise<{ items: RbacAuditEntryRow[]; total: number }> {
       const conditions = [];
+      if (params.memberId)
+        conditions.push(sql`(
+        (${rbacAuditLog.targetType} = 'user' and ${rbacAuditLog.targetId} = ${params.memberId})
+        or (${rbacAuditLog.targetType} = 'user_role' and left(${rbacAuditLog.targetId}, length(${params.memberId}::text) + 1) = ${params.memberId + ":"})
+        or ${rbacAuditLog.before}->>'userId' = ${params.memberId}
+        or ${rbacAuditLog.after}->>'userId' = ${params.memberId}
+      )`);
+      if (params.requestId)
+        conditions.push(
+          sql`(${rbacAuditLog.requestId} = ${params.requestId} or (${rbacAuditLog.targetType} = 'change_request' and ${rbacAuditLog.targetId} = ${String(params.requestId)}))`,
+        );
       if (params.actorId) conditions.push(eq(rbacAuditLog.actorId, params.actorId));
       if (params.targetType) conditions.push(eq(rbacAuditLog.targetType, params.targetType));
+      if (params.targetId) conditions.push(eq(rbacAuditLog.targetId, params.targetId));
+      if (params.search) {
+        const search = `%${params.search.replace(/[\\%_]/g, "\\$&")}%`;
+        const actionMatch = params.actionKeys?.length
+          ? inArray(sql<string>`replace(${rbacAuditLog.action}, '.', '_')`, params.actionKeys)
+          : sql`false`;
+        conditions.push(sql`(
+          concat(${rbacAuditLog.id}, ' ', ${rbacAuditLog.action}, ' ', ${rbacAuditLog.targetId}, ' ', ${rbacAuditLog.requestId}, ' ', ${rbacAuditLog.actorId}, ' ',
+            (select name from "user" where id = ${rbacAuditLog.actorId}), ' ',
+            case ${rbacAuditLog.targetType}
+              when 'role' then (select concat(name, ' ', translations::text) from rbac_role where id = ${rbacAuditLog.targetId})
+              when 'org' then (select name from rbac_org where id = ${rbacAuditLog.targetId})
+              when 'rule' then (select name from rbac_rule where id = ${rbacAuditLog.targetId})
+              when 'user' then (select name from "user" where id = ${rbacAuditLog.targetId})
+              when 'user_role' then concat((select name from "user" where id = split_part(${rbacAuditLog.targetId}, ':', 1)), ' ', (select concat(name, ' ', translations::text) from rbac_role where id = split_part(${rbacAuditLog.targetId}, ':', 2)))
+            end, ' ', ${rbacAuditLog.before}->>'name', ' ', ${rbacAuditLog.after}->>'name') ilike ${search}
+          or ${actionMatch}
+        )`);
+      }
+      if (params.since) conditions.push(sql`${rbacAuditLog.at} >= ${params.since}`);
+      if (params.result === "conflict") conditions.push(sql`${rbacAuditLog.action} like '%.conflict'`);
+      if (params.result === "failed") conditions.push(sql`${rbacAuditLog.action} like '%.failed'`);
+      if (params.result === "success")
+        conditions.push(
+          sql`${rbacAuditLog.action} not like '%.conflict' and ${rbacAuditLog.action} not like '%.failed'`,
+        );
       const where = conditions.length > 0 ? and(...conditions) : undefined;
       const offset = (params.page - 1) * params.pageSize;
 
@@ -505,6 +761,7 @@ export function createRbacRepository(db: Database): RbacRepository {
             before: rbacAuditLog.before,
             after: rbacAuditLog.after,
             at: rbacAuditLog.at,
+            requestId: rbacAuditLog.requestId,
           })
           .from(rbacAuditLog)
           .leftJoin(user, eq(rbacAuditLog.actorId, user.id))
@@ -526,6 +783,7 @@ export function createRbacRepository(db: Database): RbacRepository {
           before: r.before,
           after: r.after,
           at: r.at,
+          requestId: r.requestId,
         })),
       };
     },

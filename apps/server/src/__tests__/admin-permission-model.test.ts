@@ -81,8 +81,7 @@ test("actual admin routes and guards consume the same registered API binding", (
     ts.forEachChild(node, visit);
   }
   visit(tree);
-  for (const id of Object.keys(ADMIN_API_BINDINGS))
-    if (id !== "GET /monitoring") assert(registered.has(id), `Unregistered API ${id}`);
+  for (const id of Object.keys(ADMIN_API_BINDINGS)) assert(registered.has(id), `Unregistered API ${id}`);
 });
 
 test("all registered admin pages and sidebar entries have explicit access rules", () => {

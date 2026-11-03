@@ -10,13 +10,7 @@ export type RbacRiskLevel = "low" | "medium" | "high";
 export type RbacStatus = "active" | "disabled";
 export type RbacUserRoleSource = "manual" | "rule";
 export type RbacReviewStatus = "ok" | "needs_review";
-export type RbacChangeRequestStatus =
-  | "submitted"
-  | "conflict"
-  | "pending"
-  | "applied"
-  | "rejected"
-  | "withdrawn";
+export type RbacChangeRequestStatus = "submitted" | "conflict" | "pending" | "applied" | "rejected" | "withdrawn";
 export type RbacChangeItemType =
   | "create_role"
   | "create_permission"
@@ -40,8 +34,26 @@ export interface RbacOrg {
   sort: number;
 }
 
+/** User membership in an org (many-to-many). */
+export interface RbacOrgMember {
+  orgId: string;
+  userId: string;
+  displayName: string | null;
+  joinedAt: string;
+  addedBy: string | null;
+}
+
+export interface RbacRoleTranslation {
+  name?: string;
+  purpose?: string;
+  description?: string;
+}
+export type RbacRoleTranslations = Partial<Record<"en" | "zh", RbacRoleTranslation>>;
+
 /** A named set of permissions; id is a code string, e.g. "admin". */
 export interface RbacRole {
+  translations?: RbacRoleTranslations;
+  purpose?: string;
   id: string;
   name: string;
   description: string;
@@ -113,7 +125,7 @@ export interface RbacRule {
 export interface RbacUserSummary {
   id: string;
   name: string;
-  orgId: string | null;
+  orgIds: string[];
   status: RbacStatus;
 }
 
@@ -155,8 +167,7 @@ export interface RbacRoleOwners {
 export interface RbacChangeSet {
   baseVersion: number;
   reason: string;
-  notifyUsers: boolean;
-  createdRoles?: Pick<RbacRole, "id" | "name" | "description">[];
+  createdRoles?: Pick<RbacRole, "id" | "name" | "description" | "purpose" | "translations">[];
   createdPermissions?: Pick<RbacPermission, "id" | "name" | "module" | "riskLevel">[];
   rolePermissions?: {
     grant: { roleId: string; permissionId: string }[];
@@ -174,11 +185,17 @@ export interface RbacChangeSet {
 }
 
 export interface RbacChangeSetPreview {
+  version: number;
+  stale: boolean;
+  addedPermissionIds: string[];
+  removedPermissionIds: string[];
+  members: { userId: string; name: string; addedPermissionIds: string[]; removedPermissionIds: string[] }[];
   items: number;
   affectedUsers: number;
   affectedUserIds: string[];
   highRiskItems: number;
-  approver: "security" | "org_admin";
+  /** Advisory only; approval authorization uses rbac:manage. */
+  approver: "security" | "rbac_manager";
 }
 
 /** RbacRule enriched with display data for admin views. */
@@ -201,6 +218,7 @@ export interface RbacAuditEntry {
   targetId: string;
   before: unknown;
   after: unknown;
+  requestId: number | null;
   at: string;
 }
 
@@ -227,11 +245,13 @@ export interface RbacChangeRequestSummary {
   status: RbacChangeRequestStatus;
   baseVersion: number;
   reason: string;
-  notifyUsers: boolean;
-  approverGroup: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewReason: string | null;
   itemCount: number;
   createdAt: string;
   updatedAt: string;
+  impact: Pick<RbacChangeSetPreview, "affectedUsers" | "addedPermissionIds" | "removedPermissionIds"> | null;
 }
 
 /** One item within a change request. */
@@ -308,4 +328,21 @@ export interface RbacCheckResult {
   }>;
   /** Roles that include the queried permission — populated when denied. */
   candidateRoles: Array<{ id: string; name: string }>;
+}
+
+/** Minimal person directory for organization and role administration. */
+export interface RbacDirectory {
+  version: number;
+  users: { id: string; name: string; email?: string; orgIds: string[]; status: string }[];
+  grants: RbacUserRoleView[];
+}
+
+export interface RbacRulePreview {
+  version: number;
+  matchedUserIds: string[];
+  grantedUserIds: string[];
+  addedUserIds: string[];
+  removedUserIds: string[];
+  retainedUserIds: string[];
+  memberChanges: { userId: string; addedPermissionIds: string[]; removedPermissionIds: string[] }[];
 }

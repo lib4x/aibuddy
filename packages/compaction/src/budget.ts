@@ -5,8 +5,8 @@ import type { Instructions, ToolSet } from "ai";
 import { getLogger } from "@aibuddy/logger";
 
 import { COMPACTION_STOP_RATIO, COMPACTION_TRIGGER_RATIO, OUTPUT_RESERVED_TOKENS } from "./config";
-import { estimateTokens, estimateToolsTokens } from "./token-utils";
 import type { CompactionDeps } from "./contracts";
+import { estimateTokens, estimateToolsTokens } from "./token-utils";
 
 /** 每轮固定的 instructions 和 tools token 开销。 */
 export interface OverheadTokens {

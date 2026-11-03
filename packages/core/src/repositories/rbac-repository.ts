@@ -1,3 +1,5 @@
+import type { RbacChangeSetPreview, RbacRoleTranslations } from "@aibuddy/common";
+
 // RBAC data access — SPEC v2 (person-centric). Row types mirror the DB shape;
 // the service assembles them into domain objects. No FK in the DB — service
 // layer enforces integrity (cascades happen in repository transactions).
@@ -5,6 +7,8 @@
 // ── Row types ──────────────────────────────────────────────────────────────
 
 export interface RbacRoleRow {
+  translations?: RbacRoleTranslations;
+  purpose?: string;
   /** Code key, e.g. "admin" */
   id: string;
   /** Human-readable display name */
@@ -63,7 +67,9 @@ export interface RbacRuleRow {
 export interface RbacUserSummaryRow {
   id: string;
   name: string;
-  orgId: string | null;
+  email?: string;
+  /** All org IDs the user belongs to (from rbac_org_member). */
+  orgIds: string[];
   /** "active" | "disabled" */
   status: string;
 }
@@ -78,6 +84,7 @@ export interface RbacAuditEntryRow {
   before: unknown;
   after: unknown;
   at: Date;
+  requestId: number | null;
 }
 
 export interface RbacDraftRow {
@@ -88,14 +95,16 @@ export interface RbacDraftRow {
 }
 
 export interface RbacChangeRequestRow {
+  impact?: RbacChangeSetPreview | null;
   id: number;
   authorId: string;
   authorName: string | null;
   status: string;
   baseVersion: number;
   reason: string;
-  notifyUsers: boolean;
-  approverGroup: string | null;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  reviewReason: string | null;
   itemCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -112,6 +121,9 @@ export interface RbacChangeItemRow {
 // ── Repository interface ────────────────────────────────────────────────────
 
 export interface RbacRepository {
+  /** Serialize administrative mutations and roll back the entire operation on failure. */
+  transaction<T>(work: (repository: RbacRepository) => Promise<T>): Promise<T>;
+  setChangeItemStatus(requestId: number, status: string): Promise<void>;
   // ── Roles ──
   listRoles(): Promise<RbacRoleRow[]>;
   findRoleById(id: string): Promise<RbacRoleRow | null>;
@@ -119,9 +131,20 @@ export interface RbacRepository {
     id: string;
     name: string;
     description: string;
+    translations?: RbacRoleTranslations;
+    purpose?: string;
     isSystem?: boolean;
   }): Promise<RbacRoleRow>;
-  updateRole(id: string, patch: { name?: string; description?: string; status?: string }): Promise<void>;
+  updateRole(
+    id: string,
+    patch: {
+      name?: string;
+      description?: string;
+      purpose?: string;
+      translations?: RbacRoleTranslations;
+      status?: string;
+    },
+  ): Promise<void>;
   /** Returns false if role is protected (isSystem) or has members. */
   deleteRole(id: string): Promise<boolean>;
 
@@ -131,7 +154,7 @@ export interface RbacRepository {
    * Idempotent bulk upsert — inserts rows or updates name/riskLevel on conflict.
    * Used by bootstrap seed to synchronize the static catalog.
    */
-  upsertPermissions(permissions: RbacPermissionRow[]): Promise<void>;
+  synchronizePermissions(permissions: RbacPermissionRow[]): Promise<number>;
 
   // ── Role ↔ permission grants ──
   listRolePermissions(): Promise<RbacRolePermissionRow[]>;
@@ -142,7 +165,7 @@ export interface RbacRepository {
   // ── User roles ──
   listUserRoles(userId: string): Promise<RbacUserRoleRow[]>;
   getAllUserRoles(): Promise<RbacUserRoleRow[]>;
-  /** Insert a manual grant; silently no-ops on duplicate. */
+  /** Upsert a manual grant, renewing its expiry and review metadata when it already exists. */
   grantRoleManual(input: {
     userId: string;
     roleId: string;
@@ -151,8 +174,10 @@ export interface RbacRepository {
     reason?: string | null;
   }): Promise<void>;
   revokeRoleManual(userId: string, roleId: string): Promise<void>;
+  confirmManualGrantReview(userId: string, roleId: string): Promise<void>;
   /** Insert a rule grant; silently no-ops on duplicate. */
   grantRoleByRule(userId: string, roleId: string, ruleId: string): Promise<void>;
+  revokeRuleGrant(userId: string, roleId: string, ruleId: string): Promise<void>;
   /** Remove all user_role rows produced by this rule. Returns removed count. */
   revokeRolesByRule(ruleId: string): Promise<number>;
   /** Remove all grants for a user (used when disabling a user). Returns count. */
@@ -188,6 +213,17 @@ export interface RbacRepository {
   // ── Users (minimal shape for rule engine and canManage) ──
   listUserSummaries(): Promise<RbacUserSummaryRow[]>;
   findUserSummary(userId: string): Promise<RbacUserSummaryRow | null>;
+  setUserStatus(userId: string, status: "active" | "disabled"): Promise<void>;
+
+  // ── Org membership ──
+  listOrgMembers(
+    orgId: string,
+  ): Promise<Array<{ userId: string; displayName: string | null; joinedAt: Date; addedBy: string | null }>>;
+  addOrgMember(orgId: string, userId: string, addedBy: string): Promise<void>;
+  removeOrgMember(orgId: string, userId: string): Promise<void>;
+  getUserOrgIds(userId: string): Promise<string[]>;
+  /** Per-org member count from rbac_org_member. */
+  orgMemberCounts(): Promise<Record<string, number>>;
 
   // ── Rollups ──
   /** roleId → member count (from non-expired rbac_user_role). */
@@ -208,16 +244,23 @@ export interface RbacRepository {
     authorId: string;
     baseVersion: number;
     reason: string;
-    notifyUsers: boolean;
+    impact: RbacChangeSetPreview;
   }): Promise<RbacChangeRequestRow>;
   createChangeItems(items: { requestId: number; type: string; payload: unknown }[]): Promise<void>;
   listChangeRequests(params: {
     page: number;
     pageSize: number;
     status?: string;
+    search?: string;
+    authorId?: string;
+    excludeAuthorId?: string;
   }): Promise<{ items: RbacChangeRequestRow[]; total: number }>;
   getChangeRequestWithItems(id: number): Promise<{ request: RbacChangeRequestRow; items: RbacChangeItemRow[] } | null>;
-  updateChangeRequestStatus(id: number, status: string): Promise<void>;
+  updateChangeRequestStatus(
+    id: number,
+    status: string,
+    review: { actorId: string; reason?: string; impact?: RbacChangeSetPreview },
+  ): Promise<void>;
 
   // ── Audit log ──
   writeAuditLog(entry: {
@@ -227,11 +270,19 @@ export interface RbacRepository {
     targetId: string;
     before?: unknown;
     after?: unknown;
+    requestId?: number;
   }): Promise<void>;
   queryAuditLog(params: {
+    requestId?: number;
+    actionKeys?: string[];
+    memberId?: string;
     page: number;
     pageSize: number;
     actorId?: string;
     targetType?: string;
+    targetId?: string;
+    search?: string;
+    result?: "success" | "conflict" | "failed";
+    since?: string;
   }): Promise<{ items: RbacAuditEntryRow[]; total: number }>;
 }

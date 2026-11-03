@@ -1,15 +1,16 @@
-import { assertAdminUserUpdateAllowed } from "./admin-user-access";
-import { getUserPermissions, getUserRoles } from "@/lib/user-roles";
-import { createAdminUserAccessRepository, type AdminUserUpdate } from "@/repositories/admin-user-access-repository";
 import { count, eq } from "drizzle-orm";
 
 import { AppError } from "@aibuddy/core";
 
 import { createLogger } from "@/lib/logger";
+import { getUserPermissions, getUserRoles } from "@/lib/user-roles";
 import type { Database } from "@/db";
 import { task, user } from "@/db/schemas";
 import { toAdminUser } from "@/mappers/admin-mapper";
+import { createAdminUserAccessRepository, type AdminUserUpdate } from "@/repositories/admin-user-access-repository";
 import { createAdminUserRepository } from "@/repositories/admin-user-repository";
+
+import { assertAdminUserUpdateAllowed } from "./admin-user-access";
 
 const log = createLogger("admin-user");
 
@@ -39,7 +40,9 @@ export function createAdminUserService(db: Database) {
 
     async updateUser(id: string, data: AdminUserUpdate, actorId: string) {
       const [permissions, actorRoles, targetRoles] = await Promise.all([
-        getUserPermissions(actorId), getUserRoles(actorId), getUserRoles(id),
+        getUserPermissions(actorId),
+        getUserRoles(actorId),
+        getUserRoles(id),
       ]);
       assertAdminUserUpdateAllowed({ permissions, roles: actorRoles }, targetRoles, data);
       const result = await createAdminUserAccessRepository(db).update(id, data);

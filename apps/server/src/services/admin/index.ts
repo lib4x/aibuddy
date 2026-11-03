@@ -19,6 +19,7 @@ import type {
   SkillMetaPatch,
   SkillSyncResult,
   SkillSyncStatus,
+  TaskEvaluationSnapshot,
   TaskLoadout,
   TaskRunEvalDetail,
 } from "@aibuddy/common";
@@ -118,7 +119,11 @@ export interface AdminService {
   /** Full admin view of one user; throws 404 when missing. */
   getUser(id: string): Promise<AdminUser>;
   /** Update basic fields, sync roles, and upsert the subscription tier. */
-  updateUser(id: string, data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string }, actorId: string): Promise<null>;
+  updateUser(
+    id: string,
+    data: { name?: string; isVerified?: boolean; roles?: string[]; tier?: string },
+    actorId: string,
+  ): Promise<null>;
 
   // ── Models (admin-model-service) ──
   /** All models, ascending by sort order. */
@@ -237,6 +242,7 @@ export interface AdminService {
   judgeTasksBatch(): Promise<{ queued: number }>;
   /** Fetch the deep run evaluation for a task; null when none has been requested yet. */
   getTaskRunEval(taskId: string): Promise<TaskRunEvalDetail | null>;
+  getTaskEvaluationEvidence(taskId: string): Promise<TaskEvaluationSnapshot>;
   /** Request a deep run evaluation for a task; fires the judge async and returns status. */
   requestTaskRunJudge(taskId: string): Promise<{ status: "queued" | "pending" }>;
 

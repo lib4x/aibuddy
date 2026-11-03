@@ -5,8 +5,8 @@ import { AgentStateKey } from "@aibuddy/common";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { useElapsedSince } from "@/hooks/use-elapsed-since";
-import { useAgentStatus } from "@/stores/task-ui-store";
 import type { TaskActivityPhase } from "@/pages/task/hooks/use-task-activity-phase";
+import { useAgentStatus } from "@/stores/task-ui-store";
 
 export interface AgentThinkingIndicatorProps {
   /** 当前 task id —— 用来读取 agent 阶段状态。`null` 时退化为通用指示 */

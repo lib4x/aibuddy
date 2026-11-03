@@ -113,7 +113,9 @@ export const ResumeSuggestComponent = ({ part }: ToolComponentProps<ResumeSugges
       }),
     );
   const applyAll = () =>
-    chat?.sendMessage(t("tools.coach.applyAllMessage", { defaultValue: "应用全部「表述优化」建议,然后重新评估匹配度" }));
+    chat?.sendMessage(
+      t("tools.coach.applyAllMessage", { defaultValue: "应用全部「表述优化」建议,然后重新评估匹配度" }),
+    );
 
   if (part.state === "output-error") {
     return (
@@ -124,7 +126,11 @@ export const ResumeSuggestComponent = ({ part }: ToolComponentProps<ResumeSugges
   }
   if (isPending && suggestions.length === 0) {
     return (
-      <MilestoneCard icon={icon} title={title} subtitle={t("tools.coach.suggesting", { defaultValue: "生成优化建议…" })} />
+      <MilestoneCard
+        icon={icon}
+        title={title}
+        subtitle={t("tools.coach.suggesting", { defaultValue: "生成优化建议…" })}
+      />
     );
   }
 
@@ -152,9 +158,11 @@ export const ResumeSuggestComponent = ({ part }: ToolComponentProps<ResumeSugges
           <div className="border-border/70 rounded-lg border p-2.5">
             <div className="mb-1.5 flex items-center gap-2">
               <KindChip kind="express" />
-              <span className="text-muted-foreground min-w-0 flex-1 truncate text-2xs">{featured.target}</span>
+              <span className="text-muted-foreground text-2xs min-w-0 flex-1 truncate">{featured.target}</span>
               {featured.projectedLift != null ? (
-                <span className="text-success font-mono text-2xs font-bold tabular-nums">+{featured.projectedLift}</span>
+                <span className="text-success text-2xs font-mono font-bold tabular-nums">
+                  +{featured.projectedLift}
+                </span>
               ) : null}
             </div>
             {featured.before ? (
@@ -162,7 +170,7 @@ export const ResumeSuggestComponent = ({ part }: ToolComponentProps<ResumeSugges
             ) : null}
             <div className="text-foreground mt-1 text-xs leading-relaxed">{featured.after}</div>
             <div className="mt-2 flex items-center gap-2">
-              <span className="text-muted-foreground/60 min-w-0 flex-1 truncate text-2xs">
+              <span className="text-muted-foreground/60 text-2xs min-w-0 flex-1 truncate">
                 {t("tools.coach.applyScope", { defaultValue: "更新全局简历并重评" })}
               </span>
               <CardButton disabled={!chat} onClick={() => applyOne(featured)}>
@@ -184,7 +192,7 @@ export const ResumeSuggestComponent = ({ part }: ToolComponentProps<ResumeSugges
                 <KindChip kind={s.kind} />
                 <span className="text-foreground min-w-0 flex-1 truncate text-xs">{s.after}</span>
                 {s.projectedLift != null ? (
-                  <span className="text-success shrink-0 font-mono text-2xs font-bold tabular-nums">
+                  <span className="text-success text-2xs shrink-0 font-mono font-bold tabular-nums">
                     +{s.projectedLift}
                   </span>
                 ) : null}
@@ -214,7 +222,9 @@ export const ResumeApplyComponent = ({ part }: ToolComponentProps<Array<{ locati
   const out = part.output as Array<{ location?: string }> | undefined;
   const count = out?.length ?? 0;
   const secondary =
-    count > 1 ? t("tools.coach.appliedCount", { count, defaultValue: `${count} 处` }) : (out?.[0]?.location ?? undefined);
+    count > 1
+      ? t("tools.coach.appliedCount", { count, defaultValue: `${count} 处` })
+      : (out?.[0]?.location ?? undefined);
   return (
     <CollapsibleToolLine
       part={part}
@@ -304,7 +314,12 @@ export const InterviewPrepComponent = ({ part }: ToolComponentProps<InterviewPre
     ) : undefined;
 
   return (
-    <CollapsibleToolLine part={part} icon={<MessagesSquare className="size-3.5" />} primary={primary} secondary={secondary}>
+    <CollapsibleToolLine
+      part={part}
+      icon={<MessagesSquare className="size-3.5" />}
+      primary={primary}
+      secondary={secondary}
+    >
       {body}
     </CollapsibleToolLine>
   );
@@ -390,7 +405,7 @@ export const InterviewAdvanceComponent = ({ part }: ToolComponentProps<Interview
             <Sec>{t("tools.coach.evidence", { defaultValue: "证据" })}</Sec>
             <ul className="flex flex-col gap-1.5">
               {assessment.evidence.map((e, i) => (
-                <li key={i} className="border-border text-muted-foreground border-l-2 pl-2 text-2xs leading-relaxed">
+                <li key={i} className="border-border text-muted-foreground text-2xs border-l-2 pl-2 leading-relaxed">
                   {e}
                 </li>
               ))}
@@ -470,11 +485,11 @@ export const InterviewFinishComponent = ({ part }: ToolComponentProps<InterviewS
               <div key={i} className="border-border/60 rounded-lg border p-2.5">
                 <div className="flex items-baseline gap-2">
                   <span className="text-foreground min-w-0 flex-1 text-xs font-medium">{qr.question}</span>
-                  <span className="text-muted-foreground shrink-0 font-mono text-2xs tabular-nums">{qr.score}</span>
+                  <span className="text-muted-foreground text-2xs shrink-0 font-mono tabular-nums">{qr.score}</span>
                 </div>
-                <div className="text-muted-foreground mt-1 text-2xs">{qr.verdict}</div>
+                <div className="text-muted-foreground text-2xs mt-1">{qr.verdict}</div>
                 {qr.betterApproach ? (
-                  <div className="text-foreground/80 bg-muted mt-1.5 rounded-md p-2 text-2xs leading-relaxed">
+                  <div className="text-foreground/80 bg-muted text-2xs mt-1.5 rounded-md p-2 leading-relaxed">
                     {qr.betterApproach}
                   </div>
                 ) : null}
@@ -555,7 +570,9 @@ export const SuggestActionsComponent = ({ part }: ToolComponentProps) => {
             <ArrowRight
               className={cn(
                 "size-3.5 shrink-0 transition-transform",
-                disabled ? "invisible" : "text-muted-foreground/40 group-hover:translate-x-0.5 group-hover:text-current",
+                disabled
+                  ? "invisible"
+                  : "text-muted-foreground/40 group-hover:translate-x-0.5 group-hover:text-current",
               )}
             />
             <span>{a.label}</span>

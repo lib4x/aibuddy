@@ -27,3 +27,15 @@ export * from "./setting";
 export * from "./task-eval";
 export * from "./task-run-eval";
 export * from "./studio";
+
+export * from "./task-activity";
+
+export * from "./trigger";
+
+export * from "./chat-wake-action";
+
+export * from "./proactive-evaluation";
+
+export * from "./proactive-control";
+
+export * from "./proactive-action";

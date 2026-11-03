@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { StoredToolCompaction, ToolCompactionRepository } from "../compaction-repository";
-import { buildDroppedToolPart, createToolCompactor, type ToolPart } from "../tool-compactor";
 import type { CompactionDeps } from "../contracts";
+import { buildDroppedToolPart, createToolCompactor, type ToolPart } from "../tool-compactor";
 
 const toolPart = (): ToolPart =>
   ({

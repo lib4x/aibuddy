@@ -5,10 +5,11 @@
  * Desktop: no-op initially, future local MCP support
  */
 
-import type { ResolvedMcpServer } from "@aibuddy/common";
 import type { ToolSet } from "ai";
 
+import type { ResolvedMcpServer } from "@aibuddy/common";
 import { getLogger } from "@aibuddy/logger";
+
 import type { McpService } from "../services/mcp-service";
 import type { McpClientManager } from "./mcp-client-manager";
 

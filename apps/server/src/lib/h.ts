@@ -1,7 +1,7 @@
 import { makeH } from "@aibuddy/http";
 
 import { verifyJwt } from "./auth-jwt";
-import { getUserRoles, getUserPermissions } from "./user-roles";
+import { getUserPermissions, getUserRoles } from "./user-roles";
 
 /**
  * Server-bound `h()` — the transport-neutral wrapper from `@aibuddy/http` with

@@ -1,0 +1,1 @@
+ALTER TABLE "rbac_change_request" ADD COLUMN "impact" jsonb;

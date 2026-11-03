@@ -90,6 +90,7 @@ import {
   createJobMatchRepository,
   createJobRepository,
 } from "@/repositories/talent-repository";
+import { createTaskActivityRepository } from "@/repositories/task-activity-repository";
 import { createTaskBudgetRepository } from "@/repositories/task-budget-repository";
 import { createCompactionSnapshotRepository } from "@/repositories/task-compaction-snapshot-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
@@ -98,6 +99,7 @@ import { createWorkbenchRepository } from "@/repositories/workbench-repository";
 import { createBillingService, type BillingService } from "@/services/billing-service";
 import { indexSearchResources } from "@/services/resource-extractor";
 import { rehydrateScenario } from "@/services/scenario-registry";
+import { startTaskExecution } from "@/services/task-execution-tracker";
 
 const log = createLogger("task-execution");
 
@@ -235,6 +237,8 @@ function toRunTaskTurnDeps(deps: TaskRunDeps): RunTaskTurnDeps {
     // Static feature toggles (server enables all)
     options: { withMcp: true, withSubagents: true, shutdownAbortReason: SHUTDOWN_ABORT_REASON },
     lifecycle: {
+      onExecutionStart: (taskId, _userId, messageId) =>
+        startTaskExecution(createTaskActivityRepository(deps.db), taskId, messageId),
       onCleanup: (taskId) => void mcpClientManager.disconnect(taskId),
       onTaskEvent: (taskId, userId, event) => {
         wsHub.sendToUser(userId, {

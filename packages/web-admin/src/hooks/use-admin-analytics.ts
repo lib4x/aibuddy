@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { AdminAnalyticsPeriod } from "@aibuddy/web-admin/contracts/admin.contract";
-
 import { useAdminClient } from "@aibuddy/web-admin/context/admin-clients";
+import type { AdminAnalyticsPeriod } from "@aibuddy/web-admin/contracts/admin.contract";
 
 export function useAnalyticsSummary(period: AdminAnalyticsPeriod) {
   const admin = useAdminClient();

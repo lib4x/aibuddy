@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>新模型：组织只管人，权限只授予人</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      a {
+        color: #2563eb;
+      }
+      a:hover {
+        color: #1d4ed8;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e3e6eb;
+        border-radius: 10px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid #dadde3;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 12px;
+        background: #ffffff;
+        color: #1b1f24;
+        line-height: 18px;
+        white-space: nowrap;
+      }
+      .sw {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        display: inline-block;
+        flex: none;
+      }
+      .rd {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #dc2626;
+        display: inline-block;
+        flex: none;
+      }
+      .btn {
+        font-family: inherit;
+        font-size: 12px;
+        border: 1px solid #d4d8de;
+        background: #ffffff;
+        color: #1b1f24;
+        border-radius: 8px;
+        padding: 0 12px;
+        height: 30px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .btn.pri {
+        background: #1b1f24;
+        border-color: #1b1f24;
+        color: #ffffff;
+      }
+      .t-rule {
+        font-size: 11px;
+        color: #0f766e;
+        border: 1px solid #0f766e;
+        border-radius: 4px;
+        padding: 0 5px;
+        line-height: 17px;
+        white-space: nowrap;
+      }
+      .t-man {
+        font-size: 11px;
+        color: #1d4ed8;
+        border: 1px solid #2563eb;
+        border-radius: 4px;
+        padding: 0 5px;
+        line-height: 17px;
+        white-space: nowrap;
+      }
+      .tag-e {
+        font-size: 11px;
+        color: #5b21b6;
+        background: #f1ecfe;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+      }
+      .tag-r {
+        font-size: 11px;
+        color: #4a525c;
+        background: #e9ecf0;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+      }
+      .zh {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .zh b {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .zh .s {
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .zone {
+        padding: 14px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        border-top: 1px solid #eef0f3;
+      }
+      .res {
+        background: #fafbfc;
+      }
+      .stat b {
+        display: block;
+        font-size: 20px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat span {
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .lbl {
+        font-size: 12px;
+        color: #5b6470;
+      }
+      .box {
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: center;
+        white-space: nowrap;
+      }
+      .arr {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        font-size: 11.5px;
+        color: #5b6470;
+        gap: 2px;
+        min-width: 72px;
+      }
+      .arr i {
+        font-style: normal;
+        font-size: 16px;
+        color: #9aa1aa;
+        line-height: 16px;
+      }
+      .cmp {
+        padding: 20px 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .cmp h3 {
+        font-size: 17px;
+        font-weight: 600;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .cmp ul {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 13px;
+        line-height: 21px;
+        color: #4a525c;
+      }
+      .trow {
+        display: grid;
+        grid-template-columns: 110px 150px 170px minmax(0, 1fr);
+        gap: 16px;
+        padding: 11px 18px;
+        font-size: 13px;
+        line-height: 20px;
+        border-top: 1px solid #eef0f3;
+        align-items: start;
+      }
+      .mrow {
+        display: grid;
+        grid-template-columns: 22px 70px minmax(0, 1fr);
+        gap: 8px;
+        align-items: center;
+        font-size: 12.5px;
+        padding: 7px 0;
+        border-top: 1px solid #eef0f3;
+      }
+      .cb {
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid #9aa1aa;
+        border-radius: 3px;
+        box-sizing: border-box;
+      }
+      .cb.on {
+        background: #1b1f24;
+        border-color: #1b1f24;
+      }
+      .ptitle {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 0 0 10px;
+      }
+      .rrow {
+        display: grid;
+        grid-template-columns: 110px minmax(0, 1fr) 22px;
+        gap: 8px;
+        align-items: center;
+        font-size: 12.5px;
+        padding: 8px 10px;
+        border-top: 1px solid #eef0f3;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      style="
+        width: 1920px;
+        height: 1440px;
+        box-sizing: border-box;
+        padding: 44px 48px;
+        background: #ebedf0;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        font-family: &quot;Noto Sans SC&quot;, &quot;Noto Sans CJK SC&quot;, &quot;PingFang SC&quot;, sans-serif;
+        color: #1b1f24;
+      "
+    >
+      <div>
+        <div style="font-size: 26px; font-weight: 700">01b 新模型：组织只管人，权限只授予人</div>
+        <div style="font-size: 14px; color: #4a525c; margin-top: 6px; line-height: 22px">
+          组织回答「人在哪」，角色回答「能做什么」。权限只通过角色授予到人身上；人多时用「入职规则」或「批量授权」，结果都写到每个人，来源一目了然。
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+        <div class="card cmp">
+          <h3>
+            <span style="font-size: 12px; color: #ffffff; background: #9aa1aa; border-radius: 4px; padding: 1px 8px">
+              旧
+            </span>
+            组织持有角色，成员沿组织树继承
+          </h3>
+          <div style="display: flex; align-items: center; gap: 6px">
+            <div class="box" style="border: 1px solid #0f766e; background: #e6f4f2">组织</div>
+            <div class="arr">
+              <span>绑定·继承</span>
+              <i>→</i>
+            </div>
+            <div class="box" style="border: 1px solid #7c3aed; background: #f1ecfe">角色</div>
+            <div class="arr">
+              <span>包含</span>
+              <i>→</i>
+            </div>
+            <div class="box" style="border: 1px solid #b45309; background: #fdf3e7">权限</div>
+            <div class="arr">
+              <span>沿树向下</span>
+              <i>⇢</i>
+            </div>
+            <div class="box" style="border: 1px solid #2563eb; background: #eef3fe">员工</div>
+          </div>
+          <ul>
+            <li>说清一个人的权限，要沿组织树逐层往上查</li>
+            <li>调部门、并部门会悄悄改变权限，审计难解释</li>
+            <li>组织架构和权限管理被绑在一起，谁都不敢动</li>
+          </ul>
+        </div>
+        <div class="card cmp" style="border-color: #9fd3cb">
+          <h3>
+            <span style="font-size: 12px; color: #ffffff; background: #0f766e; border-radius: 4px; padding: 1px 8px">
+              新
+            </span>
+            权限只在人身上，规则是独立、可审计的对象
+          </h3>
+          <div style="display: flex; align-items: center; gap: 6px">
+            <div class="box" style="border: 1px dashed #0f766e; background: #ffffff; color: #0f766e">
+              入职规则
+              <div style="font-size: 11px; font-weight: 400; color: #5b6470">条件：属于某组织</div>
+            </div>
+            <div class="arr">
+              <span>自动写入</span>
+              <i>→</i>
+            </div>
+            <div class="box" style="border: 1px solid #2563eb; background: #eef3fe">员工</div>
+            <div class="arr">
+              <span>拥有</span>
+              <i>→</i>
+            </div>
+            <div class="box" style="border: 1px solid #7c3aed; background: #f1ecfe">角色</div>
+            <div class="arr">
+              <span>包含</span>
+              <i>→</i>
+            </div>
+            <div class="box" style="border: 1px solid #b45309; background: #fdf3e7">权限</div>
+          </div>
+          <ul>
+            <li>一个人的权限只看他自己的角色列表，每个角色标注来源：规则 / 手动</li>
+            <li>组织只作为规则的条件和管辖范围，本身不持有任何权限</li>
+            <li>规则单独管理、单独审批；改规则 = 一次可预览、可回溯的批量变更</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" style="overflow: hidden">
+        <div class="trow" style="border-top: 0; background: #f6f7f9; font-size: 12px; color: #5b6470; font-weight: 600">
+          <span>概念</span>
+          <span>回答什么</span>
+          <span>在哪里管理</span>
+          <span>和权限的关系</span>
+        </div>
+        <div class="trow">
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600">
+            <span class="sw" style="background: #0f766e"></span>
+            组织
+          </span>
+          <span>人在哪</span>
+          <span>组织架构（HR 同步）</span>
+          <span>不持有权限。用于找人、作为入职规则的条件、限定部门管理员的管辖范围</span>
+        </div>
+        <div class="trow">
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600">
+            <span class="sw" style="background: #2563eb"></span>
+            员工
+          </span>
+          <span>是谁</span>
+          <span>授权总览 · 员工视图</span>
+          <span>唯一的授权对象：拥有若干角色，每个角色带来源和有效期</span>
+        </div>
+        <div class="trow">
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600">
+            <span class="sw" style="background: #7c3aed"></span>
+            角色
+          </span>
+          <span>能做什么</span>
+          <span>角色与权限点</span>
+          <span>一组权限点；被授予给人</span>
+        </div>
+        <div class="trow">
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600">
+            <span class="sw" style="background: #0f766e; border-radius: 50%"></span>
+            入职规则
+          </span>
+          <span>谁自动得到什么</span>
+          <span>入职规则（见 06）</span>
+          <span>「属于某组织（可含下级）→ 授予某角色」。执行结果写到每个人，来源标「规则」；离开组织自动撤销</span>
+        </div>
+        <div class="trow">
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600">
+            <span class="sw" style="background: #1b1f24; border-radius: 50%"></span>
+            批量授权
+          </span>
+          <span>一次给很多人</span>
+          <span>授权总览 · 部门视图</span>
+          <span>一次性操作，结果写到每个人，来源标「手动」；可顺手保存为入职规则</span>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; align-items: start">
+        <div>
+          <div class="ptitle">员工视图 · 角色列表处于编辑态</div>
+          <div class="card">
+            <div style="padding: 14px 18px; display: flex; align-items: flex-end; gap: 18px">
+              <div style="flex: 1">
+                <div class="lbl" style="display: flex; align-items: center; gap: 6px">
+                  <span class="sw" style="background: #2563eb"></span>
+                  员工 · 启用
+                </div>
+                <div style="font-size: 20px; font-weight: 600">杨悦</div>
+                <div class="lbl">
+                  星河科技 / 技术中心 /
+                  <a href="#">运维部</a>
+                </div>
+              </div>
+              <div class="stat">
+                <b>2</b>
+                <span>角色</span>
+              </div>
+              <div class="stat">
+                <b>9</b>
+                <span>有效权限</span>
+              </div>
+            </div>
+            <div
+              class="zone"
+              style="
+                border: 1.5px dashed #7c3aed;
+                border-radius: 8px;
+                margin: 0 10px 10px;
+                padding: 12px 14px;
+                background: #fdfbff;
+              "
+            >
+              <div class="zh">
+                <b>角色</b>
+                <span class="tag-e">编辑中</span>
+                <button class="btn pri" style="margin-left: auto">完成</button>
+              </div>
+              <div style="border: 1px solid #eef0f3; border-radius: 8px; background: #ffffff">
+                <div class="rrow" style="border-top: 0">
+                  <span class="chip" style="justify-self: start">
+                    <span class="sw" style="background: #7c3aed"></span>
+                    研发
+                  </span>
+                  <span style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+                    <span class="t-rule">规则</span>
+                    <a href="P3-rules.html">技术中心 · 默认研发</a>
+                    <span class="lbl">由规则维护</span>
+                  </span>
+                  <span class="lbl" title="由规则维护，不能在这里移除">—</span>
+                </div>
+                <div class="rrow">
+                  <span class="chip" style="justify-self: start">
+                    <span class="sw" style="background: #7c3aed"></span>
+                    系统管理员
+                  </span>
+                  <span style="display: flex; align-items: center; gap: 6px">
+                    <span class="t-man">手动</span>
+                    <span class="lbl">有效期</span>
+                    <span class="chip" style="color: #4a525c">长期 ▾</span>
+                  </span>
+                  <span style="color: #8a929c; font-size: 14px">×</span>
+                </div>
+              </div>
+              <div><span class="chip" style="border-style: dashed; color: #4a525c">＋ 授予角色（手动）▾</span></div>
+              <div class="lbl" style="line-height: 18px">
+                规则授予的角色不能单独移除：要例外处理，在规则里排除此人。改动立即进入「待提交变更」。
+              </div>
+            </div>
+            <div class="zone res" style="border-radius: 0 0 10px 10px">
+              <div class="zh">
+                <b>生效权限</b>
+                <span class="tag-r">只读</span>
+                <span class="s">9 项，来自 2 个角色</span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+                  <span class="lbl" style="width: 70px">研发</span>
+                  <span class="chip">查看用户</span>
+                  <span class="chip">查看订单</span>
+                  <span class="chip">查看审计日志</span>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+                  <span class="lbl" style="width: 70px">系统管理员</span>
+                  <span class="chip">查看用户</span>
+                  <span class="chip">创建用户</span>
+                  <span class="chip">编辑用户</span>
+                  <span class="chip">
+                    删除用户
+                    <span class="rd"></span>
+                  </span>
+                  <span class="chip">查看角色</span>
+                  <span class="chip">
+                    分配角色
+                    <span class="rd"></span>
+                  </span>
+                  <span class="chip">查看审计日志</span>
+                  <span class="chip">
+                    系统配置
+                    <span class="rd"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="ptitle">部门视图 · 成员与批量授权（不持有权限）</div>
+          <div class="card">
+            <div style="padding: 14px 18px; display: flex; align-items: flex-end; gap: 18px">
+              <div style="flex: 1">
+                <div class="lbl" style="display: flex; align-items: center; gap: 6px">
+                  <span class="sw" style="background: #0f766e"></span>
+                  部门
+                </div>
+                <div style="font-size: 20px; font-weight: 600">运维部</div>
+                <div class="lbl">星河科技 / 技术中心 / 运维部 · 部门管理员：马敏</div>
+              </div>
+              <div class="stat">
+                <b>6</b>
+                <span>成员</span>
+              </div>
+            </div>
+            <div class="zone">
+              <div class="zh">
+                <b>成员</b>
+                <span class="s">勾选后批量授予或移除角色</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  background: #f1f3f6;
+                  border-radius: 8px;
+                  padding: 6px 10px;
+                  font-size: 12.5px;
+                "
+              >
+                <span style="font-weight: 600">已选 2 人</span>
+                <button class="btn pri" style="margin-left: auto">批量授予角色 ▾</button>
+                <button class="btn">批量移除 ▾</button>
+              </div>
+              <div>
+                <div class="mrow" style="border-top: 0; color: #5b6470; font-size: 12px">
+                  <span class="cb"></span>
+                  <span>姓名</span>
+                  <span>角色</span>
+                </div>
+                <div class="mrow">
+                  <span class="cb"></span>
+                  <span>杨悦</span>
+                  <span style="display: flex; gap: 6px; flex-wrap: wrap">
+                    研发
+                    <span class="t-rule">规则</span>
+                    系统管理员
+                    <span class="t-man">手动</span>
+                  </span>
+                </div>
+                <div class="mrow">
+                  <span class="cb"></span>
+                  <span>陈一鸣</span>
+                  <span style="display: flex; gap: 6px; flex-wrap: wrap">
+                    研发
+                    <span class="t-rule">规则</span>
+                    系统管理员
+                    <span class="t-man">手动</span>
+                  </span>
+                </div>
+                <div class="mrow" style="background: #f6f7f9">
+                  <span class="cb on"></span>
+                  <span>朱娜</span>
+                  <span style="display: flex; gap: 6px">
+                    研发
+                    <span class="t-rule">规则</span>
+                  </span>
+                </div>
+                <div class="mrow" style="background: #f6f7f9">
+                  <span class="cb on"></span>
+                  <span>彭静</span>
+                  <span style="display: flex; gap: 6px">
+                    研发
+                    <span class="t-rule">规则</span>
+                  </span>
+                </div>
+                <div class="mrow">
+                  <span class="cb"></span>
+                  <span>唐俊杰</span>
+                  <span style="display: flex; gap: 6px">
+                    研发
+                    <span class="t-rule">规则</span>
+                  </span>
+                </div>
+                <div class="mrow">
+                  <span class="cb"></span>
+                  <span>罗昊</span>
+                  <span style="display: flex; gap: 6px">
+                    研发
+                    <span class="t-rule">规则</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div class="zone res" style="border-radius: 0 0 10px 10px">
+              <div class="zh">
+                <b>参考信息</b>
+                <span class="tag-r">只读</span>
+              </div>
+              <div class="lbl">成员角色分布</div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <span class="chip">
+                  <span class="sw" style="background: #7c3aed"></span>
+                  研发
+                  <span style="color: #5b6470">6 / 6</span>
+                </span>
+                <span class="chip">
+                  <span class="sw" style="background: #7c3aed"></span>
+                  系统管理员
+                  <span style="color: #5b6470">2 / 6</span>
+                </span>
+              </div>
+              <div class="lbl">以本部门为条件的入职规则</div>
+              <div style="font-size: 12.5px; display: flex; align-items: center; gap: 6px">
+                <span class="t-rule">规则</span>
+                技术中心 · 默认研发
+                <span class="lbl">（来自上级，含下级）</span>
+                <a href="P3-rules.html" style="margin-left: auto">在入职规则中管理 ›</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="ptitle">角色视图 · 谁拥有它，按来源分组</div>
+          <div class="card">
+            <div style="padding: 14px 18px; display: flex; align-items: flex-end; gap: 18px">
+              <div style="flex: 1">
+                <div class="lbl" style="display: flex; align-items: center; gap: 6px">
+                  <span class="sw" style="background: #7c3aed"></span>
+                  角色 · developer
+                </div>
+                <div style="font-size: 20px; font-weight: 600">研发</div>
+                <div class="lbl">只读排查：查看用户、订单与审计日志</div>
+              </div>
+              <div class="stat">
+                <b>3</b>
+                <span>权限</span>
+              </div>
+              <div class="stat">
+                <b>46</b>
+                <span>拥有者</span>
+              </div>
+            </div>
+            <div class="zone">
+              <div class="zh">
+                <b>包含的权限</b>
+                <span class="tag-e">可编辑</span>
+                <button class="btn" style="margin-left: auto">编辑</button>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <span class="chip">查看用户</span>
+                <span class="chip">查看订单</span>
+                <span class="chip">查看审计日志</span>
+              </div>
+            </div>
+            <div class="zone res" style="border-radius: 0 0 10px 10px">
+              <div class="zh">
+                <b>拥有者</b>
+                <span class="tag-r">只读</span>
+                <span class="s">46 人</span>
+              </div>
+              <div style="border: 1px solid #eef0f3; border-radius: 8px; background: #ffffff">
+                <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 13px">
+                  <span class="t-rule">规则</span>
+                  <a href="P3-rules.html">技术中心 · 默认研发</a>
+                  <span style="margin-left: auto; font-weight: 600">46 人</span>
+                </div>
+                <div
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    padding: 10px 12px;
+                    font-size: 13px;
+                    border-top: 1px solid #eef0f3;
+                  "
+                >
+                  <span class="t-man">手动</span>
+                  <span style="color: #5b6470">无</span>
+                  <span style="margin-left: auto; font-weight: 600">0 人</span>
+                </div>
+              </div>
+              <div class="lbl" style="line-height: 18px">
+                技术中心 47 人中 1 人已停用，停用时角色已自动撤销，所以是 46 人。
+              </div>
+              <div><a href="#" style="font-size: 12.5px">查看全部 46 人 ›</a></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="card"
+        style="
+          padding: 16px 20px;
+          display: grid;
+          grid-template-columns: 140px repeat(4, minmax(0, 1fr));
+          gap: 20px;
+          font-size: 13px;
+          line-height: 20px;
+          color: #4a525c;
+        "
+      >
+        <div style="font-size: 15px; font-weight: 600; color: #1b1f24">系统规则</div>
+        <div>
+          <b style="font-weight: 600; color: #1b1f24">账号停用：</b>
+          自动撤销其全部角色（规则和手动），并写审计日志。
+        </div>
+        <div>
+          <b style="font-weight: 600; color: #1b1f24">离开部门：</b>
+          撤销因该部门规则获得的角色；手动授权保留，并进入「待复核」。
+        </div>
+        <div>
+          <b style="font-weight: 600; color: #1b1f24">手动授权到期：</b>
+          到期自动撤销，到期前 7 天提醒授权人。
+        </div>
+        <div>
+          <b style="font-weight: 600; color: #1b1f24">管辖范围：</b>
+          部门管理员只能给本部门（含下级）的人授权，组织只在这里参与权限判断。
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

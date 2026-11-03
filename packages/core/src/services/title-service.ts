@@ -1,5 +1,6 @@
 import { aiGenerateText } from "@aibuddy/ai";
 import { getLogger } from "@aibuddy/logger";
+
 import type { TaskRepository } from "../repositories/task-repository";
 
 const log = getLogger("title-service");

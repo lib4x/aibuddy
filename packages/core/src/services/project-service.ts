@@ -1,7 +1,7 @@
 import type { Project } from "@aibuddy/common";
-
 import { AppError } from "@aibuddy/errors";
 import { getLogger } from "@aibuddy/logger";
+
 import type { ProjectRepository } from "../repositories/project-repository";
 
 const log = getLogger("project-service");
@@ -9,10 +9,7 @@ const log = getLogger("project-service");
 export interface ProjectService {
   list(userId: string): Promise<Project[]>;
   get(userId: string, projectId: string): Promise<Project>;
-  create(
-    userId: string,
-    data: { name: string; description?: string; color?: string; icon?: string },
-  ): Promise<Project>;
+  create(userId: string, data: { name: string; description?: string; color?: string; icon?: string }): Promise<Project>;
   update(
     userId: string,
     projectId: string,

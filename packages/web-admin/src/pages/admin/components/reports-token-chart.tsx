@@ -45,7 +45,13 @@ export function ReportsTokenChart({ data }: { data: HourlyTokenUsage[] }) {
                 </linearGradient>
               </defs>
               <XAxis dataKey="hour" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} interval={2} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11 }} tickFormatter={formatTokens} width={45} />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11 }}
+                tickFormatter={formatTokens}
+                width={45}
+              />
               <ChartTooltip content={<ChartTooltipContent />} />
               <Area
                 type="monotone"

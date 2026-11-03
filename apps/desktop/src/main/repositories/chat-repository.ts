@@ -82,7 +82,13 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
         .all();
       return {
         ...conv,
-        members: members.map((m) => ({ type: "agent" as const, id: m.id, name: m.name, avatar: m.avatar, slug: m.slug })),
+        members: members.map((m) => ({
+          type: "agent" as const,
+          id: m.id,
+          name: m.name,
+          avatar: m.avatar,
+          slug: m.slug,
+        })),
       };
     },
 
@@ -324,7 +330,14 @@ export function createChatRepository(db: DesktopDatabase): ChatRepository {
         .run();
       // Creator joins as owner so membership checks + rosters see them.
       db.insert(chatMember)
-        .values({ id: crypto.randomUUID(), conversationId: id, memberType: "user", userId, role: "owner", joinedAt: now })
+        .values({
+          id: crypto.randomUUID(),
+          conversationId: id,
+          memberType: "user",
+          userId,
+          role: "owner",
+          joinedAt: now,
+        })
         .run();
       return id;
     },

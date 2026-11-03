@@ -6,6 +6,7 @@
  */
 
 import { aiGenerateText } from "@aibuddy/ai";
+
 import type { KnowledgeSummarizer } from "./knowledge-service";
 
 /** Cheap, fast, large-context model for one-shot summaries — override via env if needed. */

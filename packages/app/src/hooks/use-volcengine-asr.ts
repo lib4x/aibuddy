@@ -3,8 +3,8 @@ import { toast } from "sonner";
 
 import { DESKTOP_LOOPBACK_ORIGIN } from "@aibuddy/common";
 
-import { getAuthToken } from "@/api/auth-token";
 import { createAsrClient, type AsrClient, type AsrResponse } from "@/lib/volcengine-asr";
+import { getAuthToken } from "@/api/auth-token";
 
 // ── State machine ─────────────────────────────────────────────
 // idle → starting → listening → stopping → idle

@@ -97,7 +97,7 @@ export function loadoutStopConditions(
     if (policy === "stop_on_valid_delivery" && options.includeComplete !== false) {
       conditions.push(stopOnComplete());
     } else if (policy === "stop_on_call") {
-      conditions.push(stopOnSuggestActions());
+      conditions.push(stopOnToolCall(toolKey));
     } else if (policy === "stop_on_successful_result") {
       conditions.push(stopOnWaitAndResume());
     }
@@ -115,8 +115,13 @@ export function loadoutStopConditions(
  * `loadoutStopConditions`).
  */
 export function stopOnSuggestActions(): StopCondition<ToolSet> {
+  return stopOnToolCall(TOOL_NAME_SUGGEST_ACTIONS);
+}
+
+/** Shared call-terminal semantics for tools declared in TOOL_TURN_POLICIES. */
+export function stopOnToolCall(toolName: string): StopCondition<ToolSet> {
   return ({ steps }) => {
     const lastStep = steps[steps.length - 1];
-    return lastStep?.toolCalls?.some((call) => call.toolName === TOOL_NAME_SUGGEST_ACTIONS) ?? false;
+    return lastStep?.toolCalls?.some((call) => call.toolName === toolName) ?? false;
   };
 }

@@ -1,41 +1,22 @@
 import { useTranslation } from "react-i18next";
 
-import {
-  ADMIN_ACTION_BINDINGS,
-  ADMIN_API_BINDINGS,
-  ADMIN_PAGE_BINDINGS,
-  ADMIN_PERMISSION_DEPENDENCIES,
-  ADMIN_RESOURCE_BINDINGS,
-  expandAdminPermissions,
-} from "@aibuddy/common";
+import { ADMIN_ACTION_BINDINGS, ADMIN_PAGE_BINDINGS, expandAdminPermissions } from "@aibuddy/common";
+
+import { computePermissionBindings } from "./permission-model";
 
 /** Render the same declarations that route registration, guards and controls consume. */
 export function PermissionBindings({ permission }: { permission: string }) {
   const { t } = useTranslation("rbac");
-  const dependencies = ADMIN_PERMISSION_DEPENDENCIES[permission] ?? [];
-  const resources = Object.values(ADMIN_RESOURCE_BINDINGS).filter((rule) => rule.permission === permission);
-  const actions = Object.entries(ADMIN_ACTION_BINDINGS).filter(([, a]) => a.permission === permission);
-  const pages = [
-    ...new Set([
-      ...Object.entries(ADMIN_PAGE_BINDINGS)
-        .filter(([, p]) => p.permissions.includes(permission))
-        .map(([path]) => path),
-      ...actions.map(([, action]) => action.page),
-    ]),
-  ];
-  const apis = Object.values(ADMIN_API_BINDINGS).filter(
-    (a) => !("retired" in a) && (a.permissions as string[]).includes(permission),
-  );
+  const { resources, actions, pages, apis } = computePermissionBindings(permission);
   return (
-    <section className="card space-y-4 p-4" aria-label={t("bindings.title")}>
+    <section className="space-y-4" aria-label={t("bindings.title")}>
       <div>
         <h3 className="text-sm font-medium">{t("bindings.title")}</h3>
-        <code className="text-muted-foreground text-xs">{permission}</code>
       </div>
       {["users:write", "tasks:manage"].includes(permission) && (
         <p className="text-muted-foreground text-xs">{t("bindings.legacy")}</p>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="[&>div]:bg-muted/30 space-y-4 [&>div]:rounded-md [&>div]:p-4">
         <div>
           <h4 className="mb-2 text-xs font-medium">{t("bindings.pages")}</h4>
           {pages.map((path) => (
@@ -51,7 +32,7 @@ export function PermissionBindings({ permission }: { permission: string }) {
           {actions.map(([id, action]) => (
             <div key={id} className="mb-2 text-xs">
               {t(`action.${id.replaceAll(".", "_")}`, id)}
-              <code className="text-muted-foreground block">
+              <code className="text-muted-foreground block break-all">
                 {"fields" in action ? action.fields.join(", ") : action.page}
               </code>
             </div>
@@ -67,7 +48,7 @@ export function PermissionBindings({ permission }: { permission: string }) {
           ))}
           {resources.map((resource) => (
             <div key={resource.path} className="mt-2 text-xs">
-              <code>{resource.path}</code>
+              <code className="break-all">{resource.path}</code>
               <p className="text-muted-foreground">{t("bindings.systemScope")}</p>
             </div>
           ))}
@@ -75,16 +56,6 @@ export function PermissionBindings({ permission }: { permission: string }) {
             <span className="text-muted-foreground text-xs">{t("bindings.none")}</span>
           )}
           <p className="text-muted-foreground mt-2 text-xs">{t("bindings.apiNote")}</p>
-        </div>
-        <div>
-          <h4 className="mb-2 text-xs font-medium">{t("bindings.dependencies")}</h4>
-          {dependencies.map((key) => (
-            <p key={key} className="mb-2 text-xs">
-              {t(`capability.${key.replaceAll(":", "_")}`, key)}
-              <code className="text-muted-foreground block">{key}</code>
-            </p>
-          ))}
-          {!dependencies.length && <span className="text-muted-foreground text-xs">{t("bindings.none")}</span>}
         </div>
       </div>
     </section>

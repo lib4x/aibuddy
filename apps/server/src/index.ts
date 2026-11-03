@@ -15,26 +15,25 @@ import { h } from "@/lib/h";
 import { flushLogger, logger } from "@/lib/logger";
 import { mcpClientManager } from "@/lib/mcp-client-manager";
 import { initOtel, shutdownOtel } from "@/lib/otel";
-import { getQueues } from "@/lib/queues";
 import { startRuntimeHeartbeat } from "@/lib/runtime-heartbeat";
-import { getUserRoles, getUserPermissions } from "@/lib/user-roles";
+import { getUserPermissions, getUserRoles } from "@/lib/user-roles";
 import { webOrigins } from "@/lib/web-origins";
 import { initAgentRuntime } from "@/bootstrap/agent-runtime";
 import { ensureDefaultModelConfigured } from "@/bootstrap/app-settings";
 import { db } from "@/db";
-import { createBullMQNudgeScheduler } from "@/infra/bullmq-nudge-scheduler";
 import { createServerUsageSink } from "@/infra/usage-sink";
 import { pinoLogger } from "@/middleware/pino-logger";
 import { createCreditRepository } from "@/repositories/credit-repository";
+import { createTaskActivityRepository } from "@/repositories/task-activity-repository";
 import { createTaskRepository } from "@/repositories/task-repository";
 import adminRoute from "@/routes/admin";
-import adminMonitoringRoute from "@/routes/admin-monitoring";
 import aiTextRoute from "@/routes/ai-text";
 import attachmentsRoute from "@/routes/attachments";
 import authRoute from "@/routes/auth";
 import careerRoute from "@/routes/career";
 import mcpOAuthRoute from "@/routes/mcp-oauth";
 import memoriesRoute from "@/routes/memories";
+import proactiveControlsRoute from "@/routes/proactive-controls";
 import taskRoute, { taskOrchestrator } from "@/routes/tasks";
 import uploadRoute from "@/routes/upload";
 import usageRoute from "@/routes/usage";
@@ -46,8 +45,9 @@ import { createChatOrchestrator } from "@/services/chat-orchestrator";
 import { buildKnowledgeService } from "@/services/knowledge-wiring";
 import { buildNudgeSubsystem } from "@/services/nudge-wiring";
 import { buildScheduleSubsystem } from "@/services/schedule-wiring";
-import { createTaskReconciler } from "@/services/task-reconciliation";
 import { createTaskEvalJudgeJob } from "@/services/task-eval-judge-service";
+import { EXECUTION_STALE_MS } from "@/services/task-execution-time";
+import { createTaskReconciler } from "@/services/task-reconciliation";
 import { createTeamMemberReaper } from "@/services/team-member-reaper";
 import { installTeamWakeBridge } from "@/services/team-wake-bridge";
 import { ensureTeamServicesRegistered, recoverActiveMemberStreams } from "@/services/team-wiring";
@@ -77,12 +77,8 @@ setUsageSink(createServerUsageSink());
 
 // ── Subsystems (built before the app; none need the app instance) ──
 
-// Nudge scheduler — debounced delayed-job timer for chat-channel Nudge agent.
-// Created up-front so both chatExecution (agent writes) and the chats route
-// (user writes) share the same scheduler instance; nudgeSubsystem boots its
-// worker later. Null when REDIS is unavailable — feature degrades cleanly.
-const queues = getQueues();
-const nudgeScheduler = queues ? createBullMQNudgeScheduler(queues.nudge) : null;
+// Chat activity is persisted transactionally by the repository; the trigger runner consumes it.
+const nudgeScheduler = null;
 
 // Chat execution — single instance shared by the WS service (user-message
 // path) and team-wake-bridge (team-event path). Both routes need the same
@@ -104,8 +100,7 @@ const scheduleSubsystem = buildScheduleSubsystem({
 });
 void scheduleSubsystem.start();
 
-// Nudge subsystem — chat-channel idle analyser. armNudge debounce + worker.
-// Disabled silently when Redis is absent (chat works without nudge).
+// Nudge — persisted chat activity → delayed trigger → proactive decision.
 const nudgeSubsystem = buildNudgeSubsystem({ chatExecutionService: chatOrchestrator });
 void nudgeSubsystem.start();
 
@@ -118,6 +113,9 @@ taskEvalJudgeJob.start();
 // Task reconciler —— 多实例环境下清理僵尸任务(进程死亡 / 滚动升级残留的 isActive=true 行)。
 // 60s 后跑首次,之后每 2 分钟扫一次。操作幂等,多实例并发跑无害。
 const taskReconciler = createTaskReconciler({
+  hasFreshExecution: (taskId) =>
+    createTaskActivityRepository(db).hasFreshExecution(taskId, new Date(Date.now() - EXECUTION_STALE_MS)),
+  interruptExecution: (taskId) => createTaskActivityRepository(db).interrupt(taskId),
   taskRepo: createTaskRepository(db),
   log: logger.child({ scope: "task-reconciler" }),
 });
@@ -221,11 +219,7 @@ app.get("/ws/asr", createVoiceWsHandler(upgradeWebSocket as any) as any);
 // Liveness probe — used by Railway healthcheck and load balancer.
 // Public, no auth, no DB call (DB is checked by separate /health/ready if needed).
 //
-// Deliberately just `ok`. The runtime detail this used to return — heap, RSS,
-// off-heap, CPU, the container's memory limit, active handles by type — is
-// infrastructure detail, and /api/admin/monitoring gates exactly that behind an
-// admin role. Serving it unauthenticated here contradicted that for no gain: a
-// liveness probe only needs to know the process answers.
+// Return only liveness; infrastructure diagnostics belong in operational logs and traces.
 app.get(
   "/health",
   h({}, async () => ({ ok: true })),
@@ -234,12 +228,12 @@ app.get(
 // ── Server-specific routes (not in the shared @aibuddy/http package) ──
 app.route("/api/auth", authRoute);
 app.route("/api/tasks", taskRoute);
+app.route("/api/proactive", proactiveControlsRoute);
 app.route("/api/mcp-oauth", mcpOAuthRoute);
 app.route("/api/upload", uploadRoute);
 app.route("/api/attachments", attachmentsRoute);
 app.route("/api/ai", aiTextRoute);
 app.route("/api/admin", adminRoute);
-app.route("/api/admin/monitoring", adminMonitoringRoute);
 app.route("/api/workbench", workbenchRoute);
 app.route("/api/career", careerRoute);
 app.route("/api/usage", usageRoute);
@@ -256,9 +250,7 @@ injectWebSocket(server);
 // On by default in prod (compose sets NODE_ENV=production); opt in for local dev
 // with RUNTIME_HEARTBEAT=true to avoid heartbeat noise in the dev terminal.
 const stopRuntimeHeartbeat =
-  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true"
-    ? startRuntimeHeartbeat({ publishAs: "api" })
-    : null;
+  process.env.NODE_ENV === "production" || process.env.RUNTIME_HEARTBEAT === "true" ? startRuntimeHeartbeat() : null;
 
 // ── Graceful shutdown ──
 // SIGTERM 来自容器编排(Railway / Docker / k8s)做 rolling upgrade 时;SIGINT 是 Ctrl+C。
@@ -296,6 +288,7 @@ async function shutdown(signal: string): Promise<void> {
     await Promise.allSettled([
       abortManager.abortAll(SHUTDOWN_ABORT_REASON),
       chatOrchestrator.shutdown(SHUTDOWN_ABORT_REASON),
+      nudgeSubsystem.stop(),
     ]);
     logger.info("server.agents_drained", { drainMs: Date.now() - drainStartedAt });
 
@@ -304,7 +297,6 @@ async function shutdown(signal: string): Promise<void> {
     // 会被浏览器的 WS(/ws)/ 任务 SSE 长连接一直拖住(实测卡满硬超时)。process.exit(0) 会
     // 一并关掉监听器和所有连接,在途的非 agent 请求被切断可接受(已摘流)。
     await scheduleSubsystem.stop();
-    await nudgeSubsystem.stop();
     logger.info("server.stopped", { durationMs: Date.now() - startedAt });
     await shutdownOtel();
     await flushLogger();

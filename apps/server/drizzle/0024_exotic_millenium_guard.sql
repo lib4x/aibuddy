@@ -1,0 +1,1 @@
+ALTER TABLE "task_run_eval" ADD COLUMN "evidence_review" jsonb;

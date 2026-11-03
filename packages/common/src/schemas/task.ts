@@ -119,3 +119,17 @@ export type UserMessageInput = z.infer<typeof userMessageSchema>;
 export type ToolInvocationsInput = z.infer<typeof toolInvocationsSchema>;
 export type ReceivedMessageInput = z.infer<typeof receivedMessageSchema>;
 export type SetMessageFeedbackInput = z.infer<typeof setMessageFeedbackSchema>;
+
+export const taskRatingSchema = z.object({
+  executionId: z.uuid().nullable().default(null),
+  messageId: z.uuid().nullable().default(null),
+  score: z.number().int().min(1).max(5),
+  allowTaskDataUsage: z.boolean().default(false),
+  reasons: z
+    .array(z.enum(["inaccurate", "incomplete", "slow", "unusable"]))
+    .max(4)
+    .default([])
+    .transform((values) => [...new Set(values)]),
+  comment: z.string().trim().max(2000).default(""),
+});
+export type TaskRatingInput = z.infer<typeof taskRatingSchema>;

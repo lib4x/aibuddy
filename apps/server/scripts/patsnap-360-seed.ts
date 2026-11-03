@@ -114,7 +114,16 @@ async function main() {
   // ── 福利 / 价值观 — replace ──
   await db.delete(companyBenefit).where(eq(companyBenefit.companyId, id));
   await db.delete(companyValue).where(eq(companyValue.companyId, id));
-  const benefits = ["六险一金", "补充医疗", "股票期权 ESOP", "弹性工作", "年度体检", "培训基金", "餐补 / 交通补", "带薪年假 15 天+"];
+  const benefits = [
+    "六险一金",
+    "补充医疗",
+    "股票期权 ESOP",
+    "弹性工作",
+    "年度体检",
+    "培训基金",
+    "餐补 / 交通补",
+    "带薪年假 15 天+",
+  ];
   const values = ["Make Innovation Happen", "客户成功", "数据说话", "全球协作", "长期主义"];
   await db.insert(companyBenefit).values(benefits.map((name, ordinal) => ({ companyId: id, ordinal, name })));
   await db.insert(companyValue).values(values.map((text, ordinal) => ({ companyId: id, ordinal, text })));
@@ -138,7 +147,12 @@ async function main() {
     pitch: {
       opener:
         "看到贵司正把研发情报平台升级为 AI Agent、扩充大模型与算法团队。我们手上有多位大模型 / 检索 NLP / 全栈候选人,可快速交付。",
-      attractions: ["科创 SaaS 头部 + 国际化平台", "大模型方向、技术挑战强", "期权 + 六险一金", "苏州工业园区、双休为主"],
+      attractions: [
+        "科创 SaaS 头部 + 国际化平台",
+        "大模型方向、技术挑战强",
+        "期权 + 六险一金",
+        "苏州工业园区、双休为主",
+      ],
       risks: ["新加坡总部,部分决策链较长", "版本节奏偶有加班", "跨时区协作需一定英语能力"],
     },
     headcountTrend: [
@@ -175,7 +189,12 @@ async function main() {
       { name: "本地精品猎企", note: "算法岗试用中" },
     ],
     risks: [
-      { category: "舆情", date: "2024-09", description: "个别员工在社媒讨论版本期加班,样本有限、影响可控。", severity: "low" },
+      {
+        category: "舆情",
+        date: "2024-09",
+        description: "个别员工在社媒讨论版本期加班,样本有限、影响可控。",
+        severity: "low",
+      },
     ],
     reviews: {
       score: "4.0 / 5",
@@ -264,7 +283,11 @@ async function main() {
       experience: "3-5年",
       salary: { min: 60, max: 110 },
       description: "大模型 · RAG · 检索 · NLP · Agent · 微调",
-      responsibilities: ["研发面向专利/文献的检索增强与 Agent 能力", "大模型微调、评测与推理优化", "与产品共建研发情报场景"],
+      responsibilities: [
+        "研发面向专利/文献的检索增强与 Agent 能力",
+        "大模型微调、评测与推理优化",
+        "与产品共建研发情报场景",
+      ],
       requirements: ["硕士及以上,CS/AI 相关", "熟悉 LLM/RAG/向量检索", "有大规模文本 NLP 经验优先"],
     },
     {

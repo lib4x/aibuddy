@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SkillTreeNode } from "@aibuddy/common";
-
 import type { ISandbox } from "@aibuddy/sandbox";
+
 import { copySkillIntoSandbox, createSkillCopyTracker, skillMountPath } from "../sandbox-mount";
 
 // Drive the registry singleton the copier reads from. `vi.hoisted` so the

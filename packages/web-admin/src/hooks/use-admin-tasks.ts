@@ -25,11 +25,23 @@ export function useAdminTaskStats() {
   });
 }
 
-export function useAdminTaskRunsByDay(days: number) {
+export function useAdminTaskUsageOverview(days: number, enabled = true) {
+  const admin = useAdminClient();
+  return useQuery({
+    queryKey: ["admin", "tasks", "usageOverview", days],
+    queryFn: () => admin.getTaskUsageOverview(days),
+    enabled,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAdminTaskRunsByDay(days: number, enabled = true) {
   const admin = useAdminClient();
   return useQuery({
     queryKey: ["admin", "tasks", "runsByDay", days],
     queryFn: () => admin.getTaskRunsByDay(days),
+    enabled,
     refetchInterval: 60_000,
     // Keep the previous range visible while the new one fetches — avoids the
     // chart blank-flash + height jump when toggling 7d/14d/30d.

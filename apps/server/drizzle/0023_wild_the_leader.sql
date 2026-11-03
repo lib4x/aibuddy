@@ -1,0 +1,1 @@
+ALTER TABLE "task_rating" ADD COLUMN "allow_task_data_usage" boolean DEFAULT false NOT NULL;

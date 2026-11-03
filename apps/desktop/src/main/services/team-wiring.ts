@@ -78,7 +78,11 @@ function buildWakeRuntimeFactory(deps: DesktopTeamDeps, coordinator: TeamCoordin
     const subagentDefs = await deps.agentConfigService.buildSubagentDefs(userId, "ultra");
     const def = subagentDefs.find((d) => d.type === member.agentType);
     if (!def) {
-      deps.log.warn("team.wake_runtime.subagent_def_unavailable", { teamId, memberId: member.id, agentType: member.agentType });
+      deps.log.warn("team.wake_runtime.subagent_def_unavailable", {
+        teamId,
+        memberId: member.id,
+        agentType: member.agentType,
+      });
       return null;
     }
 
@@ -125,7 +129,12 @@ function createMemberChatSinkFactory(
                 },
               });
             }
-            deps.wsHub.broadcast(convId, { type: "message:updated", conversationId: convId, messageId, parts: delivery });
+            deps.wsHub.broadcast(convId, {
+              type: "message:updated",
+              conversationId: convId,
+              messageId,
+              parts: delivery,
+            });
           })
           .catch((err) => {
             deps.log.error("team.member_chat_sink.snapshot_failed", {
@@ -140,7 +149,13 @@ function createMemberChatSinkFactory(
         if (!messageId) return;
         const delivery = pickDelivery(parts);
         await deps.chatRepo.finalizeAgentMessage(messageId, convId, senderId, delivery, status);
-        deps.wsHub.broadcast(convId, { type: "message:done", conversationId: convId, messageId, parts: delivery, status });
+        deps.wsHub.broadcast(convId, {
+          type: "message:done",
+          conversationId: convId,
+          messageId,
+          parts: delivery,
+          status,
+        });
       },
     };
   };

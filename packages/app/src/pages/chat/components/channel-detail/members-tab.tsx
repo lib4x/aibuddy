@@ -325,7 +325,7 @@ function AgentGalleryCard({
         pending && "opacity-60",
       )}
     >
-      <AgentAvatar size="sm" name={agent.name} avatar={agent.avatar} />
+      <AgentAvatar size="sm" name={agent.name} avatar={agent.avatar} agent={agent} />
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-sm font-medium">{agent.name}</span>
         <span className="text-muted-foreground text-2xs truncate">{sub}</span>

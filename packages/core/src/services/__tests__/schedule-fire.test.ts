@@ -14,8 +14,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { Schedule } from "@aibuddy/common";
+import type { Scheduler } from "@aibuddy/trigger";
 
-import type { Scheduler } from "../../infra/scheduler";
 import type { MarkRunData, ScheduleRepository, UpdateRunData } from "../../repositories/schedule-repository";
 import { createScheduleFireHandler } from "../schedule/schedule-fire";
 

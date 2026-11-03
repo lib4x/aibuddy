@@ -97,10 +97,19 @@ export * from "./schedule";
 export * from "./preferences";
 export * from "./delivery";
 export * from "./knowledge";
-export * from "./monitoring";
 export * from "./evaluation";
 export * from "./rbac";
 export * from "./workbench";
 export * from "./talent";
 export * from "./usage";
 export * from "./setting";
+
+export * from "./admin-task-usage";
+
+export * from "./trigger";
+
+export * from "./chat-wake-action";
+
+export * from "./proactive";
+
+export * from "./proactive-control";

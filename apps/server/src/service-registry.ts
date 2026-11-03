@@ -25,12 +25,12 @@ import {
   createAgentPromptService,
   createAgentService,
   createAgentTeamService,
-  createFeaturedScenarioService,
   createAIService,
   createApiKeyService,
   createAttachmentService,
   createCreditService,
   createDeliveryService,
+  createFeaturedScenarioService,
   createMcpService,
   createModelService,
   createPlaintextKeyEncryption,
@@ -53,11 +53,11 @@ import { stagedUploads } from "@/infra/upload-staging";
 import { createAgentPromptRepository } from "@/repositories/agent-prompt-repository";
 import { createAgentRepository } from "@/repositories/agent-repository";
 import { createAgentTeamRepository } from "@/repositories/agent-team-repository";
-import { createFeaturedScenarioRepository } from "@/repositories/featured-scenario-repository";
 import { createApiKeyRepository } from "@/repositories/api-key-repository";
 import { createChatRepository } from "@/repositories/chat-repository";
 import { createCreditRepository } from "@/repositories/credit-repository";
 import { createDeliveryRepository } from "@/repositories/delivery-repository";
+import { createFeaturedScenarioRepository } from "@/repositories/featured-scenario-repository";
 import { createMcpRepository } from "@/repositories/mcp-repository";
 import { createModelRepository } from "@/repositories/model-repository";
 import { createPreferenceRepository } from "@/repositories/preference-repository";

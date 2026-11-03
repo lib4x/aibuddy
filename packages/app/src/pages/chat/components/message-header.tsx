@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useRouter } from "@/context/router-context";
+import { useAgentList } from "@/hooks/queries/use-agent";
 import { useChannelMembers, useDeleteChat } from "@/hooks/queries/use-chat";
 
 import { useChatContext } from "../chat-context";
@@ -34,6 +35,7 @@ export function MessageHeader() {
   const { setShowProfile, wsStatus, agentMembers, conversation, conversationName, isStreaming, clearConversation } =
     useChatContext();
   const { navigate } = useRouter();
+  const { data: experts = [] } = useAgentList();
   const deleteChat = useDeleteChat();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -90,7 +92,12 @@ export function MessageHeader() {
       onClick={() => setShowProfile(true)}
       className="flex min-w-0 cursor-pointer items-center gap-3 text-start outline-none"
     >
-      <AgentAvatar size="sm" name={displayName} avatar={primaryAgent?.avatar} />
+      <AgentAvatar
+        size="sm"
+        name={displayName}
+        avatar={primaryAgent?.avatar}
+        agent={experts.find((a) => a.id === primaryAgent?.id)}
+      />
       <div className="min-w-0">
         <p className="text-foreground truncate text-sm font-semibold">{displayName}</p>
         <div className="flex items-center gap-1.5">

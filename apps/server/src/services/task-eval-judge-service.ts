@@ -13,14 +13,15 @@
  * skipped by the pickup query.
  */
 
+import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import type { TaskEvalResult, TaskEvalSource, TaskEvalVerdict } from "@aibuddy/common";
 import { aiGenerateStructured } from "@aibuddy/ai";
 import { AppError } from "@aibuddy/errors";
-import type { TaskEvalResult, TaskEvalSource, TaskEvalVerdict } from "@aibuddy/common";
+
 import { createLogger } from "@/lib/logger";
 import { db } from "@/db";
-import { desc, eq, sql } from "drizzle-orm";
 import { taskEval } from "@/db/schemas/task-eval";
 
 const log = createLogger("task-eval-judge");
@@ -208,7 +209,9 @@ async function judgeTask(row: PickupRow): Promise<TaskEvalResult | null> {
  */
 export async function judgeTaskById(taskId: string): Promise<TaskEvalResult> {
   // Return existing verdict if already judged (latest by judgedAt).
-  const existing = await db.select().from(taskEval)
+  const existing = await db
+    .select()
+    .from(taskEval)
     .where(eq(taskEval.taskId, taskId))
     .orderBy(desc(taskEval.judgedAt))
     .limit(1);

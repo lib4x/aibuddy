@@ -3,10 +3,7 @@ import { totalmem } from "node:os";
 import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
 
-import type { ProcessMetrics, ProcessRole } from "@aibuddy/common";
-
 import { createLogger } from "@/lib/logger";
-import { publishRuntimeMetrics } from "@/lib/runtime-registry";
 
 const log = createLogger("runtime");
 
@@ -19,12 +16,54 @@ const NS_PER_MS = 1_000_000;
  * histogram), so they are a rolling ~intervalMs view rather than process
  * lifetime — one stall at boot must not pin `max` high forever.
  */
-/**
- * The heartbeat's own log shape. Extends the subset that crosses the wire
- * (ProcessMetrics, in @aibuddy/common) with fields useful only in logs, so the
- * API contract and the log line can't drift apart.
- */
-export interface RuntimeMetrics extends ProcessMetrics {
+interface RuntimeMetrics {
+  rssMb: number;
+  heapUsedMb: number;
+  /** V8's ceiling — what --max-old-space-size resolved to. The denominator that makes heapUsedMb meaningful. */
+  heapLimitMb: number;
+  eventLoopLagP99Ms: number;
+  /**
+   * Worst lag in the reporting window. Percentiles cannot see occasional stalls
+   * (one 800ms block is ~0.03% of a 60s window), so this is the field to alert on.
+   */
+  eventLoopLagMaxMs: number;
+  activeResources: number;
+  /**
+   * Active handles by type. A count alone cannot distinguish healthy load from a
+   * leak; the breakdown can — hundreds of TCPSocketWrap with flat traffic is a
+   * socket leak, and nothing else in this payload would show it.
+   */
+  handleTypes: Record<string, number>;
+  /**
+   * V8's committed heap. heapUsed against heapTotal shows GC pressure that
+   * heapUsed against the limit hides: a process can sit at 30% of its limit and
+   * still be collecting constantly.
+   */
+  heapTotalMb: number;
+  /**
+   * Off-heap memory: Buffers, ArrayBuffers, native allocations.
+   *
+   * --max-old-space-size does NOT bound this, so it is invisible to every other
+   * memory number here while still counting against the container limit — the
+   * gap the deploy's memory budget explicitly worries about, given this server
+   * streams AI responses and handles uploads.
+   */
+  externalMb: number;
+  arrayBuffersMb: number;
+  /** Share of one core used over the last reporting interval. */
+  cpuPercent: number | null;
+  /**
+   * Contexts detached but not yet collected. Steadily rising is one of the few
+   * unambiguous leak signals V8 exposes.
+   */
+  detachedContexts: number;
+  uptimeS: number;
+  /**
+   * The container's cgroup memory ceiling — the budget BOTH processes share, and
+   * the number the OOM killer actually enforces. Null outside a container (or on
+   * a host without cgroup v2), where the physical memory is used as a fallback.
+   */
+  containerLimitMb: number | null;
   eventLoopLagMeanMs: number;
 }
 
@@ -41,13 +80,6 @@ export interface RuntimeHeartbeatOptions {
    * `/health` probe already covers liveness.
    */
   livenessFile?: string;
-  /**
-   * Which process this is. When set, each tick also publishes the snapshot to
-   * Redis so the API process can aggregate every process on every instance for
-   * the monitoring page — a process can only read its own memory and loop.
-   * Omit to keep the heartbeat log-only.
-   */
-  publishAs?: ProcessRole;
 }
 
 /**
@@ -65,7 +97,7 @@ export interface RuntimeHeartbeatOptions {
  */
 export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): () => void {
   const intervalMs = options.intervalMs ?? 30_000;
-  const { livenessFile, publishAs } = options;
+  const { livenessFile } = options;
 
   // libuv-level event-loop delay histogram — a C++ timer, negligible overhead.
   const loopDelay: IntervalHistogram = monitorEventLoopDelay({ resolution: 20 });
@@ -130,18 +162,10 @@ export function startRuntimeHeartbeat(options: RuntimeHeartbeatOptions = {}): ()
 
     log.info("runtime.heartbeat", { ...metrics });
 
-    // Fire-and-forget: publishRuntimeMetrics swallows its own errors, and the
-    // heartbeat must not become a reason the loop stalls or the process throws.
-    if (publishAs) void publishRuntimeMetrics(publishAs, metrics);
-
     stampLiveness();
   }
 
-  // Report once at start rather than waiting out the first interval. Without
-  // this a restarted process is invisible to the monitoring page for a full
-  // 30s — during a deploy, exactly when someone is watching to see it come
-  // back. It also covers the worker's healthcheck file, which would otherwise
-  // be missing for that same window.
+  // Emit startup diagnostics and create the worker liveness file immediately.
   //
   // The lag window is NOT reset here: at t=0 the histogram has barely sampled,
   // so this report's lag figures are near-zero placeholders, and resetting

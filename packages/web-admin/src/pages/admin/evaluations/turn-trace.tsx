@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { TaskRunEvalTurn, TaskRunMilestone, RunTurnVerdict } from "@aibuddy/common";
+import type { RunTurnVerdict, TaskRunEvalTurn, TaskRunMilestone } from "@aibuddy/common";
 import { Badge } from "@aibuddy/app/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aibuddy/app/components/ui/collapsible";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aibuddy/app/components/ui/table";
@@ -40,8 +40,7 @@ const turnTokens = (turn: TaskRunEvalTurn): number =>
 const turnSeconds = (turn: TaskRunEvalTurn): number =>
   turn.steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0) / 1000;
 
-const turnToolCalls = (turn: TaskRunEvalTurn): number =>
-  turn.steps.reduce((sum, s) => sum + s.tools.length, 0);
+const turnToolCalls = (turn: TaskRunEvalTurn): number => turn.steps.reduce((sum, s) => sum + s.tools.length, 0);
 
 /**
  * Renders a collapsible turn-by-turn execution trace.

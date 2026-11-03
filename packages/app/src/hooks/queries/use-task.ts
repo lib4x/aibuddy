@@ -1,7 +1,13 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { CreateTaskInput, MessageFeedback, TaskListQuery, UpdateTaskInput } from "@aibuddy/common";
+import type {
+  CreateTaskInput,
+  MessageFeedback,
+  TaskListQuery,
+  TaskRatingInput,
+  UpdateTaskInput,
+} from "@aibuddy/common";
 
 import { useTaskClient } from "../../context/service-context";
 import type { TaskMessagesResult } from "../../contracts/task.contract";
@@ -148,5 +154,49 @@ export function useStreamTask() {
       void queryClient.invalidateQueries({ queryKey: ["task", "messages", id] });
       void queryClient.invalidateQueries({ queryKey: ["task", "detail", id] });
     },
+  });
+}
+
+/** Only polls while the overview is open; background ledger writes may arrive after task completion. */
+export function useTaskCredits(taskId: string, enabled: boolean) {
+  const task = useTaskClient();
+  return useQuery({
+    queryKey: ["task", "credits", taskId],
+    queryFn: () => {
+      if (!task.getCredits) throw new Error("Task billing is unavailable");
+      return task.getCredits(taskId);
+    },
+    enabled: enabled && Boolean(task.getCredits),
+    refetchInterval: enabled ? 5000 : false,
+    staleTime: 0,
+  });
+}
+
+export function useTaskOverview(taskId: string, enabled: boolean) {
+  const task = useTaskClient();
+  return useQuery({
+    queryKey: ["task", "overview", taskId],
+    queryFn: () => {
+      if (!task.getOverview) throw new Error("Task overview is unavailable");
+      return task.getOverview(taskId);
+    },
+    enabled: enabled && Boolean(task.getOverview),
+    refetchInterval: enabled ? 5000 : false,
+    staleTime: 0,
+  });
+}
+export function useTaskRating(taskId: string) {
+  const task = useTaskClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TaskRatingInput | null) => {
+      if (input) {
+        if (!task.setRating) throw new Error("Task rating is unavailable");
+        return task.setRating(taskId, input);
+      }
+      if (!task.clearRating) throw new Error("Task rating is unavailable");
+      return task.clearRating(taskId);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["task", "overview", taskId] }),
   });
 }

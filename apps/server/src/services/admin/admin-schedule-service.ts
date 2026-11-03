@@ -17,6 +17,7 @@ import { and, count, desc, eq, gt, gte, ilike, lt, sql } from "drizzle-orm";
 import type { CronPreset, ScheduleKind, ScheduleLastStatus } from "@aibuddy/common";
 import { AppError } from "@aibuddy/core";
 
+import { computeAdminDayWindow } from "@/lib/admin-day-window";
 import { createLogger } from "@/lib/logger";
 import type { Database } from "@/db";
 import { schedule, scheduleRun, user } from "@/db/schemas";
@@ -161,8 +162,7 @@ export function createAdminScheduleService(db: Database) {
     },
 
     async getRunsByDay(daysBack: number): Promise<AdminScheduleRunsByDay[]> {
-      const days = Math.max(1, Math.min(daysBack, 90));
-      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      const { days, since, until } = computeAdminDayWindow(daysBack);
 
       const dayCol = sql<string>`to_char(${scheduleRun.ranAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
 
@@ -173,7 +173,7 @@ export function createAdminScheduleService(db: Database) {
           cnt: count(),
         })
         .from(scheduleRun)
-        .where(gte(scheduleRun.ranAt, since))
+        .where(and(gte(scheduleRun.ranAt, since), lt(scheduleRun.ranAt, until)))
         .groupBy(dayCol, scheduleRun.status);
 
       // Pivot rows → { [day]: { [status]: count } }

@@ -1,21 +1,23 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { ChatMemberRole } from "@aibuddy/common";
+import { CHAT_ACTIVITY_EVENT, CHAT_NUDGE_TRIGGER } from "@aibuddy/common";
 import type { ChannelMember, ChatRepository } from "@aibuddy/core";
 
 import type { Database } from "@/db";
 import {
   agent,
   chatConversation,
-  studioPreview,
   chatMember,
   chatMessage,
+  studioPreview,
   taskCompactionSnapshot,
   taskToolCompaction,
   team,
   teamMember,
 } from "@/db/schemas";
+import { chatWakeAction } from "@/db/schemas/chat-wake-action";
 import { toToolKeys } from "@/mappers/agent-mapper";
 import {
   toChatMessage,
@@ -24,7 +26,14 @@ import {
   toConversationSystem,
 } from "@/mappers/chat-mapper";
 
-export function createChatRepository(db: Database): ChatRepository {
+import { insertTriggerEvent } from "./trigger-repository";
+
+export interface ChatMessageLease {
+  actionId: string;
+  token: string;
+}
+
+export function createChatRepository(db: Database, messageLease?: ChatMessageLease): ChatRepository {
   return {
     async list(userId) {
       const memberships = await db.query.chatMember.findMany({
@@ -169,24 +178,48 @@ export function createChatRepository(db: Database): ChatRepository {
     },
 
     async clearMessages(conversationId) {
-      // Same scope as `remove`'s cleanup, but KEEP the conversation + members.
-      // Chat compaction rows are polymorphic (no FK) — delete this conversation's
-      // scope explicitly so the next turn starts from a fresh rolling summary
-      // instead of one that references now-deleted history.
-      await db
-        .delete(taskToolCompaction)
-        .where(and(eq(taskToolCompaction.sourceType, "chat"), eq(taskToolCompaction.sourceId, conversationId)));
-      await db
-        .delete(taskCompactionSnapshot)
-        .where(and(eq(taskCompactionSnapshot.sourceType, "chat"), eq(taskCompactionSnapshot.sourceId, conversationId)));
-      // Teams spawned in this conversation (team.task_id === convId, polymorphic /
-      // no FK). Delete the team rows — team_member / team_task / team_message /
-      // team_member_message all cascade via their teamId FK. Covers BOTH the
-      // active team (its live streams were already stopped by the caller's
-      // dissolveActiveTeam) and any historical/dissolved teams, so nothing is
-      // left orphaned pointing at the wiped conversation.
-      await db.delete(team).where(eq(team.taskId, conversationId));
-      await db.delete(chatMessage).where(eq(chatMessage.conversationId, conversationId));
+      await db.transaction(async (tx) => {
+        await tx
+          .update(chatWakeAction)
+          .set({ status: "cancelled", finishedAt: new Date(), leaseToken: null, leaseUntil: null })
+          .where(
+            and(
+              eq(chatWakeAction.conversationId, conversationId),
+              inArray(chatWakeAction.status, ["pending", "accepted", "running"]),
+            ),
+          );
+        // Same scope as `remove`'s cleanup, but KEEP the conversation + members.
+        // Chat compaction rows are polymorphic (no FK) — delete this conversation's
+        // scope explicitly so the next turn starts from a fresh rolling summary
+        // instead of one that references now-deleted history.
+        await tx
+          .delete(taskToolCompaction)
+          .where(and(eq(taskToolCompaction.sourceType, "chat"), eq(taskToolCompaction.sourceId, conversationId)));
+        await tx
+          .delete(taskCompactionSnapshot)
+          .where(
+            and(eq(taskCompactionSnapshot.sourceType, "chat"), eq(taskCompactionSnapshot.sourceId, conversationId)),
+          );
+        // Teams spawned in this conversation (team.task_id === convId, polymorphic /
+        // no FK). Delete the team rows — team_member / team_task / team_message /
+        // team_member_message all cascade via their teamId FK. Covers BOTH the
+        // active team (its live streams were already stopped by the caller's
+        // dissolveActiveTeam) and any historical/dissolved teams, so nothing is
+        // left orphaned pointing at the wiped conversation.
+        await tx.delete(team).where(eq(team.taskId, conversationId));
+        await tx.delete(chatMessage).where(eq(chatMessage.conversationId, conversationId));
+        // Clearing the transcript also invalidates pending activity observations.
+        await tx
+          .update(chatConversation)
+          .set({
+            lastMessageContent: null,
+            lastMessageAt: null,
+            lastMessageSenderType: null,
+            lastMessageSenderId: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(chatConversation.id, conversationId));
+      });
     },
 
     async findConversationById(conversationId) {
@@ -227,29 +260,45 @@ export function createChatRepository(db: Database): ChatRepository {
           ...(f.uploadId && { uploadId: f.uploadId }),
         });
       }
-      const [msg] = await db
-        .insert(chatMessage)
-        .values({
-          conversationId,
-          senderType: "user",
-          senderId: userId,
-          parts,
-          status: "completed",
-        })
-        .returning();
-
-      await db
-        .update(chatConversation)
-        .set({
-          lastMessageContent: content.slice(0, 200),
-          lastMessageAt: new Date(),
-          lastMessageSenderType: "user",
-          lastMessageSenderId: userId,
-          updatedAt: new Date(),
-        })
-        .where(eq(chatConversation.id, conversationId));
-
-      return toChatMessage(msg);
+      return db.transaction(async (tx) => {
+        const now = new Date();
+        const [msg] = await tx
+          .insert(chatMessage)
+          .values({
+            conversationId,
+            senderType: "user",
+            senderId: userId,
+            parts,
+            status: "completed",
+          })
+          .returning();
+        const [conv] = await tx
+          .update(chatConversation)
+          .set({
+            lastMessageContent: content.slice(0, 200),
+            lastMessageAt: now,
+            lastMessageSenderType: "user",
+            lastMessageSenderId: userId,
+            updatedAt: now,
+          })
+          .where(eq(chatConversation.id, conversationId))
+          .returning();
+        if (conv.nudgeAgentId)
+          await insertTriggerEvent(
+            tx,
+            {
+              id: msg.id,
+              type: CHAT_ACTIVITY_EVENT,
+              version: 1,
+              scopeId: conversationId,
+              subjectId: conversationId,
+              occurredAt: now.getTime(),
+              data: { messageId: msg.id, nudgeAgentId: conv.nudgeAgentId },
+            },
+            [CHAT_NUDGE_TRIGGER],
+          );
+        return toChatMessage(msg);
+      });
     },
 
     async getAgentMembers(conversationId) {
@@ -287,25 +336,58 @@ export function createChatRepository(db: Database): ChatRepository {
     },
 
     async finalizeAgentMessage(messageId, conversationId, agentId, parts, status) {
-      const now = new Date();
-      await db.update(chatMessage).set({ parts, status, updatedAt: now }).where(eq(chatMessage.id, messageId));
-
-      const textContent = (parts as { type: string; text?: string }[])
-        .filter((p) => p.type === "text" && p.text)
-        .map((p) => p.text!)
-        .join("\n")
-        .slice(0, 200);
-
-      await db
-        .update(chatConversation)
-        .set({
-          lastMessageContent: textContent || "[Agent response]",
-          lastMessageAt: now,
-          lastMessageSenderType: "agent",
-          lastMessageSenderId: agentId,
-          updatedAt: now,
-        })
-        .where(eq(chatConversation.id, conversationId));
+      await db.transaction(async (tx) => {
+        if (messageLease) {
+          const [lease] = await tx
+            .select({ id: chatWakeAction.id })
+            .from(chatWakeAction)
+            .where(
+              and(
+                eq(chatWakeAction.id, messageLease.actionId),
+                eq(chatWakeAction.id, messageId),
+                eq(chatWakeAction.conversationId, conversationId),
+                eq(chatWakeAction.leaseToken, messageLease.token),
+                eq(chatWakeAction.status, "running"),
+                gt(chatWakeAction.leaseUntil, new Date()),
+              ),
+            )
+            .for("update");
+          if (!lease) throw new Error("Wake lease lost before message finalization");
+        }
+        const now = new Date();
+        await tx.update(chatMessage).set({ parts, status, updatedAt: now }).where(eq(chatMessage.id, messageId));
+        const textContent = (parts as { type: string; text?: string }[])
+          .filter((part) => part.type === "text" && part.text)
+          .map((part) => part.text)
+          .join("\n")
+          .slice(0, 200);
+        const [conv] = await tx
+          .update(chatConversation)
+          .set({
+            lastMessageContent: textContent || "[Agent response]",
+            lastMessageAt: now,
+            lastMessageSenderType: "agent",
+            lastMessageSenderId: agentId,
+            updatedAt: now,
+          })
+          .where(eq(chatConversation.id, conversationId))
+          .returning();
+        if (status === "completed" && conv.nudgeAgentId && conv.nudgeAgentId !== agentId) {
+          await insertTriggerEvent(
+            tx,
+            {
+              id: messageId,
+              type: CHAT_ACTIVITY_EVENT,
+              version: 1,
+              scopeId: conversationId,
+              subjectId: conversationId,
+              occurredAt: now.getTime(),
+              data: { messageId, nudgeAgentId: conv.nudgeAgentId },
+            },
+            [CHAT_NUDGE_TRIGGER],
+          );
+        }
+      });
     },
 
     async getAgentHistory(conversationId) {

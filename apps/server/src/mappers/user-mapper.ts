@@ -10,9 +10,9 @@ type RoleRow = typeof rbacRole.$inferSelect;
 export function toUserRole(row: RoleRow): UserRole {
   return {
     id: row.id,
-    name: row.id,      // role code doubles as the name key
+    name: row.id, // role code doubles as the name key
     displayName: row.name,
-    level: 0,          // level removed in SPEC v2; default to 0 for API compat
+    level: 0, // level removed in SPEC v2; default to 0 for API compat
   };
 }
 

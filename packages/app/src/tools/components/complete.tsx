@@ -8,8 +8,6 @@ import { toast } from "sonner";
 import type { ToolInlineComponentProps } from "@aibuddy/common";
 import type { Artifact, CompleteInput, CompleteOutput, CompleteSuggestion } from "@aibuddy/common/tools/complete.tool";
 
-import { useChatActions } from "@/context/chat-actions-context";
-
 import {
   FILE_GLYPH_CLASS,
   fileTypeColor,
@@ -21,6 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { getPartErrorText } from "@/components/ai-elements/tool-view";
+import { useChatActions } from "@/context/chat-actions-context";
 import { useToolActions } from "@/stores/tool-store";
 import { artifactBasename, downloadArtifact, fetchArtifactObjectUrl } from "@/tools/components/artifact-utils";
 
@@ -506,7 +505,6 @@ export const CompleteInlineComponent = ({ part }: ToolInlineComponentProps) => {
               )}
             </div>
           )}
-
         </div>
       )}
 

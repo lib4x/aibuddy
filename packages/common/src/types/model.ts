@@ -2,7 +2,7 @@
  * 模型类型定义
  */
 
-import type { UserTier, ReasoningEffort } from "./ai";
+import type { ReasoningEffort, UserTier } from "./ai";
 import type { OverageStrategy } from "./credit";
 
 export type ModelSource = "platform" | "byok";

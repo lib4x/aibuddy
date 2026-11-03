@@ -22,6 +22,7 @@ import { gateServerConfig } from "./gate.tool";
 import { inheritContextServerConfig } from "./inherit-context.tool";
 import { planServerConfig } from "./plan.tool";
 import { reflectServerConfig } from "./reflect.tool";
+import { reportSecurityViolationServerConfig } from "./report-security-violation.tool";
 import { shellServerConfig } from "./shell.tool";
 import { suggestActionsServerConfig } from "./suggest-actions.tool";
 import { taskServerConfig } from "./task.tool";
@@ -43,6 +44,7 @@ export function initToolRegistry() {
   // Core tools — agent flow control
   toolRegistry.register(askUserQuestionServerConfig);
   toolRegistry.register(completeServerConfig);
+  toolRegistry.register(reportSecurityViolationServerConfig);
   toolRegistry.register(confirmServerConfig);
   toolRegistry.register(gateServerConfig);
   toolRegistry.register(writeTodosServerConfig);
@@ -91,7 +93,14 @@ export function initToolRegistry() {
 }
 
 /** Core tool keys — agent flow control */
-export const CORE_TOOL_KEYS = ["ask_user_question", "confirm", "gate", "write_todos", "complete"] as const;
+export const CORE_TOOL_KEYS = [
+  "ask_user_question",
+  "confirm",
+  "gate",
+  "write_todos",
+  "complete",
+  "report_security_violation",
+] as const;
 
 /** All built-in tool keys (core + system + advanced, excluding experimental) */
 export const ALL_TOOL_KEYS = [

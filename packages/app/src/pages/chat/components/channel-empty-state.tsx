@@ -3,7 +3,7 @@ import { UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import meetingIllustration from "@/assets/illustrations/meeting.svg";
+import meetingIllustration from "@/assets/illustrations/meeting-aibuddy.png";
 
 import { useChatContext } from "../chat-context";
 import { InviteChannelMemberDialog } from "./invite-channel-member-dialog";

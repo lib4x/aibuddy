@@ -1,8 +1,7 @@
-import { createRbacRepository } from "@/repositories/rbac-repository";
-
 import type { UserRole } from "@aibuddy/common";
 
 import { db } from "@/db";
+import { createRbacRepository } from "@/repositories/rbac-repository";
 
 /**
  * Resolve a user's role IDs (code strings) from the DB. Injected into
